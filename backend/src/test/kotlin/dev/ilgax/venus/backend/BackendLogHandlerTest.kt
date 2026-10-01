@@ -3,6 +3,7 @@ package dev.ilgax.venus.backend
 import dev.ilgax.venus.auth.SessionManager
 import dev.ilgax.venus.protocol.ConsoleLogPacket
 import dev.ilgax.venus.protocol.ConsoleLogSubscribePacket
+import dev.ilgax.venus.protocol.MAX_PACKET_SIZE
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
@@ -85,6 +86,24 @@ class BackendLogHandlerTest {
         assertEquals(50, lines.size)
         assertEquals("line-5", lines.first())
         assertEquals("line-54", lines.last())
+    }
+
+    @Test
+    fun `long lines are split across packets that fit the size limit`() {
+        val fixture = fixture()
+        fixture.subscribe(fixture.first)
+        repeat(20) { fixture.handler.queueFormattedLine("$it-" + "x".repeat(2_000)) }
+        fixture.handler.queueFormattedLine("y".repeat(100_000))
+
+        repeat(5) { fixture.handler.flush() }
+
+        val packets = fixture.sent.filter { it.first == fixture.first.uuid }.map { it.second }
+        assertTrue(packets.size > 1)
+        assertTrue(packets.all { it.toByteArray(Charsets.UTF_8).size <= MAX_PACKET_SIZE })
+        val lines = fixture.packetsFor(fixture.first).flatMap { it.lines }
+        assertEquals(21, lines.size)
+        assertEquals((0 until 20).map { "$it-" + "x".repeat(2_000) }, lines.take(20))
+        assertTrue(lines.last().length < 100_000)
     }
 
     @Test

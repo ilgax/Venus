@@ -1,10 +1,11 @@
-name: Common
+name: Common & Backend
 
 on:
   push:
     branches: [master]
     paths:
       - 'common/**'
+      - 'backend/**'
       - 'gradle/**'
       - 'build.gradle.kts'
       - 'settings.gradle.kts'
@@ -29,11 +30,8 @@ jobs:
           distribution: 'temurin'
           cache: gradle
 
-      - name: Grant execute permission for gradlew
-        run: chmod +x gradlew
-
       - name: Lint
-        run: ./gradlew :common:ktlintCheck --no-daemon --stacktrace
+        run: ./gradlew :common:ktlintCheck :backend:ktlintCheck --no-daemon --stacktrace
 
   test:
     runs-on: ubuntu-latest
@@ -47,11 +45,8 @@ jobs:
           distribution: 'temurin'
           cache: gradle
 
-      - name: Grant execute permission for gradlew
-        run: chmod +x gradlew
-
       - name: Test
-        run: ./gradlew :common:test --no-daemon --stacktrace
+        run: ./gradlew :common:test :backend:test --no-daemon --stacktrace
 
       - name: Upload test reports on failure
         if: failure()
@@ -61,6 +56,8 @@ jobs:
           path: |
             common/build/test-results/
             common/build/reports/tests/
+            backend/build/test-results/
+            backend/build/reports/tests/
           if-no-files-found: ignore
           retention-days: 7
 
@@ -76,8 +73,5 @@ jobs:
           distribution: 'temurin'
           cache: gradle
 
-      - name: Grant execute permission for gradlew
-        run: chmod +x gradlew
-
       - name: Build
-        run: ./gradlew :common:assemble --no-daemon --stacktrace
+        run: ./gradlew :common:assemble :backend:assemble --no-daemon --stacktrace

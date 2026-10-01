@@ -54,16 +54,7 @@ class PacketHandler(
         SessionState.markActive()
         showAuthSuccess()
         log("Venus: session ready")
-        val subscription =
-            json.encodeToString(
-                StatSubscribePacket.serializer(),
-                StatSubscribePacket(
-                    type = "stat_subscribe",
-                    intervalSeconds = 1,
-                    stats = listOf("tps", "ram", "mspt", "uptime", "players", "server", "cpu"),
-                ),
-            )
-        sendCommand(subscription)
+        sendCommand(statSubscribeJson(json))
     }
 
     fun handleData(data: String) {
@@ -235,3 +226,14 @@ class PacketHandler(
             else -> reason.replace('_', ' ').replaceFirstChar { it.uppercase() }
         }
 }
+
+/** Every stat the client UI can display, refreshed once per second. */
+internal fun statSubscribeJson(json: Json): String =
+    json.encodeToString(
+        StatSubscribePacket.serializer(),
+        StatSubscribePacket(
+            type = "stat_subscribe",
+            intervalSeconds = 1,
+            stats = listOf("tps", "ram", "mspt", "uptime", "players", "server", "cpu"),
+        ),
+    )

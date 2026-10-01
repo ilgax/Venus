@@ -70,7 +70,7 @@ class BackendAuthHandler(
             }
 
         if (AuthorizedKeys.isAuthorized(clientPublicKeyBase64)) {
-            startChallenge(player, clientPublicKey, expireChallenge = true)
+            startChallenge(player, clientPublicKey)
         } else {
             if (AuthorizedKeys.count() >= platform.config.maxUsers) {
                 platform.logger.warning(
@@ -219,7 +219,7 @@ class BackendAuthHandler(
         player: BackendPlayer,
         clientPublicKey: PublicKey,
     ) {
-        startChallenge(player, clientPublicKey, expireChallenge = true)
+        startChallenge(player, clientPublicKey)
     }
 
     fun notifyDenied(player: BackendPlayer) {
@@ -260,7 +260,6 @@ class BackendAuthHandler(
     private fun startChallenge(
         player: BackendPlayer,
         clientPublicKey: PublicKey,
-        expireChallenge: Boolean,
     ) {
         approvalTimeoutTasks.remove(player.uuid)?.cancel()
         sessionManager.removePendingApproval(player.uuid)
@@ -274,9 +273,7 @@ class BackendAuthHandler(
                 keyManager.privateKey,
             )
         sessionManager.addPending(player.uuid, PendingSession(clientPublicKey, challenge))
-        if (expireChallenge) {
-            scheduleAuthChallengeTimeout(player)
-        }
+        scheduleAuthChallengeTimeout(player)
         val challengeB64 = Base64.getEncoder().encodeToString(challenge)
         val sigB64 = Base64.getEncoder().encodeToString(serverSig)
         val data =

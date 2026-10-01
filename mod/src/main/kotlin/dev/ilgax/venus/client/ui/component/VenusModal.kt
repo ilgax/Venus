@@ -3,11 +3,9 @@ package dev.ilgax.venus.client.ui.component
 import dev.ilgax.venus.client.ui.core.Animation
 import dev.ilgax.venus.client.ui.core.Bounds
 import dev.ilgax.venus.client.ui.core.ModalKind
-import dev.ilgax.venus.client.ui.core.ToastKind
 import dev.ilgax.venus.client.ui.core.VenusDimensions
 import dev.ilgax.venus.client.ui.core.VenusModalRequest
 import dev.ilgax.venus.client.ui.core.VenusTheme
-import dev.ilgax.venus.client.ui.core.VenusToastRequest
 import dev.ilgax.venus.client.ui.render.VenusDraw
 import net.minecraft.client.gui.Font
 import net.minecraft.client.gui.GuiGraphics
@@ -122,67 +120,4 @@ class VenusModal(
             VenusDraw.text(g, font, line, bounds.x, bounds.y + i * font.lineHeight, VenusTheme.TEXT_MUTED, false)
         }
     }
-}
-
-/**
- * Toast notification. Stacked bottom-right, bounded lifetime, short entrance
- * animation. Pure expiry logic in [ToastLifecycle] for unit testing.
- */
-class VenusToast(
-    val bounds: Bounds,
-    val request: VenusToastRequest,
-) {
-    private val anim = Animation(VenusDimensions.ANIM_TOAST_MS)
-
-    init {
-        anim.target = 1f
-    }
-
-    val accentColor: Int
-        get() =
-            when (request.kind) {
-                ToastKind.INFO -> VenusTheme.ACCENT
-                ToastKind.SUCCESS -> VenusTheme.SUCCESS
-                ToastKind.WARN -> VenusTheme.WARNING
-                ToastKind.DANGER -> VenusTheme.DANGER
-            }
-
-    fun tick(deltaMs: Float) {
-        anim.tick(deltaMs)
-    }
-
-    fun render(
-        g: GuiGraphics,
-        font: Font,
-    ) {
-        VenusDraw.rect(g, bounds, VenusTheme.WINDOW)
-        VenusDraw.border(g, bounds, accentColor)
-        VenusDraw.rect(g, bounds.x, bounds.y, 2, bounds.height, accentColor)
-        VenusDraw.statusDot(g, bounds.x + 6, bounds.y + 6, accentColor, size = 4)
-        VenusDraw.text(g, font, request.title, bounds.x + 14, bounds.y + 4, VenusTheme.TEXT, false)
-        val msgBounds = Bounds(bounds.x + 14, bounds.y + 4 + font.lineHeight + 2, bounds.width - 18, bounds.height - font.lineHeight - 10)
-        val lines =
-            dev.ilgax.venus.client.ui.render.TextRenderUtil
-                .split(font, request.message, msgBounds.width)
-        lines.take(2).forEachIndexed { i, line ->
-            VenusDraw.text(g, font, line, msgBounds.x, msgBounds.y + i * font.lineHeight, VenusTheme.TEXT_MUTED, false)
-        }
-    }
-}
-
-/**
- * Pure toast lifecycle logic — unit-testable.
- */
-object ToastLifecycle {
-    fun isExpired(
-        toast: VenusToastRequest,
-        nowMs: Long,
-    ): Boolean = nowMs >= toast.expireAtMs
-
-    fun expiryMs(
-        createdAtMs: Long,
-        durationMs: Long,
-    ): Long = createdAtMs + durationMs
-
-    fun sortStack(toasts: List<VenusToastRequest>): List<VenusToastRequest> = toasts.sortedByDescending { it.createdAtMs }
 }

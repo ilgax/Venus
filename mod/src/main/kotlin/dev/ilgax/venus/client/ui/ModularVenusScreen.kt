@@ -338,7 +338,8 @@ class ModularVenusScreen(
         if (modal != null) return if (button == GLFW.GLFW_MOUSE_BUTTON_LEFT) handleModalClick(mouseX, mouseY) else true
         if (button == GLFW.GLFW_MOUSE_BUTTON_LEFT) {
             if (safeMode && resetBounds().contains(mouseX, mouseY)) {
-                services.profiles.activate(UiProfilesFile.FACTORY_PROFILE_ID)
+                // Safe mode must always reach the factory profile, even if persisting the choice fails.
+                runCatching { services.profiles.activate(UiProfilesFile.FACTORY_PROFILE_ID) }
                 minecraft.setScreen(ModularVenusScreen(services, FactoryUiProfile.profile))
                 return true
             }

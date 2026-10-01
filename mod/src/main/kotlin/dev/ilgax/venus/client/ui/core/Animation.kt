@@ -75,26 +75,3 @@ class Animation(
         private const val FRAME_MS = 16.667f
     }
 }
-
-/**
- * Tracks the last [System.nanoTime] snapshot and computes elapsed milliseconds
- * between [deltaMs] calls. Use one instance per screen to feed all animations.
- */
-class FrameTimer {
-    private var lastNanos: Long = System.nanoTime()
-
-    fun deltaMs(): Float {
-        val now = System.nanoTime()
-        val elapsed = (now - lastNanos) / 1_000_000f
-        lastNanos = now
-        return elapsed.coerceAtMost(MAX_DELTA_MS)
-    }
-
-    fun reset() {
-        lastNanos = System.nanoTime()
-    }
-
-    private companion object {
-        const val MAX_DELTA_MS = 100f
-    }
-}

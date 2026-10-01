@@ -25,7 +25,7 @@ class SessionStateTest {
         val stats = StatsPacket(type = "stats", tps = 19.9, mspt = 23.4)
         val response = CmdResponsePacket(type = "cmd_response", command = "say hi", lines = listOf("hi"))
 
-        SessionState.activate()
+        SessionState.markActive()
         SessionState.updateStats(stats)
         SessionState.addCommandResponse(response)
 
@@ -36,7 +36,7 @@ class SessionStateTest {
 
     @Test
     fun `reset clears session data`() {
-        SessionState.activate()
+        SessionState.markActive()
         SessionState.updateStats(StatsPacket(type = "stats", uptime = 30))
         SessionState.updatePlayerList(
             PlayerListPacket(

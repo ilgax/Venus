@@ -103,16 +103,16 @@ class SessionManagerTest {
     }
 
     @Test
-    fun `deactivateByPublicKey removes matching active sessions`() {
+    fun `revokeByPublicKey removes matching active sessions`() {
         val matchingUuid = UUID.randomUUID()
         val otherUuid = UUID.randomUUID()
         val otherKeyPair = KeyPairGenerator.getInstance("Ed25519").generateKeyPair()
         sessionManager.activate(matchingUuid, keyPair.public)
         sessionManager.activate(otherUuid, otherKeyPair.public)
 
-        val removed = sessionManager.deactivateByPublicKey(keyPair.public)
+        val removed = sessionManager.revokeByPublicKey(keyPair.public)
 
-        assertEquals(listOf(matchingUuid), removed)
+        assertEquals(setOf(matchingUuid), removed.active)
         assertFalse(sessionManager.isActive(matchingUuid))
         assertTrue(sessionManager.isActive(otherUuid))
     }

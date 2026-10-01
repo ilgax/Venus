@@ -8,6 +8,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class AuthorizedKeysTest {
@@ -104,27 +105,6 @@ class AuthorizedKeysTest {
     }
 
     @Test
-    fun `remove by base64 returns true and removes key`() {
-        AuthorizedKeys.authorize("removable_key", "user")
-        assertTrue(AuthorizedKeys.remove("removable_key"))
-        assertFalse(AuthorizedKeys.isAuthorized("removable_key"))
-    }
-
-    @Test
-    fun `remove by base64 returns false for unknown key`() {
-        assertFalse(AuthorizedKeys.remove("nonexistent_key"))
-    }
-
-    @Test
-    fun `removeByFingerprint removes correct entry`() {
-        val keyB64 = genKeyB64()
-        AuthorizedKeys.authorize(keyB64, "FingerprintUser")
-        val fp = Handshake.fingerprint(Handshake.decodePublicKey(keyB64))
-        assertTrue(AuthorizedKeys.removeByFingerprint(fp))
-        assertFalse(AuthorizedKeys.isAuthorized(keyB64))
-    }
-
-    @Test
     fun `removeEntryByFingerprint returns removed entry`() {
         val keyB64 = genKeyB64()
         AuthorizedKeys.authorize(keyB64, "FingerprintUser")
@@ -139,9 +119,9 @@ class AuthorizedKeysTest {
     }
 
     @Test
-    fun `removeByFingerprint returns false for unknown fingerprint`() {
+    fun `removeEntryByFingerprint returns null for unknown fingerprint`() {
         AuthorizedKeys.authorize(genKeyB64(), "Someone")
-        assertFalse(AuthorizedKeys.removeByFingerprint("SHA256:nonexistent=="))
+        assertNull(AuthorizedKeys.removeEntryByFingerprint("SHA256:nonexistent=="))
     }
 
     @Test
@@ -149,8 +129,9 @@ class AuthorizedKeysTest {
         val key = genKeyB64()
         AuthorizedKeys.authorize(key, "Stable")
         tempDir.resolve("keys").resolve("authorized_keys.txt.tmp").mkdir()
+        val fingerprint = Handshake.fingerprint(Handshake.decodePublicKey(key))
 
-        assertFailsWith<Exception> { AuthorizedKeys.remove(key) }
+        assertFailsWith<Exception> { AuthorizedKeys.removeEntryByFingerprint(fingerprint) }
 
         assertTrue(AuthorizedKeys.isAuthorized(key))
     }

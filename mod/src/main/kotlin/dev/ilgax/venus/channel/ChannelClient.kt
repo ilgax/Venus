@@ -220,17 +220,7 @@ class ChannelClient(
     }
 
     fun sendStatSubscribe() {
-        val data =
-            json.encodeToString(
-                dev.ilgax.venus.protocol.StatSubscribePacket
-                    .serializer(),
-                dev.ilgax.venus.protocol.StatSubscribePacket(
-                    type = "stat_subscribe",
-                    intervalSeconds = 1,
-                    stats = listOf("tps", "ram", "mspt", "uptime", "players", "server", "cpu"),
-                ),
-            )
-        sendCommand(data)
+        sendCommand(statSubscribeJson(json))
     }
 
     fun sendPlayerListGet() {
@@ -258,10 +248,7 @@ class ChannelClient(
         action: String,
         value: JsonElement? = null,
     ): String {
-        val requestId =
-            UUID
-                .randomUUID()
-                .toString()
+        val requestId = UUID.randomUUID().toString()
         val data =
             json.encodeToString(
                 PlayerActionPacket.serializer(),

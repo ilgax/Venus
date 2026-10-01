@@ -3,6 +3,7 @@ package dev.ilgax.venus.backend
 import dev.ilgax.venus.protocol.MAX_PACKET_SIZE
 import dev.ilgax.venus.protocol.MAX_PLAYERS_PER_LIST
 import dev.ilgax.venus.protocol.PlayerActionPacket
+import dev.ilgax.venus.protocol.PlayerActionResultPacket
 import dev.ilgax.venus.protocol.PlayerDetailGetPacket
 import dev.ilgax.venus.protocol.PlayerListGetPacket
 import dev.ilgax.venus.protocol.PlayerListPacket
@@ -68,9 +69,7 @@ class BackendPlayersHandler(
                 platform.logger.warning("${player.name} requested invalid player uuid: ${packet.uuid}")
                 return
             }
-        platform.players().detail(player, uuid)?.let {
-            platform.sendData(player, json.encodeToString(it))
-        }
+        sendDetailSnapshot(player, uuid)
     }
 
     fun handleAction(
@@ -195,7 +194,7 @@ class BackendPlayersHandler(
         message: String,
     ) {
         val response =
-            dev.ilgax.venus.protocol.PlayerActionResultPacket(
+            PlayerActionResultPacket(
                 type = "player_action_result",
                 requestId = packet.requestId,
                 uuid = packet.uuid,

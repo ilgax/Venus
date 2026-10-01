@@ -25,12 +25,3 @@ enum class ToastKind {
     WARN,
     DANGER,
 }
-
-data class VenusToastRequest(
-    val id: Long,
-    val kind: ToastKind,
-    val title: String,
-    val message: String,
-    val createdAtMs: Long,
-    val expireAtMs: Long,
-)

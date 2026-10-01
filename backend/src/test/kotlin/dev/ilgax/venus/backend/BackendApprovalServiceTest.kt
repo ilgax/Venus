@@ -165,6 +165,59 @@ class BackendApprovalServiceTest {
     }
 
     @Test
+    fun `listAuthorized reports empty key list`() {
+        every { AuthorizedKeys.list() } returns emptyList()
+
+        assertEquals(listOf("No authorized Venus keys."), approvals.listAuthorized())
+    }
+
+    @Test
+    fun `listAuthorized formats fingerprints and claimed names`() {
+        every { AuthorizedKeys.list() } returns
+            listOf(
+                AuthorizedKeys.Entry("key1_b64", "Alice", "SHA256:aaa=="),
+                AuthorizedKeys.Entry("key2_b64", "", "SHA256:bbb=="),
+            )
+
+        assertEquals(
+            listOf("Authorized Venus keys (2):", "  SHA256:aaa==  (claimed: Alice)", "  SHA256:bbb==  (no claimed name)"),
+            approvals.listAuthorized(),
+        )
+    }
+
+    @Test
+    fun `revoke removes key and deactivates its sessions`() {
+        val keyPair = KeyPairGenerator.getInstance("Ed25519").generateKeyPair()
+        val publicKeyBase64 = Base64.getEncoder().encodeToString(keyPair.public.encoded)
+        every { AuthorizedKeys.removeEntryByFingerprint("SHA256:abc==") } returns
+            AuthorizedKeys.Entry(publicKeyBase64, "Alice", "SHA256:abc==")
+        every { sessionManager.revokeByPublicKey(keyPair.public) } returns RevokedSessions(emptySet(), emptySet(), emptySet())
+
+        val result = approvals.revoke("SHA256:abc==", "CONSOLE")
+
+        assertEquals(BackendApprovalResult(true, "Revoked Venus key SHA256:abc==."), result)
+        verify { sessionManager.revokeByPublicKey(keyPair.public) }
+    }
+
+    @Test
+    fun `revoke rejects player names`() {
+        val result = approvals.revoke("Alice", "CONSOLE")
+
+        assertEquals(false, result.success)
+        verify(exactly = 0) { AuthorizedKeys.removeEntryByFingerprint(any()) }
+    }
+
+    @Test
+    fun `revoke reports unknown fingerprint`() {
+        every { AuthorizedKeys.removeEntryByFingerprint("SHA256:none==") } returns null
+
+        assertEquals(
+            BackendApprovalResult(false, "No authorized Venus key found for SHA256:none==."),
+            approvals.revoke("SHA256:none==", "CONSOLE"),
+        )
+    }
+
+    @Test
     fun `denyNextPending returns no pending message`() {
         every { sessionManager.getNextPendingApproval() } returns null
 

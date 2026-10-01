@@ -35,7 +35,6 @@ import java.nio.file.attribute.BasicFileAttributes
 import java.security.MessageDigest
 import java.util.Base64
 import java.util.UUID
-import java.util.WeakHashMap
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
@@ -52,7 +51,7 @@ class BackendFilesHandler(
 ) {
     private val transfers = ConcurrentHashMap<String, ServerTransfer>()
     private val stateLock = Any()
-    private val sessionGenerations = WeakHashMap<UUID, Long>()
+    private val sessionWork = HashMap<UUID, SessionWork>()
     private var reservedUploadBytes = 0L
     private val timeoutTask =
         platform.scheduler.runRepeating(20, 20) {
@@ -276,9 +275,7 @@ class BackendFilesHandler(
     }
 
     fun cleanupPlayer(uuid: UUID) {
-        synchronized(stateLock) {
-            sessionGenerations[uuid] = sessionGenerations.getOrDefault(uuid, 0L) + 1L
-        }
+        synchronized(stateLock) { sessionWork[uuid]?.let { it.generation += 1 } }
         transfers.values.filter { it.player.uuid == uuid }.forEach { cancelTransfer(it, "cancelled", notify = false) }
     }
 
@@ -296,13 +293,21 @@ class BackendFilesHandler(
         player: BackendPlayer,
         action: () -> Unit,
     ) {
-        val generation = synchronized(stateLock) { sessionGenerations.getOrDefault(player.uuid, 0L) }
+        val uuid = player.uuid
+        val generation =
+            synchronized(stateLock) {
+                sessionWork.getOrPut(uuid) { SessionWork() }.also { it.inFlight += 1 }.generation
+            }
         ioExecutor.execute {
-            val mayStart =
+            try {
+                val mayStart = synchronized(stateLock) { sessionWork[uuid]?.generation == generation }
+                if (mayStart) action()
+            } finally {
                 synchronized(stateLock) {
-                    sessionGenerations.getOrDefault(player.uuid, 0L) == generation
+                    val work = sessionWork[uuid]
+                    if (work != null && --work.inFlight == 0) sessionWork.remove(uuid)
                 }
-            if (mayStart) action()
+            }
         }
     }
 
@@ -517,15 +522,10 @@ class BackendFilesHandler(
     private fun resolveRoot(root: BackendFileRoot): Path {
         val configured = Path.of(root.path)
         val resolved =
-            (
-                if (configured.isAbsolute) {
-                    configured
-                } else {
-                    platform.serverDirectory.resolve(
-                        configured,
-                    )
-                }
-            ).toAbsolutePath().normalize()
+            platform.serverDirectory
+                .resolve(configured)
+                .toAbsolutePath()
+                .normalize()
         if (!Files.isDirectory(resolved, LinkOption.NOFOLLOW_LINKS) || Files.isSymbolicLink(resolved)) {
             fail("root_not_found", "File root is unavailable.")
         }
@@ -662,15 +662,12 @@ class BackendFilesHandler(
     ): String = resolveRoot(root).relativize(path.toAbsolutePath().normalize()).joinToString("/")
 
     private fun cleanRelative(path: String): String =
-        Path.of(path.ifBlank { "." }).normalize().joinToString("/").let {
-            if (it ==
-                "."
-            ) {
-                ""
-            } else {
-                it
-            }
-        }
+        Path
+            .of(path.ifBlank { "." })
+            .normalize()
+            .joinToString("/")
+            .takeUnless { it == "." }
+            .orEmpty()
 
     private fun currentSha256(path: Path): String {
         if (!Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS)) fail("conflict", "The original file no longer exists.")
@@ -736,6 +733,12 @@ class BackendFilesHandler(
             null
         }
 
+    /** Tracks queued I/O per player so work queued before a session ended never runs afterwards. */
+    private class SessionWork {
+        var generation = 0L
+        var inFlight = 0
+    }
+
     private sealed class ServerTransfer(
         val id: String,
         val requestId: String,
@@ -743,10 +746,7 @@ class BackendFilesHandler(
     ) {
         val executor: ExecutorService =
             Executors.newSingleThreadExecutor { runnable ->
-                Thread(runnable, "venus-transfer-$id").apply {
-                    isDaemon =
-                        true
-                }
+                Thread(runnable, "venus-transfer-$id").apply { isDaemon = true }
             }
         val closed = AtomicBoolean(false)
 

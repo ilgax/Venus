@@ -4,7 +4,6 @@ import dev.ilgax.venus.client.ui.UiTestFixture
 import dev.ilgax.venus.client.ui.core.Bounds
 import io.mockk.verify
 import net.minecraft.network.chat.Component
-import net.minecraft.resources.Identifier
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -80,18 +79,5 @@ class RenderUtilityTest : UiTestFixture() {
         }
 
         verify(exactly = 2) { graphics.disableScissor() }
-    }
-
-    @Test
-    fun `texture helpers cover full region bounds and nine slice geometry`() {
-        val texture = Identifier.fromNamespaceAndPath("venus", "textures/gui/test.png")
-        TextureRenderer.blit(graphics, texture, 1, 2, 3, 4)
-        TextureRenderer.blitRegion(graphics, texture, 1, 2, 3, 4, 5, 6, 16, 16, 10, 12)
-        TextureRenderer.blitBounds(graphics, texture, bounds)
-        NineSliceRenderer.draw(graphics, texture, Bounds(0, 0, 30, 20), 4, 12)
-        NineSliceRenderer.draw(graphics, texture, Bounds(0, 0, 8, 8), 4, 12)
-
-        assertEquals("venus:textures/gui/icons.png", TextureRenderer.iconsSheet.toString())
-        assertEquals("venus:textures/gui/logo.png", TextureRenderer.logo.toString())
     }
 }

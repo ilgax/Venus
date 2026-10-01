@@ -5,6 +5,7 @@ on:
     branches: [master]
     paths:
       - 'common/**'
+      - 'backend/**'
       - 'mod/**'
       - 'gradle/**'
       - 'build.gradle.kts'
@@ -30,9 +31,6 @@ jobs:
           distribution: 'temurin'
           cache: gradle
 
-      - name: Grant execute permission for gradlew
-        run: chmod +x gradlew
-
       - name: Lint
         run: ./gradlew :mod:ktlintCheck --no-daemon --stacktrace
 
@@ -47,9 +45,6 @@ jobs:
           java-version: '25'
           distribution: 'temurin'
           cache: gradle
-
-      - name: Grant execute permission for gradlew
-        run: chmod +x gradlew
 
       - name: Test
         run: ./gradlew :mod:test --no-daemon --stacktrace
@@ -76,9 +71,6 @@ jobs:
           java-version: '25'
           distribution: 'temurin'
           cache: gradle
-
-      - name: Grant execute permission for gradlew
-        run: chmod +x gradlew
 
       - name: Build
         run: ./gradlew :mod:assemble --no-daemon --stacktrace

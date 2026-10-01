@@ -23,6 +23,9 @@ class BackendLogHandler(
     private val subscribers = ConcurrentHashMap<UUID, Boolean>()
     private val suppressedMarkers = ConcurrentHashMap<UUID, String>()
 
+    // Only touched by flush(), which runs on a single thread.
+    private var carryOver: LogLine? = null
+
     fun handleSubscribe(
         player: BackendPlayer,
         data: String,
@@ -64,7 +67,7 @@ class BackendLogHandler(
                     null
                 }
             }
-        queue.add(LogLine(line, suppressed))
+        queue.add(LogLine(line.take(MAX_LINE_LENGTH), suppressed))
         queueSize.incrementAndGet()
         while (queueSize.get() > MAX_QUEUE_LINES) {
             if (queue.poll() != null) queueSize.decrementAndGet() else break
@@ -78,14 +81,15 @@ class BackendLogHandler(
     ): String = "[${TIME_FORMAT.format(instant)}] [$loggerName] ${LogSanitizer.sanitize(message)}"
 
     fun flush() {
-        if (subscribers.isEmpty() || queue.isEmpty()) return
+        if (subscribers.isEmpty() || (carryOver == null && queue.isEmpty())) return
         val lines = mutableListOf<LogLine>()
-        var drained = 0
-        while (drained < MAX_LINES_PER_PACKET) {
-            val line = queue.poll() ?: break
-            queueSize.decrementAndGet()
-            lines.add(line)
-            drained++
+        while (lines.size < MAX_LINES_PER_PACKET) {
+            val line = carryOver?.also { carryOver = null } ?: pollQueued() ?: break
+            if (lines.isNotEmpty() && !fitsPacket(lines + line)) {
+                carryOver = line
+                break
+            }
+            lines += line
         }
         if (lines.isEmpty()) return
         subscribers.keys.forEach { uuid ->
@@ -100,6 +104,11 @@ class BackendLogHandler(
             }
         }
     }
+
+    private fun pollQueued(): LogLine? = queue.poll()?.also { queueSize.decrementAndGet() }
+
+    private fun fitsPacket(lines: List<LogLine>): Boolean =
+        runCatching { ConsoleLogPacket(type = "console_log", lines = lines.map { it.text }) }.isSuccess
 
     private fun encode(lines: List<String>): String =
         json.encodeToString(
@@ -116,6 +125,9 @@ class BackendLogHandler(
         const val FLUSH_INTERVAL_TICKS = 20L
         private const val MAX_LINES_PER_PACKET = 50
         private const val MAX_QUEUE_LINES = 1000
+
+        // Worst case 3 UTF-8 bytes per char keeps a single line well inside MAX_PACKET_SIZE.
+        private const val MAX_LINE_LENGTH = 4096
         private val TIME_FORMAT: DateTimeFormatter =
             DateTimeFormatter
                 .ofPattern("HH:mm:ss")

@@ -370,18 +370,20 @@ class UiEditorScreen(
                 y,
             ) -> changeShell { it.copy(backgroundOpacity = (it.backgroundOpacity + 0.05f).coerceAtMost(1f)) }
             moduleOptionBounds().contains(x, y) -> cycleModuleOption()
-            duplicateProfileBounds().contains(x, y) -> {
-                val copy = services.profiles.editableCopy(session.draft)
-                services.profiles.saveProfile(copy)
-                minecraft.setScreen(UiEditorScreen(services, copy, serverAddress))
-            }
+            duplicateProfileBounds().contains(x, y) ->
+                persist("Could not duplicate profile") {
+                    val copy = services.profiles.editableCopy(session.draft)
+                    services.profiles.saveProfile(copy)
+                    minecraft.setScreen(UiEditorScreen(services, copy, serverAddress))
+                }
             deleteProfileBounds().contains(x, y) -> {
-                if (session.draft.id != "factory" &&
-                    services.profiles.file.profiles
+                if (services.profiles.file.profiles
                         .any { it.id == session.draft.id }
                 ) {
-                    services.profiles.delete(session.draft.id)
-                    minecraft.setScreen(UiEditorScreen(services, services.profiles.resolve(serverAddress), serverAddress))
+                    persist("Could not delete profile") {
+                        services.profiles.delete(session.draft.id)
+                        minecraft.setScreen(UiEditorScreen(services, services.profiles.resolve(serverAddress), serverAddress))
+                    }
                 } else {
                     status = "Factory Default cannot be deleted"
                 }
@@ -390,9 +392,11 @@ class UiEditorScreen(
                 if (serverAddress == null) {
                     status = "Join a server to assign this profile"
                 } else {
-                    services.profiles.saveProfile(session.draft)
-                    services.profiles.assignCurrentServer(serverAddress, session.draft.id)
-                    status = "Assigned to $serverAddress"
+                    persist("Could not assign profile") {
+                        services.profiles.saveProfile(session.draft)
+                        services.profiles.assignCurrentServer(serverAddress, session.draft.id)
+                        status = "Assigned to $serverAddress"
+                    }
                 }
             }
             else -> return false
@@ -404,8 +408,17 @@ class UiEditorScreen(
 
     private fun apply() {
         session.renameProfile(profileName.value)
-        val applied = session.apply()
-        minecraft.setScreen(ModularVenusScreen(services, applied))
+        persist("Could not save profile") {
+            minecraft.setScreen(ModularVenusScreen(services, session.apply()))
+        }
+    }
+
+    /** Profile persistence can fail (disk errors, profile limit); report it instead of crashing the client. */
+    private fun persist(
+        failure: String,
+        action: () -> Unit,
+    ) {
+        runCatching(action).onFailure { status = "$failure: ${it.message ?: it.javaClass.simpleName}" }
     }
 
     private fun cancel() {

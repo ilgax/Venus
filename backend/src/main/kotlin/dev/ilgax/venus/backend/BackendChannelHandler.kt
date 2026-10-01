@@ -43,7 +43,7 @@ class BackendChannelHandler(
             logger.warning("Oversized packet (${data.size} bytes) from ${player.name} on $channel - ignoring")
             return
         }
-        handleDecoded(channel, player, data.toString(Charsets.UTF_8), data.size)
+        handleDecoded(channel, player, data.toString(Charsets.UTF_8))
     }
 
     fun handle(
@@ -56,21 +56,15 @@ class BackendChannelHandler(
             logger.warning("Oversized packet ($byteSize bytes) from ${player.name} on $channel - ignoring")
             return
         }
-        handleDecoded(channel, player, data, byteSize)
+        handleDecoded(channel, player, data)
     }
 
     private fun handleDecoded(
         channel: String,
         player: BackendPlayer,
         data: String,
-        byteSize: Int,
     ) {
         try {
-            if (byteSize > MAX_PACKET_SIZE) {
-                logger.warning("Oversized packet ($byteSize bytes) from ${player.name} on $channel - ignoring")
-                return
-            }
-
             val incomingChannel = BackendIncomingChannel.fromChannel(channel)
             if (incomingChannel == null) {
                 logger.warning("Received packet on unknown channel: $channel from ${player.name}")

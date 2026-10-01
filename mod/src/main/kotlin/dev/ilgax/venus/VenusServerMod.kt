@@ -1,7 +1,10 @@
 package dev.ilgax.venus
 
+import com.mojang.brigadier.arguments.StringArgumentType
 import dev.ilgax.venus.auth.AuthorizedKeys
 import dev.ilgax.venus.auth.KeyManager
+import dev.ilgax.venus.backend.BackendApprovalResult
+import dev.ilgax.venus.backend.BackendLogHandler
 import dev.ilgax.venus.backend.BackendRuntime
 import dev.ilgax.venus.config.FabricVenusConfig
 import dev.ilgax.venus.log.FabricLogRelay
@@ -37,6 +40,7 @@ class VenusServerMod : DedicatedServerModInitializer {
     private lateinit var runtime: BackendRuntime
     private lateinit var config: FabricVenusConfig
     private lateinit var logRelay: FabricLogRelay
+    private var ticksSinceLogFlush = 0L
 
     override fun onInitializeServer() {
         LOGGER.info("Venus Fabric server entrypoint loaded")
@@ -56,7 +60,7 @@ class VenusServerMod : DedicatedServerModInitializer {
         runtime = BackendRuntime.create(platform, json, keyManager)
         logRelay = FabricLogRelay(runtime.logHandler)
 
-        registerPayloads()
+        VenusPayloads.registerPayloadTypes()
         registerReceivers()
         registerCommands()
         ServerLifecycleEvents.SERVER_STARTED.register { startedServer ->
@@ -69,7 +73,12 @@ class VenusServerMod : DedicatedServerModInitializer {
             runtime.shutdown()
             server = null
         }
-        ServerTickEvents.END_SERVER_TICK.register { logRelay.flush() }
+        ServerTickEvents.END_SERVER_TICK.register {
+            if (++ticksSinceLogFlush >= BackendLogHandler.FLUSH_INTERVAL_TICKS) {
+                ticksSinceLogFlush = 0
+                logRelay.flush()
+            }
+        }
         ServerPlayConnectionEvents.JOIN.register { handler, _, _ ->
             LOGGER.info("Venus player joined: ${handler.player.name.string}; waiting for hello")
         }
@@ -85,13 +94,19 @@ class VenusServerMod : DedicatedServerModInitializer {
                     .literal("venus")
                     .then(Commands.literal("allow").executes { handleAllow(it.source) })
                     .then(Commands.literal("deny").executes { handleDeny(it.source) })
-                    .then(Commands.literal("reload").executes { handleReload(it.source) }),
+                    .then(Commands.literal("reload").executes { handleReload(it.source) })
+                    .then(Commands.literal("list").executes { handleList(it.source) })
+                    .then(
+                        Commands
+                            .literal("revoke")
+                            .then(
+                                Commands
+                                    .argument("fingerprint", StringArgumentType.greedyString())
+                                    .executes { handleRevoke(it.source, StringArgumentType.getString(it, "fingerprint")) },
+                            ),
+                    ),
             )
         }
-    }
-
-    private fun registerPayloads() {
-        VenusPayloads.registerPayloadTypes()
     }
 
     private fun registerReceivers() {
@@ -123,24 +138,35 @@ class VenusServerMod : DedicatedServerModInitializer {
         }
     }
 
-    private fun handleAllow(source: CommandSourceStack): Int {
-        if (!source.isConsole()) {
-            source.sendFailure(Component.literal("This command can only be run from the console."))
-            return 0
-        }
-        val result = runtime.approvals.allowNextPending()
+    private fun handleAllow(source: CommandSourceStack): Int = consoleResult(source) { runtime.approvals.allowNextPending() }
+
+    private fun handleDeny(source: CommandSourceStack): Int = consoleResult(source) { runtime.approvals.denyNextPending() }
+
+    private fun handleRevoke(
+        source: CommandSourceStack,
+        fingerprint: String,
+    ): Int = consoleResult(source) { runtime.approvals.revoke(fingerprint.trim(), source.textName) }
+
+    private fun handleList(source: CommandSourceStack): Int {
+        if (!requireConsole(source)) return 0
+        runtime.approvals.listAuthorized().forEach { source.sendSystemMessage(Component.literal(it)) }
+        return 1
+    }
+
+    private fun consoleResult(
+        source: CommandSourceStack,
+        action: () -> BackendApprovalResult,
+    ): Int {
+        if (!requireConsole(source)) return 0
+        val result = action()
         source.sendSystemMessage(Component.literal(result.message))
         return if (result.success) 1 else 0
     }
 
-    private fun handleDeny(source: CommandSourceStack): Int {
-        if (!source.isConsole()) {
-            source.sendFailure(Component.literal("This command can only be run from the console."))
-            return 0
-        }
-        val result = runtime.approvals.denyNextPending()
-        source.sendSystemMessage(Component.literal(result.message))
-        return if (result.success) 1 else 0
+    private fun requireConsole(source: CommandSourceStack): Boolean {
+        if (source.isConsole()) return true
+        source.sendFailure(Component.literal("This command can only be run from the console."))
+        return false
     }
 
     private fun handleReload(source: CommandSourceStack): Int {

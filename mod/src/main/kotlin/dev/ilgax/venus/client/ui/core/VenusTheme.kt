@@ -37,10 +37,6 @@ object VenusTheme {
     // ---- Accent ----
     var ACCENT = 0xFF2BD9E0.toInt()
         private set
-    var ACCENT_DIM = 0xFF1A8B91.toInt()
-        private set
-    var ACCENT_MUTED = 0xFF147078.toInt()
-        private set
 
     // ---- Text ----
     var TEXT = 0xFFEAF1F8.toInt()
@@ -48,7 +44,6 @@ object VenusTheme {
     var TEXT_MUTED = 0xFF8A99AC.toInt()
         private set
     const val TEXT_DISABLED = 0xFF4C5666.toInt()
-    const val TEXT_ACCENT = 0xFF7BEDF2.toInt()
 
     // ---- Semantic ----
     var SUCCESS = 0xFF3DDC84.toInt()
@@ -60,7 +55,6 @@ object VenusTheme {
     const val DANGER_DIM = 0xFF8A2A33.toInt()
 
     // ---- Scrim/backdrop ----
-    const val SCRIM = 0xAA000000.toInt()
     const val MODAL_SCRIM = 0xB3000000.toInt()
 
     // ---- Console / monospace accents ----
@@ -83,8 +77,6 @@ object VenusTheme {
         BORDER = theme.border
         BORDER_BRIGHT = theme.border
         ACCENT = theme.accent
-        ACCENT_DIM = theme.accent
-        ACCENT_MUTED = theme.accent
         TEXT = theme.text
         TEXT_MUTED = theme.textMuted
         SUCCESS = theme.success
@@ -97,26 +89,17 @@ object VenusTheme {
  * Spacing scale. Small, predictable increments.
  */
 object VenusSpacing {
-    var XS = 4
-        private set
     var SM = 6
         private set
     var MD = 8
         private set
     var LG = 12
         private set
-    var XL = 16
-        private set
-    var XXL = 24
-        private set
 
     internal fun apply(theme: UiTheme) {
-        XS = UiThemeRuntime.scaled(4, theme)
         SM = UiThemeRuntime.scaled(6, theme)
         MD = UiThemeRuntime.scaled(8, theme)
         LG = UiThemeRuntime.scaled(12, theme)
-        XL = UiThemeRuntime.scaled(16, theme)
-        XXL = UiThemeRuntime.scaled(24, theme)
     }
 }
 
@@ -126,79 +109,42 @@ object VenusSpacing {
  */
 object VenusDimensions {
     // Window
-    var TOP_BAR_HEIGHT = 36
-        private set
-    const val TOP_BAR_HEIGHT_COMPACT = 30
-    var SIDEBAR_WIDTH = 128
-        private set
-    const val SIDEBAR_WIDTH_COMPACT = 104
-    const val WINDOW_MARGIN = 12
-    const val WINDOW_MARGIN_COMPACT = 8
     var CONTENT_PADDING = 12
         private set
 
     // Rows & items
     var ROW_HEIGHT = 22
         private set
-    const val ROW_HEIGHT_COMPACT = 18
-    const val ROW_PADDING = 8
 
     // Controls
     var BUTTON_HEIGHT = 20
         private set
     const val INPUT_HEIGHT = 18
-    const val TOGGLE_HEIGHT = 18
-    const val TOGGLE_WIDTH = 32
-    const val SLIDER_HEIGHT = 20
-    const val DROPDOWN_HEIGHT = 20
-
-    // Cards & sections
-    var CARD_PADDING = 10
-        private set
-    const val SECTION_GAP = 10
-    const val SECTION_TITLE_GAP = 6
 
     // Modal
-    const val MODAL_WIDTH = 260
-    const val MODAL_MIN_HEIGHT = 120
     const val MODAL_PADDING = 14
 
     // Icons
     const val ICON_SMALL = 12
-    const val ICON = 16
-    const val ICON_LARGE = 24
 
     // Scrollbar
     const val SCROLLBAR_WIDTH = 6
-    const val SCROLLBAR_HIT_WIDTH = 10
     const val SCROLLBAR_THUMB_MIN = 12
     const val SCROLL_LINES = 3
 
     // Player head
     const val PLAYER_HEAD_SIZE = 16
 
-    // Compact layout thresholds (screen px before GUI scale)
-    const val COMPACT_WIDTH = 900
-    const val COMPACT_HEIGHT = 520
-
     // Bounded histories
-    const val CONSOLE_HISTORY_DEFAULT = 500
-    const val CONSOLE_HISTORY_MAX = 5000
     const val MAX_COMMAND_HISTORY = 50
 
     // Animation durations (ms)
     const val ANIM_HOVER_MS = 120f
-    const val ANIM_TOGGLE_MS = 110f
     const val ANIM_MODAL_MS = 150f
-    const val ANIM_TOAST_MS = 220f
-    const val ANIM_SIDEBAR_MS = 160f
 
     internal fun apply(theme: UiTheme) {
-        TOP_BAR_HEIGHT = theme.topBarHeight
-        SIDEBAR_WIDTH = theme.navigationSize
         CONTENT_PADDING = theme.contentPadding
         ROW_HEIGHT = theme.rowHeight
         BUTTON_HEIGHT = theme.controlHeight
-        CARD_PADDING = theme.cardPadding
     }
 }

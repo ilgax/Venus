@@ -1,43 +1,7 @@
 package dev.ilgax.venus.client.ui.component
 
-import dev.ilgax.venus.client.ui.core.ToastKind
-import dev.ilgax.venus.client.ui.core.VenusToastRequest
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFalse
-import kotlin.test.assertTrue
-
-class ToastLifecycleTest {
-    private fun toast(
-        createdAt: Long,
-        duration: Long,
-    ) = VenusToastRequest(1, ToastKind.INFO, "Title", "Msg", createdAt, createdAt + duration)
-
-    @Test
-    fun `isExpired returns true after expiry`() {
-        val t = toast(1000, 5000)
-        assertTrue(ToastLifecycle.isExpired(t, 7000))
-    }
-
-    @Test
-    fun `isExpired returns false before expiry`() {
-        val t = toast(1000, 5000)
-        assertFalse(ToastLifecycle.isExpired(t, 4000))
-    }
-
-    @Test
-    fun `expiryMs sums createdAt and duration`() {
-        assertEquals(6000, ToastLifecycle.expiryMs(1000, 5000))
-    }
-
-    @Test
-    fun `sortStack orders newest first`() {
-        val t1 = toast(1000, 5000)
-        val t2 = toast(2000, 5000)
-        val sorted = ToastLifecycle.sortStack(listOf(t1, t2))
-        assertTrue(sorted.first().createdAtMs >= sorted.last().createdAtMs)
-    }
-}
 
 class ConsoleLineParserTest {
     @Test

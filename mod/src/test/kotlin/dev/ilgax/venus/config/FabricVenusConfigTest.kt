@@ -1,7 +1,5 @@
 package dev.ilgax.venus.config
 
-import dev.ilgax.venus.backend.BackendConfig
-import dev.ilgax.venus.backend.BackendFileConfig
 import dev.ilgax.venus.backend.BackendFileRoot
 import dev.ilgax.venus.backend.BackendFileRootMode
 import org.junit.Test
@@ -9,7 +7,6 @@ import org.slf4j.Logger
 import kotlin.io.path.createTempDirectory
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
-import kotlin.test.assertTrue
 
 class FabricVenusConfigTest {
     @Test
@@ -57,33 +54,53 @@ class FabricVenusConfigTest {
     }
 
     @Test
-    fun `file roots parse and round trip`() {
+    fun `load clamps values above backend limits instead of failing`() {
         val dataFolder = createTempDirectory("venus-fabric-config").toFile()
-        val config = FabricVenusConfig(dataFolder, logger())
-        config.save(
-            BackendConfig(
-                files =
-                    BackendFileConfig(
-                        roots =
-                            listOf(
-                                BackendFileRoot("configs", "Server Config", "config", BackendFileRootMode.READ_WRITE),
-                                BackendFileRoot("logs", "Logs", "logs", BackendFileRootMode.READ_ONLY),
-                            ),
-                        reservedFreeBytes = 1234,
-                        maxConcurrentTransfers = 3,
-                        idleTimeoutSeconds = 45,
-                    ),
-            ),
+        dataFolder.resolve("config.yml").writeText(
+            """
+            max_users: 5000
+            auth_timeout_seconds: 99999
+            """.trimIndent() + "\n",
+        )
+
+        val loaded = FabricVenusConfig(dataFolder, logger()).load()
+
+        assertEquals(1, loaded.maxUsers)
+        assertEquals(60, loaded.authTimeoutSeconds)
+    }
+
+    @Test
+    fun `file roots parse`() {
+        val dataFolder = createTempDirectory("venus-fabric-config").toFile()
+        dataFolder.resolve("config.yml").writeText(
+            """
+            max_users: 1
+            files:
+              reserved_free_bytes: 1234
+              max_concurrent_transfers: 3
+              idle_timeout_seconds: 45
+              roots:
+                configs:
+                  label: Server Config
+                  path: config
+                  mode: read_write
+                logs:
+                  label: Logs
+                  path: logs
+                  mode: read_only
+                broken:
+                  path: x
+                  mode: delete_everything
+            """.trimIndent() + "\n",
         )
 
         val loaded = FabricVenusConfig(dataFolder, logger()).load().files
 
-        assertEquals(2, loaded.roots.size)
-        assertEquals(BackendFileRootMode.READ_WRITE, loaded.roots.first().mode)
+        assertEquals(listOf("configs", "logs"), loaded.roots.map { it.id })
+        assertEquals(BackendFileRoot("configs", "Server Config", "config", BackendFileRootMode.READ_WRITE), loaded.roots.first())
         assertEquals(1234, loaded.reservedFreeBytes)
         assertEquals(3, loaded.maxConcurrentTransfers)
         assertEquals(45, loaded.idleTimeoutSeconds)
-        assertTrue(dataFolder.resolve("config.yml").readText().contains("files:"))
     }
 
     private fun logger(): Logger = org.slf4j.helpers.NOPLogger.NOP_LOGGER

@@ -24,55 +24,31 @@ class FabricVenusConfig(
             configFile.writeText(defaultConfigContents())
         }
 
-        val values = parse(configFile.readLines())
+        val lines = configFile.readLines()
+        val values = parse(lines)
         current =
             BackendConfig(
                 maxUsers =
-                    positiveOrDefault(
-                        value = values["max_users"]?.toIntOrNull() ?: BackendConfig.DEFAULT_MAX_USERS,
+                    boundedOrDefault(
+                        value = values["max_users"],
                         defaultValue = BackendConfig.DEFAULT_MAX_USERS,
+                        maxValue = BackendConfig.MAX_USERS_LIMIT,
                         key = "max_users",
                     ),
                 authTimeoutSeconds =
-                    positiveOrDefault(
-                        value = values["auth_timeout_seconds"]?.toIntOrNull() ?: BackendConfig.DEFAULT_AUTH_TIMEOUT_SECONDS,
+                    boundedOrDefault(
+                        value = values["auth_timeout_seconds"],
                         defaultValue = BackendConfig.DEFAULT_AUTH_TIMEOUT_SECONDS,
+                        maxValue = BackendConfig.MAX_AUTH_TIMEOUT_LIMIT,
                         key = "auth_timeout_seconds",
                     ),
-                files = parseFileConfig(configFile.readLines()),
+                files = parseFileConfig(lines),
             )
         logger.info(
             "Fabric config loaded - max_users: ${current.maxUsers}, auth_timeout: ${current.authTimeoutSeconds}s",
         )
         return current
     }
-
-    fun save(config: BackendConfig) {
-        dataFolder.mkdirs()
-        current = config
-        File(dataFolder, CONFIG_FILE_NAME).writeText(serialize(config))
-    }
-
-    private fun serialize(config: BackendConfig): String =
-        buildString {
-            appendLine("max_users: ${config.maxUsers}")
-            appendLine("auth_timeout_seconds: ${config.authTimeoutSeconds}")
-            appendLine("files:")
-            appendLine("  reserved_free_bytes: ${config.files.reservedFreeBytes}")
-            appendLine("  max_concurrent_transfers: ${config.files.maxConcurrentTransfers}")
-            appendLine("  idle_timeout_seconds: ${config.files.idleTimeoutSeconds}")
-            if (config.files.roots.isEmpty()) {
-                appendLine("  roots: {}")
-            } else {
-                appendLine("  roots:")
-                config.files.roots.forEach { root ->
-                    appendLine("    ${root.id}:")
-                    appendLine("      label: ${root.label}")
-                    appendLine("      path: ${root.path}")
-                    appendLine("      mode: ${root.mode.name.lowercase()}")
-                }
-            }
-        }
 
     private fun parseFileConfig(lines: List<String>): BackendFileConfig {
         var reserved = BackendFileConfig.DEFAULT_RESERVED_FREE_BYTES
@@ -123,11 +99,17 @@ class FabricVenusConfig(
                     when (values["mode"]?.lowercase()) {
                         "read_write" -> BackendFileRootMode.READ_WRITE
                         "read_only", null -> BackendFileRootMode.READ_ONLY
-                        else -> return@mapNotNull null
+                        else -> {
+                            logger.warn("Invalid Venus file root mode for {}; skipping root.", id)
+                            return@mapNotNull null
+                        }
                     }
-                runCatching {
+                try {
                     BackendFileRoot(id, values["label"] ?: id, values["path"].orEmpty(), mode)
-                }.getOrNull()
+                } catch (e: IllegalArgumentException) {
+                    logger.warn("Invalid Venus file root {}: {}; skipping root.", id, e.message)
+                    null
+                }
             }
         return BackendFileConfig(roots, reserved, concurrent, timeout)
     }
@@ -143,12 +125,14 @@ class FabricVenusConfig(
                 key to value
             }
 
-    private fun positiveOrDefault(
-        value: Int,
+    private fun boundedOrDefault(
+        value: String?,
         defaultValue: Int,
+        maxValue: Int,
         key: String,
     ): Int {
-        if (value >= 1) return value
+        if (value == null) return defaultValue
+        value.toIntOrNull()?.takeIf { it in 1..maxValue }?.let { return it }
         logger.warn("Invalid Fabric Venus config {}={}; using default {}.", key, value, defaultValue)
         return defaultValue
     }

@@ -12,11 +12,6 @@ data class BackendPlayer(
     val name: String,
 )
 
-data class BackendCommandResult(
-    val dispatched: Boolean,
-    val lines: List<String>,
-)
-
 fun interface BackendTask {
     fun cancel()
 }

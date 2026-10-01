@@ -57,30 +57,6 @@ data class Bounds(
 }
 
 /**
- * Mutable builder for row/column layout passes. Not render-thread critical:
- * layout is recomputed in [net.minecraft.client.gui.screens.Screen.init] and on
- * resize, never every frame.
- */
-class LayoutCursor(
-    var x: Int,
-    var y: Int,
-) {
-    fun row(height: Int): Bounds {
-        val b = Bounds(x, y, 0, height)
-        y += height
-        return b
-    }
-
-    fun advance(dx: Int) {
-        x += dx
-    }
-
-    fun newline(dy: Int) {
-        y += dy
-    }
-}
-
-/**
  * Linear interpolation helpers that keep widget animations framerate-independent.
  */
 fun lerp(

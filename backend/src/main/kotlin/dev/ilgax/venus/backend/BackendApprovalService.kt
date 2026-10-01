@@ -69,6 +69,36 @@ class BackendApprovalService(
         }
     }
 
+    fun listAuthorized(): List<String> {
+        val entries = AuthorizedKeys.list()
+        if (entries.isEmpty()) return listOf("No authorized Venus keys.")
+        return listOf("Authorized Venus keys (${entries.size}):") +
+            entries.map { entry ->
+                val claimed = if (entry.comment.isEmpty()) "(no claimed name)" else "(claimed: ${entry.comment})"
+                "  ${entry.fingerprint}  $claimed"
+            }
+    }
+
+    fun revoke(
+        fingerprint: String,
+        actor: String,
+    ): BackendApprovalResult {
+        if (!fingerprint.startsWith("SHA256:")) {
+            return BackendApprovalResult(
+                success = false,
+                message =
+                    "Revocation by name is not supported (names are spoofable in offline mode). " +
+                        "Run 'venus list' to see key fingerprints.",
+            )
+        }
+        val removed =
+            AuthorizedKeys.removeEntryByFingerprint(fingerprint)
+                ?: return BackendApprovalResult(success = false, message = "No authorized Venus key found for $fingerprint.")
+        val deactivated = deactivateSessionsForKey(removed.publicKeyBase64)
+        platform.logger.info("Venus key revoked by $actor: $fingerprint; deactivated $deactivated active session(s)")
+        return BackendApprovalResult(success = true, message = "Revoked Venus key $fingerprint.")
+    }
+
     fun deactivateSessionsForKey(publicKeyBase64: String): Int {
         val publicKey =
             try {

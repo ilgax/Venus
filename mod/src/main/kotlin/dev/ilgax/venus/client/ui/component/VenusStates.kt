@@ -29,43 +29,6 @@ class VenusEmptyState(
 }
 
 /**
- * Loading state — centered "Loading..." with an animated pulse dot.
- */
-class VenusLoadingState(
-    val bounds: Bounds,
-) {
-    var message: String = "Loading..."
-
-    fun render(
-        g: GuiGraphics,
-        font: Font,
-        pulse: Float,
-    ) {
-        val dotSize = (4 + pulse * 4).toInt()
-        val cx = bounds.centerX
-        val cy = bounds.centerY - font.lineHeight - 4
-        VenusDraw.rect(g, cx - dotSize / 2, cy - dotSize / 2, dotSize, dotSize, VenusTheme.ACCENT)
-        VenusDraw.textCentered(g, font, message, bounds, VenusTheme.TEXT_MUTED, false)
-    }
-}
-
-/**
- * Error state — centered danger message.
- */
-class VenusErrorState(
-    val bounds: Bounds,
-) {
-    var message: String = "Failed to load"
-
-    fun render(
-        g: GuiGraphics,
-        font: Font,
-    ) {
-        VenusDraw.textCentered(g, font, message, bounds, VenusTheme.DANGER, false)
-    }
-}
-
-/**
  * Player head placeholder. Renders a colored square derived from the UUID hash
  * until real skin textures are wired. The texture path is prepared so a real
  * head render can drop in without changing call sites.

@@ -10,6 +10,7 @@ import dev.ilgax.venus.client.ui.profile.UiPlacement
 import dev.ilgax.venus.client.ui.profile.UiProfile
 import dev.ilgax.venus.client.ui.profile.UiProfileController
 import dev.ilgax.venus.client.ui.profile.UiProfileValidator
+import dev.ilgax.venus.client.ui.profile.UiProfilesFile
 import java.util.UUID
 
 class UiEditorSession(
@@ -17,7 +18,7 @@ class UiEditorSession(
     private val controller: UiProfileController,
 ) {
     val original: UiProfile = source
-    var draft: UiProfile = if (source.id == "factory") controller.editableCopy(source) else source
+    var draft: UiProfile = if (source.id == UiProfilesFile.FACTORY_PROFILE_ID) controller.editableCopy(source) else source
         private set
 
     private val undo = ArrayDeque<UiProfile>()

@@ -1,7 +1,6 @@
 package dev.ilgax.venus.commands
 
 import dev.ilgax.venus.VenusPlugin
-import dev.ilgax.venus.auth.AuthorizedKeys
 import dev.ilgax.venus.backend.BackendApprovalResult
 import dev.ilgax.venus.backend.BackendApprovalService
 import dev.ilgax.venus.config.VenusConfig
@@ -42,7 +41,6 @@ class VenusCommandTest {
         command = VenusCommand(plugin, approvals, mockk(relaxed = true))
 
         mockkObject(VenusConfig)
-        mockkObject(AuthorizedKeys)
     }
 
     @AfterTest
@@ -183,29 +181,14 @@ class VenusCommandTest {
     }
 
     @Test
-    fun `list from console with no keys shows empty message`() {
+    fun `list from console prints authorized keys`() {
         every { stack.sender } returns consoleSender
-        every { AuthorizedKeys.list() } returns emptyList()
+        every { approvals.listAuthorized() } returns listOf("Authorized Venus keys (1):", "  SHA256:aaa==  (claimed: Alice)")
 
         command.execute(stack, arrayOf("list"))
 
-        verify { consoleSender.sendMessage("No authorized Venus keys.") }
-    }
-
-    @Test
-    fun `list from console with keys shows fingerprints`() {
-        every { stack.sender } returns consoleSender
-        every { AuthorizedKeys.list() } returns
-            listOf(
-                AuthorizedKeys.Entry("key1_b64", "Alice", "SHA256:aaa=="),
-                AuthorizedKeys.Entry("key2_b64", "Bob", "SHA256:bbb=="),
-            )
-
-        command.execute(stack, arrayOf("list"))
-
-        verify { consoleSender.sendMessage("Authorized Venus keys (2):") }
+        verify { consoleSender.sendMessage("Authorized Venus keys (1):") }
         verify { consoleSender.sendMessage("  SHA256:aaa==  (claimed: Alice)") }
-        verify { consoleSender.sendMessage("  SHA256:bbb==  (claimed: Bob)") }
     }
 
     @Test
@@ -218,41 +201,14 @@ class VenusCommandTest {
     }
 
     @Test
-    fun `revoke by fingerprint removes key`() {
+    fun `revoke from console delegates to approvals`() {
         every { stack.sender } returns consoleSender
-        every { AuthorizedKeys.removeEntryByFingerprint("SHA256:abc==") } returns
-            AuthorizedKeys.Entry("key_b64", "Alice", "SHA256:abc==")
-        every { approvals.deactivateSessionsForKey("key_b64") } returns 1
+        every { consoleSender.name } returns "CONSOLE"
+        every { approvals.revoke("SHA256:abc==", "CONSOLE") } returns BackendApprovalResult(true, "Revoked Venus key SHA256:abc==.")
 
         command.execute(stack, arrayOf("revoke", "SHA256:abc=="))
 
         verify { consoleSender.sendMessage("Revoked Venus key SHA256:abc==.") }
-        verify { approvals.deactivateSessionsForKey("key_b64") }
-    }
-
-    @Test
-    fun `revoke by player name is rejected`() {
-        every { stack.sender } returns consoleSender
-
-        command.execute(stack, arrayOf("revoke", "Alice"))
-
-        verify {
-            consoleSender.sendMessage(
-                match<String> {
-                    it.contains("Revocation by name is not supported") && it.contains("spoofable")
-                },
-            )
-        }
-    }
-
-    @Test
-    fun `revoke with unknown fingerprint shows not found`() {
-        every { stack.sender } returns consoleSender
-        every { AuthorizedKeys.removeEntryByFingerprint("SHA256:nonexistent==") } returns null
-
-        command.execute(stack, arrayOf("revoke", "SHA256:nonexistent=="))
-
-        verify { consoleSender.sendMessage("No authorized Venus key found for SHA256:nonexistent==.") }
     }
 
     @Test

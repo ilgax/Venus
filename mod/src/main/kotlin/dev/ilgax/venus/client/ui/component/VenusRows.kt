@@ -65,34 +65,6 @@ class VenusPlayerRow(
 }
 
 /**
- * Event row for the dashboard's recent-events list: timestamp + message.
- */
-class VenusEventRow(
-    val bounds: Bounds,
-    val timestamp: String,
-    val message: String,
-    val color: Int = VenusTheme.TEXT_MUTED,
-) {
-    fun render(
-        g: GuiGraphics,
-        font: Font,
-    ) {
-        val tsW = font.width(timestamp) + VenusSpacing.SM
-        VenusDraw.text(g, font, timestamp, bounds.x, bounds.y + (bounds.height - font.lineHeight) / 2, VenusTheme.CONSOLE_TIMESTAMP, false)
-        VenusDraw.textTruncated(
-            g,
-            font,
-            message,
-            bounds.x + tsW,
-            bounds.y + (bounds.height - font.lineHeight) / 2,
-            bounds.width - tsW,
-            color,
-            false,
-        )
-    }
-}
-
-/**
  * Single console line with semantic coloring by log level. Rendered in a
  * bounded loop — no permanent widget per line.
  */

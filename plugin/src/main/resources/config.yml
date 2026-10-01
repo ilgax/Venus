@@ -1,5 +1,5 @@
 # Venus configuration
-# max_users: maximum number of concurrent active Venus sessions
+# max_users: maximum number of authorized Venus client keys
 max_users: 1
 
 # auth_timeout_seconds: timeout for pending approval requests and auth challenges

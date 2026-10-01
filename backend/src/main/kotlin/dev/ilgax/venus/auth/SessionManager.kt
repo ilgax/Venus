@@ -96,8 +96,6 @@ class SessionManager {
 
     fun isActive(uuid: UUID) = activeSessions.containsKey(uuid)
 
-    fun deactivateByPublicKey(publicKey: PublicKey): List<UUID> = revokeByPublicKey(publicKey).active.toList()
-
     fun revokeByPublicKey(publicKey: PublicKey): RevokedSessions =
         RevokedSessions(
             active = activeSessions.removeMatching { it == publicKey },

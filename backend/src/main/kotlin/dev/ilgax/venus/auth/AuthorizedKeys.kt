@@ -30,11 +30,7 @@ object AuthorizedKeys {
             val trimmed = line.trim()
             if (trimmed.isEmpty()) return@forEach
             val parts = trimmed.split(Regex("\\s+"), limit = 2)
-            val base64 = parts[0]
-            val comment = if (parts.size > 1) parts[1] else ""
-            if (!keys.containsKey(base64)) {
-                keys[base64] = comment
-            }
+            keys.putIfAbsent(parts[0], parts.getOrElse(1) { "" })
         }
     }
 
@@ -64,37 +60,13 @@ object AuthorizedKeys {
     }
 
     @Synchronized
-    fun remove(publicKeyBase64: String): Boolean {
-        val normalized = publicKeyBase64.trim()
-        if (!keys.containsKey(normalized)) return false
-        commit(keys.toMutableMap().apply { remove(normalized) })
-        return true
-    }
-
-    @Synchronized
-    fun removeByFingerprint(fingerprint: String): Boolean = removeEntryByFingerprint(fingerprint) != null
-
-    @Synchronized
     fun removeEntryByFingerprint(fingerprint: String): Entry? {
-        val entry = keys.entries.firstOrNull { computeFingerprint(it.key) == fingerprint } ?: return null
-        val removed =
-            Entry(
-                publicKeyBase64 = entry.key,
-                comment = entry.value,
-                fingerprint = computeFingerprint(entry.key),
-            )
-        commit(keys.toMutableMap().apply { remove(entry.key) })
+        val removed = list().firstOrNull { it.fingerprint == fingerprint } ?: return null
+        commit(keys.toMutableMap().apply { remove(removed.publicKeyBase64) })
         return removed
     }
 
-    fun list(): List<Entry> =
-        keys.entries.map { (base64, comment) ->
-            Entry(
-                publicKeyBase64 = base64,
-                comment = comment,
-                fingerprint = computeFingerprint(base64),
-            )
-        }
+    fun list(): List<Entry> = keys.entries.map { (base64, comment) -> Entry(base64, comment, computeFingerprint(base64)) }
 
     fun count(): Int = keys.size
 

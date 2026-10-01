@@ -92,10 +92,6 @@ object SessionState {
         synchronized(playerListLock) { playerListRequest = null }
     }
 
-    fun activate() {
-        markActive()
-    }
-
     fun setServerInfo(
         address: String?,
         name: String?,
