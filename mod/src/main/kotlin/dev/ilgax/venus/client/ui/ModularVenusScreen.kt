@@ -289,6 +289,7 @@ class ModularVenusScreen(
 
         VenusDraw.shadow(graphics, window, spread = 16, strength = 0.6f * open, radius = radius, offsetY = 6)
         VenusDraw.roundRect(graphics, window, VenusTheme.WINDOW, radius)
+        renderTopBarSurface(graphics, radius)
         renderAmbientGlow(graphics, window, radius)
         VenusDraw.roundOutline(graphics, window, VenusTheme.BORDER, radius)
         renderTopBar(graphics, mouseX, mouseY)
@@ -331,6 +332,17 @@ class ModularVenusScreen(
             VenusDraw.withAlpha(VenusTheme.ACCENT, 0f),
             VenusDraw.withAlpha(VenusTheme.ACCENT, 0.04f * open),
         )
+    }
+
+    /** Top bar fill in the profile's top-bar color, rounded only where it meets the window corners. */
+    private fun renderTopBarSurface(
+        graphics: GuiGraphics,
+        radius: Int,
+    ) {
+        val bar = geometry.topBar
+        if (bar.height <= 0) return
+        VenusDraw.roundRect(graphics, bar, VenusTheme.TOP_BAR, radius)
+        VenusDraw.rect(graphics, bar.x, bar.y + radius, bar.width, bar.height - radius, VenusTheme.TOP_BAR)
     }
 
     /** Soft light pooling from the top edge of the window, plus the gold→rose rim. */
@@ -499,7 +511,7 @@ class ModularVenusScreen(
             val anchor = navigationItemBounds(activeIndex)
             val pos = navHighlight.value.toInt()
             val hb = if (vertical) anchor.moveTo(anchor.x, pos) else anchor.moveTo(pos, anchor.y)
-            VenusDraw.roundRect(graphics, hb, VenusDraw.withAlpha(VenusTheme.ACCENT, 0.10f))
+            VenusDraw.roundRect(graphics, hb, VenusDraw.withAlpha(VenusTheme.ACTIVE, 0.8f))
             VenusDraw.roundOutline(graphics, hb, VenusDraw.withAlpha(VenusTheme.ACCENT, 0.22f))
             if (vertical) {
                 val barH = (hb.height - 10).coerceAtLeast(4)

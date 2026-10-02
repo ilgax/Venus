@@ -203,7 +203,7 @@ class FilesPage(
             val selected = entry.path == selectedPath
             val rb = row.inset(0, 1)
             if (selected) {
-                VenusDraw.roundRect(g, rb, VenusDraw.withAlpha(VenusTheme.ACCENT, 0.12f))
+                VenusDraw.roundRect(g, rb, VenusDraw.withAlpha(VenusTheme.ACTIVE, 0.8f))
                 VenusDraw.roundRect(g, Bounds(rb.x + 1, rb.y + 4, 2, rb.height - 8), VenusTheme.ACCENT, 1)
             } else if (hovered) {
                 VenusDraw.roundRect(g, rb, VenusTheme.HOVER)

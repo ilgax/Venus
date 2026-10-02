@@ -102,7 +102,7 @@ class AuthPage(
             val hovered = rb.contains(mouseX, mouseY)
             val selected = req.id == selectedRequestId
             if (selected) {
-                VenusDraw.roundRect(g, rb, VenusDraw.withAlpha(VenusTheme.ACCENT, 0.12f))
+                VenusDraw.roundRect(g, rb, VenusDraw.withAlpha(VenusTheme.ACTIVE, 0.8f))
             } else if (hovered) {
                 VenusDraw.roundRect(g, rb, VenusTheme.HOVER)
             }

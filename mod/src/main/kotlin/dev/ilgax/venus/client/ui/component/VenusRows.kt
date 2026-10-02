@@ -28,7 +28,7 @@ class VenusPlayerRow(
         showHeads: Boolean = true,
     ) {
         if (selected) {
-            VenusDraw.roundRect(g, bounds, VenusDraw.withAlpha(VenusTheme.ACCENT, 0.12f))
+            VenusDraw.roundRect(g, bounds, VenusDraw.withAlpha(VenusTheme.ACTIVE, 0.8f))
             VenusDraw.roundRect(g, Bounds(bounds.x + 1, bounds.y + 5, 2, bounds.height - 10), VenusTheme.ACCENT, 1)
         } else if (hovered) {
             VenusDraw.roundRect(g, bounds, VenusTheme.HOVER)

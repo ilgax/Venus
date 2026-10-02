@@ -606,6 +606,7 @@ private enum class ThemeToken {
     ACTIVE,
     BORDER,
     ACCENT,
+    ACCENT_2,
     TEXT,
     TEXT_MUTED,
     SUCCESS,
@@ -625,6 +626,7 @@ private enum class ThemeToken {
             ACTIVE -> theme.active
             BORDER -> theme.border
             ACCENT -> theme.accent
+            ACCENT_2 -> theme.accentSecondary
             TEXT -> theme.text
             TEXT_MUTED -> theme.textMuted
             SUCCESS -> theme.success
@@ -647,6 +649,7 @@ private enum class ThemeToken {
             ACTIVE -> theme.copy(active = value)
             BORDER -> theme.copy(border = value)
             ACCENT -> theme.copy(accent = value)
+            ACCENT_2 -> theme.copy(accentSecondary = value)
             TEXT -> theme.copy(text = value)
             TEXT_MUTED -> theme.copy(textMuted = value)
             SUCCESS -> theme.copy(success = value)
