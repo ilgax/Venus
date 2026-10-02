@@ -12,6 +12,7 @@ import dev.ilgax.venus.client.ui.page.VenusPageContract
 import dev.ilgax.venus.client.ui.profile.UiModuleInstance
 import dev.ilgax.venus.client.ui.render.ScissorStack
 import dev.ilgax.venus.client.ui.render.VenusDraw
+import dev.ilgax.venus.client.ui.render.VenusIcons
 import dev.ilgax.venus.protocol.StatsPacket
 import dev.ilgax.venus.state.SessionState
 import net.minecraft.client.gui.Font
@@ -205,9 +206,14 @@ class StatGraphModule(
                 if (latest != null) {
                     val text = formatValue(primary, latest)
                     VenusDraw.textRight(graphics, font, text, right, y, VenusTheme.TEXT)
-                    if (secondary != null && !isPair(primary, secondary)) {
-                        val sec = "${metricLabel(secondary)} ${formatMetric(secondary)}"
-                        VenusDraw.textRight(graphics, font, sec, right - font.width(text) - 10, y, VenusTheme.TEXT_MUTED)
+                    if (secondary != null) {
+                        val sec =
+                            if (isPair(primary, secondary)) {
+                                "of ${formatMetric(secondary)}"
+                            } else {
+                                "${metricLabel(secondary)} ${formatMetric(secondary)}"
+                            }
+                        VenusDraw.textRight(graphics, font, sec, right - font.width(text) - 6, y, VenusTheme.TEXT_MUTED)
                     }
                 }
             }
@@ -225,23 +231,34 @@ class StatGraphModule(
             }
         val (lo, hi) = range(primary, samples, ceiling)
         val span = (hi - lo).takeIf { it > 1e-6 } ?: 1.0
-        val chart = Bounds(inner.x, inner.y + 2, inner.width, inner.height - 2)
 
-        // Guides
-        for (i in 0..2) {
-            val gy = chart.y + chart.height * i / 2
-            VenusDraw.hSeparator(
-                graphics,
-                chart.x,
-                gy.coerceAtMost(chart.bottom - 1),
-                chart.width,
-                VenusDraw.withAlpha(VenusTheme.BORDER, 0.7f),
-            )
+        // Footer: min / avg / max of the visible window.
+        val footerH = font.lineHeight + 5
+        val footerY = inner.bottom - font.lineHeight + 1
+        var fx = inner.x
+        for ((label, value) in listOf("min" to samples.min(), "avg" to samples.average(), "max" to samples.max())) {
+            VenusDraw.text(graphics, font, label, fx, footerY, VenusTheme.TEXT_DISABLED)
+            fx += font.width(label) + 4
+            val v = formatValue(primary, value)
+            VenusDraw.text(graphics, font, v, fx, footerY, VenusTheme.TEXT_MUTED)
+            fx += font.width(v) + 12
+        }
+        VenusDraw.textRight(graphics, font, "${samples.size} samples", inner.right, footerY, VenusTheme.TEXT_DISABLED)
+
+        // Y-axis labels in a left gutter sized to the widest label.
+        val ticks = listOf(hi, (hi + lo) / 2, lo).map { formatValue(primary, it) }
+        val gutter = ticks.maxOf { font.width(it) } + 6
+        val chart = Bounds(inner.x + gutter, inner.y + 4, inner.width - gutter, inner.height - 4 - footerH - 2)
+
+        fun yFor(v: Double): Float = chart.bottom - 1 - (((v - lo) / span) * (chart.height - 1)).toFloat()
+
+        ticks.forEachIndexed { i, label ->
+            val gy = (chart.y + (chart.height - 1) * i / 2).coerceAtMost(chart.bottom - 1)
+            VenusDraw.hSeparator(graphics, chart.x, gy, chart.width, VenusDraw.withAlpha(VenusTheme.BORDER, if (i == 2) 1f else 0.6f))
+            VenusDraw.textRight(graphics, font, label, chart.x - 6, gy - font.lineHeight / 2 + 1, VenusTheme.TEXT_DISABLED)
         }
 
-        fun yFor(v: Double): Float = chart.bottom - 1 - (((v - lo) / span) * (chart.height - 2)).toFloat()
-
-        if (ceiling != null) {
+        if (ceiling != null && ceiling in lo..hi) {
             val cy = yFor(ceiling).roundToInt().coerceIn(chart.y, chart.bottom - 1)
             var dx = 0
             while (dx < chart.width) {
@@ -329,17 +346,21 @@ class StatGraphModule(
         return yFor(samples[i]) + (yFor(samples[i + 1]) - yFor(samples[i])) * s
     }
 
+    /** Fit the axis to the data (with breathing room) instead of anchoring at zero. */
     private fun range(
         metric: String?,
         samples: List<Double>,
         ceiling: Double?,
     ): Pair<Double, Double> {
-        if (metric == "tps") return (samples.min() - 2.0).coerceIn(0.0, 15.0) to maxOf(20.0, samples.max()) + 0.5
-        if (ceiling != null) return 0.0 to maxOf(ceiling, samples.max()) * 1.04
-        val min = samples.min()
-        val max = samples.max()
-        val pad = ((max - min) * 0.15).coerceAtLeast(0.5)
-        return (min - pad).coerceAtLeast(0.0) to max + pad
+        var min = samples.min()
+        var max = samples.max()
+        // Pull in the capacity/target line only when the data is already close to it.
+        if (ceiling != null && ceiling >= max && ceiling - max <= (max - min).coerceAtLeast(max * 0.05) * 0.6) max = ceiling
+        if (metric == "tps") min = min.coerceAtMost(max - 2.0)
+        val pad = ((max - min) * 0.12).coerceAtLeast(maxOf(0.25, max * 0.01))
+        min = (min - pad).coerceAtLeast(0.0)
+        max += pad
+        return min to max
     }
 }
 
@@ -371,10 +392,13 @@ class OnlinePlayersModule(
             VenusDraw.textCentered(graphics, font, "Nobody online yet", inner, VenusTheme.TEXT_MUTED, false)
             return
         }
+        val maxSlots = SessionState.latestStats?.maxPlayers ?: SessionState.latestPlayerList?.maxPlayers
+        val footerH = if (maxSlots != null && maxSlots > 0) font.lineHeight + 10 else 0
+        val list = inner.shrink(bottom = footerH)
         val rowH = 18
-        val rows = (inner.height / rowH).coerceAtLeast(1).coerceAtMost(instance.settings.maxRows.coerceIn(1, 32))
+        val rows = (list.height / rowH).coerceAtLeast(1).coerceAtMost(instance.settings.maxRows.coerceIn(1, 32))
         players.take(rows).forEachIndexed { index, player ->
-            val row = Bounds(inner.x - 4, inner.y + index * rowH, inner.width + 8, rowH - 2)
+            val row = Bounds(list.x - 4, list.y + index * rowH, list.width + 8, rowH - 2)
             if (row.contains(mouseX, mouseY)) VenusDraw.roundRect(graphics, row, VenusTheme.HOVER)
             VenusPlayerHead(row.x + 4, row.centerY - 6, player.uuid, 12).render(graphics, instance.settings.showPlayerHeads)
             VenusDraw.textTruncated(
@@ -400,7 +424,20 @@ class OnlinePlayersModule(
         }
         val hidden = players.size - rows
         if (hidden > 0) {
-            VenusDraw.text(graphics, font, "+$hidden more", inner.x, inner.y + rows * rowH, VenusTheme.TEXT_MUTED)
+            VenusDraw.text(graphics, font, "+$hidden more", list.x, list.y + rows * rowH + 2, VenusTheme.TEXT_MUTED)
+        }
+        if (maxSlots != null && maxSlots > 0) {
+            val fy = inner.bottom - font.lineHeight + 1
+            VenusDraw.fadedSeparator(graphics, inner.x, fy - 7, inner.width)
+            VenusDraw.text(graphics, font, "Slots", inner.x, fy, VenusTheme.TEXT_DISABLED)
+            val count = "${players.size} / $maxSlots"
+            VenusDraw.textRight(graphics, font, count, inner.right, fy, VenusTheme.TEXT_MUTED)
+            val barX = inner.x + font.width("Slots") + 8
+            VenusDraw.gradientProgress(
+                graphics,
+                Bounds(barX, fy + font.lineHeight / 2 - 2, inner.right - font.width(count) - 8 - barX, 2),
+                players.size.toFloat() / maxSlots,
+            )
         }
     }
 }
@@ -416,36 +453,102 @@ class ActiveTransfersModule(
         partialTick: Float,
     ) {
         val transfers = SessionState.activeFileTransfers
-        val inner = surface(graphics, font, mouseX, mouseY)
+        val running = transfers.count { it.status == "running" }
+        val rowH = font.lineHeight * 2 + 12
+        val inner =
+            surface(graphics, font, mouseX, mouseY) { right, y ->
+                val bodyH = bounds.height - (instance.style.padding ?: CARD_PADDING) * 2 - font.lineHeight - 6
+                val hidden = transfers.size - (bodyH / rowH).coerceIn(1, 8)
+                if (running > 0 || hidden > 0) {
+                    val label =
+                        listOfNotNull(
+                            running
+                                .takeIf {
+                                    it > 0
+                                }?.let { "$it active" },
+                            hidden.takeIf { it > 0 }?.let { "+$it" },
+                        ).joinToString(" \u00B7 ")
+                    val w = VenusDraw.chipWidth(font, label)
+                    VenusDraw.chip(graphics, font, label, right - w, y - 3, VenusTheme.ACCENT)
+                }
+            }
         if (transfers.isEmpty()) {
-            VenusDraw.textCentered(graphics, font, "No transfers in flight", inner, VenusTheme.TEXT_MUTED, false)
+            renderIdle(graphics, font, inner)
             return
         }
-        val rowH = font.lineHeight + 10
-        transfers.take((inner.height / rowH).coerceIn(1, 8)).forEachIndexed { index, transfer ->
+        val rows = (inner.height / rowH).coerceIn(1, 8)
+        transfers.take(rows).forEachIndexed { index, transfer ->
             val y = inner.y + index * rowH
             val upload = transfer.direction.equals("upload", ignoreCase = true)
-            val arrowColor = if (upload) VenusTheme.ACCENT else VenusTheme.ACCENT_2
-            VenusDraw.text(graphics, font, if (upload) "↑" else "↓", inner.x, y, arrowColor)
+            val failed = transfer.status == "failed" || transfer.status == "cancelled"
+            val tint =
+                if (failed) {
+                    VenusTheme.DANGER
+                } else if (upload) {
+                    VenusTheme.ACCENT
+                } else {
+                    VenusTheme.ACCENT_2
+                }
+            VenusDraw.disc(graphics, inner.x + 6, y + font.lineHeight / 2, 6, VenusDraw.withAlpha(tint, 0.16f))
+            VenusDraw.textCenteredX(graphics, font, if (upload) "\u2191" else "\u2193", inner.x + 6, y, tint)
             val pct =
                 if (transfer.totalBytes > 0) {
                     (transfer.transferredBytes * 100 / transfer.totalBytes).coerceIn(0, 100).toInt()
                 } else {
                     null
                 }
-            val right = pct?.let { "$it%" } ?: transfer.status
-            VenusDraw.textRight(graphics, font, right, inner.right, y, VenusTheme.TEXT_MUTED)
-            VenusDraw.textTruncated(graphics, font, transfer.path, inner.x + 10, y, inner.width - 16 - font.width(right), VenusTheme.TEXT)
-            val barColor = if (transfer.status == "failed" || transfer.status == "cancelled") VenusTheme.DANGER else null
-            val bar = Bounds(inner.x + 10, y + font.lineHeight + 3, inner.width - 10, 2)
-            if (barColor != null) {
-                VenusDraw.progressBar(graphics, bar, (pct ?: 0) / 100f, barColor)
+            val status = if (failed || transfer.status != "running") transfer.status else pct?.let { "$it%" } ?: ""
+            VenusDraw.textRight(graphics, font, status, inner.right, y, if (failed) VenusTheme.DANGER else VenusTheme.TEXT)
+            val textX = inner.x + 18
+            VenusDraw.textTruncated(graphics, font, transfer.path, textX, y, inner.right - textX - font.width(status) - 8, VenusTheme.TEXT)
+            val lineY = y + font.lineHeight + 3
+            val done = "${bytes(transfer.transferredBytes)} of ${bytes(transfer.totalBytes)}"
+            VenusDraw.text(graphics, font, done, textX, lineY, VenusTheme.TEXT_DISABLED)
+            if (transfer.status == "running") {
+                VenusDraw.textRight(graphics, font, "${bytes(transfer.bytesPerSecond)}/s", inner.right, lineY, VenusTheme.TEXT_MUTED)
+            }
+            val bar = Bounds(textX, lineY + font.lineHeight + 2, inner.right - textX, 2)
+            if (failed) {
+                VenusDraw.progressBar(graphics, bar, (pct ?: 0) / 100f, VenusTheme.DANGER)
             } else {
                 VenusDraw.gradientProgress(graphics, bar, (pct ?: 0) / 100f)
             }
         }
     }
+
+    /** Compact idle state: a quiet glyph and a hint, sized for a short card. */
+    private fun renderIdle(
+        graphics: GuiGraphics,
+        font: Font,
+        inner: Bounds,
+    ) {
+        val twoLines = inner.height >= font.lineHeight * 2 + 4
+        val blockH = if (twoLines) font.lineHeight * 2 + 3 else font.lineHeight
+        val y = inner.centerY - blockH / 2
+        VenusDraw.disc(graphics, inner.x + 9, inner.centerY, 9, VenusDraw.withAlpha(VenusTheme.ACCENT, 0.08f))
+        VenusIcons.draw(graphics, "files", inner.x + 5, inner.centerY - VenusIcons.SIZE / 2, VenusDraw.withAlpha(VenusTheme.ACCENT, 0.7f))
+        VenusDraw.text(graphics, font, "No active transfers", inner.x + 26, y + 1, VenusTheme.TEXT_MUTED)
+        if (twoLines) {
+            VenusDraw.textTruncated(
+                graphics,
+                font,
+                "Uploads and downloads show up here",
+                inner.x + 26,
+                y + font.lineHeight + 4,
+                inner.width - 26,
+                VenusTheme.TEXT_DISABLED,
+            )
+        }
+    }
 }
+
+private fun bytes(value: Long): String =
+    when {
+        value >= 1_073_741_824 -> String.format("%.1f GiB", value / 1_073_741_824.0)
+        value >= 1_048_576 -> String.format("%.1f MiB", value / 1_048_576.0)
+        value >= 1024 -> String.format("%.0f KiB", value / 1024.0)
+        else -> "$value B"
+    }
 
 class PageWorkflowModule(
     instance: UiModuleInstance,
