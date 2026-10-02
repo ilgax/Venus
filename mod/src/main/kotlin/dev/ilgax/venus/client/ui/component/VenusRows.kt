@@ -27,40 +27,58 @@ class VenusPlayerRow(
         selected: Boolean,
         showHeads: Boolean = true,
     ) {
-        val bg =
-            when {
-                selected -> VenusTheme.ACTIVE
-                hovered -> VenusTheme.HOVER
-                else -> VenusTheme.SURFACE
-            }
-        VenusDraw.rect(g, bounds, bg)
+        if (selected) {
+            VenusDraw.roundRect(g, bounds, VenusDraw.withAlpha(VenusTheme.ACCENT, 0.12f))
+            VenusDraw.roundRect(g, Bounds(bounds.x + 1, bounds.y + 5, 2, bounds.height - 10), VenusTheme.ACCENT, 1)
+        } else if (hovered) {
+            VenusDraw.roundRect(g, bounds, VenusTheme.HOVER)
+        }
 
-        val head = VenusPlayerHead(bounds.x + 4, bounds.y + (bounds.height - VenusDimensions.PLAYER_HEAD_SIZE) / 2, uuid)
+        val headSize = VenusDimensions.PLAYER_HEAD_SIZE
+        val head = VenusPlayerHead(bounds.x + 8, bounds.y + (bounds.height - headSize) / 2, uuid)
         head.render(g, showHeads)
 
-        val nameX = bounds.x + VenusDimensions.PLAYER_HEAD_SIZE + 10
+        val nameX = bounds.x + headSize + 16
+        val textY = bounds.y + (bounds.height - font.lineHeight) / 2 + 1
         val nameColor = if (online) VenusTheme.TEXT else VenusTheme.TEXT_MUTED
-        VenusDraw.textTruncated(
-            g,
-            font,
-            name,
-            nameX,
-            bounds.y + (bounds.height - font.lineHeight) / 2,
-            bounds.width - (nameX - bounds.x) - 16,
-            nameColor,
-            false,
-        )
+        val statusLabel = if (online) "Online" else "Offline"
+        val statusW = font.width(statusLabel) + 14
+        val opW = if (operator) VenusDraw.chipWidth(font, "OP") + 6 else 0
+        val drawn =
+            VenusDraw.textTruncated(
+                g,
+                font,
+                name,
+                nameX,
+                textY,
+                bounds.width - (nameX - bounds.x) - statusW - opW - 12,
+                nameColor,
+                false,
+            )
 
         if (operator) {
-            val opX = nameX + font.width(name) + 6
-            VenusDraw.rect(g, opX, bounds.y + 4, 8, 8, VenusTheme.WARNING)
+            VenusDraw.chip(
+                g,
+                font,
+                "OP",
+                nameX + font.width(drawn) + 6,
+                bounds.centerY - (font.lineHeight + 3) / 2,
+                VenusTheme.ACCENT,
+                font.lineHeight + 3,
+            )
         }
 
-        if (online) {
-            val dotX = bounds.right - 10
-            val dotY = bounds.y + (bounds.height - 6) / 2
-            VenusDraw.statusDot(g, dotX, dotY, VenusTheme.SUCCESS)
-        }
+        val statusColor = if (online) VenusTheme.SUCCESS else VenusTheme.TEXT_DISABLED
+        VenusDraw.textRight(
+            g,
+            font,
+            statusLabel,
+            bounds.right - 8,
+            textY,
+            if (online) VenusTheme.TEXT_MUTED else VenusTheme.TEXT_DISABLED,
+            false,
+        )
+        VenusDraw.statusDot(g, bounds.right - statusW - 2, bounds.centerY - 2, statusColor, 5)
     }
 }
 
@@ -82,14 +100,26 @@ class VenusConsoleLine(
         selected: Boolean = false,
     ) {
         if (selected) {
-            VenusDraw.rect(g, bounds, VenusTheme.ACTIVE)
+            VenusDraw.rect(g, bounds, VenusDraw.withAlpha(VenusTheme.ACCENT, 0.12f))
         }
         val textColor = if (level.isNotEmpty()) levelColor(level) else VenusTheme.CONSOLE_DEFAULT
+        val severity = level.uppercase()
+        if (severity == "WARN" || severity == "WARNING" || severity == "ERROR" || severity == "SEVERE") {
+            VenusDraw.rect(g, bounds.x, bounds.y, 2, bounds.height - 1, textColor)
+            VenusDraw.hGradient(
+                g,
+                Bounds(bounds.x + 2, bounds.y, (bounds.width / 2).coerceAtLeast(1), bounds.height - 1),
+                VenusDraw.withAlpha(textColor, 0.10f),
+                VenusDraw.withAlpha(textColor, 0f),
+                step = 4,
+            )
+        }
 
-        var x = bounds.x
+        var x = bounds.x + 6
+        val textY = bounds.y + 1
         if (timestamp.isNotEmpty()) {
-            VenusDraw.text(g, font, "[$timestamp]", x, bounds.y, VenusTheme.CONSOLE_TIMESTAMP, false)
-            x += font.width("[$timestamp]") + VenusSpacing.SM
+            VenusDraw.text(g, font, timestamp, x, textY, VenusTheme.CONSOLE_TIMESTAMP, false)
+            x += font.width(timestamp) + VenusSpacing.MD
         }
         if (logger.isNotEmpty()) {
             val simplified = ConsoleLineParser.simplifyLoggerName(logger)
@@ -99,11 +129,12 @@ class VenusConsoleLine(
                 } else {
                     "[$simplified]"
                 }
-            VenusDraw.text(g, font, sourceLabel, x, bounds.y, VenusTheme.TEXT_MUTED, false)
+            VenusDraw.text(g, font, sourceLabel, x, textY, VenusTheme.TEXT_DISABLED, false)
             x += font.width(sourceLabel) + VenusSpacing.SM
-            VenusDraw.textTruncated(g, font, message, x, bounds.y, bounds.right - x, textColor, false)
+            val body = message.removePrefix(":").trimStart()
+            VenusDraw.textTruncated(g, font, body, x, textY, bounds.right - x, textColor, false)
         } else {
-            VenusDraw.textTruncated(g, font, text, x, bounds.y, bounds.right - x, textColor, false)
+            VenusDraw.textTruncated(g, font, text, x, textY, bounds.right - x, textColor, false)
         }
     }
 

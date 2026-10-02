@@ -49,7 +49,7 @@ class FilesPageBehaviorTest : UiTestFixture() {
         assertTrue(page.mouseScrolled(20.0, 80.0, 0.0, -1.0))
         assertFalse(page.mouseScrolled(0.0, 0.0, 0.0, -1.0))
 
-        assertTrue(page.mouseClicked(20.0, 62.0, 0))
+        assertTrue(page.mouseClicked(20.0, 70.0, 0))
         assertEquals("notes.txt", page.currentUiState().selectedPath)
         assertTrue(page.currentUiState().selectedEditable)
         assertTrue(page.mouseClicked(700.0, 465.0, 0))
@@ -67,7 +67,7 @@ class FilesPageBehaviorTest : UiTestFixture() {
             ),
         )
         page.render(graphics, font, 0, 0, 0f)
-        assertTrue(page.mouseClicked(20.0, 62.0, 0))
+        assertTrue(page.mouseClicked(20.0, 70.0, 0))
         assertTrue(page.mouseClicked(20.0, 465.0, 0))
         assertEquals("world", page.currentUiState().currentPath)
         assertEquals(Triple("r1", "world", 0), harness.listRequests.last().second)
@@ -84,7 +84,7 @@ class FilesPageBehaviorTest : UiTestFixture() {
         val page = readyPage(harness)
         val widgets = page.widgets()
 
-        assertTrue(page.mouseClicked(20.0, 62.0, 0))
+        assertTrue(page.mouseClicked(20.0, 70.0, 0))
         (widgets[2] as net.minecraft.client.gui.components.EditBox).setValue("missing-local.txt")
 
         assertTrue(page.mouseClicked(210.0, 465.0, 0))

@@ -15,7 +15,7 @@ class ScrollbarMathTest {
     fun `metrics derive track and proportional thumb geometry`() {
         val metrics = ScrollbarMath.metrics(Bounds(10, 20, 100, 108), totalItems = 20, visibleItems = 5)
 
-        assertEquals(102, metrics?.x)
+        assertEquals(104, metrics?.x)
         assertEquals(24, metrics?.trackY)
         assertEquals(100, metrics?.trackHeight)
         assertEquals(25, metrics?.thumbHeight)
@@ -26,8 +26,8 @@ class ScrollbarMathTest {
     fun `metrics enforce minimum thumb height`() {
         val metrics = ScrollbarMath.metrics(Bounds(0, 0, 20, 108), totalItems = 1000, visibleItems = 1)
 
-        assertEquals(12, metrics?.thumbHeight)
-        assertEquals(88, metrics?.maxThumbTravel)
+        assertEquals(14, metrics?.thumbHeight)
+        assertEquals(86, metrics?.maxThumbTravel)
     }
 
     @Test

@@ -4,6 +4,7 @@ import dev.ilgax.venus.client.ui.component.VenusEmptyState
 import dev.ilgax.venus.client.ui.component.VenusPlayerHead
 import dev.ilgax.venus.client.ui.component.VenusStatusIndicator
 import dev.ilgax.venus.client.ui.core.Bounds
+import dev.ilgax.venus.client.ui.core.Motion
 import dev.ilgax.venus.client.ui.core.VenusDimensions
 import dev.ilgax.venus.client.ui.core.VenusSpacing
 import dev.ilgax.venus.client.ui.core.VenusTheme
@@ -80,14 +81,17 @@ class AuthPage(
         mouseX: Int,
         mouseY: Int,
     ) {
-        VenusDraw.rect(g, bounds, VenusTheme.SURFACE)
-        VenusDraw.border(g, bounds, VenusTheme.BORDER)
-        VenusDraw.text(g, font, "Pending Requests", bounds.x + 8, bounds.y + 6, VenusTheme.TEXT_MUTED, false)
-        VenusDraw.hSeparator(g, bounds.x + 8, bounds.y + 6 + font.lineHeight + 2, bounds.width - 16, VenusTheme.BORDER)
+        VenusDraw.glassCard(g, bounds, VenusTheme.SURFACE, VenusTheme.BORDER)
+        VenusDraw.eyebrow(g, font, "Pending Requests", bounds.x + 10, bounds.y + 9, VenusTheme.TEXT_MUTED)
+        val count = pendingRequests.size.toString()
+        VenusDraw.chip(g, font, count, bounds.right - 10 - VenusDraw.chipWidth(font, count), bounds.y + 6, VenusTheme.TEXT_MUTED)
+        VenusDraw.fadedSeparator(g, bounds.x + 8, bounds.y + 24, bounds.width - 16)
 
         if (pendingRequests.isEmpty()) {
             VenusEmptyState(Bounds(bounds.x, bounds.y + 30, bounds.width, bounds.height - 30)).run {
+                icon = "access"
                 message = "No pending requests"
+                subtext = "New access requests will appear here"
                 render(g, font)
             }
             return
@@ -97,17 +101,11 @@ class AuthPage(
             val rb = Bounds(bounds.x + 4, bounds.y + 30 + i * rowH, bounds.width - 8, rowH)
             val hovered = rb.contains(mouseX, mouseY)
             val selected = req.id == selectedRequestId
-            VenusDraw.rect(
-                g,
-                rb,
-                if (selected) {
-                    VenusTheme.ACTIVE
-                } else if (hovered) {
-                    VenusTheme.HOVER
-                } else {
-                    VenusTheme.SURFACE
-                },
-            )
+            if (selected) {
+                VenusDraw.roundRect(g, rb, VenusDraw.withAlpha(VenusTheme.ACCENT, 0.12f))
+            } else if (hovered) {
+                VenusDraw.roundRect(g, rb, VenusTheme.HOVER)
+            }
             VenusPlayerHead(rb.x + 4, rb.y + (rb.height - 12) / 2, req.playerUuid, 12).render(g)
             VenusDraw.textTruncated(
                 g,
@@ -130,10 +128,9 @@ class AuthPage(
         mouseX: Int,
         mouseY: Int,
     ) {
-        VenusDraw.rect(g, bounds, VenusTheme.SURFACE)
-        VenusDraw.border(g, bounds, VenusTheme.BORDER)
-        VenusDraw.text(g, font, "Details", bounds.x + 8, bounds.y + 6, VenusTheme.TEXT_MUTED, false)
-        VenusDraw.hSeparator(g, bounds.x + 8, bounds.y + 6 + font.lineHeight + 2, bounds.width - 16, VenusTheme.BORDER)
+        VenusDraw.glassCard(g, bounds, VenusTheme.SURFACE, VenusTheme.BORDER)
+        VenusDraw.eyebrow(g, font, "Details", bounds.x + 10, bounds.y + 9, VenusTheme.TEXT_MUTED)
+        VenusDraw.fadedSeparator(g, bounds.x + 8, bounds.y + 24, bounds.width - 16)
 
         val req = pendingRequests.find { it.id == selectedRequestId }
         if (req == null) {
@@ -181,11 +178,8 @@ class AuthPage(
         font: Font,
         bounds: Bounds,
     ) {
-        var y = bounds.y + 30
-        val lineH = font.lineHeight + 4
-        VenusDraw.text(g, font, "Current Session", bounds.x + 12, y, VenusTheme.TEXT, false)
-        y += lineH
-
+        var y = bounds.y + 36
+        val x = bounds.x + 12
         val state = SessionState.handshakeState
         val (label, color) =
             when (state) {
@@ -193,14 +187,22 @@ class AuthPage(
                 SessionState.HandshakeState.EXPECTING_READY -> "Authenticating" to VenusTheme.WARNING
                 SessionState.HandshakeState.IDLE -> "Idle" to VenusTheme.TEXT_MUTED
             }
-        VenusStatusIndicator(bounds.x + 12, y, label, color).render(g, font)
-        y += lineH + 4
+        // Status medallion
+        val pulse = if (state == SessionState.HandshakeState.IDLE) 0f else Motion.phase(2000f)
+        VenusDraw.disc(g, x + 12, y + 12, 12, VenusDraw.withAlpha(color, 0.10f))
+        VenusDraw.pulseDot(g, x + 12, y + 12, color, pulse, 4)
+        VenusDraw.text(g, font, "Current Session", x + 32, y + 2, VenusTheme.TEXT_MUTED, false)
+        VenusDraw.text(g, font, label, x + 32, y + 4 + font.lineHeight, color, false)
+        y += 36
 
-        VenusDraw.text(g, font, "Recent History", bounds.x + 12, y, VenusTheme.TEXT_MUTED, false)
-        y += lineH
+        VenusDraw.eyebrow(g, font, "Recent History", x, y, VenusTheme.TEXT_DISABLED)
+        y += font.lineHeight + 8
         recentHistory.forEach { line ->
-            VenusDraw.textTruncated(g, font, line, bounds.x + 12, y, bounds.width - 24, VenusTheme.TEXT_MUTED, false)
-            y += lineH
+            // Timeline node
+            VenusDraw.disc(g, x + 3, y + font.lineHeight / 2, 3, VenusDraw.withAlpha(color, 0.35f))
+            VenusDraw.disc(g, x + 3, y + font.lineHeight / 2, 1, color)
+            VenusDraw.textTruncated(g, font, line, x + 12, y + 1, bounds.width - 36, VenusTheme.TEXT, false)
+            y += font.lineHeight + 8
         }
     }
 

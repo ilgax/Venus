@@ -15,7 +15,7 @@ package dev.ilgax.venus.client.ui.core
  */
 class Animation(
     private val durationMs: Float,
-    private val reducedMotion: () -> Boolean = { false },
+    private val reducedMotion: () -> Boolean = { Motion.reduced },
 ) {
     private var current: Float = 0f
     private var goal: Float = 0f
@@ -31,6 +31,9 @@ class Animation(
 
     val isComplete: Boolean
         get() = current == goal
+
+    /** [value] shaped by an easing curve (ease-out cubic by default). */
+    fun eased(curve: (Float) -> Float = Ease::outCubic): Float = curve(value)
 
     fun setImmediate(v: Float) {
         current = v.coerceIn(0f, 1f)
@@ -49,7 +52,7 @@ class Animation(
             return current
         }
         val direction = if (goal > current) 1 else -1
-        val step = (deltaMs / durationMs) * direction
+        val step = (deltaMs / (durationMs * Motion.scale.coerceAtLeast(0.01f))) * direction
         current =
             if (direction > 0) {
                 (current + step).coerceAtMost(goal)
@@ -64,7 +67,7 @@ class Animation(
      * by approximately one frame (~16.67ms). Prefer [tick] with a real delta
      * for accuracy.
      */
-    fun tickFrame(): Float = tick(FRAME_MS)
+    fun tickFrame(): Float = tick(if (Motion.deltaMs > 0f) Motion.deltaMs else FRAME_MS)
 
     private fun snapToTarget(): Float {
         current = goal

@@ -33,7 +33,7 @@ class PlayersPageBehaviorTest : UiTestFixture() {
         page.render(graphics, font, 0, 0, 0f)
         assertEquals(listOf("u1", "u2", "u3", "u4"), page.currentUiState().visiblePlayerUuids)
 
-        assertTrue(page.mouseClicked(350.0, 15.0, 0))
+        assertTrue(page.mouseClicked(440.0, 20.0, 0))
         search.editBox().setValue("ali")
         assertEquals(PlayersPage.PlayerFilter.ONLINE, page.currentUiState().filter)
         assertEquals("ali", page.currentUiState().query)
@@ -41,8 +41,8 @@ class PlayersPageBehaviorTest : UiTestFixture() {
 
         assertFalse(page.mouseScrolled(0.0, 0.0, 0.0, -1.0))
         assertTrue(page.mouseScrolled(20.0, 60.0, 0.0, -1.0))
-        assertFalse(page.mouseClicked(20.0, 40.0, 1))
-        assertTrue(page.mouseClicked(20.0, 40.0, 0))
+        assertFalse(page.mouseClicked(20.0, 50.0, 1))
+        assertTrue(page.mouseClicked(20.0, 50.0, 0))
         assertEquals("u1", page.currentUiState().selectedUuid)
         assertEquals(listOf("u1"), detailRequests)
 
@@ -66,14 +66,14 @@ class PlayersPageBehaviorTest : UiTestFixture() {
         page.selectAndNavigate("u1")
         page.render(graphics, font, 0, 0, 0f)
 
-        assertTrue(page.mouseClicked(30.0, 212.0, 0))
+        assertTrue(page.mouseClicked(40.0, 225.0, 0))
         assertEquals(1, actions.size)
         assertEquals("u1", actions.single().first)
         assertEquals("heal", actions.single().second)
         assertNull(actions.single().third)
         assertEquals("heal", page.currentUiState().pendingAction)
         assertEquals("action-1", page.currentUiState().pendingRequestId)
-        assertFalse(page.mouseClicked(30.0, 212.0, 0))
+        assertFalse(page.mouseClicked(40.0, 225.0, 0))
 
         SessionState.updatePlayerActionResult(PlayerActionResultPacket("player_action_result", "other", "u1", "heal", true, "ok"))
         page.render(graphics, font, 0, 0, 0f)
@@ -83,6 +83,9 @@ class PlayersPageBehaviorTest : UiTestFixture() {
         page.render(graphics, font, 0, 0, 0f)
         assertNull(page.currentUiState().pendingAction)
         assertNull(page.currentUiState().pendingRequestId)
+
+        assertTrue(page.mouseClicked(540.0, 36.0, 0))
+        assertNull(page.currentUiState().selectedUuid)
     }
 
     private fun playerList(): PlayerListPacket =

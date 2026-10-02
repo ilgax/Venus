@@ -78,6 +78,9 @@ class VenusScrollbar(
             .empty(),
     ) {
     private var dragging = false
+    private val hover =
+        dev.ilgax.venus.client.ui.core
+            .Animation(VenusDimensions.ANIM_HOVER_MS)
 
     override fun drawVenus(
         g: net.minecraft.client.gui.GuiGraphics,
@@ -87,15 +90,27 @@ class VenusScrollbar(
     ) {
         val metrics = ScrollbarMath.metrics(bounds, totalItems(), visibleItems()) ?: return
         val thumbY = ScrollbarMath.thumbY(getScroll(), maxScroll(), metrics)
-        VenusDraw.rect(g, metrics.x, metrics.trackY, VenusDimensions.SCROLLBAR_WIDTH, metrics.trackHeight, VenusTheme.RAISED)
-        VenusDraw.rect(
+        val w = VenusDimensions.SCROLLBAR_WIDTH
+        val near = mouseX in (metrics.x - 6)..(metrics.x + w + 2) && mouseY in metrics.trackY..(metrics.trackY + metrics.trackHeight)
+        hover.target = if (near || dragging) 1f else 0f
+        hover.tickFrame()
+        val h = hover.eased()
+        VenusDraw.roundRect(
             g,
             metrics.x,
-            thumbY,
-            VenusDimensions.SCROLLBAR_WIDTH,
-            metrics.thumbHeight,
-            if (dragging) VenusTheme.ACCENT else VenusTheme.TEXT_MUTED,
+            metrics.trackY,
+            w,
+            metrics.trackHeight,
+            VenusDraw.withAlpha(VenusTheme.RAISED, 0.4f + 0.4f * h),
+            w / 2,
         )
+        val thumbColor =
+            if (dragging) {
+                VenusTheme.ACCENT
+            } else {
+                VenusDraw.blendColor(VenusTheme.TEXT_DISABLED, VenusTheme.TEXT_MUTED, h)
+            }
+        VenusDraw.roundRect(g, metrics.x, thumbY, w, metrics.thumbHeight, thumbColor, w / 2)
     }
 
     override fun mouseClicked(

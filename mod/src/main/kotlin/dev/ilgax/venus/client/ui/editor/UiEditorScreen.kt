@@ -1,7 +1,10 @@
 package dev.ilgax.venus.client.ui.editor
 
 import dev.ilgax.venus.client.ui.ModularVenusScreen
+import dev.ilgax.venus.client.ui.component.HoverSet
+import dev.ilgax.venus.client.ui.component.VenusControls
 import dev.ilgax.venus.client.ui.core.Bounds
+import dev.ilgax.venus.client.ui.core.Motion
 import dev.ilgax.venus.client.ui.core.UiThemeRuntime
 import dev.ilgax.venus.client.ui.core.VenusTheme
 import dev.ilgax.venus.client.ui.module.UiModuleRegistry
@@ -41,6 +44,7 @@ class UiEditorScreen(
     private var status = "Edit draft • Apply to save"
     private var dragging = false
     private var resizing = false
+    private val hovers = HoverSet()
     private lateinit var profileName: VenusTextField
     private lateinit var titleField: VenusTextField
     private lateinit var valueField: VenusTextField
@@ -66,6 +70,7 @@ class UiEditorScreen(
         mouseY: Int,
         partialTick: Float,
     ) {
+        Motion.frame()
         graphics.fill(0, 0, width, height, VenusTheme.BACKGROUND)
         renderToolbar(graphics, mouseX, mouseY)
         renderPages(graphics, mouseX, mouseY)
@@ -84,6 +89,7 @@ class UiEditorScreen(
         mouseY: Int,
     ) {
         VenusDraw.rect(graphics, Bounds(0, 0, width, TOOLBAR_HEIGHT), VenusTheme.TOP_BAR)
+        VenusDraw.fadedSeparator(graphics, 0, TOOLBAR_HEIGHT - 1, width, VenusTheme.BORDER_BRIGHT)
         toolbarButtons().forEach { (label, bounds) -> drawButton(graphics, label, bounds, mouseX, mouseY) }
     }
 
@@ -97,8 +103,11 @@ class UiEditorScreen(
         VenusDraw.text(graphics, font, "PAGES", 10, TOOLBAR_HEIGHT + 8, VenusTheme.TEXT_MUTED, false)
         session.draft.pages.sortedBy { it.order }.forEachIndexed { index, page ->
             val bounds = pageBounds(index)
-            if (page.id == selectedPageId || bounds.contains(mouseX, mouseY)) {
-                VenusDraw.rect(graphics, bounds, if (page.id == selectedPageId) VenusTheme.ACTIVE else VenusTheme.HOVER)
+            if (page.id == selectedPageId) {
+                VenusDraw.roundRect(graphics, bounds, VenusDraw.withAlpha(VenusTheme.ACCENT, 0.12f))
+                VenusDraw.roundOutline(graphics, bounds, VenusDraw.withAlpha(VenusTheme.ACCENT, 0.3f))
+            } else if (bounds.contains(mouseX, mouseY)) {
+                VenusDraw.roundRect(graphics, bounds, VenusTheme.HOVER)
             }
             VenusDraw.textTruncated(graphics, font, page.title, bounds.x + 6, bounds.y + 6, bounds.width - 12, VenusTheme.TEXT, false)
         }
@@ -131,8 +140,12 @@ class UiEditorScreen(
         currentPlacements().filter { it.pageId == selectedPageId && it.visible }.forEach { placement ->
             val bounds = placementBounds(placement.moduleId) ?: return@forEach
             val selected = placement.moduleId == selectedModuleId
-            VenusDraw.rect(graphics, bounds, if (selected) VenusTheme.ACTIVE else VenusTheme.SURFACE)
-            VenusDraw.border(graphics, bounds, if (selected) VenusTheme.ACCENT else VenusTheme.BORDER)
+            VenusDraw.card(
+                graphics,
+                bounds,
+                if (selected) VenusDraw.blendColor(VenusTheme.SURFACE, VenusTheme.ACCENT, 0.10f) else VenusTheme.SURFACE,
+                if (selected) VenusTheme.ACCENT else VenusTheme.BORDER_BRIGHT,
+            )
             val module = session.draft.modules.first { it.id == placement.moduleId }
             VenusDraw.textTruncated(
                 graphics,
@@ -504,9 +517,13 @@ class UiEditorScreen(
         mouseY: Int,
         danger: Boolean = false,
     ) {
-        VenusDraw.rect(graphics, bounds, if (bounds.contains(mouseX, mouseY)) VenusTheme.HOVER else VenusTheme.RAISED)
-        VenusDraw.border(graphics, bounds, if (danger) VenusTheme.DANGER else VenusTheme.BORDER)
-        VenusDraw.textCentered(graphics, font, label, bounds, if (danger) VenusTheme.DANGER else VenusTheme.TEXT, false)
+        val style =
+            when {
+                danger -> VenusControls.Style.DANGER
+                label == "Apply" -> VenusControls.Style.PRIMARY
+                else -> VenusControls.Style.SECONDARY
+            }
+        VenusControls.button(graphics, font, bounds, label, hovers.value(label, bounds.contains(mouseX, mouseY)), style)
     }
 
     private fun toolbarButtons(): Map<String, Bounds> =

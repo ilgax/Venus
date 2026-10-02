@@ -14,6 +14,7 @@ import net.minecraft.client.gui.GuiGraphics
 import net.minecraft.client.input.KeyEvent
 import net.minecraft.client.input.MouseButtonEvent
 import net.minecraft.server.Bootstrap
+import org.joml.Matrix3x2fStack
 import java.nio.file.Path
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
@@ -87,6 +88,9 @@ abstract class UiTestFixture {
         UiRuntime.fontProvider = { font }
         UiRuntime.clipboardWriter = copiedText::add
         UiRuntime.gameDirectoryProvider = { Path.of(".").toAbsolutePath().normalize() }
+        // JOML's stack cannot be mock-instrumented; transforms run against a real one.
+        val poseStack = Matrix3x2fStack(16)
+        UiRuntime.poseProvider = { poseStack }
     }
 
     @AfterTest

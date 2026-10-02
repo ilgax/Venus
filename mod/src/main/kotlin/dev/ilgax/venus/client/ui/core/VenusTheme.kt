@@ -8,62 +8,77 @@ import dev.ilgax.venus.client.ui.profile.UiTheme
  * Centralized Venus theme. One object holds every color, spacing token, and
  * dimension used by the UI kit so pages never scatter magic numbers.
  *
- * Aesthetic: dark, compact control-console. Cyan primary accent. Green/amber/red
- * reserved for semantic states. Thin borders, limited transparency, minimal glow.
+ * Aesthetic: "Venus at dusk". Deep ink-violet surfaces, a warm champagne-gold
+ * primary accent that fades into a soft rose secondary, gently rounded cards,
+ * and quiet motion. Sage/amber/coral are reserved for semantic states.
  */
 object VenusTheme {
     // ---- Backgrounds ----
-    var BACKGROUND = 0xFF0A0E13.toInt()
+    var BACKGROUND = 0xFF07060B.toInt()
         private set
-    var WINDOW = 0xFF121821.toInt()
+    var WINDOW = 0xFF100E16.toInt()
         private set
-    var TOP_BAR = 0xFF0D1219.toInt()
+    var TOP_BAR = 0xFF0D0B13.toInt()
         private set
-    var SIDEBAR = 0xFF0F141B.toInt()
+    var SIDEBAR = 0xFF0C0A11.toInt()
         private set
-    var SURFACE = 0xFF161D27.toInt()
+    var SURFACE = 0xFF16131D.toInt()
         private set
-    var RAISED = 0xFF1C2430.toInt()
+    var RAISED = 0xFF1E1A27.toInt()
         private set
-    var HOVER = 0xFF243040.toInt()
+    var HOVER = 0xFF282231.toInt()
         private set
-    var ACTIVE = 0xFF2F6F85.toInt()
+    var ACTIVE = 0xFF3A2B37.toInt()
         private set
-    var BORDER = 0xFF2A3340.toInt()
+    var BORDER = 0xFF27212F.toInt()
         private set
-    var BORDER_BRIGHT = 0xFF3A4658.toInt()
+    var BORDER_BRIGHT = 0xFF3A3245.toInt()
         private set
 
     // ---- Accent ----
-    var ACCENT = 0xFF2BD9E0.toInt()
+    var ACCENT = 0xFFF2C27F.toInt()
+        private set
+    var ACCENT_2 = 0xFFE68FA6.toInt()
         private set
 
     // ---- Text ----
-    var TEXT = 0xFFEAF1F8.toInt()
+    var TEXT = 0xFFF5F0F7.toInt()
         private set
-    var TEXT_MUTED = 0xFF8A99AC.toInt()
+    var TEXT_MUTED = 0xFF9D94AC.toInt()
         private set
-    const val TEXT_DISABLED = 0xFF4C5666.toInt()
+    var TEXT_DISABLED = 0xFF574F66.toInt()
+        private set
 
     // ---- Semantic ----
-    var SUCCESS = 0xFF3DDC84.toInt()
+    var SUCCESS = 0xFF86D9A8.toInt()
         private set
-    var WARNING = 0xFFFFB454.toInt()
+    var WARNING = 0xFFF2B86B.toInt()
         private set
-    var DANGER = 0xFFFF5C6C.toInt()
+    var DANGER = 0xFFF27C89.toInt()
         private set
-    const val DANGER_DIM = 0xFF8A2A33.toInt()
+    var DANGER_DIM = 0xFF3C1C25.toInt()
+        private set
 
     // ---- Scrim/backdrop ----
-    const val MODAL_SCRIM = 0xB3000000.toInt()
+    const val MODAL_SCRIM = 0xB8050409.toInt()
 
     // ---- Console / monospace accents ----
-    const val CONSOLE_INFO = 0xFF7BEDF2.toInt()
-    const val CONSOLE_WARN = 0xFFFFB454.toInt()
-    const val CONSOLE_ERROR = 0xFFFF5C6C.toInt()
-    const val CONSOLE_DEBUG = 0xFF8A99AC.toInt()
-    const val CONSOLE_DEFAULT = 0xFFC8D3E0.toInt()
-    const val CONSOLE_TIMESTAMP = 0xFF5A6678.toInt()
+    var CONSOLE_INFO = 0xFFCFC6DE.toInt()
+        private set
+    var CONSOLE_WARN = 0xFFF2B86B.toInt()
+        private set
+    var CONSOLE_ERROR = 0xFFF27C89.toInt()
+        private set
+    var CONSOLE_DEBUG = 0xFF8A8199.toInt()
+        private set
+    var CONSOLE_DEFAULT = 0xFFDCD5E6.toInt()
+        private set
+    var CONSOLE_TIMESTAMP = 0xFF655D74.toInt()
+        private set
+
+    // ---- Shape ----
+    var RADIUS = 5
+        private set
 
     internal fun apply(theme: UiTheme) {
         BACKGROUND = theme.background
@@ -75,13 +90,33 @@ object VenusTheme {
         HOVER = theme.hover
         ACTIVE = theme.active
         BORDER = theme.border
-        BORDER_BRIGHT = theme.border
+        BORDER_BRIGHT = mix(theme.border, theme.textMuted, 0.18f)
         ACCENT = theme.accent
+        ACCENT_2 = theme.accentSecondary
         TEXT = theme.text
         TEXT_MUTED = theme.textMuted
+        TEXT_DISABLED = mix(theme.textMuted, theme.surface, 0.55f)
         SUCCESS = theme.success
         WARNING = theme.warning
         DANGER = theme.danger
+        DANGER_DIM = mix(theme.surface, theme.danger, 0.16f)
+        CONSOLE_INFO = mix(theme.text, theme.textMuted, 0.25f)
+        CONSOLE_WARN = theme.warning
+        CONSOLE_ERROR = theme.danger
+        CONSOLE_DEBUG = mix(theme.textMuted, theme.surface, 0.15f)
+        CONSOLE_DEFAULT = mix(theme.text, theme.textMuted, 0.12f)
+        CONSOLE_TIMESTAMP = mix(theme.textMuted, theme.surface, 0.4f)
+        RADIUS = theme.cornerRadius
+    }
+
+    /** Opaque RGB mix of [from] toward [to] by [t]. */
+    private fun mix(
+        from: Int,
+        to: Int,
+        t: Float,
+    ): Int {
+        fun ch(shift: Int): Int = lerp((from ushr shift) and 0xFF, (to ushr shift) and 0xFF, t)
+        return (0xFF shl 24) or (ch(16) shl 16) or (ch(8) shl 8) or ch(0)
     }
 }
 
@@ -109,7 +144,7 @@ object VenusSpacing {
  */
 object VenusDimensions {
     // Window
-    var CONTENT_PADDING = 12
+    var CONTENT_PADDING = 14
         private set
 
     // Rows & items
@@ -119,17 +154,17 @@ object VenusDimensions {
     // Controls
     var BUTTON_HEIGHT = 20
         private set
-    const val INPUT_HEIGHT = 18
+    const val INPUT_HEIGHT = 20
 
     // Modal
-    const val MODAL_PADDING = 14
+    const val MODAL_PADDING = 16
 
     // Icons
     const val ICON_SMALL = 12
 
     // Scrollbar
-    const val SCROLLBAR_WIDTH = 6
-    const val SCROLLBAR_THUMB_MIN = 12
+    const val SCROLLBAR_WIDTH = 4
+    const val SCROLLBAR_THUMB_MIN = 14
     const val SCROLL_LINES = 3
 
     // Player head
@@ -139,8 +174,11 @@ object VenusDimensions {
     const val MAX_COMMAND_HISTORY = 50
 
     // Animation durations (ms)
-    const val ANIM_HOVER_MS = 120f
-    const val ANIM_MODAL_MS = 150f
+    const val ANIM_HOVER_MS = 140f
+    const val ANIM_MODAL_MS = 220f
+    const val ANIM_OPEN_MS = 360f
+    const val ANIM_PAGE_MS = 260f
+    const val ANIM_TOAST_MS = 280f
 
     internal fun apply(theme: UiTheme) {
         CONTENT_PADDING = theme.contentPadding

@@ -1,9 +1,16 @@
 package dev.ilgax.venus.client.ui
 
 import dev.ilgax.venus.client.ui.component.VenusModal
+import dev.ilgax.venus.client.ui.core.Animation
 import dev.ilgax.venus.client.ui.core.Bounds
+import dev.ilgax.venus.client.ui.core.Ease
 import dev.ilgax.venus.client.ui.core.ModalKind
+import dev.ilgax.venus.client.ui.core.Motion
+import dev.ilgax.venus.client.ui.core.Smooth
+import dev.ilgax.venus.client.ui.core.ToastKind
+import dev.ilgax.venus.client.ui.core.UiRuntime
 import dev.ilgax.venus.client.ui.core.UiThemeRuntime
+import dev.ilgax.venus.client.ui.core.VenusDimensions
 import dev.ilgax.venus.client.ui.core.VenusModalRequest
 import dev.ilgax.venus.client.ui.core.VenusTheme
 import dev.ilgax.venus.client.ui.layout.UiLayoutEngine
@@ -33,6 +40,7 @@ import dev.ilgax.venus.client.ui.profile.UiProfile
 import dev.ilgax.venus.client.ui.profile.UiProfileRecovery
 import dev.ilgax.venus.client.ui.profile.UiProfilesFile
 import dev.ilgax.venus.client.ui.render.VenusDraw
+import dev.ilgax.venus.client.ui.render.VenusIcons
 import dev.ilgax.venus.keybind.PanelKeybind
 import dev.ilgax.venus.state.SessionState
 import net.minecraft.client.gui.GuiGraphics
@@ -71,8 +79,24 @@ class ModularVenusScreen(
     private var compact = false
     private var pageContentHeight = 0
     private var modal: VenusModalRequest? = null
-    private var toast: Pair<String, Long>? = null
+    private var toast: ToastState? = null
     private var activated = false
+
+    // ---- Motion state ----
+    private val openAnim = Animation(VenusDimensions.ANIM_OPEN_MS)
+    private val pageAnim = Animation(VenusDimensions.ANIM_PAGE_MS).apply { setImmediate(1f) }
+    private val modalAnim = Animation(VenusDimensions.ANIM_MODAL_MS)
+    private val navHighlight = Smooth(speed = 18f)
+    private val navHover = mutableMapOf<String, Animation>()
+    private val chromeHover = mutableMapOf<String, Animation>()
+
+    private data class ToastState(
+        val kind: ToastKind,
+        val title: String?,
+        val message: String,
+        val createdAt: Long,
+        val durationMs: Long = TOAST_MS,
+    )
 
     internal fun initializeForJvmTest(
         width: Int,
@@ -85,6 +109,7 @@ class ModularVenusScreen(
 
     override fun init() {
         UiThemeRuntime.activate(profile.theme)
+        Motion.configure(profile.behavior.animationsEnabled, profile.theme.animationScale)
         compact = width < COMPACT_WIDTH || height < COMPACT_HEIGHT
         geometry = UiLayoutEngine.shell(width, height, profile.shell, profile.theme, compact)
         if (modules.isEmpty()) buildModules()
@@ -93,13 +118,21 @@ class ModularVenusScreen(
         updateChildVisibility()
         if (!activated) {
             activateCurrentPage()
+            openAnim.setImmediate(0f)
+            openAnim.target = 1f
             when (services.profiles.loadResult.recovery) {
-                UiProfileRecovery.BACKUP -> showToast("Recovered the last-good UI profiles backup")
-                UiProfileRecovery.FACTORY -> showToast("UI profiles were unreadable; Factory Default is active")
+                UiProfileRecovery.BACKUP -> showToast("Recovered the last-good UI profiles backup", ToastKind.WARN, "Profiles restored")
+                UiProfileRecovery.FACTORY ->
+                    showToast(
+                        "UI profiles were unreadable; Factory Default is active",
+                        ToastKind.DANGER,
+                        "Profiles reset",
+                    )
                 UiProfileRecovery.NONE -> Unit
             }
             activated = true
         }
+        navHighlight.snap(navigationTargetPosition())
     }
 
     private fun buildModules() {
@@ -148,7 +181,7 @@ class ModularVenusScreen(
                 services.saveEditedFile,
                 services.cancelFileTransfer,
                 { title, message, action, kind -> showConfirm(title, message, action, kind) },
-                { _, title, message -> showToast("$title: $message") },
+                { kind, title, message -> showToast(message, kind, title) },
             )
         return PageWorkflowModule(instance, page, page::widgets)
     }
@@ -167,6 +200,14 @@ class ModularVenusScreen(
         val content = geometry.content.inset(profile.theme.contentPadding)
         val layout = if (compact) profile.compactLayout else profile.normalLayout
         val mode = if (compact) UiLayoutMode.COMPACT else UiLayoutMode.NORMAL
+        val placements = layout.placements.filter { it.pageId == activePageId && it.visible }
+        val sole = placements.singleOrNull()?.let { modules[it.moduleId] }
+        if (sole != null && sole.instance.type.singleton) {
+            // A lone workflow (Players, Console, ...) owns its page and pads itself.
+            sole.layout(geometry.content)
+            pageContentHeight = geometry.content.height
+            return
+        }
         val pageGeometry =
             UiLayoutEngine.modules(
                 content,
@@ -174,11 +215,22 @@ class ModularVenusScreen(
                 activePageId,
                 mode,
                 profile.theme.spacing,
-                profile.theme.rowHeight,
+                fittedRowHeight(content, placements),
                 pageScroll[activePageId] ?: 0,
             )
         pageContentHeight = pageGeometry.totalHeight
         pageGeometry.modules.forEach { (id, bounds) -> modules[id]?.layout(bounds) }
+    }
+
+    /** Let grid rows breathe (up to 1.5x) so short pages fill tall windows instead of pooling empty space. */
+    private fun fittedRowHeight(
+        content: Bounds,
+        placements: List<dev.ilgax.venus.client.ui.profile.UiPlacement>,
+    ): Int {
+        val base = profile.theme.rowHeight
+        val rows = placements.maxOfOrNull { it.row + it.height } ?: return base
+        val fitted = (content.height - profile.theme.spacing * (rows - 1)) / rows
+        return fitted.coerceIn(base, base * 3 / 2)
     }
 
     private fun activateCurrentPage() {
@@ -208,26 +260,101 @@ class ModularVenusScreen(
         }
     }
 
+    // ------------------------------------------------------------------
+    // Rendering
+    // ------------------------------------------------------------------
+
     override fun render(
         graphics: GuiGraphics,
         mouseX: Int,
         mouseY: Int,
         partialTick: Float,
     ) {
-        val opacity = (profile.shell.backgroundOpacity * 255).toInt().coerceIn(0, 255)
-        val background = (opacity shl 24) or (VenusTheme.BACKGROUND and 0x00FFFFFF)
-        graphics.fill(0, 0, width, height, background)
-        VenusDraw.rect(graphics, geometry.window, VenusTheme.WINDOW)
-        VenusDraw.border(graphics, geometry.window, VenusTheme.BORDER)
+        Motion.frame()
+        openAnim.tickFrame()
+        pageAnim.tickFrame()
+        modalAnim.tickFrame()
+        val open = openAnim.eased(Ease::outQuint)
+        val window = geometry.window
+        val radius = VenusTheme.RADIUS + 3
+
+        renderBackdrop(graphics, open)
+
+        val pose = UiRuntime.pose(graphics)
+        pose.pushMatrix()
+        val scale = 0.965f + 0.035f * open
+        pose.translate(window.centerX.toFloat(), window.centerY.toFloat() + (1f - open) * 12f)
+        pose.scale(scale, scale)
+        pose.translate(-window.centerX.toFloat(), -window.centerY.toFloat())
+
+        VenusDraw.shadow(graphics, window, spread = 16, strength = 0.6f * open, radius = radius, offsetY = 6)
+        VenusDraw.roundRect(graphics, window, VenusTheme.WINDOW, radius)
+        renderAmbientGlow(graphics, window, radius)
+        VenusDraw.roundOutline(graphics, window, VenusTheme.BORDER, radius)
         renderTopBar(graphics, mouseX, mouseY)
         renderNavigation(graphics, mouseX, mouseY)
-        VenusDraw.rect(graphics, geometry.content, VenusTheme.SURFACE)
-        graphics.enableScissor(geometry.content.x, geometry.content.y, geometry.content.right, geometry.content.bottom)
+
+        val content = geometry.content
+        graphics.enableScissor(content.x, content.y, content.right, content.bottom)
+        val page = pageAnim.eased(Ease::outCubic)
+        pose.pushMatrix()
+        pose.translate(0f, (1f - page) * 8f)
         activeModules().forEach { it.render(graphics, font, mouseX, mouseY, partialTick) }
-        graphics.disableScissor()
         super.render(graphics, mouseX, mouseY, partialTick)
-        renderModal(graphics)
+        pose.popMatrix()
+        val reveal = ((openAnim.value - 0.3f) / 0.7f).coerceIn(0f, 1f)
+        val veil = maxOf(1f - page, 1f - Ease.outCubic(reveal))
+        if (veil > 0.01f) VenusDraw.rect(graphics, content, VenusDraw.withAlpha(VenusTheme.WINDOW, veil))
+        graphics.disableScissor()
+        pose.popMatrix()
+
+        renderModal(graphics, mouseX, mouseY)
         renderToast(graphics)
+    }
+
+    private fun renderBackdrop(
+        graphics: GuiGraphics,
+        open: Float,
+    ) {
+        val opacity = profile.shell.backgroundOpacity * open
+        graphics.fill(0, 0, width, height, VenusDraw.withAlpha(VenusTheme.BACKGROUND, opacity))
+        // A faint dusk wash: rose at the top fading to nothing, gold rising from below.
+        VenusDraw.vGradient(
+            graphics,
+            Bounds(0, 0, width, height / 2),
+            VenusDraw.withAlpha(VenusTheme.ACCENT_2, 0.05f * open),
+            VenusDraw.withAlpha(VenusTheme.ACCENT_2, 0f),
+        )
+        VenusDraw.vGradient(
+            graphics,
+            Bounds(0, height / 2, width, height - height / 2),
+            VenusDraw.withAlpha(VenusTheme.ACCENT, 0f),
+            VenusDraw.withAlpha(VenusTheme.ACCENT, 0.04f * open),
+        )
+    }
+
+    /** Soft light pooling from the top edge of the window, plus the gold→rose rim. */
+    private fun renderAmbientGlow(
+        graphics: GuiGraphics,
+        window: Bounds,
+        radius: Int,
+    ) {
+        val glowHeight = (window.height / 3).coerceAtMost(120)
+        VenusDraw.vGradient(
+            graphics,
+            Bounds(window.x + radius, window.y + 1, window.width - radius * 2, glowHeight),
+            VenusDraw.withAlpha(VenusTheme.ACCENT, 0.035f),
+            VenusDraw.withAlpha(VenusTheme.ACCENT, 0f),
+        )
+        val rim = Bounds(window.x + radius + 6, window.y, window.width - radius * 2 - 12, 1)
+        VenusDraw.hGradient3(
+            graphics,
+            rim,
+            VenusDraw.withAlpha(VenusTheme.ACCENT, 0f),
+            VenusDraw.withAlpha(VenusDraw.blendColor(VenusTheme.ACCENT, VenusTheme.ACCENT_2, 0.5f), 0.75f),
+            VenusDraw.withAlpha(VenusTheme.ACCENT_2, 0f),
+            step = 3,
+        )
     }
 
     private fun renderTopBar(
@@ -235,52 +362,110 @@ class ModularVenusScreen(
         mouseX: Int,
         mouseY: Int,
     ) {
-        if (geometry.topBar.height > 0) {
-            VenusDraw.rect(graphics, geometry.topBar, VenusTheme.TOP_BAR)
+        val bar = geometry.topBar
+        if (bar.height > 0) {
+            val textY = bar.centerY - font.lineHeight / 2 + 1
+            var x = bar.x + 14
             if (profile.shell.showLogo) {
-                VenusDraw.rect(graphics, geometry.topBar.x + 10, geometry.topBar.centerY - 7, 14, 14, VenusTheme.ACCENT)
-                VenusDraw.textCentered(
-                    graphics,
-                    font,
-                    "V",
-                    Bounds(geometry.topBar.x + 10, geometry.topBar.centerY - 7, 14, 14),
-                    VenusTheme.TOP_BAR,
-                    false,
-                )
+                VenusIcons.logo(graphics, x + 7, bar.centerY, 5)
+                x += 24
             }
             if (profile.shell.showTitle) {
-                VenusDraw.text(
-                    graphics,
-                    font,
-                    profile.name,
-                    geometry.topBar.x + 32,
-                    geometry.topBar.centerY - font.lineHeight / 2,
-                    VenusTheme.TEXT,
-                    false,
-                )
+                x += VenusDraw.eyebrow(graphics, font, "Venus", x, textY, VenusTheme.TEXT)
+                val page = visiblePages().firstOrNull { it.id == activePageId }
+                if (page != null) {
+                    VenusDraw.text(graphics, font, "/", x + 6, textY, VenusTheme.TEXT_DISABLED)
+                    VenusDraw.text(graphics, font, page.title, x + 16, textY, VenusTheme.TEXT_MUTED)
+                    x += 16 + font.width(page.title)
+                }
             }
-            if (profile.shell.showServerName) {
-                val server = SessionState.serverListName ?: SessionState.serverAddress.orEmpty()
-                VenusDraw.textRight(
-                    graphics,
-                    font,
-                    server,
-                    editBounds().x - 8,
-                    geometry.topBar.centerY - font.lineHeight / 2,
-                    VenusTheme.TEXT_MUTED,
-                    false,
-                )
+            if (safeMode) {
+                VenusDraw.chip(graphics, font, "SAFE MODE", x + 10, bar.centerY - (font.lineHeight + 5) / 2, VenusTheme.WARNING)
             }
+            if (profile.shell.showServerName || profile.shell.showConnectionState) {
+                renderConnection(graphics, (if (safeMode) resetBounds() else editBounds()).x - 10, bar.centerY)
+            }
+            VenusDraw.fadedSeparator(graphics, bar.x + 8, bar.bottom - 1, bar.width - 16, VenusTheme.BORDER_BRIGHT)
         }
-        val edit = editBounds()
-        val close = closeBounds()
-        val reset = resetBounds()
-        if (safeMode) VenusDraw.rect(graphics, reset, if (reset.contains(mouseX, mouseY)) VenusTheme.HOVER else VenusTheme.RAISED)
-        VenusDraw.rect(graphics, edit, if (edit.contains(mouseX, mouseY)) VenusTheme.HOVER else VenusTheme.RAISED)
-        VenusDraw.rect(graphics, close, if (close.contains(mouseX, mouseY)) VenusTheme.HOVER else VenusTheme.RAISED)
-        if (safeMode) VenusDraw.textCentered(graphics, font, "Use Default", reset, VenusTheme.TEXT, false)
-        VenusDraw.textCentered(graphics, font, "Edit", edit, VenusTheme.TEXT, false)
-        VenusDraw.textCentered(graphics, font, "X", close, VenusTheme.DANGER, false)
+        if (safeMode) renderChromeButton(graphics, "reset", resetBounds(), "Use Default", null, mouseX, mouseY)
+        renderChromeButton(graphics, "edit", editBounds(), "Edit", "edit", mouseX, mouseY)
+        renderChromeButton(graphics, "close", closeBounds(), null, "close", mouseX, mouseY, danger = true)
+    }
+
+    /** Right-aligned connection pill: pulsing state dot + server name. */
+    private fun renderConnection(
+        graphics: GuiGraphics,
+        right: Int,
+        centerY: Int,
+    ) {
+        val active = SessionState.sessionActive
+        val color =
+            when (SessionState.handshakeState) {
+                SessionState.HandshakeState.ACTIVE -> VenusTheme.SUCCESS
+                SessionState.HandshakeState.EXPECTING_READY -> VenusTheme.WARNING
+                SessionState.HandshakeState.IDLE -> VenusTheme.TEXT_DISABLED
+            }
+        val server =
+            if (profile.shell.showServerName) {
+                SessionState.serverListName ?: SessionState.serverAddress ?: "Not connected"
+            } else {
+                if (active) "Connected" else "Offline"
+            }
+        val label = font.plainSubstrByWidth(server, 160)
+        val h = font.lineHeight + 7
+        val w = font.width(label) + (if (profile.shell.showConnectionState) 24 else 14)
+        val b = Bounds(right - w, centerY - h / 2, w, h)
+        VenusDraw.roundRect(graphics, b, VenusDraw.withAlpha(VenusTheme.RAISED, 0.8f), h / 2)
+        VenusDraw.roundOutline(graphics, b, VenusTheme.BORDER, h / 2)
+        var tx = b.x + 7
+        if (profile.shell.showConnectionState) {
+            VenusDraw.pulseDot(graphics, b.x + 10, b.centerY, color, if (active) Motion.phase(1800f) else 0f, 2)
+            tx = b.x + 17
+        }
+        VenusDraw.text(
+            graphics,
+            font,
+            label,
+            tx,
+            b.centerY - font.lineHeight / 2 + 1,
+            if (active) VenusTheme.TEXT else VenusTheme.TEXT_MUTED,
+        )
+    }
+
+    private fun renderChromeButton(
+        graphics: GuiGraphics,
+        key: String,
+        bounds: Bounds,
+        label: String?,
+        icon: String?,
+        mouseX: Int,
+        mouseY: Int,
+        danger: Boolean = false,
+    ) {
+        val hover = chromeHover.getOrPut(key) { Animation(VenusDimensions.ANIM_HOVER_MS) }
+        hover.target = if (bounds.contains(mouseX, mouseY)) 1f else 0f
+        hover.tickFrame()
+        val t = hover.eased()
+        val tint = if (danger) VenusTheme.DANGER else VenusTheme.ACCENT
+        val radius = if (label == null) bounds.height / 2 else VenusTheme.RADIUS
+        VenusDraw.roundRect(
+            graphics,
+            bounds,
+            VenusDraw.blendArgb(VenusDraw.withAlpha(VenusTheme.RAISED, 0.7f), VenusDraw.withAlpha(tint, 0.16f), t),
+            radius,
+        )
+        VenusDraw.roundOutline(graphics, bounds, VenusDraw.blendColor(VenusTheme.BORDER, VenusDraw.withAlpha(tint, 1f), t * 0.6f), radius)
+        val color = VenusDraw.blendColor(VenusTheme.TEXT_MUTED, if (danger) VenusTheme.DANGER else VenusTheme.TEXT, t)
+        if (label == null && icon != null) {
+            VenusIcons.draw(graphics, icon, bounds.centerX - VenusIcons.SIZE / 2, bounds.centerY - VenusIcons.SIZE / 2, color)
+            return
+        }
+        val text = label ?: return
+        val iconW = if (icon != null) VenusIcons.SIZE + 4 else 0
+        val total = iconW + font.width(text)
+        val startX = bounds.centerX - total / 2
+        if (icon != null) VenusIcons.draw(graphics, icon, startX, bounds.centerY - VenusIcons.SIZE / 2, color)
+        VenusDraw.text(graphics, font, text, startX + iconW, bounds.centerY - font.lineHeight / 2 + 1, color)
     }
 
     private fun renderNavigation(
@@ -288,45 +473,133 @@ class ModularVenusScreen(
         mouseX: Int,
         mouseY: Int,
     ) {
-        VenusDraw.rect(graphics, geometry.navigation, VenusTheme.SIDEBAR)
-        visiblePages().forEachIndexed { index, page ->
-            val bounds = navigationItemBounds(index)
-            val active = page.id == activePageId
-            val hovered = bounds.contains(mouseX, mouseY)
-            if (active || hovered) VenusDraw.rect(graphics, bounds, if (active) VenusTheme.ACTIVE else VenusTheme.HOVER)
-            val label = if (profile.shell.showNavigationLabels) page.title else page.title.take(1)
-            VenusDraw.textTruncated(
-                graphics,
-                font,
-                label,
-                bounds.x + 8,
-                bounds.y + (bounds.height - font.lineHeight) / 2,
-                bounds.width - 16,
-                if (active) VenusTheme.TEXT else VenusTheme.TEXT_MUTED,
-                false,
-            )
+        val nav = geometry.navigation
+        val vertical = profile.shell.navigationPlacement.isVertical()
+        VenusDraw.rect(graphics, nav, VenusDraw.withAlpha(VenusTheme.SIDEBAR, 0.55f))
+        when (profile.shell.navigationPlacement) {
+            NavigationPlacement.LEFT -> VenusDraw.vSeparator(graphics, nav.right - 1, nav.y + 6, nav.height - 12, VenusTheme.BORDER)
+            NavigationPlacement.RIGHT -> VenusDraw.vSeparator(graphics, nav.x, nav.y + 6, nav.height - 12, VenusTheme.BORDER)
+            NavigationPlacement.TOP ->
+                VenusDraw.fadedSeparator(
+                    graphics,
+                    nav.x + 8,
+                    nav.bottom - 1,
+                    nav.width - 16,
+                    VenusTheme.BORDER_BRIGHT,
+                )
+            NavigationPlacement.BOTTOM -> VenusDraw.fadedSeparator(graphics, nav.x + 8, nav.y, nav.width - 16, VenusTheme.BORDER_BRIGHT)
         }
+
+        val pages = visiblePages()
+        val activeIndex = pages.indexOfFirst { it.id == activePageId }
+        // Sliding highlight that glides between items.
+        navHighlight.target = navigationTargetPosition()
+        navHighlight.tick()
+        if (activeIndex >= 0) {
+            val anchor = navigationItemBounds(activeIndex)
+            val pos = navHighlight.value.toInt()
+            val hb = if (vertical) anchor.moveTo(anchor.x, pos) else anchor.moveTo(pos, anchor.y)
+            VenusDraw.roundRect(graphics, hb, VenusDraw.withAlpha(VenusTheme.ACCENT, 0.10f))
+            VenusDraw.roundOutline(graphics, hb, VenusDraw.withAlpha(VenusTheme.ACCENT, 0.22f))
+            if (vertical) {
+                val barH = (hb.height - 10).coerceAtLeast(4)
+                VenusDraw.vGradient(graphics, Bounds(hb.x + 1, hb.y + 5, 2, barH), VenusTheme.ACCENT, VenusTheme.ACCENT_2)
+            } else {
+                val barW = (hb.width / 3).coerceAtLeast(8)
+                VenusDraw.hGradient(
+                    graphics,
+                    Bounds(hb.centerX - barW / 2, hb.bottom - 2, barW, 2),
+                    VenusTheme.ACCENT,
+                    VenusTheme.ACCENT_2,
+                    1,
+                )
+            }
+        }
+
+        pages.forEachIndexed { index, page ->
+            val bounds = navigationItemBounds(index)
+            val active = index == activeIndex
+            val hover = navHover.getOrPut(page.id) { Animation(VenusDimensions.ANIM_HOVER_MS) }
+            hover.target = if (bounds.contains(mouseX, mouseY) && !active) 1f else 0f
+            hover.tickFrame()
+            val h = hover.eased()
+            if (h > 0f) VenusDraw.roundRect(graphics, bounds, VenusDraw.withAlpha(VenusTheme.HOVER, 0.85f * h))
+
+            val iconColor = if (active) VenusTheme.ACCENT else VenusDraw.blendColor(VenusTheme.TEXT_MUTED, VenusTheme.TEXT, h)
+            val textColor = if (active) VenusTheme.TEXT else VenusDraw.blendColor(VenusTheme.TEXT_MUTED, VenusTheme.TEXT, h)
+            val iconY = bounds.centerY - VenusIcons.SIZE / 2
+            val textY = bounds.centerY - font.lineHeight / 2 + 1
+            if (profile.shell.showNavigationLabels) {
+                val nudge = (h * 2).toInt()
+                if (vertical) {
+                    VenusIcons.draw(graphics, page.icon, bounds.x + 10 + nudge, iconY, iconColor)
+                    VenusDraw.textTruncated(graphics, font, page.title, bounds.x + 25 + nudge, textY, bounds.width - 32, textColor)
+                } else {
+                    val total = VenusIcons.SIZE + 5 + font.width(page.title)
+                    if (total + 8 <= bounds.width) {
+                        val sx = bounds.centerX - total / 2
+                        VenusIcons.draw(graphics, page.icon, sx, iconY, iconColor)
+                        VenusDraw.text(graphics, font, page.title, sx + VenusIcons.SIZE + 5, textY, textColor)
+                    } else {
+                        VenusIcons.draw(graphics, page.icon, bounds.centerX - VenusIcons.SIZE / 2, iconY, iconColor)
+                    }
+                }
+            } else {
+                VenusIcons.draw(graphics, page.icon, bounds.centerX - VenusIcons.SIZE / 2, iconY, iconColor)
+            }
+        }
+
+        if (vertical) renderNavigationFooter(graphics, nav, pages.size)
+    }
+
+    private fun renderNavigationFooter(
+        graphics: GuiGraphics,
+        nav: Bounds,
+        itemCount: Int,
+    ) {
+        val footerHeight = font.lineHeight * 2 + 20
+        val itemsBottom = nav.y + NAV_TOP + itemCount * NAV_STEP
+        if (nav.bottom - footerHeight < itemsBottom + 8 || !profile.shell.showNavigationLabels) return
+        val x = nav.x + 12
+        val maxW = nav.width - 24
+        val y = nav.bottom - footerHeight
+        VenusDraw.fadedSeparator(graphics, nav.x + 8, y, nav.width - 16, VenusTheme.BORDER_BRIGHT)
+        VenusDraw.eyebrow(graphics, font, "Profile", x, y + 8, VenusTheme.TEXT_DISABLED)
+        VenusDraw.textTruncated(graphics, font, profile.name, x, y + 10 + font.lineHeight, maxW, VenusTheme.TEXT_MUTED)
     }
 
     private fun visiblePages(): List<UiPageDefinition> = profile.pages.filter { it.visible }.sortedBy { it.order }
 
+    private fun NavigationPlacement.isVertical(): Boolean = this == NavigationPlacement.LEFT || this == NavigationPlacement.RIGHT
+
+    private fun navigationTargetPosition(): Float {
+        val index = visiblePages().indexOfFirst { it.id == activePageId }.coerceAtLeast(0)
+        val bounds = navigationItemBounds(index)
+        return if (profile.shell.navigationPlacement.isVertical()) bounds.y.toFloat() else bounds.x.toFloat()
+    }
+
     private fun navigationItemBounds(index: Int): Bounds {
         val pages = visiblePages()
-        return if (profile.shell.navigationPlacement == NavigationPlacement.LEFT ||
-            profile.shell.navigationPlacement == NavigationPlacement.RIGHT
-        ) {
-            Bounds(geometry.navigation.x + 6, geometry.navigation.y + 8 + index * 28, geometry.navigation.width - 12, 24)
+        return if (profile.shell.navigationPlacement.isVertical()) {
+            Bounds(geometry.navigation.x + 8, geometry.navigation.y + NAV_TOP + index * NAV_STEP, geometry.navigation.width - 16, 24)
         } else {
-            val itemWidth = geometry.navigation.width / pages.size.coerceAtLeast(1)
-            Bounds(geometry.navigation.x + index * itemWidth, geometry.navigation.y + 4, itemWidth, geometry.navigation.height - 8)
+            val inner = geometry.navigation.inset(8, 0)
+            val itemWidth = inner.width / pages.size.coerceAtLeast(1)
+            Bounds(inner.x + index * itemWidth + 2, geometry.navigation.y + 4, itemWidth - 4, geometry.navigation.height - 8)
         }
     }
 
-    private fun editBounds(): Bounds = Bounds(geometry.window.right - 78, geometry.window.y + 6, 44, 20)
+    private fun chromeButtonY(): Int = geometry.window.y + (geometry.topBar.height.coerceAtLeast(CHROME_SIZE + 12) - CHROME_SIZE) / 2
 
-    private fun resetBounds(): Bounds = Bounds(geometry.window.right - 158, geometry.window.y + 6, 74, 20)
+    private fun editBounds(): Bounds = Bounds(geometry.window.right - 92, chromeButtonY(), 52, CHROME_SIZE)
 
-    private fun closeBounds(): Bounds = Bounds(geometry.window.right - 28, geometry.window.y + 6, 20, 20)
+    private fun resetBounds(): Bounds = Bounds(geometry.window.right - 176, chromeButtonY(), 78, CHROME_SIZE)
+
+    private fun closeBounds(): Bounds = Bounds(geometry.window.right - 34, chromeButtonY(), CHROME_SIZE, CHROME_SIZE)
+
+    // ------------------------------------------------------------------
+    // Input
+    // ------------------------------------------------------------------
 
     override fun mouseClicked(
         event: MouseButtonEvent,
@@ -337,6 +610,10 @@ class ModularVenusScreen(
         val button = event.button()
         if (modal != null) return if (button == GLFW.GLFW_MOUSE_BUTTON_LEFT) handleModalClick(mouseX, mouseY) else true
         if (button == GLFW.GLFW_MOUSE_BUTTON_LEFT) {
+            if (toastBounds()?.contains(mouseX, mouseY) == true) {
+                toast = null
+                return true
+            }
             if (safeMode && resetBounds().contains(mouseX, mouseY)) {
                 // Safe mode must always reach the factory profile, even if persisting the choice fails.
                 runCatching { services.profiles.activate(UiProfilesFile.FACTORY_PROFILE_ID) }
@@ -409,11 +686,17 @@ class ModularVenusScreen(
         activePageId = pageId
         layoutActiveModules()
         activateCurrentPage()
+        pageAnim.setImmediate(0f)
+        pageAnim.target = 1f
     }
 
     private fun openEditor() {
         services.openEditor(profile)
     }
+
+    // ------------------------------------------------------------------
+    // Modal & toast
+    // ------------------------------------------------------------------
 
     private fun showConfirm(
         title: String,
@@ -426,12 +709,27 @@ class ModularVenusScreen(
             return
         }
         modal = VenusModalRequest(kind, title, message, onConfirm = action)
+        modalAnim.setImmediate(0f)
+        modalAnim.target = 1f
     }
 
-    private fun renderModal(graphics: GuiGraphics) {
+    private fun renderModal(
+        graphics: GuiGraphics,
+        mouseX: Int,
+        mouseY: Int,
+    ) {
         val request = modal ?: return
-        VenusDraw.rect(graphics, 0, 0, width, height, VenusTheme.MODAL_SCRIM)
-        VenusModal(modalBounds(), request).render(graphics, font)
+        val fade = modalAnim.eased(Ease::outCubic)
+        VenusDraw.rect(graphics, 0, 0, width, height, VenusDraw.withAlpha(VenusTheme.MODAL_SCRIM, fade))
+        val bounds = modalBounds()
+        val pop = 0.92f + 0.08f * modalAnim.eased(Ease::outBack)
+        val pose = UiRuntime.pose(graphics)
+        pose.pushMatrix()
+        pose.translate(bounds.centerX.toFloat(), bounds.centerY.toFloat() + (1f - fade) * 6f)
+        pose.scale(pop, pop)
+        pose.translate(-bounds.centerX.toFloat(), -bounds.centerY.toFloat())
+        VenusModal(bounds, request).render(graphics, font, mouseX, mouseY)
+        pose.popMatrix()
     }
 
     private fun handleModalClick(
@@ -450,22 +748,57 @@ class ModularVenusScreen(
         return true
     }
 
-    private fun modalBounds(): Bounds = Bounds(width / 2 - 130, height / 2 - 60, 260, 120)
+    private fun modalBounds(): Bounds = Bounds(width / 2 - 140, height / 2 - 64, 280, 128)
 
-    private fun showToast(message: String) {
-        toast = message to (System.currentTimeMillis() + 4000)
+    private fun showToast(
+        message: String,
+        kind: ToastKind = ToastKind.INFO,
+        title: String? = null,
+    ) {
+        toast = ToastState(kind, title, message, System.currentTimeMillis())
+    }
+
+    private fun toastBounds(): Bounds? {
+        val current = toast ?: return null
+        val h = if (current.title != null) 40 else 30
+        return Bounds(width - TOAST_WIDTH - 14, height - h - 14, TOAST_WIDTH, h)
     }
 
     private fun renderToast(graphics: GuiGraphics) {
         val current = toast ?: return
-        if (System.currentTimeMillis() >= current.second) {
+        val age = System.currentTimeMillis() - current.createdAt
+        if (age >= current.durationMs) {
             toast = null
             return
         }
-        val bounds = Bounds(width - 228, height - 44, 220, 36)
-        VenusDraw.rect(graphics, bounds, VenusTheme.RAISED)
-        VenusDraw.border(graphics, bounds, VenusTheme.BORDER)
-        VenusDraw.textTruncated(graphics, font, current.first, bounds.x + 8, bounds.y + 12, bounds.width - 16, VenusTheme.TEXT, false)
+        val base = toastBounds() ?: return
+        val enterMs = Motion.duration(VenusDimensions.ANIM_TOAST_MS)
+        val enter = if (enterMs <= 0f) 1f else Ease.outQuint(age / enterMs)
+        val remaining = current.durationMs - age
+        val exit = if (enterMs <= 0f) 1f else Ease.outCubic((remaining / enterMs).coerceIn(0f, 1f))
+        val presence = minOf(enter, exit)
+        val bounds = base.translate(((1f - presence) * (TOAST_WIDTH + 24)).toInt(), 0)
+        val color =
+            when (current.kind) {
+                ToastKind.INFO -> VenusTheme.ACCENT
+                ToastKind.SUCCESS -> VenusTheme.SUCCESS
+                ToastKind.WARN -> VenusTheme.WARNING
+                ToastKind.DANGER -> VenusTheme.DANGER
+            }
+        VenusDraw.shadow(graphics, bounds, spread = 10, strength = 0.55f)
+        VenusDraw.card(graphics, bounds, VenusTheme.RAISED, VenusDraw.withAlpha(color, 0.35f))
+        VenusDraw.roundRect(graphics, Bounds(bounds.x + 6, bounds.y + 7, 2, bounds.height - 14), color, 1)
+        val textX = bounds.x + 16
+        val maxW = bounds.width - 26
+        if (current.title != null) {
+            VenusDraw.textTruncated(graphics, font, current.title, textX, bounds.y + 9, maxW, VenusTheme.TEXT)
+            VenusDraw.textTruncated(graphics, font, current.message, textX, bounds.y + 11 + font.lineHeight, maxW, VenusTheme.TEXT_MUTED)
+        } else {
+            VenusDraw.textTruncated(graphics, font, current.message, textX, bounds.centerY - font.lineHeight / 2 + 1, maxW, VenusTheme.TEXT)
+        }
+        val life = (remaining.toFloat() / current.durationMs).coerceIn(0f, 1f)
+        val barW = ((bounds.width - 16) * life).toInt()
+        if (barW > 0) VenusDraw.rect(graphics, bounds.x + 8, bounds.bottom - 3, barW, 1, VenusDraw.withAlpha(color, 0.6f))
     }
 
     override fun removed() {
@@ -485,5 +818,10 @@ class ModularVenusScreen(
     private companion object {
         const val COMPACT_WIDTH = 900
         const val COMPACT_HEIGHT = 520
+        const val NAV_TOP = 10
+        const val NAV_STEP = 28
+        const val CHROME_SIZE = 20
+        const val TOAST_WIDTH = 236
+        const val TOAST_MS = 4200L
     }
 }
