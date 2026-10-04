@@ -11,6 +11,8 @@ import org.lwjgl.glfw.GLFW
 import kotlin.io.path.createTempDirectory
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class ModularVenusScreenTest : UiTestFixture() {
@@ -42,6 +44,47 @@ class ModularVenusScreenTest : UiTestFixture() {
 
         assertTrue(screen.isSafeModeForTest())
     }
+
+    @Test
+    fun `clicking the memory card opens a closable history popup`() {
+        val screen = ModularVenusScreen(services(), FactoryUiProfile.profile)
+        screen.initializeForJvmTest(1280, 720)
+        val memory = assertNotNull(screen.moduleBoundsForTest("memory"))
+
+        assertTrue(click(screen, memory.centerX, memory.centerY))
+        val popup = assertNotNull(screen.historyPopupForTest())
+        assertEquals("Memory History", popup.title)
+
+        // Clicks inside the popup keep it open; the red X closes it.
+        assertTrue(click(screen, popup.bounds.centerX, popup.bounds.centerY))
+        assertNotNull(screen.historyPopupForTest())
+        val close = popup.closeBounds()
+        assertTrue(click(screen, close.centerX, close.centerY))
+        assertNull(screen.historyPopupForTest())
+
+        // Other metric cards do not open a popup.
+        val tps = assertNotNull(screen.moduleBoundsForTest("tps"))
+        click(screen, tps.centerX, tps.centerY)
+        assertNull(screen.historyPopupForTest())
+    }
+
+    @Test
+    fun `escape closes the history popup before the panel`() {
+        val screen = ModularVenusScreen(services(), FactoryUiProfile.profile)
+        screen.initializeForJvmTest(1280, 720)
+        val memory = assertNotNull(screen.moduleBoundsForTest("memory"))
+        click(screen, memory.centerX, memory.centerY)
+
+        assertTrue(screen.keyPressed(UiTestSupport.key(GLFW.GLFW_KEY_ESCAPE)))
+        assertNull(screen.historyPopupForTest())
+        verify(exactly = 0) { minecraft.setScreen(null) }
+    }
+
+    private fun click(
+        screen: ModularVenusScreen,
+        x: Int,
+        y: Int,
+    ): Boolean = screen.mouseClicked(UiTestSupport.mouse(x.toDouble(), y.toDouble(), GLFW.GLFW_MOUSE_BUTTON_LEFT), false)
 
     private fun services(): UiScreenServices =
         UiScreenServices(

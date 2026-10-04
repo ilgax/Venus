@@ -24,6 +24,8 @@ abstract class BaseUiModule(
     final override val instance: UiModuleInstance,
 ) : UiModule {
     protected var bounds = Bounds(0, 0, 0, 0)
+
+    internal val layoutBounds: Bounds get() = bounds
     private val hover = Animation(VenusDimensions.ANIM_HOVER_MS)
 
     final override fun layout(bounds: Bounds) {
@@ -120,11 +122,29 @@ class ServerStatusModule(
     }
 }
 
-/** Headline number with an optional animated ratio meter. */
+/**
+ * Headline number with an optional animated ratio meter. Cards whose metric
+ * has a history view open it through [onOpenHistory] when clicked.
+ */
 class MetricCardModule(
     instance: UiModuleInstance,
+    private val onOpenHistory: ((UiModuleInstance) -> Unit)? = null,
 ) : BaseUiModule(instance) {
     private val meter = Smooth(speed = 8f)
+    private val hint = Animation(VenusDimensions.ANIM_HOVER_MS)
+
+    private val opensHistory: Boolean
+        get() = onOpenHistory != null && instance.settings.primaryMetric in HISTORY_METRICS
+
+    override fun mouseClicked(
+        mouseX: Double,
+        mouseY: Double,
+        button: Int,
+    ): Boolean {
+        if (button != 0 || !opensHistory || !bounds.contains(mouseX, mouseY)) return false
+        onOpenHistory?.invoke(instance)
+        return true
+    }
 
     override fun render(
         graphics: GuiGraphics,
@@ -137,9 +157,17 @@ class MetricCardModule(
         val secondary = instance.settings.secondaryMetric
         val ratio = metricRatio(primary, secondary)
         val status = metricStatus(primary)
+        hint.target = if (opensHistory && bounds.contains(mouseX, mouseY)) 1f else 0f
+        hint.tickFrame()
         val inner =
             surface(graphics, font, mouseX, mouseY) { right, y ->
                 if (status != null) VenusDraw.statusDot(graphics, right - 6, y + 1, status, 6)
+                val h = hint.eased()
+                if (h > 0.01f) {
+                    // Hover affordance: this card opens a history view.
+                    val dotW = if (status != null) 12 else 0
+                    VenusDraw.textRight(graphics, font, "History ›", right - dotW, y, VenusDraw.withAlpha(VenusTheme.ACCENT, h))
+                }
             }
         val value = formatMetric(primary)
         val valueColor = if (SessionState.latestStats == null) VenusTheme.TEXT_DISABLED else VenusTheme.TEXT
@@ -172,6 +200,11 @@ class MetricCardModule(
 
     override fun onActivate() {
         meter.snap(0f)
+    }
+
+    companion object {
+        /** Metrics whose card opens a [MetricHistoryPopup] on click. */
+        val HISTORY_METRICS = setOf("ram_used")
     }
 }
 
@@ -602,7 +635,7 @@ class PageWorkflowModule(
     ): Boolean = keyHandler?.invoke(key, scanCode, modifiers) == true
 }
 
-private fun formatMetric(metric: String?): String {
+internal fun formatMetric(metric: String?): String {
     val stats = SessionState.latestStats ?: return "--"
     val value = statValue(stats, metric) ?: return "--"
     return formatValue(metric, value)
@@ -641,7 +674,7 @@ private fun metricLabel(metric: String?): String =
     }
 
 /** True when [secondary] is the capacity [primary] is measured against (used of max). */
-private fun isPair(
+internal fun isPair(
     primary: String?,
     secondary: String?,
 ): Boolean =

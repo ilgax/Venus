@@ -16,7 +16,9 @@ import dev.ilgax.venus.client.ui.core.VenusTheme
 import dev.ilgax.venus.client.ui.layout.UiLayoutEngine
 import dev.ilgax.venus.client.ui.layout.UiShellGeometry
 import dev.ilgax.venus.client.ui.module.ActiveTransfersModule
+import dev.ilgax.venus.client.ui.module.BaseUiModule
 import dev.ilgax.venus.client.ui.module.MetricCardModule
+import dev.ilgax.venus.client.ui.module.MetricHistoryPopup
 import dev.ilgax.venus.client.ui.module.OnlinePlayersModule
 import dev.ilgax.venus.client.ui.module.PageWorkflowModule
 import dev.ilgax.venus.client.ui.module.ServerStatusModule
@@ -79,6 +81,7 @@ class ModularVenusScreen(
     private var compact = false
     private var pageContentHeight = 0
     private var modal: VenusModalRequest? = null
+    private var historyPopup: MetricHistoryPopup? = null
     private var toast: ToastState? = null
     private var activated = false
 
@@ -86,6 +89,7 @@ class ModularVenusScreen(
     private val openAnim = Animation(VenusDimensions.ANIM_OPEN_MS)
     private val pageAnim = Animation(VenusDimensions.ANIM_PAGE_MS).apply { setImmediate(1f) }
     private val modalAnim = Animation(VenusDimensions.ANIM_MODAL_MS)
+    private val popupAnim = Animation(VenusDimensions.ANIM_MODAL_MS)
     private val navHighlight = Smooth(speed = 18f)
     private val navHover = mutableMapOf<String, Animation>()
     private val chromeHover = mutableMapOf<String, Animation>()
@@ -132,6 +136,7 @@ class ModularVenusScreen(
             }
             activated = true
         }
+        historyPopup?.layout(historyPopupBounds())
         navHighlight.snap(navigationTargetPosition())
     }
 
@@ -144,7 +149,7 @@ class ModularVenusScreen(
     private fun createModule(instance: UiModuleInstance): UiModule =
         when (instance.type) {
             UiModuleType.SERVER_STATUS -> ServerStatusModule(instance)
-            UiModuleType.METRIC_CARD -> MetricCardModule(instance)
+            UiModuleType.METRIC_CARD -> MetricCardModule(instance, ::openHistory)
             UiModuleType.STAT_GRAPH -> StatGraphModule(instance)
             UiModuleType.ONLINE_PLAYERS -> OnlinePlayersModule(instance)
             UiModuleType.ACTIVE_TRANSFERS -> ActiveTransfersModule(instance)
@@ -274,6 +279,10 @@ class ModularVenusScreen(
         openAnim.tickFrame()
         pageAnim.tickFrame()
         modalAnim.tickFrame()
+        popupAnim.tickFrame()
+        // While the history popup floats above the panel, the panel underneath shows no hover states.
+        val panelX = if (historyPopup != null) -1 else mouseX
+        val panelY = if (historyPopup != null) -1 else mouseY
         val open = openAnim.eased(Ease::outQuint)
         val window = geometry.window
         val radius = VenusTheme.RADIUS + 3
@@ -292,16 +301,16 @@ class ModularVenusScreen(
         renderTopBarSurface(graphics, radius)
         renderAmbientGlow(graphics, window, radius)
         VenusDraw.roundOutline(graphics, window, VenusTheme.BORDER, radius)
-        renderTopBar(graphics, mouseX, mouseY)
-        renderNavigation(graphics, mouseX, mouseY)
+        renderTopBar(graphics, panelX, panelY)
+        renderNavigation(graphics, panelX, panelY)
 
         val content = geometry.content
         graphics.enableScissor(content.x, content.y, content.right, content.bottom)
         val page = pageAnim.eased(Ease::outCubic)
         pose.pushMatrix()
         pose.translate(0f, (1f - page) * 8f)
-        activeModules().forEach { it.render(graphics, font, mouseX, mouseY, partialTick) }
-        super.render(graphics, mouseX, mouseY, partialTick)
+        activeModules().forEach { it.render(graphics, font, panelX, panelY, partialTick) }
+        super.render(graphics, panelX, panelY, partialTick)
         pose.popMatrix()
         val reveal = ((openAnim.value - 0.3f) / 0.7f).coerceIn(0f, 1f)
         val veil = maxOf(1f - page, 1f - Ease.outCubic(reveal))
@@ -309,6 +318,7 @@ class ModularVenusScreen(
         graphics.disableScissor()
         pose.popMatrix()
 
+        renderHistoryPopup(graphics, mouseX, mouseY, partialTick)
         renderModal(graphics, mouseX, mouseY)
         renderToast(graphics)
     }
@@ -621,6 +631,7 @@ class ModularVenusScreen(
         val mouseY = event.y().toInt()
         val button = event.button()
         if (modal != null) return if (button == GLFW.GLFW_MOUSE_BUTTON_LEFT) handleModalClick(mouseX, mouseY) else true
+        if (historyPopup != null) return if (button == GLFW.GLFW_MOUSE_BUTTON_LEFT) handleHistoryClick(mouseX, mouseY) else true
         if (button == GLFW.GLFW_MOUSE_BUTTON_LEFT) {
             if (toastBounds()?.contains(mouseX, mouseY) == true) {
                 toast = null
@@ -657,6 +668,7 @@ class ModularVenusScreen(
         horizontalAmount: Double,
         verticalAmount: Double,
     ): Boolean {
+        if (historyPopup != null) return true
         if (activeModules().any { it.mouseScrolled(mouseX, mouseY, horizontalAmount, verticalAmount) }) return true
         if (!geometry.content.contains(mouseX, mouseY)) return super.mouseScrolled(mouseX, mouseY, horizontalAmount, verticalAmount)
         val maxScroll = (pageContentHeight - geometry.content.height + profile.theme.contentPadding * 2).coerceAtLeast(0)
@@ -680,12 +692,14 @@ class ModularVenusScreen(
             if (modal != null) {
                 modal?.onCancel?.invoke()
                 modal = null
+            } else if (historyPopup != null) {
+                closeHistory()
             } else {
                 onClose()
             }
             return true
         }
-        if (modal != null) return true
+        if (modal != null || historyPopup != null) return true
         activeModules().filterIsInstance<PageWorkflowModule>().forEach {
             if (it.keyPressed(event.key(), 0, event.modifiers())) return true
         }
@@ -762,6 +776,61 @@ class ModularVenusScreen(
 
     private fun modalBounds(): Bounds = Bounds(width / 2 - 140, height / 2 - 64, 280, 128)
 
+    // ------------------------------------------------------------------
+    // Metric history popup
+    // ------------------------------------------------------------------
+
+    private fun openHistory(card: UiModuleInstance) {
+        val primary = card.settings.primaryMetric ?: return
+        val popup = MetricHistoryPopup("${card.title ?: "Metric"} History", primary, card.settings.secondaryMetric)
+        popup.layout(historyPopupBounds())
+        popup.open()
+        historyPopup = popup
+        popupAnim.setImmediate(0f)
+        popupAnim.target = 1f
+    }
+
+    private fun closeHistory() {
+        historyPopup = null
+    }
+
+    /** Centered over the window, leaving a margin so the panel still frames it. */
+    private fun historyPopupBounds(): Bounds {
+        val window = geometry.window
+        val w = minOf(HISTORY_MAX_WIDTH, window.width - 40)
+        val h = minOf(HISTORY_MAX_HEIGHT, window.height - 40)
+        return Bounds(window.centerX - w / 2, window.centerY - h / 2, w, h)
+    }
+
+    private fun renderHistoryPopup(
+        graphics: GuiGraphics,
+        mouseX: Int,
+        mouseY: Int,
+        partialTick: Float,
+    ) {
+        val popup = historyPopup ?: return
+        val fade = popupAnim.eased(Ease::outCubic)
+        VenusDraw.rect(graphics, 0, 0, width, height, VenusDraw.withAlpha(VenusTheme.MODAL_SCRIM, 0.55f * fade))
+        val bounds = popup.bounds
+        val pop = 0.94f + 0.06f * popupAnim.eased(Ease::outBack)
+        val pose = UiRuntime.pose(graphics)
+        pose.pushMatrix()
+        pose.translate(bounds.centerX.toFloat(), bounds.centerY.toFloat() + (1f - fade) * 8f)
+        pose.scale(pop, pop)
+        pose.translate(-bounds.centerX.toFloat(), -bounds.centerY.toFloat())
+        popup.render(graphics, font, mouseX, mouseY, partialTick)
+        pose.popMatrix()
+    }
+
+    private fun handleHistoryClick(
+        mouseX: Int,
+        mouseY: Int,
+    ): Boolean {
+        val popup = historyPopup ?: return false
+        if (popup.closeBounds().contains(mouseX, mouseY) || !popup.bounds.contains(mouseX, mouseY)) closeHistory()
+        return true
+    }
+
     private fun showToast(
         message: String,
         kind: ToastKind = ToastKind.INFO,
@@ -827,12 +896,18 @@ class ModularVenusScreen(
 
     internal fun isSafeModeForTest(): Boolean = safeMode
 
+    internal fun historyPopupForTest(): MetricHistoryPopup? = historyPopup
+
+    internal fun moduleBoundsForTest(id: String): Bounds? = (modules[id] as? BaseUiModule)?.layoutBounds
+
     private companion object {
         const val COMPACT_WIDTH = 900
         const val COMPACT_HEIGHT = 520
         const val NAV_TOP = 10
         const val NAV_STEP = 28
         const val CHROME_SIZE = 20
+        const val HISTORY_MAX_WIDTH = 560
+        const val HISTORY_MAX_HEIGHT = 280
         const val TOAST_WIDTH = 236
         const val TOAST_MS = 4200L
     }
