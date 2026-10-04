@@ -11,6 +11,7 @@ import dev.ilgax.venus.client.ui.core.Smooth
 import dev.ilgax.venus.client.ui.core.UiThemeRuntime
 import dev.ilgax.venus.client.ui.core.VenusEffects
 import dev.ilgax.venus.client.ui.core.VenusTheme
+import dev.ilgax.venus.client.ui.render.ScissorStack
 import dev.ilgax.venus.client.ui.render.VenusDraw
 import dev.ilgax.venus.client.ui.render.VenusIcons
 import net.minecraft.client.gui.Font
@@ -49,7 +50,9 @@ class SettingsOverviewPage(
             Switch("Glows", ON_OFF, { if (it.glow) 0 else 1 }, { c, i -> c.copy(glow = i == 0) }),
         )
 
+    private var viewport = Bounds(0, 0, 0, 0)
     private var bounds = Bounds(0, 0, 0, 0)
+    private var scroll = 0
     private var card = Bounds(0, 0, 0, 0)
     private var effectsCard = Bounds(0, 0, 0, 0)
     private var customizeBounds = Bounds(0, 0, 0, 0)
@@ -61,7 +64,13 @@ class SettingsOverviewPage(
     private var advancedOpen = false
 
     override fun layout(contentBounds: Bounds) {
-        bounds = contentBounds.inset(12)
+        viewport = contentBounds
+        relayout()
+    }
+
+    /** Lays the cards out from the current [scroll]; the page scrolls when the cards outgrow it. */
+    private fun relayout() {
+        bounds = viewport.inset(12).translate(0, -scroll)
         card = Bounds(bounds.x, bounds.y, minOf(bounds.width, 420), minOf(bounds.height, CARD_HEIGHT))
         customizeBounds = Bounds(card.x + 14, card.bottom - 14 - 22, minOf(150, card.width - 28), 22)
         layoutEffects()
@@ -81,6 +90,23 @@ class SettingsOverviewPage(
         advancedBounds = Bounds(effectsCard.x + 10, presetBounds.bottom + 8, 90, 16)
     }
 
+    private fun maxScroll(): Int = (maxOf(card.bottom, effectsCard.bottom) + 12 + scroll - viewport.bottom).coerceAtLeast(0)
+
+    override fun mouseScrolled(
+        mouseX: Double,
+        mouseY: Double,
+        scrollX: Double,
+        scrollY: Double,
+    ): Boolean {
+        if (!viewport.contains(mouseX, mouseY)) return false
+        val next = (scroll - (scrollY * SCROLL_STEP).toInt()).coerceIn(0, maxScroll())
+        if (next != scroll) {
+            scroll = next
+            relayout()
+        }
+        return true
+    }
+
     override fun render(
         g: GuiGraphics,
         font: Font,
@@ -88,8 +114,10 @@ class SettingsOverviewPage(
         mouseY: Int,
         partialTick: Float,
     ) {
-        renderProfileCard(g, font, mouseX, mouseY)
-        renderEffectsCard(g, font, mouseX, mouseY)
+        ScissorStack.with(g, viewport) {
+            renderProfileCard(g, font, mouseX, mouseY)
+            renderEffectsCard(g, font, mouseX, mouseY)
+        }
     }
 
     private fun renderProfileCard(
@@ -224,7 +252,7 @@ class SettingsOverviewPage(
         mouseY: Double,
         button: Int,
     ): Boolean {
-        if (button != 0) return false
+        if (button != 0 || !viewport.contains(mouseX, mouseY)) return false
         presetSegments.forEachIndexed { i, b ->
             if (b.contains(mouseX, mouseY)) {
                 VenusEffects.applyPreset(EffectsLevel.entries[i])
@@ -233,7 +261,9 @@ class SettingsOverviewPage(
         }
         if (advancedBounds.contains(mouseX, mouseY)) {
             advancedOpen = !advancedOpen
-            layoutEffects()
+            relayout()
+            scroll = scroll.coerceIn(0, maxScroll())
+            relayout()
             return true
         }
         if (advancedOpen) {
@@ -251,6 +281,10 @@ class SettingsOverviewPage(
         return true
     }
 
+    internal fun scrolledForTest(): Int = scroll
+
+    internal fun advancedToggleForTest(): Bounds = advancedBounds
+
     private companion object {
         val ON_OFF = listOf("On", "Off")
         const val CARD_HEIGHT = 166
@@ -258,5 +292,6 @@ class SettingsOverviewPage(
         const val EFFECTS_OPEN_HEIGHT = 92 + 4 * 26 + 4
         const val EFFECTS_MIN_WIDTH = 240
         const val SWITCH_WIDTH = 150
+        const val SCROLL_STEP = 20
     }
 }
