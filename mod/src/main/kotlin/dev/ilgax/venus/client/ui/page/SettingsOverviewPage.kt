@@ -222,8 +222,14 @@ class SettingsOverviewPage(
             )
 
         val toggleColor = if (advancedBounds.contains(mouseX, mouseY)) VenusTheme.TEXT else VenusTheme.TEXT_MUTED
-        val arrow = if (advancedOpen) "▾" else "▸"
-        VenusDraw.text(g, font, "$arrow Advanced", advancedBounds.x + 4, advancedBounds.centerY - font.lineHeight / 2 + 1, toggleColor)
+        VenusDraw.text(
+            g,
+            font,
+            if (advancedOpen) "- Hide advanced" else "+ Advanced",
+            advancedBounds.x + 4,
+            advancedBounds.centerY - font.lineHeight / 2 + 1,
+            toggleColor,
+        )
         if (!advancedOpen) return
 
         var y = advancedBounds.bottom + 8

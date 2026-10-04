@@ -19,6 +19,7 @@ import dev.ilgax.venus.client.ui.profile.UiPlacement
 import dev.ilgax.venus.client.ui.profile.UiProfile
 import dev.ilgax.venus.client.ui.profile.UiShell
 import dev.ilgax.venus.client.ui.profile.UiTheme
+import dev.ilgax.venus.client.ui.render.ScissorStack
 import dev.ilgax.venus.client.ui.render.TextRenderUtil
 import dev.ilgax.venus.client.ui.render.VenusDraw
 import dev.ilgax.venus.client.ui.widget.VenusTextField
@@ -64,6 +65,8 @@ class UiEditorScreen(
             .id
     private var selectedModuleId: String? = null
     private var advancedColors = false
+    private var panelScroll = 0
+    private var panelContentHeight = 0
     private var themeToken = ThemeToken.ACCENT
     private var status = ""
     private var dragging = false
@@ -127,11 +130,18 @@ class UiEditorScreen(
     ) {
         VenusDraw.rect(g, Bounds(0, 0, width, TOP_HEIGHT), VenusTheme.TOP_BAR)
         VenusDraw.fadedSeparator(g, 0, TOP_HEIGHT - 1, width, VenusTheme.BORDER_BRIGHT)
-        VenusDraw.eyebrow(g, font, "Customize", 10, TOP_HEIGHT / 2 - font.lineHeight / 2 + 1, VenusTheme.TEXT_MUTED)
-        profileName.renderBackground(g, mouseX, mouseY)
+        // The title and profile name only show when there is room left of the controls.
+        val nameBounds = profileNameBounds()
+        val showName = nameBounds.width >= 60
+        profileName.setVisible(showName)
+        if (showName) {
+            profileName.layout(nameBounds)
+            VenusDraw.eyebrow(g, font, "Customize", 10, TOP_HEIGHT / 2 - font.lineHeight / 2 + 1, VenusTheme.TEXT_MUTED)
+            profileName.renderBackground(g, mouseX, mouseY)
+        }
 
-        button(g, "undo", "↶", undoBounds(), mouseX, mouseY) { session.undo() }
-        button(g, "redo", "↷", redoBounds(), mouseX, mouseY) { session.redo() }
+        button(g, "undo", "Undo", undoBounds(), mouseX, mouseY) { session.undo() }
+        button(g, "redo", "Redo", redoBounds(), mouseX, mouseY) { session.redo() }
         layoutSegments =
             VenusControls.segmented(
                 g,
@@ -157,7 +167,7 @@ class UiEditorScreen(
         mouseX: Int,
         mouseY: Int,
     ) {
-        VenusDraw.rect(g, Bounds(0, TOP_HEIGHT, LEFT_WIDTH, height - TOP_HEIGHT), VenusTheme.SIDEBAR)
+        VenusDraw.rect(g, Bounds(0, TOP_HEIGHT, leftWidth, height - TOP_HEIGHT), VenusTheme.SIDEBAR)
         VenusDraw.eyebrow(g, font, "Pages", 10, TOP_HEIGHT + 8, VenusTheme.TEXT_MUTED)
         val pages = session.draft.pages.sortedBy { it.order }
         pages.forEachIndexed { index, page ->
@@ -173,7 +183,7 @@ class UiEditorScreen(
             VenusDraw.textTruncated(g, font, page.title, b.x + 6, b.centerY - font.lineHeight / 2 + 1, b.width - 12, VenusTheme.TEXT, false)
             panelActions += b to { selectPage(page.id) }
         }
-        val add = Bounds(8, pageBounds(pages.size).y + 4, LEFT_WIDTH - 16, 20)
+        val add = Bounds(8, pageBounds(pages.size).y + 4, leftWidth - 16, 20)
         button(g, "add-page", "+ Add page", add, mouseX, mouseY, VenusControls.Style.GHOST) {
             session.addPage()?.let { selectPage(it.id) }
         }
@@ -201,10 +211,10 @@ class UiEditorScreen(
                 VenusDraw.withAlpha(VenusTheme.BORDER, 0.5f),
             )
         }
-        var y = canvas.y + GRID_ROW_HEIGHT
+        var y = canvas.y + rowHeight()
         while (y < canvas.bottom - 1) {
             VenusDraw.hSeparator(g, canvas.x + 1, y, canvas.width - 2, VenusDraw.withAlpha(VenusTheme.BORDER, 0.5f))
-            y += GRID_ROW_HEIGHT
+            y += rowHeight()
         }
         val placements = currentPlacements().filter { it.pageId == selectedPageId && it.visible }
         placements.forEach { placement ->
@@ -221,7 +231,11 @@ class UiEditorScreen(
                     else -> VenusTheme.BORDER
                 },
             )
-            VenusDraw.textTruncated(g, font, moduleName(placement.moduleId), b.x + 6, b.y + 6, b.width - 12, VenusTheme.TEXT, false)
+            // Short cards (small windows squeeze the rows) get their name centered instead of top-aligned.
+            val nameY = if (b.height < font.lineHeight + 12) b.centerY - font.lineHeight / 2 + 1 else b.y + 6
+            ScissorStack.with(g, b) {
+                VenusDraw.textTruncated(g, font, moduleName(placement.moduleId), b.x + 6, nameY, b.width - 12, VenusTheme.TEXT, false)
+            }
             if (selected) {
                 // Resize grip in the bottom-right corner.
                 val grip = gripBounds(b)
@@ -231,7 +245,7 @@ class UiEditorScreen(
         if (placements.isEmpty()) {
             VenusDraw.textCentered(g, font, "Empty page — add something from the Edit tab", canvas, VenusTheme.TEXT_MUTED, false)
         }
-        val hint = "Drag to move · drag the corner to resize · Delete removes"
+        val hint = "Drag to move · corner to resize · Del removes"
         VenusDraw.textTruncated(g, font, status.ifEmpty { hint }, canvas.x, height - 14, canvas.width, VenusTheme.TEXT_DISABLED, false)
     }
 
@@ -260,14 +274,26 @@ class UiEditorScreen(
             )
         nameField.setVisible(false)
         hexField.setVisible(false)
-        val content = Bounds(panel.x + 10, panel.y + 40, panel.width - 20, panel.height - 48)
-        when (tab) {
-            Tab.EDIT -> renderEditTab(g, content, mouseX, mouseY)
-            Tab.LOOK -> renderLookTab(g, content, mouseX, mouseY)
-            Tab.PROFILE -> renderProfileTab(g, content, mouseX, mouseY)
+        // The tab body scrolls when it is taller than the window.
+        val viewport = panelViewport()
+        val content = Bounds(viewport.x, viewport.y - panelScroll, viewport.width, viewport.height)
+        val firstAction = panelActions.size
+        ScissorStack.with(g, viewport) {
+            when (tab) {
+                Tab.EDIT -> renderEditTab(g, content, mouseX, mouseY)
+                Tab.LOOK -> renderLookTab(g, content, mouseX, mouseY)
+                Tab.PROFILE -> renderProfileTab(g, content, mouseX, mouseY)
+            }
+            if (nameField.editBox().visible) nameField.renderBackground(g, mouseX, mouseY)
+            if (hexField.editBox().visible) hexField.renderBackground(g, mouseX, mouseY)
         }
-        if (nameField.editBox().visible) nameField.renderBackground(g, mouseX, mouseY)
-        if (hexField.editBox().visible) hexField.renderBackground(g, mouseX, mouseY)
+        // Text boxes draw outside the clip, so hide any that are scrolled out of view.
+        listOf(nameField, hexField).forEach { field ->
+            if (field.editBox().visible && (field.bounds.y < viewport.y || field.bounds.bottom > viewport.bottom)) field.setVisible(false)
+        }
+        val contentBottom = panelActions.drop(firstAction).maxOfOrNull { it.first.bottom } ?: viewport.y
+        panelContentHeight = contentBottom + panelScroll - viewport.y + 8
+        panelScroll = panelScroll.coerceIn(0, (panelContentHeight - viewport.height).coerceAtLeast(0))
     }
 
     private fun renderEditTab(
@@ -394,12 +420,11 @@ class UiEditorScreen(
                 changeShell { it.copy(backgroundOpacity = (((it.backgroundOpacity + d * 0.05f) * 20).roundToInt() / 20f).coerceIn(0f, 1f)) }
             }
 
-        val arrow = if (advancedColors) "▾" else "▸"
         val toggle = Bounds(area.x, y + 2, area.width, 14)
         VenusDraw.text(
             g,
             font,
-            "$arrow All colors",
+            if (advancedColors) "- Hide all colors" else "+ All colors",
             toggle.x,
             toggle.y + 3,
             if (toggle.contains(mouseX, mouseY)) VenusTheme.TEXT else VenusTheme.TEXT_MUTED,
@@ -648,6 +673,7 @@ class UiEditorScreen(
         tabSegments.forEachIndexed { i, b ->
             if (b.contains(x, y)) {
                 tab = Tab.entries[i]
+                panelScroll = 0
                 return true
             }
         }
@@ -659,6 +685,8 @@ class UiEditorScreen(
         }
         // Text boxes first, so clicking one focuses it instead of a button behind it.
         if (super.mouseClicked(event, doubleClick) && focused is EditBox) return true
+        val inPanel = panelBounds().contains(x, y)
+        if (inPanel && !panelViewport().contains(x, y)) return true
         panelActions.lastOrNull { it.first.contains(x, y) }?.let {
             it.second()
             return true
@@ -695,13 +723,25 @@ class UiEditorScreen(
         val canvas = canvasBounds()
         val columnWidth = canvas.width.toDouble() / mode.columns
         val column = ((event.x() - canvas.x) / columnWidth).toInt().coerceIn(0, mode.columns - 1)
-        val row = ((event.y() - canvas.y) / GRID_ROW_HEIGHT).toInt().coerceAtLeast(0)
+        val row = ((event.y() - canvas.y) / rowHeight()).toInt().coerceAtLeast(0)
         val placement = currentPlacements().first { it.moduleId == moduleId }
         if (resizing) {
             session.resize(moduleId, mode, (column - placement.column + 1).coerceAtLeast(1), (row - placement.row + 1).coerceAtLeast(1))
         } else {
             session.move(moduleId, mode, column.coerceAtMost(mode.columns - placement.width), row)
         }
+        return true
+    }
+
+    override fun mouseScrolled(
+        mouseX: Double,
+        mouseY: Double,
+        horizontalAmount: Double,
+        verticalAmount: Double,
+    ): Boolean {
+        if (!panelBounds().contains(mouseX, mouseY)) return super.mouseScrolled(mouseX, mouseY, horizontalAmount, verticalAmount)
+        val max = (panelContentHeight - panelViewport().height).coerceAtLeast(0)
+        panelScroll = (panelScroll - (verticalAmount * 20).toInt()).coerceIn(0, max)
         return true
     }
 
@@ -853,15 +893,27 @@ class UiEditorScreen(
         val columnWidth = canvas.width.toDouble() / mode.columns
         return Bounds(
             canvas.x + (placement.column * columnWidth).toInt() + 2,
-            canvas.y + placement.row * GRID_ROW_HEIGHT + 2,
+            canvas.y + placement.row * rowHeight() + 2,
             (placement.width * columnWidth).toInt() - 4,
-            placement.height * GRID_ROW_HEIGHT - 4,
+            placement.height * rowHeight() - 4,
         )
+    }
+
+    /** Side columns scale with the window so the layout grid keeps most of the room. */
+    private val leftWidth: Int get() = (width * 0.2f).roundToInt().coerceIn(84, 140)
+
+    private val rightWidth: Int get() = (width * 0.34f).roundToInt().coerceIn(150, 210)
+
+    /** Grid rows shrink so the whole page fits the canvas without scrolling. */
+    private fun rowHeight(): Int {
+        val rows = currentPlacements().filter { it.pageId == selectedPageId && it.visible }.maxOfOrNull { it.row + it.height } ?: 6
+        // Two spare rows below the content so cards can be dragged downward.
+        return (canvasBounds().height / (rows + 2).coerceAtLeast(6)).coerceIn(14, 24)
     }
 
     private fun gripBounds(card: Bounds) = Bounds(card.right - 8, card.bottom - 8, 6, 6)
 
-    private fun profileNameBounds() = Bounds(78, (TOP_HEIGHT - 20) / 2, 140, 20)
+    private fun profileNameBounds() = Bounds(78, (TOP_HEIGHT - 20) / 2, minOf(140, undoBounds().x - 8 - 78), 20)
 
     private fun saveBounds() = Bounds(width - 60, (TOP_HEIGHT - 20) / 2, 52, 20)
 
@@ -869,21 +921,23 @@ class UiEditorScreen(
 
     private fun layoutBounds() = Bounds(width - 270, (TOP_HEIGHT - 20) / 2, 142, 20)
 
-    private fun redoBounds() = Bounds(width - 298, (TOP_HEIGHT - 20) / 2, 22, 20)
+    private fun redoBounds() = Bounds(width - 316, (TOP_HEIGHT - 20) / 2, 40, 20)
 
-    private fun undoBounds() = Bounds(width - 324, (TOP_HEIGHT - 20) / 2, 22, 20)
+    private fun undoBounds() = Bounds(width - 360, (TOP_HEIGHT - 20) / 2, 40, 20)
 
-    private fun pageBounds(index: Int) = Bounds(8, TOP_HEIGHT + 22 + index * 24, LEFT_WIDTH - 16, 20)
+    private fun pageBounds(index: Int) = Bounds(8, TOP_HEIGHT + 22 + index * 24, leftWidth - 16, 20)
 
-    private fun panelBounds() = Bounds(width - RIGHT_WIDTH, TOP_HEIGHT, RIGHT_WIDTH, height - TOP_HEIGHT)
+    private fun panelViewport(): Bounds {
+        val panel = panelBounds()
+        return Bounds(panel.x + 10, panel.y + 36, panel.width - 20, panel.height - 40)
+    }
 
-    private fun canvasBounds() = Bounds(LEFT_WIDTH + 8, TOP_HEIGHT + 8, width - LEFT_WIDTH - RIGHT_WIDTH - 16, height - TOP_HEIGHT - 26)
+    private fun panelBounds() = Bounds(width - rightWidth, TOP_HEIGHT, rightWidth, height - TOP_HEIGHT)
+
+    private fun canvasBounds() = Bounds(leftWidth + 8, TOP_HEIGHT + 8, width - leftWidth - rightWidth - 16, height - TOP_HEIGHT - 26)
 
     private companion object {
         const val TOP_HEIGHT = 32
-        const val LEFT_WIDTH = 120
-        const val RIGHT_WIDTH = 190
-        const val GRID_ROW_HEIGHT = 24
 
         /** Cards you can add, in plain words. Full-page workflows live on their own pages already. */
         val ADDABLE =
