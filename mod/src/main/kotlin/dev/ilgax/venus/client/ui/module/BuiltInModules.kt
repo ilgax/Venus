@@ -322,7 +322,8 @@ class StatGraphModule(
                 val floorY = chart.bottom * s
                 val width = chart.width * s
                 val height = (chart.height * s).coerceAtLeast(1)
-                val step = (width / 900).coerceAtLeast(1)
+                // One column per GUI pixel: smooth enough at screen-pixel height, and a fraction of the fills.
+                val step = s
                 val half = s / 2
                 var prevY = yAt(samples, 0f, ::yFor) * s
                 var dx = 0

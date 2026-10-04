@@ -18,6 +18,8 @@ import kotlin.math.sqrt
  * so they stay crisp at every GUI scale without textures.
  */
 object VenusDraw {
+    private const val SHADOW_LAYERS = 4
+
     fun rect(
         g: GuiGraphics,
         bounds: Bounds,
@@ -130,19 +132,43 @@ object VenusDraw {
         if (s > 1) {
             inScreenPixels(g, s) {
                 val (px, py, pw, ph, pr) = listOf(x * s, y * s, width * s, height * s, r * s)
-                for (row in 0 until pr) {
+                // Rows with the same inset merge into one band: far fewer GUI elements.
+                var row = 0
+                while (row < pr) {
                     val inset = cornerInset(pr, row)
-                    g.fill(px + inset, py + row, px + pw - inset, py + row + 1, color)
-                    g.fill(px + inset, py + ph - row - 1, px + pw - inset, py + ph - row, color)
+                    var end = row + 1
+                    while (end < pr && cornerInset(pr, end) == inset) end++
+                    g.fill(px + inset, py + row, px + pw - inset, py + end, color)
+                    g.fill(px + inset, py + ph - end, px + pw - inset, py + ph - row, color)
+                    row = end
                 }
                 g.fill(px, py + pr, px + pw, py + ph - pr, color)
             }
             return
         }
-        for (row in 0 until r) {
+        guiRoundRect(g, x, y, width, height, color, r)
+    }
+
+    /** [roundRect] rasterized in GUI pixels; cheaper, for soft shapes where curve precision doesn't show. */
+    private fun guiRoundRect(
+        g: GuiGraphics,
+        x: Int,
+        y: Int,
+        width: Int,
+        height: Int,
+        color: Int,
+        radius: Int,
+    ) {
+        if (width <= 0 || height <= 0) return
+        val r = effectiveRadius(width, height, radius)
+        var row = 0
+        while (row < r) {
             val inset = cornerInset(r, row)
-            g.fill(x + inset, y + row, x + width - inset, y + row + 1, color)
-            g.fill(x + inset, y + height - row - 1, x + width - inset, y + height - row, color)
+            var end = row + 1
+            while (end < r && cornerInset(r, end) == inset) end++
+            g.fill(x + inset, y + row, x + width - inset, y + end, color)
+            g.fill(x + inset, y + height - end, x + width - inset, y + height - row, color)
+            row = end
         }
         g.fill(x, y + r, x + width, y + height - r, color)
     }
@@ -278,20 +304,30 @@ object VenusDraw {
     ) {
         val right = x + width
         val bottom = y + height
-        for (row in 0 until radius) {
+
+        // (outer, inner) insets for a corner row; inner = -1 means the row is solid edge.
+        fun insets(row: Int): Pair<Int, Int> {
             val outer = cornerInset(radius, row)
             val innerRow = row - thickness
-            if (innerRow < 0) {
-                g.fill(x + outer, y + row, right - outer, y + row + 1, color)
-                g.fill(x + outer, bottom - row - 1, right - outer, bottom - row, color)
-                continue
+            if (innerRow < 0) return outer to -1
+            return outer to (thickness + cornerInset(radius - thickness, innerRow)).coerceAtLeast(outer)
+        }
+
+        var row = 0
+        while (row < radius) {
+            val (outer, inner) = insets(row)
+            var end = row + 1
+            while (end < radius && insets(end) == outer to inner) end++
+            if (inner < 0) {
+                g.fill(x + outer, y + row, right - outer, y + end, color)
+                g.fill(x + outer, bottom - end, right - outer, bottom - row, color)
+            } else if (inner > outer) {
+                g.fill(x + outer, y + row, x + inner, y + end, color)
+                g.fill(right - inner, y + row, right - outer, y + end, color)
+                g.fill(x + outer, bottom - end, x + inner, bottom - row, color)
+                g.fill(right - inner, bottom - end, right - outer, bottom - row, color)
             }
-            val inner = (thickness + cornerInset(radius - thickness, innerRow)).coerceAtLeast(outer)
-            if (inner == outer) continue
-            g.fill(x + outer, y + row, x + inner, y + row + 1, color)
-            g.fill(right - inner, y + row, right - outer, y + row + 1, color)
-            g.fill(x + outer, bottom - row - 1, x + inner, bottom - row, color)
-            g.fill(right - inner, bottom - row - 1, right - outer, bottom - row, color)
+            row = end
         }
         g.fill(x, y + radius, x + thickness, bottom - radius, color)
         g.fill(right - thickness, y + radius, right, bottom - radius, color)
@@ -347,17 +383,21 @@ object VenusDraw {
         offsetY: Int = 3,
     ) {
         if (spread <= 0 || strength <= 0f) return
-        for (i in spread downTo 1) {
-            val t = 1f - (i.toFloat() / (spread + 1))
-            val alpha = strength * t * t / spread * 2.2f
-            roundOutline(
+        // A soft blur needs neither curve precision nor a ring per pixel: a few stacked,
+        // faint rounded fills at GUI resolution fall off the same way for a fraction of
+        // the draw calls (each fill is a GUI element, and they add up fast).
+        val layers = SHADOW_LAYERS.coerceAtMost(spread)
+        val alpha = (strength * 0.55f / layers).coerceIn(0f, 1f)
+        for (k in layers downTo 1) {
+            val grow = spread * k / layers
+            guiRoundRect(
                 g,
-                bounds.x - i,
-                bounds.y - i + offsetY,
-                bounds.width + i * 2,
-                bounds.height + i * 2,
-                withAlpha(color, alpha.coerceIn(0f, 1f)),
-                radius + i,
+                bounds.x - grow,
+                bounds.y - grow + offsetY,
+                bounds.width + grow * 2,
+                bounds.height + grow * 2,
+                withAlpha(color, alpha),
+                radius + grow,
             )
         }
     }
@@ -463,14 +503,15 @@ object VenusDraw {
         step: Int = 2,
     ) {
         if (bounds.width <= 0 || bounds.height <= 0) return
-        val s = step.coerceAtLeast(1)
-        var x = 0
-        while (x < bounds.width) {
-            val w = minOf(s, bounds.width - x)
-            val t = if (bounds.width <= 1) 0f else (x + w / 2f) / bounds.width
-            g.fill(bounds.x + x, bounds.y, bounds.x + x + w, bounds.bottom, blendArgb(left, right, t))
-            x += s
-        }
+        // One vertical-gradient quad turned on its side, instead of a fill per slice:
+        // each fill is a separate GUI element, and hundreds of them cost real frame time.
+        // [step] is kept for callers but no longer needed.
+        val pose = UiRuntime.pose(g)
+        pose.pushMatrix()
+        pose.translate(bounds.right.toFloat(), bounds.y.toFloat())
+        pose.rotate((Math.PI / 2).toFloat())
+        g.fillGradient(0, 0, bounds.height, bounds.width, right, left)
+        pose.popMatrix()
     }
 
     /** Three-stop horizontal gradient (left → mid → right). */
