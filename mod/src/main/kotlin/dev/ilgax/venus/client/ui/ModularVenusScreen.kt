@@ -405,12 +405,11 @@ class ModularVenusScreen(
                 VenusDraw.chip(graphics, font, "SAFE MODE", x + 10, bar.centerY - (font.lineHeight + 5) / 2, VenusTheme.WARNING)
             }
             if (profile.shell.showServerName || profile.shell.showConnectionState) {
-                renderConnection(graphics, (if (safeMode) resetBounds() else editBounds()).x - 10, bar.centerY)
+                renderConnection(graphics, (if (safeMode) resetBounds() else closeBounds()).x - 10, bar.centerY)
             }
             VenusDraw.fadedSeparator(graphics, bar.x + 8, bar.bottom - 1, bar.width - 16, VenusTheme.BORDER_BRIGHT)
         }
         if (safeMode) renderChromeButton(graphics, "reset", resetBounds(), "Use Default", null, mouseX, mouseY)
-        renderChromeButton(graphics, "edit", editBounds(), "Edit", "edit", mouseX, mouseY)
         renderChromeButton(graphics, "close", closeBounds(), null, "close", mouseX, mouseY, danger = true)
     }
 
@@ -613,9 +612,7 @@ class ModularVenusScreen(
 
     private fun chromeButtonY(): Int = geometry.window.y + (geometry.topBar.height.coerceAtLeast(CHROME_SIZE + 12) - CHROME_SIZE) / 2
 
-    private fun editBounds(): Bounds = Bounds(geometry.window.right - 92, chromeButtonY(), 52, CHROME_SIZE)
-
-    private fun resetBounds(): Bounds = Bounds(geometry.window.right - 176, chromeButtonY(), 78, CHROME_SIZE)
+    private fun resetBounds(): Bounds = Bounds(geometry.window.right - 120, chromeButtonY(), 78, CHROME_SIZE)
 
     private fun closeBounds(): Bounds = Bounds(geometry.window.right - 34, chromeButtonY(), CHROME_SIZE, CHROME_SIZE)
 
@@ -645,10 +642,6 @@ class ModularVenusScreen(
             }
             if (closeBounds().contains(mouseX, mouseY)) {
                 onClose()
-                return true
-            }
-            if (editBounds().contains(mouseX, mouseY)) {
-                openEditor()
                 return true
             }
             visiblePages().forEachIndexed { index, page ->
