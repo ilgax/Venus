@@ -935,8 +935,9 @@ class ModularVenusScreen(
             height: Int,
         ): Boolean = width < COMPACT_WIDTH || height < COMPACT_HEIGHT
 
-        const val COMPACT_WIDTH = 900
-        const val COMPACT_HEIGHT = 520
+        // GUI units, not pixels: GUI scale 3 on a 1080p window (about 640x339) still gets the Normal layout.
+        const val COMPACT_WIDTH = 620
+        const val COMPACT_HEIGHT = 320
         const val NAV_TOP = 10
         const val NAV_STEP = 28
         const val CHROME_SIZE = 20

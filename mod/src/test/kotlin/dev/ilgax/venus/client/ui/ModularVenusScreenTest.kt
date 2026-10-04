@@ -23,7 +23,7 @@ class ModularVenusScreenTest : UiTestFixture() {
     fun `factory profile opens responsive non-pausing modular screen`() {
         val screen = ModularVenusScreen(services(), FactoryUiProfile.profile)
 
-        screen.initializeForJvmTest(800, 480)
+        screen.initializeForJvmTest(600, 320)
 
         assertTrue(screen.isCompactForTest())
         assertEquals("dashboard", screen.activePageForTest())
