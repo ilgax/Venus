@@ -5,6 +5,7 @@ import dev.ilgax.venus.client.ui.component.HoverSet
 import dev.ilgax.venus.client.ui.component.VenusControls
 import dev.ilgax.venus.client.ui.core.Bounds
 import dev.ilgax.venus.client.ui.core.Motion
+import dev.ilgax.venus.client.ui.core.Smooth
 import dev.ilgax.venus.client.ui.core.UiThemeRuntime
 import dev.ilgax.venus.client.ui.core.VenusTheme
 import dev.ilgax.venus.client.ui.module.UiModuleRegistry
@@ -12,9 +13,13 @@ import dev.ilgax.venus.client.ui.module.UiScreenServices
 import dev.ilgax.venus.client.ui.profile.FactoryUiProfile
 import dev.ilgax.venus.client.ui.profile.NavigationPlacement
 import dev.ilgax.venus.client.ui.profile.UiLayoutMode
+import dev.ilgax.venus.client.ui.profile.UiModuleInstance
 import dev.ilgax.venus.client.ui.profile.UiModuleType
+import dev.ilgax.venus.client.ui.profile.UiPlacement
 import dev.ilgax.venus.client.ui.profile.UiProfile
+import dev.ilgax.venus.client.ui.profile.UiShell
 import dev.ilgax.venus.client.ui.profile.UiTheme
+import dev.ilgax.venus.client.ui.render.TextRenderUtil
 import dev.ilgax.venus.client.ui.render.VenusDraw
 import dev.ilgax.venus.client.ui.widget.VenusTextField
 import dev.ilgax.venus.keybind.PanelKeybind
@@ -25,30 +30,57 @@ import net.minecraft.client.input.KeyEvent
 import net.minecraft.client.input.MouseButtonEvent
 import net.minecraft.network.chat.Component
 import org.lwjgl.glfw.GLFW
+import kotlin.math.roundToInt
 
+/**
+ * Customize UI. Laid out so each thing has one obvious place:
+ * - Top bar: profile name, undo/redo, which layout (Normal/Compact) you're editing, Cancel/Save.
+ * - Left: the pages; click one to edit it, "+ Add page" below.
+ * - Middle: the page's layout. Drag a card to move it, drag its corner to resize.
+ * - Right: three tabs. "Edit" is about what you clicked (a card, or the page and
+ *   what to add to it), "Look" is colors and spacing, "Profile" is save-as,
+ *   share and per-server use.
+ */
 class UiEditorScreen(
     private val services: UiScreenServices,
     source: UiProfile,
     private val serverAddress: String?,
 ) : Screen(Component.literal("Venus UI Editor")) {
+    private enum class Tab(
+        val label: String,
+    ) {
+        EDIT("Edit"),
+        LOOK("Look"),
+        PROFILE("Profile"),
+    }
+
     private var session = UiEditorSession(source, services.profiles)
     private var mode = UiLayoutMode.NORMAL
     private var modeChosen = false
+    private var tab = Tab.EDIT
     private var selectedPageId =
         session.draft.pages
             .minByOrNull { it.order }!!
             .id
     private var selectedModuleId: String? = null
-    private var paletteType = UiModuleType.METRIC_CARD
+    private var advancedColors = false
     private var themeToken = ThemeToken.ACCENT
-    private var numericToken = NumericToken.SPACING
-    private var status = "Edit draft • Apply to save"
+    private var status = ""
     private var dragging = false
     private var resizing = false
     private val hovers = HoverSet()
+    private val tabThumb = Smooth(speed = 20f)
+    private val layoutThumb = Smooth(speed = 20f)
+    private val segmentThumbs = mutableMapOf<String, Smooth>()
+
+    /** Click targets registered while drawing the right panel, checked in [mouseClicked]. */
+    private val panelActions = mutableListOf<Pair<Bounds, () -> Unit>>()
+    private var tabSegments: List<Bounds> = emptyList()
+    private var layoutSegments: List<Bounds> = emptyList()
+
     private lateinit var profileName: VenusTextField
-    private lateinit var titleField: VenusTextField
-    private lateinit var valueField: VenusTextField
+    private lateinit var nameField: VenusTextField
+    private lateinit var hexField: VenusTextField
 
     override fun init() {
         UiThemeRuntime.activate(session.draft.theme)
@@ -57,17 +89,15 @@ class UiEditorScreen(
             mode = if (ModularVenusScreen.isCompact(width, height)) UiLayoutMode.COMPACT else UiLayoutMode.NORMAL
             modeChosen = true
         }
-        profileName = VenusTextField(font, width = 170, placeholder = "Profile name")
-        titleField = VenusTextField(font, width = 170, placeholder = "Page/module title")
-        valueField = VenusTextField(font, width = 170, placeholder = "AARRGGBB")
-        profileName.layout(Bounds(width - RIGHT_WIDTH + 10, 50, RIGHT_WIDTH - 20, 20))
-        titleField.layout(Bounds(width - RIGHT_WIDTH + 10, 92, RIGHT_WIDTH - 20, 20))
-        valueField.layout(Bounds(width - RIGHT_WIDTH + 10, 216, RIGHT_WIDTH - 20, 20))
+        profileName = VenusTextField(font, width = 140, placeholder = "Profile name")
+        nameField = VenusTextField(font, width = 140, placeholder = "Name")
+        hexField = VenusTextField(font, width = 140, placeholder = "RRGGBB")
+        profileName.layout(profileNameBounds())
         profileName.setValue(session.draft.name)
-        syncSelectionFields()
+        syncFields()
         addRenderableWidget(profileName.editBox())
-        addRenderableWidget(titleField.editBox())
-        addRenderableWidget(valueField.editBox())
+        addRenderableWidget(nameField.editBox())
+        addRenderableWidget(hexField.editBox())
     }
 
     override fun render(
@@ -77,125 +107,536 @@ class UiEditorScreen(
         partialTick: Float,
     ) {
         Motion.frame()
+        panelActions.clear()
         graphics.fill(0, 0, width, height, VenusTheme.BACKGROUND)
-        renderToolbar(graphics, mouseX, mouseY)
+        renderTopBar(graphics, mouseX, mouseY)
         renderPages(graphics, mouseX, mouseY)
         renderCanvas(graphics, mouseX, mouseY)
-        renderInspector(graphics, mouseX, mouseY)
-        profileName.renderBackground(graphics, mouseX, mouseY)
-        titleField.renderBackground(graphics, mouseX, mouseY)
-        valueField.renderBackground(graphics, mouseX, mouseY)
+        renderPanel(graphics, mouseX, mouseY)
         super.render(graphics, mouseX, mouseY, partialTick)
-        VenusDraw.text(graphics, font, status, 10, height - 14, VenusTheme.TEXT_MUTED, false)
     }
 
-    private fun renderToolbar(
-        graphics: GuiGraphics,
+    // ------------------------------------------------------------------
+    // Top bar
+    // ------------------------------------------------------------------
+
+    private fun renderTopBar(
+        g: GuiGraphics,
         mouseX: Int,
         mouseY: Int,
     ) {
-        VenusDraw.rect(graphics, Bounds(0, 0, width, TOOLBAR_HEIGHT), VenusTheme.TOP_BAR)
-        VenusDraw.fadedSeparator(graphics, 0, TOOLBAR_HEIGHT - 1, width, VenusTheme.BORDER_BRIGHT)
-        toolbarButtons().forEach { (key, bounds) ->
-            val label = if (key == "Layout") "Layout: ${if (mode == UiLayoutMode.COMPACT) "Compact" else "Normal"}" else key
-            drawButton(graphics, label, bounds, mouseX, mouseY)
-        }
+        VenusDraw.rect(g, Bounds(0, 0, width, TOP_HEIGHT), VenusTheme.TOP_BAR)
+        VenusDraw.fadedSeparator(g, 0, TOP_HEIGHT - 1, width, VenusTheme.BORDER_BRIGHT)
+        VenusDraw.eyebrow(g, font, "Customize", 10, TOP_HEIGHT / 2 - font.lineHeight / 2 + 1, VenusTheme.TEXT_MUTED)
+        profileName.renderBackground(g, mouseX, mouseY)
+
+        button(g, "undo", "↶", undoBounds(), mouseX, mouseY) { session.undo() }
+        button(g, "redo", "↷", redoBounds(), mouseX, mouseY) { session.redo() }
+        layoutSegments =
+            VenusControls.segmented(
+                g,
+                font,
+                layoutBounds(),
+                listOf("Normal", "Compact"),
+                if (mode == UiLayoutMode.NORMAL) 0 else 1,
+                layoutThumb,
+                hovers,
+                mouseX,
+                mouseY,
+            )
+        button(g, "cancel", "Cancel", cancelBounds(), mouseX, mouseY) { cancel() }
+        button(g, "save", "Save", saveBounds(), mouseX, mouseY, VenusControls.Style.PRIMARY) { save() }
     }
+
+    // ------------------------------------------------------------------
+    // Pages (left)
+    // ------------------------------------------------------------------
 
     private fun renderPages(
-        graphics: GuiGraphics,
+        g: GuiGraphics,
         mouseX: Int,
         mouseY: Int,
     ) {
-        val panel = Bounds(0, TOOLBAR_HEIGHT, LEFT_WIDTH, height - TOOLBAR_HEIGHT - 20)
-        VenusDraw.rect(graphics, panel, VenusTheme.SIDEBAR)
-        VenusDraw.text(graphics, font, "PAGES", 10, TOOLBAR_HEIGHT + 8, VenusTheme.TEXT_MUTED, false)
-        session.draft.pages.sortedBy { it.order }.forEachIndexed { index, page ->
-            val bounds = pageBounds(index)
-            if (page.id == selectedPageId) {
-                VenusDraw.roundRect(graphics, bounds, VenusDraw.withAlpha(VenusTheme.ACCENT, 0.12f))
-                VenusDraw.roundOutline(graphics, bounds, VenusDraw.withAlpha(VenusTheme.ACCENT, 0.3f))
-            } else if (bounds.contains(mouseX, mouseY)) {
-                VenusDraw.roundRect(graphics, bounds, VenusTheme.HOVER)
+        VenusDraw.rect(g, Bounds(0, TOP_HEIGHT, LEFT_WIDTH, height - TOP_HEIGHT), VenusTheme.SIDEBAR)
+        VenusDraw.eyebrow(g, font, "Pages", 10, TOP_HEIGHT + 8, VenusTheme.TEXT_MUTED)
+        val pages = session.draft.pages.sortedBy { it.order }
+        pages.forEachIndexed { index, page ->
+            val b = pageBounds(index)
+            val selected = page.id == selectedPageId
+            when {
+                selected -> {
+                    VenusDraw.roundRect(g, b, VenusDraw.withAlpha(VenusTheme.ACCENT, 0.12f))
+                    VenusDraw.roundOutline(g, b, VenusDraw.withAlpha(VenusTheme.ACCENT, 0.3f))
+                }
+                b.contains(mouseX, mouseY) -> VenusDraw.roundRect(g, b, VenusTheme.HOVER)
             }
-            VenusDraw.textTruncated(graphics, font, page.title, bounds.x + 6, bounds.y + 6, bounds.width - 12, VenusTheme.TEXT, false)
+            VenusDraw.textTruncated(g, font, page.title, b.x + 6, b.centerY - font.lineHeight / 2 + 1, b.width - 12, VenusTheme.TEXT, false)
+            panelActions += b to { selectPage(page.id) }
         }
-        drawButton(graphics, "+ Page", addPageBounds(), mouseX, mouseY)
-        drawButton(graphics, "Delete Page", deletePageBounds(), mouseX, mouseY, danger = true)
-        VenusDraw.text(graphics, font, "MODULE PALETTE", 10, paletteTypeBounds().y - 14, VenusTheme.TEXT_MUTED, false)
-        drawButton(graphics, paletteType.name.replace('_', ' '), paletteTypeBounds(), mouseX, mouseY)
-        drawButton(graphics, "+ Module", addModuleBounds(), mouseX, mouseY)
+        val add = Bounds(8, pageBounds(pages.size).y + 4, LEFT_WIDTH - 16, 20)
+        button(g, "add-page", "+ Add page", add, mouseX, mouseY, VenusControls.Style.GHOST) {
+            session.addPage()?.let { selectPage(it.id) }
+        }
     }
 
+    // ------------------------------------------------------------------
+    // Layout canvas (middle)
+    // ------------------------------------------------------------------
+
     private fun renderCanvas(
-        graphics: GuiGraphics,
+        g: GuiGraphics,
         mouseX: Int,
         mouseY: Int,
     ) {
         val canvas = canvasBounds()
-        VenusDraw.rect(graphics, canvas, VenusTheme.WINDOW)
-        VenusDraw.border(graphics, canvas, VenusTheme.BORDER)
-        val columns = mode.columns
-        val columnWidth = canvas.width.toDouble() / columns
-        for (column in 1 until columns) {
-            val x = canvas.x + (column * columnWidth).toInt()
-            VenusDraw.vSeparator(graphics, x, canvas.y, canvas.height, VenusTheme.BORDER)
+        VenusDraw.roundRect(g, canvas, VenusTheme.WINDOW)
+        VenusDraw.roundOutline(g, canvas, VenusTheme.BORDER)
+        val columnWidth = canvas.width.toDouble() / mode.columns
+        for (column in 1 until mode.columns) {
+            VenusDraw.vSeparator(
+                g,
+                canvas.x + (column * columnWidth).toInt(),
+                canvas.y + 1,
+                canvas.height - 2,
+                VenusDraw.withAlpha(VenusTheme.BORDER, 0.5f),
+            )
         }
         var y = canvas.y + GRID_ROW_HEIGHT
-        while (y < canvas.bottom) {
-            VenusDraw.hSeparator(graphics, canvas.x, y, canvas.width, VenusTheme.BORDER)
+        while (y < canvas.bottom - 1) {
+            VenusDraw.hSeparator(g, canvas.x + 1, y, canvas.width - 2, VenusDraw.withAlpha(VenusTheme.BORDER, 0.5f))
             y += GRID_ROW_HEIGHT
         }
-        currentPlacements().filter { it.pageId == selectedPageId && it.visible }.forEach { placement ->
-            val bounds = placementBounds(placement.moduleId) ?: return@forEach
+        val placements = currentPlacements().filter { it.pageId == selectedPageId && it.visible }
+        placements.forEach { placement ->
+            val b = placementBounds(placement.moduleId) ?: return@forEach
             val selected = placement.moduleId == selectedModuleId
+            val hovered = b.contains(mouseX, mouseY)
             VenusDraw.card(
-                graphics,
-                bounds,
-                if (selected) VenusDraw.blendColor(VenusTheme.SURFACE, VenusTheme.ACCENT, 0.10f) else VenusTheme.SURFACE,
-                if (selected) VenusTheme.ACCENT else VenusTheme.BORDER_BRIGHT,
+                g,
+                b,
+                if (selected) VenusDraw.blendColor(VenusTheme.SURFACE, VenusTheme.ACCENT, 0.12f) else VenusTheme.SURFACE,
+                when {
+                    selected -> VenusTheme.ACCENT
+                    hovered -> VenusTheme.BORDER_BRIGHT
+                    else -> VenusTheme.BORDER
+                },
             )
-            val module = session.draft.modules.first { it.id == placement.moduleId }
-            VenusDraw.textTruncated(
-                graphics,
-                font,
-                module.title ?: UiModuleRegistry.builtIn.descriptor(module.type).displayName,
-                bounds.x + 5,
-                bounds.y + 5,
-                bounds.width - 10,
-                VenusTheme.TEXT,
-                false,
-            )
-            if (selected) VenusDraw.rect(graphics, bounds.right - 7, bounds.bottom - 7, 6, 6, VenusTheme.ACCENT)
+            VenusDraw.textTruncated(g, font, moduleName(placement.moduleId), b.x + 6, b.y + 6, b.width - 12, VenusTheme.TEXT, false)
+            if (selected) {
+                // Resize grip in the bottom-right corner.
+                val grip = gripBounds(b)
+                VenusDraw.roundRect(g, grip, VenusTheme.ACCENT, 2)
+            }
         }
+        if (placements.isEmpty()) {
+            VenusDraw.textCentered(g, font, "Empty page — add something from the Edit tab", canvas, VenusTheme.TEXT_MUTED, false)
+        }
+        val hint = "Drag to move · drag the corner to resize · Delete removes"
+        VenusDraw.textTruncated(g, font, status.ifEmpty { hint }, canvas.x, height - 14, canvas.width, VenusTheme.TEXT_DISABLED, false)
     }
 
-    private fun renderInspector(
-        graphics: GuiGraphics,
+    // ------------------------------------------------------------------
+    // Right panel
+    // ------------------------------------------------------------------
+
+    private fun renderPanel(
+        g: GuiGraphics,
         mouseX: Int,
         mouseY: Int,
     ) {
-        val panel = Bounds(width - RIGHT_WIDTH, TOOLBAR_HEIGHT, RIGHT_WIDTH, height - TOOLBAR_HEIGHT)
-        VenusDraw.rect(graphics, panel, VenusTheme.SIDEBAR)
-        VenusDraw.text(graphics, font, "PROFILE", panel.x + 10, panel.y + 8, VenusTheme.TEXT_MUTED, false)
-        drawButton(graphics, "Rename Selected", renameBounds(), mouseX, mouseY)
-        drawButton(graphics, "Delete Module", deleteModuleBounds(), mouseX, mouseY, danger = true)
-        VenusDraw.text(graphics, font, "THEME", panel.x + 10, 176, VenusTheme.TEXT_MUTED, false)
-        drawButton(graphics, themeToken.name.replace('_', ' '), themeTokenBounds(), mouseX, mouseY)
-        drawButton(graphics, "Set Color", setColorBounds(), mouseX, mouseY)
-        drawButton(graphics, numericToken.label(session.draft.theme), numericTokenBounds(), mouseX, mouseY)
-        drawButton(graphics, "-", numericMinusBounds(), mouseX, mouseY)
-        drawButton(graphics, "+", numericPlusBounds(), mouseX, mouseY)
-        VenusDraw.text(graphics, font, "SHELL", panel.x + 10, 300, VenusTheme.TEXT_MUTED, false)
-        drawButton(graphics, "Nav: ${session.draft.shell.navigationPlacement}", navigationBounds(), mouseX, mouseY)
-        drawButton(graphics, "Top bar: ${if (session.draft.shell.showTopBar) "On" else "Off"}", topBarBounds(), mouseX, mouseY)
-        drawButton(graphics, "Opacity -", opacityMinusBounds(), mouseX, mouseY)
-        drawButton(graphics, "Opacity +", opacityPlusBounds(), mouseX, mouseY)
-        drawButton(graphics, "Metric / option", moduleOptionBounds(), mouseX, mouseY)
-        drawButton(graphics, "Duplicate Profile", duplicateProfileBounds(), mouseX, mouseY)
-        drawButton(graphics, "Delete Profile", deleteProfileBounds(), mouseX, mouseY, danger = true)
-        drawButton(graphics, "Assign Server", assignServerBounds(), mouseX, mouseY)
+        val panel = panelBounds()
+        VenusDraw.rect(g, panel, VenusTheme.SIDEBAR)
+        tabSegments =
+            VenusControls.segmented(
+                g,
+                font,
+                Bounds(panel.x + 8, panel.y + 8, panel.width - 16, 20),
+                Tab.entries.map { it.label },
+                tab.ordinal,
+                tabThumb,
+                hovers,
+                mouseX,
+                mouseY,
+            )
+        nameField.setVisible(false)
+        hexField.setVisible(false)
+        val content = Bounds(panel.x + 10, panel.y + 40, panel.width - 20, panel.height - 48)
+        when (tab) {
+            Tab.EDIT -> renderEditTab(g, content, mouseX, mouseY)
+            Tab.LOOK -> renderLookTab(g, content, mouseX, mouseY)
+            Tab.PROFILE -> renderProfileTab(g, content, mouseX, mouseY)
+        }
+        if (nameField.editBox().visible) nameField.renderBackground(g, mouseX, mouseY)
+        if (hexField.editBox().visible) hexField.renderBackground(g, mouseX, mouseY)
     }
+
+    private fun renderEditTab(
+        g: GuiGraphics,
+        area: Bounds,
+        mouseX: Int,
+        mouseY: Int,
+    ) {
+        var y = area.y
+        val module = selectedModule()
+        if (module != null) {
+            y = header(g, "Selected card", area.x, y)
+            y = nameRow(g, area, y, mouseX, mouseY) { session.renameModule(module.id, it) }
+            if (module.type == UiModuleType.METRIC_CARD || module.type == UiModuleType.STAT_GRAPH) {
+                y = label(g, "Shows", area.x, y)
+                val current = METRICS.indexOfFirst { it.first == module.settings.primaryMetric }.coerceAtLeast(0)
+                y =
+                    stepper(g, "metric", METRICS[current].second, area, y, mouseX, mouseY) { delta ->
+                        val next = METRICS[(current + delta + METRICS.size) % METRICS.size]
+                        updateModule(
+                            module.id,
+                        ) { it.copy(settings = it.settings.copy(primaryMetric = next.first, secondaryMetric = next.third)) }
+                    }
+            }
+            if (module.type == UiModuleType.ONLINE_PLAYERS || module.type == UiModuleType.PLAYERS_WORKFLOW) {
+                y = label(g, "Player pictures", area.x, y)
+                y =
+                    choice(g, "heads", listOf("On", "Off"), if (module.settings.showPlayerHeads) 0 else 1, area, y, mouseX, mouseY) { i ->
+                        updateModule(module.id) { it.copy(settings = it.settings.copy(showPlayerHeads = i == 0)) }
+                    }
+            }
+            y += 6
+            button(g, "remove-card", "Remove card", Bounds(area.x, y, area.width, 20), mouseX, mouseY, VenusControls.Style.DANGER) {
+                session.deleteModule(module.id)
+                selectedModuleId = null
+                syncFields()
+            }
+            y += 26
+            button(g, "deselect", "Done with this card", Bounds(area.x, y, area.width, 20), mouseX, mouseY, VenusControls.Style.GHOST) {
+                selectedModuleId = null
+                syncFields()
+            }
+            return
+        }
+
+        y = header(g, "Page", area.x, y)
+        y = nameRow(g, area, y, mouseX, mouseY) { session.renamePage(selectedPageId, it) }
+        y = header(g, "Add to this page", area.x, y + 4)
+        ADDABLE.forEach { (type, label) ->
+            val b = Bounds(area.x, y, area.width, 18)
+            button(g, "add:$type", "+ $label", b, mouseX, mouseY, VenusControls.Style.SECONDARY) {
+                val added = session.addModule(type, selectedPageId)
+                selectedModuleId = added?.id
+                status = if (added != null) "$label added" else "No room for $label on this page"
+                syncFields()
+            }
+            y += 22
+        }
+        y += 6
+        button(g, "delete-page", "Delete this page", Bounds(area.x, y, area.width, 20), mouseX, mouseY, VenusControls.Style.DANGER) {
+            if (session.deletePage(selectedPageId)) {
+                selectPage(
+                    session.draft.pages
+                        .minBy { it.order }
+                        .id,
+                )
+                status = "Page deleted"
+            }
+        }
+    }
+
+    private fun renderLookTab(
+        g: GuiGraphics,
+        area: Bounds,
+        mouseX: Int,
+        mouseY: Int,
+    ) {
+        val theme = session.draft.theme
+        val shell = session.draft.shell
+        var y = header(g, "Accent color", area.x, area.y)
+        y = swatches(g, ACCENTS, theme.accent, area, y, mouseX, mouseY) { c -> changeTheme { it.copy(accent = c) } }
+        y = header(g, "Second accent", area.x, y)
+        y = swatches(g, ACCENTS_2, theme.accentSecondary, area, y, mouseX, mouseY) { c -> changeTheme { it.copy(accentSecondary = c) } }
+        y = header(g, "Layout", area.x, y)
+        y = label(g, "Spacing", area.x, y)
+        y =
+            stepper(g, "spacing", "${theme.spacing}", area, y, mouseX, mouseY) { d ->
+                changeTheme { it.copy(spacing = (it.spacing + d * 2).coerceIn(0, 32)) }
+            }
+        y = label(g, "Corner roundness", area.x, y)
+        y =
+            stepper(g, "radius", "${theme.cornerRadius}", area, y, mouseX, mouseY) { d ->
+                changeTheme { it.copy(cornerRadius = (it.cornerRadius + d).coerceIn(0, 16)) }
+            }
+        y = label(g, "Menu", area.x, y)
+        y =
+            choice(
+                g,
+                "nav",
+                NAV_OPTIONS.map {
+                    it.second
+                },
+                NAV_OPTIONS.indexOfFirst { it.first == shell.navigationPlacement },
+                area,
+                y,
+                mouseX,
+                mouseY,
+            ) { i ->
+                changeShell { it.copy(navigationPlacement = NAV_OPTIONS[i].first) }
+            }
+        y = label(g, "Top bar", area.x, y)
+        y =
+            choice(g, "topbar", listOf("Show", "Hide"), if (shell.showTopBar) 0 else 1, area, y, mouseX, mouseY) { i ->
+                changeShell {
+                    it.copy(
+                        showTopBar =
+                            i == 0,
+                    )
+                }
+            }
+        y = label(g, "Background dim", area.x, y)
+        y =
+            stepper(g, "dim", "${(shell.backgroundOpacity * 100).roundToInt()}%", area, y, mouseX, mouseY) { d ->
+                changeShell { it.copy(backgroundOpacity = (((it.backgroundOpacity + d * 0.05f) * 20).roundToInt() / 20f).coerceIn(0f, 1f)) }
+            }
+
+        val arrow = if (advancedColors) "▾" else "▸"
+        val toggle = Bounds(area.x, y + 2, area.width, 14)
+        VenusDraw.text(
+            g,
+            font,
+            "$arrow All colors",
+            toggle.x,
+            toggle.y + 3,
+            if (toggle.contains(mouseX, mouseY)) VenusTheme.TEXT else VenusTheme.TEXT_MUTED,
+        )
+        panelActions += toggle to { advancedColors = !advancedColors }
+        y = toggle.bottom + 6
+        if (!advancedColors) return
+        y =
+            stepper(g, "token", themeToken.label, area, y, mouseX, mouseY) { d ->
+                themeToken = ThemeToken.entries[(themeToken.ordinal + d + ThemeToken.entries.size) % ThemeToken.entries.size]
+                hexField.setValue(themeToken.hex(session.draft.theme))
+            }
+        val preview = Bounds(area.x, y, 20, 20)
+        VenusDraw.roundRect(g, preview, themeToken.value(theme), 4)
+        VenusDraw.roundOutline(g, preview, VenusTheme.BORDER_BRIGHT, 4)
+        hexField.layout(Bounds(area.x + 26, y, area.width - 26 - 46, 20))
+        hexField.setVisible(true)
+        button(g, "set-color", "Set", Bounds(area.right - 40, y, 40, 20), mouseX, mouseY) { setThemeColor() }
+    }
+
+    private fun renderProfileTab(
+        g: GuiGraphics,
+        area: Bounds,
+        mouseX: Int,
+        mouseY: Int,
+    ) {
+        var y = header(g, "Profiles", area.x, area.y)
+        val profiles = services.profiles.allProfiles()
+        val index = profiles.indexOfFirst { it.id == session.original.id }.coerceAtLeast(0)
+        y = label(g, "Editing", area.x, y)
+        y =
+            stepper(g, "profile", profiles[index].name, area, y, mouseX, mouseY) { d ->
+                val next = profiles[(index + d + profiles.size) % profiles.size]
+                minecraft.setScreen(UiEditorScreen(services, next, serverAddress))
+            }
+        y =
+            rowButton(g, "duplicate", "Save as a copy", area, y, mouseX, mouseY) {
+                persist("Could not duplicate profile") {
+                    val copy = services.profiles.editableCopy(session.draft)
+                    services.profiles.saveProfile(copy)
+                    minecraft.setScreen(UiEditorScreen(services, copy, serverAddress))
+                }
+            }
+        y =
+            rowButton(
+                g,
+                "server",
+                if (serverAddress ==
+                    null
+                ) {
+                    "Use on this server (join one first)"
+                } else {
+                    "Use on this server"
+                },
+                area,
+                y,
+                mouseX,
+                mouseY,
+            ) {
+                val address = serverAddress
+                if (address == null) {
+                    status = "Join a server to use this profile there"
+                } else {
+                    persist("Could not assign profile") {
+                        services.profiles.saveProfile(session.draft)
+                        services.profiles.assignCurrentServer(address, session.draft.id)
+                        status = "Used on $address"
+                    }
+                }
+            }
+        y = header(g, "Share", area.x, y + 4)
+        y =
+            rowButton(g, "export", "Copy profile code", area, y, mouseX, mouseY) {
+                minecraft.keyboardHandler.setClipboard(services.profiles.export(session.draft))
+                status = "Profile code copied"
+            }
+        y =
+            rowButton(g, "import", "Paste profile code", area, y, mouseX, mouseY) {
+                runCatching { services.profiles.importAsCopy(minecraft.keyboardHandler.clipboard) }
+                    .onSuccess { minecraft.setScreen(UiEditorScreen(services, it, serverAddress)) }
+                    .onFailure { status = it.message ?: "That isn't a valid profile code" }
+            }
+        y += 6
+        button(g, "delete-profile", "Delete profile", Bounds(area.x, y, area.width, 20), mouseX, mouseY, VenusControls.Style.DANGER) {
+            if (services.profiles.file.profiles
+                    .none { it.id == session.draft.id }
+            ) {
+                status = "Factory Default can't be deleted"
+            } else {
+                persist("Could not delete profile") {
+                    services.profiles.delete(session.draft.id)
+                    minecraft.setScreen(UiEditorScreen(services, services.profiles.resolve(serverAddress), serverAddress))
+                }
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // Panel building blocks (each registers its own click target)
+    // ------------------------------------------------------------------
+
+    private fun header(
+        g: GuiGraphics,
+        title: String,
+        x: Int,
+        y: Int,
+    ): Int {
+        VenusDraw.eyebrow(g, font, title, x, y, VenusTheme.TEXT_MUTED)
+        return y + font.lineHeight + 6
+    }
+
+    private fun label(
+        g: GuiGraphics,
+        text: String,
+        x: Int,
+        y: Int,
+    ): Int {
+        VenusDraw.text(g, font, text, x, y, VenusTheme.TEXT_DISABLED, false)
+        return y + font.lineHeight + 3
+    }
+
+    private fun button(
+        g: GuiGraphics,
+        key: String,
+        label: String,
+        bounds: Bounds,
+        mouseX: Int,
+        mouseY: Int,
+        style: VenusControls.Style = VenusControls.Style.SECONDARY,
+        action: () -> Unit,
+    ) {
+        VenusControls.button(g, font, bounds, label, hovers.value("btn:$key", bounds.contains(mouseX, mouseY)), style)
+        panelActions += bounds to {
+            action()
+            UiThemeRuntime.activate(session.draft.theme)
+        }
+    }
+
+    private fun rowButton(
+        g: GuiGraphics,
+        key: String,
+        label: String,
+        area: Bounds,
+        y: Int,
+        mouseX: Int,
+        mouseY: Int,
+        action: () -> Unit,
+    ): Int {
+        button(g, key, label, Bounds(area.x, y, area.width, 20), mouseX, mouseY, action = action)
+        return y + 24
+    }
+
+    /** "‹ value ›" row: arrows step through choices or nudge a number. */
+    private fun stepper(
+        g: GuiGraphics,
+        key: String,
+        value: String,
+        area: Bounds,
+        y: Int,
+        mouseX: Int,
+        mouseY: Int,
+        step: (Int) -> Unit,
+    ): Int {
+        val minus = Bounds(area.x, y, 20, 20)
+        val plus = Bounds(area.right - 20, y, 20, 20)
+        button(g, "$key-", "‹", minus, mouseX, mouseY) { step(-1) }
+        button(g, "$key+", "›", plus, mouseX, mouseY) { step(1) }
+        val middle = Bounds(minus.right + 4, y, plus.x - minus.right - 8, 20)
+        VenusDraw.roundRect(g, middle, VenusDraw.withAlpha(VenusTheme.BACKGROUND, 0.55f))
+        VenusDraw.textCentered(g, font, TextRenderUtil.truncate(font, value, middle.width - 8), middle, VenusTheme.TEXT, false)
+        return y + 26
+    }
+
+    private fun choice(
+        g: GuiGraphics,
+        key: String,
+        options: List<String>,
+        selected: Int,
+        area: Bounds,
+        y: Int,
+        mouseX: Int,
+        mouseY: Int,
+        pick: (Int) -> Unit,
+    ): Int {
+        val thumb = segmentThumbs.getOrPut(key) { Smooth(speed = 20f) }
+        val segments = VenusControls.segmented(g, font, Bounds(area.x, y, area.width, 20), options, selected, thumb, hovers, mouseX, mouseY)
+        segments.forEachIndexed { i, b -> panelActions += b to { pick(i) } }
+        return y + 26
+    }
+
+    private fun swatches(
+        g: GuiGraphics,
+        colors: List<Int>,
+        current: Int,
+        area: Bounds,
+        y: Int,
+        mouseX: Int,
+        mouseY: Int,
+        pick: (Int) -> Unit,
+    ): Int {
+        val size = 16
+        val gap = ((area.width - colors.size * size) / (colors.size - 1).coerceAtLeast(1)).coerceAtLeast(2)
+        colors.forEachIndexed { i, color ->
+            val b = Bounds(area.x + i * (size + gap), y, size, size)
+            VenusDraw.roundRect(g, b, color, size / 2)
+            val ring =
+                when {
+                    color == current -> VenusTheme.TEXT
+                    b.contains(mouseX, mouseY) -> VenusTheme.BORDER_BRIGHT
+                    else -> VenusDraw.withAlpha(0xFFFFFFFF.toInt(), 0.10f)
+                }
+            VenusDraw.roundOutline(g, b, ring, size / 2)
+            panelActions += b to { pick(color) }
+        }
+        return y + size + 10
+    }
+
+    /** Name box plus a Rename button for the selected card or page. */
+    private fun nameRow(
+        g: GuiGraphics,
+        area: Bounds,
+        y: Int,
+        mouseX: Int,
+        mouseY: Int,
+        rename: (String) -> Boolean,
+    ): Int {
+        nameField.layout(Bounds(area.x, y, area.width - 66, 20))
+        nameField.setVisible(true)
+        button(g, "rename", "Rename", Bounds(area.right - 62, y, 62, 20), mouseX, mouseY) {
+            status = if (rename(nameField.value)) "Renamed" else "That name can't be used"
+        }
+        return y + 28
+    }
+
+    // ------------------------------------------------------------------
+    // Input
+    // ------------------------------------------------------------------
 
     override fun mouseClicked(
         event: MouseButtonEvent,
@@ -204,60 +645,44 @@ class UiEditorScreen(
         if (event.button() != GLFW.GLFW_MOUSE_BUTTON_LEFT) return super.mouseClicked(event, doubleClick)
         val x = event.x().toInt()
         val y = event.y().toInt()
-        toolbarButtons().entries.firstOrNull { it.value.contains(x, y) }?.let {
-            handleToolbar(it.key)
+        tabSegments.forEachIndexed { i, b ->
+            if (b.contains(x, y)) {
+                tab = Tab.entries[i]
+                return true
+            }
+        }
+        layoutSegments.forEachIndexed { i, b ->
+            if (b.contains(x, y)) {
+                mode = if (i == 0) UiLayoutMode.NORMAL else UiLayoutMode.COMPACT
+                return true
+            }
+        }
+        // Text boxes first, so clicking one focuses it instead of a button behind it.
+        if (super.mouseClicked(event, doubleClick) && focused is EditBox) return true
+        panelActions.lastOrNull { it.first.contains(x, y) }?.let {
+            it.second()
             return true
         }
-        session.draft.pages.sortedBy { it.order }.forEachIndexed { index, page ->
-            if (pageBounds(index).contains(x, y)) {
-                selectedPageId = page.id
-                selectedModuleId = null
-                syncSelectionFields()
-                return true
-            }
-        }
-        when {
-            addPageBounds().contains(x, y) -> {
-                session.addPage()?.let { selectedPageId = it.id }
-                syncSelectionFields()
-                return true
-            }
-            deletePageBounds().contains(x, y) -> {
-                if (session.deletePage(selectedPageId)) {
-                    selectedPageId =
-                        session.draft.pages
-                            .minBy { it.order }
-                            .id
-                    selectedModuleId = null
-                    status = "Page deleted"
-                }
-                syncSelectionFields()
-                return true
-            }
-            paletteTypeBounds().contains(x, y) -> {
-                paletteType = UiModuleType.entries[(paletteType.ordinal + 1) % UiModuleType.entries.size]
-                return true
-            }
-            addModuleBounds().contains(x, y) -> {
-                val added = session.addModule(paletteType, selectedPageId)
-                selectedModuleId = added?.id
-                status = if (added != null) "Module added" else "Module unavailable or no grid space"
-                syncSelectionFields()
-                return true
-            }
-        }
-        currentPlacements().filter { it.pageId == selectedPageId }.asReversed().forEach { placement ->
-            val bounds = placementBounds(placement.moduleId) ?: return@forEach
-            if (bounds.contains(x, y)) {
-                selectedModuleId = placement.moduleId
-                resizing = x >= bounds.right - 10 && y >= bounds.bottom - 10
+        if (canvasBounds().contains(x, y)) {
+            val hit =
+                currentPlacements()
+                    .filter { it.pageId == selectedPageId && it.visible }
+                    .asReversed()
+                    .firstOrNull { placementBounds(it.moduleId)?.contains(x, y) == true }
+            if (hit != null) {
+                val b = placementBounds(hit.moduleId)!!
+                val wasSelected = hit.moduleId == selectedModuleId
+                selectedModuleId = hit.moduleId
+                resizing = wasSelected && gripBounds(b).let { Bounds(it.x - 3, it.y - 3, it.width + 6, it.height + 6) }.contains(x, y)
                 dragging = !resizing
-                syncSelectionFields()
-                return true
+                tab = Tab.EDIT
+            } else {
+                selectedModuleId = null
             }
+            syncFields()
+            return true
         }
-        if (handleInspectorClick(x, y)) return true
-        return super.mouseClicked(event, doubleClick)
+        return false
     }
 
     override fun mouseDragged(
@@ -294,7 +719,13 @@ class UiEditorScreen(
             minecraft.setScreen(ModularVenusScreen(services, FactoryUiProfile.profile, safeMode = true))
             return true
         }
-        if (focused is EditBox) return super.keyPressed(event)
+        if (focused is EditBox) {
+            if (event.key() == GLFW.GLFW_KEY_ENTER || event.key() == GLFW.GLFW_KEY_ESCAPE) {
+                focused = null
+                return true
+            }
+            return super.keyPressed(event)
+        }
         if (event.key() == GLFW.GLFW_KEY_ESCAPE) {
             cancel()
             return true
@@ -302,133 +733,47 @@ class UiEditorScreen(
         if (event.modifiers() and GLFW.GLFW_MOD_CONTROL != 0) {
             if (event.key() == GLFW.GLFW_KEY_Z) return session.undo()
             if (event.key() == GLFW.GLFW_KEY_Y) return session.redo()
+            if (event.key() == GLFW.GLFW_KEY_S) return true.also { save() }
         }
         val moduleId = selectedModuleId
         if (moduleId != null) {
-            if (event.key() == GLFW.GLFW_KEY_DELETE) return session.deleteModule(moduleId).also { selectedModuleId = null }
+            if (event.key() == GLFW.GLFW_KEY_DELETE || event.key() == GLFW.GLFW_KEY_BACKSPACE) {
+                return session.deleteModule(moduleId).also {
+                    selectedModuleId = null
+                    syncFields()
+                }
+            }
             val placement = currentPlacements().first { it.moduleId == moduleId }
-            val delta = if (event.modifiers() and GLFW.GLFW_MOD_SHIFT != 0) 1 else 0
+            val resize = event.modifiers() and GLFW.GLFW_MOD_SHIFT != 0
             return when (event.key()) {
-                GLFW.GLFW_KEY_LEFT -> editByKey(moduleId, placement, -1, 0, delta)
-                GLFW.GLFW_KEY_RIGHT -> editByKey(moduleId, placement, 1, 0, delta)
-                GLFW.GLFW_KEY_UP -> editByKey(moduleId, placement, 0, -1, delta)
-                GLFW.GLFW_KEY_DOWN -> editByKey(moduleId, placement, 0, 1, delta)
+                GLFW.GLFW_KEY_LEFT -> nudge(moduleId, placement, -1, 0, resize)
+                GLFW.GLFW_KEY_RIGHT -> nudge(moduleId, placement, 1, 0, resize)
+                GLFW.GLFW_KEY_UP -> nudge(moduleId, placement, 0, -1, resize)
+                GLFW.GLFW_KEY_DOWN -> nudge(moduleId, placement, 0, 1, resize)
                 else -> super.keyPressed(event)
             }
         }
         return super.keyPressed(event)
     }
 
-    private fun editByKey(
+    private fun nudge(
         moduleId: String,
-        placement: dev.ilgax.venus.client.ui.profile.UiPlacement,
+        placement: UiPlacement,
         dx: Int,
         dy: Int,
-        resize: Int,
+        resize: Boolean,
     ): Boolean =
-        if (resize == 1) {
+        if (resize) {
             session.resize(moduleId, mode, placement.width + dx, placement.height + dy)
         } else {
             session.move(moduleId, mode, placement.column + dx, placement.row + dy)
         }
 
-    private fun handleToolbar(label: String) {
-        when (label) {
-            "Apply" -> apply()
-            "Cancel" -> cancel()
-            "Undo" -> session.undo()
-            "Redo" -> session.redo()
-            "Layout" -> mode = if (mode == UiLayoutMode.NORMAL) UiLayoutMode.COMPACT else UiLayoutMode.NORMAL
-            "Export" -> {
-                minecraft.keyboardHandler.setClipboard(services.profiles.export(session.draft))
-                status = "Profile code copied"
-            }
-            "Import" ->
-                runCatching { services.profiles.importAsCopy(minecraft.keyboardHandler.clipboard) }
-                    .onSuccess { minecraft.setScreen(UiEditorScreen(services, it, serverAddress)) }
-                    .onFailure { status = it.message ?: "Import failed" }
-            "Previous" -> cycleProfile(-1)
-            "Next" -> cycleProfile(1)
-        }
-    }
+    // ------------------------------------------------------------------
+    // Actions
+    // ------------------------------------------------------------------
 
-    private fun handleInspectorClick(
-        x: Int,
-        y: Int,
-    ): Boolean {
-        when {
-            renameBounds().contains(x, y) -> {
-                val title = titleField.value
-                val changed =
-                    selectedModuleId?.let { session.renameModule(it, title) }
-                        ?: session.renamePage(selectedPageId, title)
-                status = if (changed) "Title updated" else "Invalid title"
-            }
-            deleteModuleBounds().contains(x, y) -> selectedModuleId?.let { session.deleteModule(it) }.also { selectedModuleId = null }
-            themeTokenBounds().contains(x, y) -> {
-                themeToken = ThemeToken.entries[(themeToken.ordinal + 1) % ThemeToken.entries.size]
-                valueField.setValue(themeToken.hex(session.draft.theme))
-            }
-            setColorBounds().contains(x, y) -> setThemeColor()
-            numericTokenBounds().contains(x, y) ->
-                numericToken =
-                    NumericToken.entries[(numericToken.ordinal + 1) % NumericToken.entries.size]
-            numericMinusBounds().contains(x, y) -> changeNumeric(-1)
-            numericPlusBounds().contains(x, y) -> changeNumeric(1)
-            navigationBounds().contains(x, y) ->
-                changeShell {
-                    it.copy(
-                        navigationPlacement =
-                            NavigationPlacement.entries[(it.navigationPlacement.ordinal + 1) % NavigationPlacement.entries.size],
-                    )
-                }
-            topBarBounds().contains(x, y) -> changeShell { it.copy(showTopBar = !it.showTopBar) }
-            opacityMinusBounds().contains(
-                x,
-                y,
-            ) -> changeShell { it.copy(backgroundOpacity = (it.backgroundOpacity - 0.05f).coerceAtLeast(0f)) }
-            opacityPlusBounds().contains(
-                x,
-                y,
-            ) -> changeShell { it.copy(backgroundOpacity = (it.backgroundOpacity + 0.05f).coerceAtMost(1f)) }
-            moduleOptionBounds().contains(x, y) -> cycleModuleOption()
-            duplicateProfileBounds().contains(x, y) ->
-                persist("Could not duplicate profile") {
-                    val copy = services.profiles.editableCopy(session.draft)
-                    services.profiles.saveProfile(copy)
-                    minecraft.setScreen(UiEditorScreen(services, copy, serverAddress))
-                }
-            deleteProfileBounds().contains(x, y) -> {
-                if (services.profiles.file.profiles
-                        .any { it.id == session.draft.id }
-                ) {
-                    persist("Could not delete profile") {
-                        services.profiles.delete(session.draft.id)
-                        minecraft.setScreen(UiEditorScreen(services, services.profiles.resolve(serverAddress), serverAddress))
-                    }
-                } else {
-                    status = "Factory Default cannot be deleted"
-                }
-            }
-            assignServerBounds().contains(x, y) -> {
-                if (serverAddress == null) {
-                    status = "Join a server to assign this profile"
-                } else {
-                    persist("Could not assign profile") {
-                        services.profiles.saveProfile(session.draft)
-                        services.profiles.assignCurrentServer(serverAddress, session.draft.id)
-                        status = "Assigned to $serverAddress"
-                    }
-                }
-            }
-            else -> return false
-        }
-        UiThemeRuntime.activate(session.draft.theme)
-        syncSelectionFields()
-        return true
-    }
-
-    private fun apply() {
+    private fun save() {
         session.renameProfile(profileName.value)
         persist("Could not save profile") {
             minecraft.setScreen(ModularVenusScreen(services, session.apply()))
@@ -447,61 +792,57 @@ class UiEditorScreen(
         minecraft.setScreen(ModularVenusScreen(services, session.original))
     }
 
-    private fun cycleProfile(delta: Int) {
-        val profiles = services.profiles.allProfiles()
-        val current = profiles.indexOfFirst { it.id == session.original.id }.coerceAtLeast(0)
-        val next = profiles[(current + delta + profiles.size) % profiles.size]
-        minecraft.setScreen(UiEditorScreen(services, next, serverAddress))
+    private fun selectPage(pageId: String) {
+        selectedPageId = pageId
+        selectedModuleId = null
+        tab = Tab.EDIT
+        syncFields()
     }
 
     private fun setThemeColor() {
-        val raw = valueField.value.removePrefix("#")
+        val raw = hexField.value.removePrefix("#")
         val color = raw.toLongOrNull(16)?.toInt()
         if (color == null || raw.length !in setOf(6, 8)) {
-            status = "Use RRGGBB or AARRGGBB"
+            status = "Use a color like F2C27F"
             return
         }
         val argb = if (raw.length == 6) color or 0xFF000000.toInt() else color
-        if (session.change { it.copy(theme = themeToken.set(it.theme, argb)) }) {
-            status = UiThemeRuntime.contrastWarnings(session.draft.theme).firstOrNull() ?: "Theme color updated"
+        if (changeTheme { themeToken.set(it, argb) }) {
+            status = UiThemeRuntime.contrastWarnings(session.draft.theme).firstOrNull() ?: "Color updated"
         }
     }
 
-    private fun changeNumeric(delta: Int) {
-        session.change { it.copy(theme = numericToken.change(it.theme, delta)) }
-    }
+    private fun changeTheme(transform: (UiTheme) -> UiTheme): Boolean = session.change { it.copy(theme = transform(it.theme)) }
 
-    private fun changeShell(transform: (dev.ilgax.venus.client.ui.profile.UiShell) -> dev.ilgax.venus.client.ui.profile.UiShell) {
+    private fun changeShell(transform: (UiShell) -> UiShell) {
         session.change { it.copy(shell = transform(it.shell)) }
     }
 
-    private fun cycleModuleOption() {
-        val id = selectedModuleId ?: return
-        val metrics = listOf("tps", "mspt", "ram_used", "ram_max", "online_players", "uptime")
-        session.change { profile ->
-            profile.copy(
-                modules =
-                    profile.modules.map { module ->
-                        if (module.id != id) {
-                            module
-                        } else if (module.type == UiModuleType.METRIC_CARD || module.type == UiModuleType.STAT_GRAPH) {
-                            val current = metrics.indexOf(module.settings.primaryMetric).coerceAtLeast(0)
-                            module.copy(settings = module.settings.copy(primaryMetric = metrics[(current + 1) % metrics.size]))
-                        } else {
-                            module.copy(settings = module.settings.copy(showPlayerHeads = !module.settings.showPlayerHeads))
-                        }
-                    },
-            )
-        }
+    private fun updateModule(
+        id: String,
+        transform: (UiModuleInstance) -> UiModuleInstance,
+    ) {
+        session.change { profile -> profile.copy(modules = profile.modules.map { if (it.id == id) transform(it) else it }) }
     }
 
-    private fun syncSelectionFields() {
-        val module = selectedModuleId?.let { id -> session.draft.modules.firstOrNull { it.id == id } }
+    private fun selectedModule(): UiModuleInstance? = selectedModuleId?.let { id -> session.draft.modules.firstOrNull { it.id == id } }
+
+    private fun moduleName(moduleId: String): String {
+        val module = session.draft.modules.first { it.id == moduleId }
+        return module.title ?: UiModuleRegistry.builtIn.descriptor(module.type).displayName
+    }
+
+    private fun syncFields() {
+        val module = selectedModule()
         val page = session.draft.pages.firstOrNull { it.id == selectedPageId }
-        if (::titleField.isInitialized) titleField.setValue(module?.title ?: page?.title.orEmpty())
-        if (::valueField.isInitialized) valueField.setValue(themeToken.hex(session.draft.theme))
+        if (::nameField.isInitialized) nameField.setValue(module?.title ?: page?.title.orEmpty())
+        if (::hexField.isInitialized) hexField.setValue(themeToken.hex(session.draft.theme))
         if (::profileName.isInitialized && !profileName.isFocused) profileName.setValue(session.draft.name)
     }
+
+    // ------------------------------------------------------------------
+    // Geometry
+    // ------------------------------------------------------------------
 
     private fun currentPlacements() =
         if (mode == UiLayoutMode.NORMAL) session.draft.normalLayout.placements else session.draft.compactLayout.placements
@@ -518,89 +859,64 @@ class UiEditorScreen(
         )
     }
 
-    private fun drawButton(
-        graphics: GuiGraphics,
-        label: String,
-        bounds: Bounds,
-        mouseX: Int,
-        mouseY: Int,
-        danger: Boolean = false,
-    ) {
-        val style =
-            when {
-                danger -> VenusControls.Style.DANGER
-                label == "Apply" -> VenusControls.Style.PRIMARY
-                else -> VenusControls.Style.SECONDARY
-            }
-        VenusControls.button(graphics, font, bounds, label, hovers.value(label, bounds.contains(mouseX, mouseY)), style)
-    }
+    private fun gripBounds(card: Bounds) = Bounds(card.right - 8, card.bottom - 8, 6, 6)
 
-    private fun toolbarButtons(): Map<String, Bounds> =
-        linkedMapOf(
-            "Apply" to Bounds(8, 6, 52, 22),
-            "Cancel" to Bounds(64, 6, 52, 22),
-            "Undo" to Bounds(124, 6, 44, 22),
-            "Redo" to Bounds(172, 6, 44, 22),
-            "Layout" to Bounds(224, 6, 110, 22),
-            "Previous" to Bounds(342, 6, 62, 22),
-            "Next" to Bounds(408, 6, 48, 22),
-            "Export" to Bounds(464, 6, 54, 22),
-            "Import" to Bounds(522, 6, 54, 22),
-        )
+    private fun profileNameBounds() = Bounds(78, (TOP_HEIGHT - 20) / 2, 140, 20)
 
-    private fun pageBounds(index: Int) = Bounds(8, TOOLBAR_HEIGHT + 24 + index * 26, LEFT_WIDTH - 16, 22)
+    private fun saveBounds() = Bounds(width - 60, (TOP_HEIGHT - 20) / 2, 52, 20)
 
-    private fun addPageBounds() = Bounds(8, TOOLBAR_HEIGHT + 190, 54, 22)
+    private fun cancelBounds() = Bounds(width - 120, (TOP_HEIGHT - 20) / 2, 56, 20)
 
-    private fun deletePageBounds() = Bounds(66, TOOLBAR_HEIGHT + 190, LEFT_WIDTH - 74, 22)
+    private fun layoutBounds() = Bounds(width - 270, (TOP_HEIGHT - 20) / 2, 142, 20)
 
-    private fun paletteTypeBounds() = Bounds(8, TOOLBAR_HEIGHT + 246, LEFT_WIDTH - 16, 22)
+    private fun redoBounds() = Bounds(width - 298, (TOP_HEIGHT - 20) / 2, 22, 20)
 
-    private fun addModuleBounds() = Bounds(8, TOOLBAR_HEIGHT + 272, LEFT_WIDTH - 16, 22)
+    private fun undoBounds() = Bounds(width - 324, (TOP_HEIGHT - 20) / 2, 22, 20)
 
-    private fun canvasBounds() =
-        Bounds(
-            LEFT_WIDTH + 8,
-            TOOLBAR_HEIGHT + 8,
-            width - LEFT_WIDTH - RIGHT_WIDTH - 16,
-            height - TOOLBAR_HEIGHT - 28,
-        )
+    private fun pageBounds(index: Int) = Bounds(8, TOP_HEIGHT + 22 + index * 24, LEFT_WIDTH - 16, 20)
 
-    private fun renameBounds() = Bounds(width - RIGHT_WIDTH + 10, 116, RIGHT_WIDTH - 20, 22)
+    private fun panelBounds() = Bounds(width - RIGHT_WIDTH, TOP_HEIGHT, RIGHT_WIDTH, height - TOP_HEIGHT)
 
-    private fun deleteModuleBounds() = Bounds(width - RIGHT_WIDTH + 10, 142, RIGHT_WIDTH - 20, 22)
-
-    private fun themeTokenBounds() = Bounds(width - RIGHT_WIDTH + 10, 190, RIGHT_WIDTH - 20, 22)
-
-    private fun setColorBounds() = Bounds(width - RIGHT_WIDTH + 10, 240, RIGHT_WIDTH - 20, 22)
-
-    private fun numericTokenBounds() = Bounds(width - RIGHT_WIDTH + 10, 266, RIGHT_WIDTH - 74, 22)
-
-    private fun numericMinusBounds() = Bounds(width - 60, 266, 22, 22)
-
-    private fun numericPlusBounds() = Bounds(width - 34, 266, 22, 22)
-
-    private fun navigationBounds() = Bounds(width - RIGHT_WIDTH + 10, 312, RIGHT_WIDTH - 20, 22)
-
-    private fun topBarBounds() = Bounds(width - RIGHT_WIDTH + 10, 338, RIGHT_WIDTH - 20, 22)
-
-    private fun opacityMinusBounds() = Bounds(width - RIGHT_WIDTH + 10, 364, (RIGHT_WIDTH - 24) / 2, 22)
-
-    private fun opacityPlusBounds() = Bounds(width - RIGHT_WIDTH / 2 + 2, 364, (RIGHT_WIDTH - 24) / 2, 22)
-
-    private fun moduleOptionBounds() = Bounds(width - RIGHT_WIDTH + 10, 390, RIGHT_WIDTH - 20, 22)
-
-    private fun duplicateProfileBounds() = Bounds(width - RIGHT_WIDTH + 10, 416, RIGHT_WIDTH - 20, 22)
-
-    private fun deleteProfileBounds() = Bounds(width - RIGHT_WIDTH + 10, 442, RIGHT_WIDTH - 20, 22)
-
-    private fun assignServerBounds() = Bounds(width - RIGHT_WIDTH + 10, 468, RIGHT_WIDTH - 20, 22)
+    private fun canvasBounds() = Bounds(LEFT_WIDTH + 8, TOP_HEIGHT + 8, width - LEFT_WIDTH - RIGHT_WIDTH - 16, height - TOP_HEIGHT - 26)
 
     private companion object {
-        const val TOOLBAR_HEIGHT = 34
-        const val LEFT_WIDTH = 150
+        const val TOP_HEIGHT = 32
+        const val LEFT_WIDTH = 120
         const val RIGHT_WIDTH = 190
         const val GRID_ROW_HEIGHT = 24
+
+        /** Cards you can add, in plain words. Full-page workflows live on their own pages already. */
+        val ADDABLE =
+            listOf(
+                UiModuleType.METRIC_CARD to "Number card",
+                UiModuleType.STAT_GRAPH to "Graph",
+                UiModuleType.ONLINE_PLAYERS to "Online players",
+                UiModuleType.CONSOLE_FEED to "Live console",
+                UiModuleType.ACTIVE_TRANSFERS to "File transfers",
+                UiModuleType.SERVER_STATUS to "Server banner",
+            )
+
+        /** What a number card or graph can show: metric, label, and the metric it's shown against. */
+        val METRICS =
+            listOf(
+                Triple("tps", "TPS", "mspt"),
+                Triple("mspt", "MSPT", "tps"),
+                Triple("ram_used", "Memory", "ram_max"),
+                Triple("online_players", "Players", "max_players"),
+                Triple("uptime", "Uptime", null),
+            )
+
+        val NAV_OPTIONS =
+            listOf(
+                NavigationPlacement.LEFT to "Left",
+                NavigationPlacement.TOP to "Top",
+                NavigationPlacement.RIGHT to "Right",
+            )
+
+        val ACCENTS =
+            listOf(0xFFF2C27F, 0xFFE68FA6, 0xFFB49BE8, 0xFF8FB8E6, 0xFF86D9A8, 0xFFF2A07B, 0xFFE9E4F0).map { it.toInt() }
+        val ACCENTS_2 =
+            listOf(0xFFE68FA6, 0xFFF2C27F, 0xFF9F8BE0, 0xFF6FA8DC, 0xFF6CC08F, 0xFFE07B6A, 0xFFB8B0C4).map { it.toInt() }
     }
 }
 
@@ -667,48 +983,6 @@ private enum class ThemeToken {
         }
 
     fun hex(theme: UiTheme): String = "%08X".format(value(theme))
-}
 
-private enum class NumericToken {
-    SPACING,
-    CONTENT_PADDING,
-    ROW_HEIGHT,
-    CONTROL_HEIGHT,
-    CARD_PADDING,
-    NAVIGATION_SIZE,
-    TOP_BAR_HEIGHT,
-    BORDER_WIDTH,
-    CORNER_RADIUS,
-    ;
-
-    fun label(theme: UiTheme): String = "$name: ${value(theme)}"
-
-    fun change(
-        theme: UiTheme,
-        delta: Int,
-    ): UiTheme =
-        when (this) {
-            SPACING -> theme.copy(spacing = (theme.spacing + delta).coerceIn(0, 32))
-            CONTENT_PADDING -> theme.copy(contentPadding = (theme.contentPadding + delta).coerceIn(4, 32))
-            ROW_HEIGHT -> theme.copy(rowHeight = (theme.rowHeight + delta).coerceIn(16, 48))
-            CONTROL_HEIGHT -> theme.copy(controlHeight = (theme.controlHeight + delta).coerceIn(16, 40))
-            CARD_PADDING -> theme.copy(cardPadding = (theme.cardPadding + delta).coerceIn(4, 24))
-            NAVIGATION_SIZE -> theme.copy(navigationSize = (theme.navigationSize + delta * 4).coerceIn(72, 240))
-            TOP_BAR_HEIGHT -> theme.copy(topBarHeight = (theme.topBarHeight + delta).coerceIn(24, 64))
-            BORDER_WIDTH -> theme.copy(borderWidth = (theme.borderWidth + delta).coerceIn(0, 4))
-            CORNER_RADIUS -> theme.copy(cornerRadius = (theme.cornerRadius + delta).coerceIn(0, 16))
-        }
-
-    private fun value(theme: UiTheme): Int =
-        when (this) {
-            SPACING -> theme.spacing
-            CONTENT_PADDING -> theme.contentPadding
-            ROW_HEIGHT -> theme.rowHeight
-            CONTROL_HEIGHT -> theme.controlHeight
-            CARD_PADDING -> theme.cardPadding
-            NAVIGATION_SIZE -> theme.navigationSize
-            TOP_BAR_HEIGHT -> theme.topBarHeight
-            BORDER_WIDTH -> theme.borderWidth
-            CORNER_RADIUS -> theme.cornerRadius
-        }
+    val label: String get() = name.lowercase().replace('_', ' ').replaceFirstChar { it.uppercase() }
 }
