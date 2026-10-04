@@ -94,14 +94,22 @@ class MetricHistoryPopup(
         closeHover.target = if (close.contains(mouseX, mouseY)) 1f else 0f
         closeHover.tickFrame()
         val h = closeHover.eased()
-        val fill = VenusDraw.blendColor(VenusTheme.DANGER, 0xFFFFFFFF.toInt(), 0.18f * h)
-        VenusDraw.disc(g, close.centerX, close.centerY, close.width / 2, fill)
-        VenusIcons.draw(g, "close", close.centerX - VenusIcons.SIZE / 2, close.centerY - VenusIcons.SIZE / 2, VenusTheme.WINDOW)
+        // Same look as the main window's close button: quiet round chip that turns red on hover.
+        val radius = close.height / 2
+        VenusDraw.roundRect(
+            g,
+            close,
+            VenusDraw.blendArgb(VenusDraw.withAlpha(VenusTheme.RAISED, 0.7f), VenusDraw.withAlpha(VenusTheme.DANGER, 0.16f), h),
+            radius,
+        )
+        VenusDraw.roundOutline(g, close, VenusDraw.blendColor(VenusTheme.BORDER, VenusTheme.DANGER, h * 0.6f), radius)
+        val color = VenusDraw.blendColor(VenusTheme.TEXT_MUTED, VenusTheme.DANGER, h)
+        VenusIcons.draw(g, "close", close.centerX - VenusIcons.SIZE / 2, close.centerY - VenusIcons.SIZE / 2, color)
     }
 
     private companion object {
         const val PAD = 14
         const val HEADER_HEIGHT = 26
-        const val CLOSE_SIZE = 16
+        const val CLOSE_SIZE = 20
     }
 }
