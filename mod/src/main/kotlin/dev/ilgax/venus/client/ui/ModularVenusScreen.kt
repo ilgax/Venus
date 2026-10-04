@@ -176,7 +176,9 @@ class ModularVenusScreen(
                 services.requestPlayerList,
                 services.requestPlayerDetail,
                 services.sendPlayerAction,
-            ) { instance.settings.showPlayerHeads }
+                { instance.settings.showPlayerHeads },
+                { title, message, action -> showConfirm(title, message, action, ModalKind.DANGER) },
+            )
         playersPage = page
         return PageWorkflowModule(instance, page, { listOfNotNull(page.searchField()?.editBox()) })
     }

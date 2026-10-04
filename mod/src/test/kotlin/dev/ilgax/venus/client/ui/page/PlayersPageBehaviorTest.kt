@@ -88,6 +88,47 @@ class PlayersPageBehaviorTest : UiTestFixture() {
         assertNull(page.currentUiState().selectedUuid)
     }
 
+    @Test
+    fun `ban asks for confirmation before sending`() {
+        val actions = mutableListOf<String>()
+        var pending: (() -> Unit)? = null
+        var title = ""
+        val page =
+            PlayersPage(
+                {},
+                {},
+                { _, action, _ ->
+                    actions += action
+                    "action-1"
+                },
+                { true },
+                { t, _, action ->
+                    title = t
+                    pending = action
+                },
+            )
+        page.searchField()
+        page.layout(Bounds(0, 0, 600, 400))
+        SessionState.markActive()
+        SessionState.updatePlayerList(playerList())
+        SessionState.updatePlayerDetail(detail())
+        page.selectAndNavigate("u1")
+        page.render(graphics, font, 0, 0, 0f)
+
+        // Ban is the last action button in the row; sweep in from the right until the confirm opens
+        // (hitting another action first would start a request and block further clicks).
+        var x = 596.0
+        while (pending == null && actions.isEmpty() && x > 0) {
+            page.mouseClicked(x, 225.0, 0)
+            x -= 8
+        }
+        assertTrue(title.startsWith("Ban "))
+        assertFalse("set_blocked" in actions)
+
+        pending!!.invoke()
+        assertTrue("set_blocked" in actions)
+    }
+
     private fun playerList(): PlayerListPacket =
         PlayerListPacket(
             type = "player_list",

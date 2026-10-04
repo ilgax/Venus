@@ -40,6 +40,8 @@ class PlayersPage(
     private val requestPlayerDetail: (String) -> Unit,
     private val sendPlayerAction: (String, String, Any?) -> String,
     private val showPlayerHeads: () -> Boolean = { true },
+    /** Asks before a destructive action (title, message, action); runs it directly when no confirm UI is wired. */
+    private val confirm: (String, String, () -> Unit) -> Unit = { _, _, action -> action() },
 ) : VenusPageContract {
     private var contentBounds: Bounds = Bounds(0, 0, 0, 0)
     private var font: Font? = null
@@ -472,8 +474,16 @@ class PlayersPage(
                                 "set_operator" -> !detail.operator
                                 else -> null
                             }
-                        pendingRequestId = sendPlayerAction(uuid, action.id, value)
-                        pendingAction = action.id
+                        val send = {
+                            pendingRequestId = sendPlayerAction(uuid, action.id, value)
+                            pendingAction = action.id
+                        }
+                        // Banning kicks the player straight away, so ask first; everything else is easy to undo.
+                        if (action.id == "set_blocked" && value == true) {
+                            confirm("Ban ${detail.name}?", "They will be kicked and blocked from joining until unbanned.", send)
+                        } else {
+                            send()
+                        }
                         return true
                     }
                 }
