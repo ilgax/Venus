@@ -152,13 +152,20 @@ object VenusControls {
         bounds: Bounds,
         labels: List<String>,
     ): List<Bounds> {
-        val widths = labels.map { font.width(it) + 16 }
-        val natural = widths.sum()
-        val extra = ((bounds.width - 4 - natural) / labels.size.coerceAtLeast(1)).coerceAtLeast(0)
+        if (labels.isEmpty()) return emptyList()
+        val available = (bounds.width - 4).coerceAtLeast(labels.size)
+        val textWidths = labels.map { font.width(it) }
+        // Shrink the per-label padding when the labels don't fit, so segments never spill out of the control.
+        val padding = ((available - textWidths.sum()) / labels.size).coerceIn(2, 16)
+        val widths = textWidths.map { it + padding }
+        val extra = ((available - widths.sum()) / labels.size).coerceAtLeast(0)
         var x = bounds.x + 2
-        return widths.map { w ->
-            val b = Bounds(x, bounds.y + 2, w + extra, bounds.height - 4)
-            x += w + extra
+        val right = bounds.x + 2 + available
+        return widths.mapIndexed { i, w ->
+            // The last segment ends exactly at the control's inner edge, absorbing rounding.
+            val width = if (i == labels.lastIndex) right - x else (w + extra).coerceAtMost(right - x)
+            val b = Bounds(x, bounds.y + 2, width.coerceAtLeast(0), bounds.height - 4)
+            x += width
             b
         }
     }

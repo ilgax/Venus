@@ -1,5 +1,7 @@
 package dev.ilgax.venus.client.ui
 
+import dev.ilgax.venus.client.ui.component.VenusControls
+import dev.ilgax.venus.client.ui.core.Bounds
 import dev.ilgax.venus.client.ui.core.UiRuntime
 import dev.ilgax.venus.client.ui.module.UiScreenServices
 import dev.ilgax.venus.client.ui.profile.FactoryUiProfile
@@ -180,6 +182,17 @@ class ModularVenusScreenTest : UiTestFixture() {
         // Drawn in screen pixels (x3) inside the 40x16 GUI box, with finer corner rows than GUI pixels allow.
         assertTrue(fills.size > 2 * 6 * 2)
         assertTrue(fills.all { it[0] >= 30 && it[2] <= 150 && it[1] >= 60 && it[3] <= 108 })
+    }
+
+    @Test
+    fun `segments stay inside a control too narrow for their labels`() {
+        val bounds = Bounds(100, 10, font.width("OffMediumFull") + 20, 20)
+
+        val segments = VenusControls.segmentBounds(font, bounds, listOf("Off", "Medium", "Full"))
+
+        assertEquals(bounds.x + 2, segments.first().x)
+        assertEquals(bounds.right - 2, segments.last().right)
+        segments.zipWithNext().forEach { (a, b) -> assertEquals(a.right, b.x) }
     }
 
     @Test
