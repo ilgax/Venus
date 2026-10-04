@@ -5,6 +5,9 @@ import dev.ilgax.venus.client.ui.profile.FactoryUiProfile
 import dev.ilgax.venus.client.ui.profile.UiProfileController
 import dev.ilgax.venus.client.ui.profile.UiProfileStore
 import dev.ilgax.venus.keybind.PanelKeybind
+import dev.ilgax.venus.protocol.PlayerListPacket
+import dev.ilgax.venus.protocol.PlayerSummaryPacket
+import dev.ilgax.venus.state.SessionState
 import io.mockk.verify
 import org.junit.Test
 import org.lwjgl.glfw.GLFW
@@ -85,6 +88,49 @@ class ModularVenusScreenTest : UiTestFixture() {
         assertTrue(screen.keyPressed(UiTestSupport.key(GLFW.GLFW_KEY_ESCAPE)))
         assertNull(screen.historyPopupForTest())
         verify(exactly = 0) { minecraft.setScreen(null) }
+    }
+
+    @Test
+    fun `players card opens the players page`() {
+        val screen = ModularVenusScreen(services(), FactoryUiProfile.profile)
+        screen.initializeForJvmTest(1280, 720)
+        val players = assertNotNull(screen.moduleBoundsForTest("players_metric"))
+
+        assertTrue(click(screen, players.centerX, players.centerY))
+        assertEquals("players", screen.activePageForTest())
+        assertNull(screen.selectedPlayerForTest())
+    }
+
+    @Test
+    fun `clicking an online player opens their profile`() {
+        SessionState.updatePlayerList(
+            PlayerListPacket(
+                type = "player_list",
+                requestId = "list",
+                onlineCount = 1,
+                maxPlayers = 20,
+                onlinePlayers = listOf(PlayerSummaryPacket("uuid-1", "Alex", "Alex", true, false, false, false)),
+                whitelistedPlayers = emptyList(),
+                blockedPlayers = emptyList(),
+            ),
+        )
+        val screen = ModularVenusScreen(services(), FactoryUiProfile.profile)
+        screen.initializeForJvmTest(1280, 720)
+        screen.render(graphics, -1, -1, 0f)
+        val online = assertNotNull(screen.moduleBoundsForTest("online"))
+
+        // First row sits under the card's padding and title.
+        assertTrue(click(screen, online.x + 40, online.y + 10 + font.lineHeight + 6 + 8))
+        assertEquals("players", screen.activePageForTest())
+        assertEquals("uuid-1", screen.selectedPlayerForTest())
+    }
+
+    @Test
+    fun `active transfers card hides while nothing is transferring`() {
+        val screen = ModularVenusScreen(services(), FactoryUiProfile.profile)
+        screen.initializeForJvmTest(1280, 720)
+
+        assertTrue("transfers" in screen.hiddenModulesForTest())
     }
 
     private fun click(

@@ -123,26 +123,26 @@ class ServerStatusModule(
 }
 
 /**
- * Headline number with an optional animated ratio meter. Cards whose metric
- * has a history view open it through [onOpenHistory] when clicked.
+ * Headline number with an optional animated ratio meter. Cards with an
+ * [actionLabel] (history views, the Players count) report clicks to [onAction].
  */
 class MetricCardModule(
     instance: UiModuleInstance,
-    private val onOpenHistory: ((UiModuleInstance) -> Unit)? = null,
+    private val onAction: ((UiModuleInstance) -> Unit)? = null,
 ) : BaseUiModule(instance) {
     private val meter = Smooth(speed = 8f)
     private val hint = Animation(VenusDimensions.ANIM_HOVER_MS)
 
-    private val opensHistory: Boolean
-        get() = onOpenHistory != null && instance.settings.primaryMetric in HISTORY_METRICS
+    private val action: String?
+        get() = if (onAction != null) actionLabel(instance) else null
 
     override fun mouseClicked(
         mouseX: Double,
         mouseY: Double,
         button: Int,
     ): Boolean {
-        if (button != 0 || !opensHistory || !bounds.contains(mouseX, mouseY)) return false
-        onOpenHistory?.invoke(instance)
+        if (button != 0 || action == null || !bounds.contains(mouseX, mouseY)) return false
+        onAction?.invoke(instance)
         return true
     }
 
@@ -157,16 +157,17 @@ class MetricCardModule(
         val secondary = instance.settings.secondaryMetric
         val ratio = metricRatio(primary, secondary)
         val status = metricStatus(primary)
-        hint.target = if (opensHistory && bounds.contains(mouseX, mouseY)) 1f else 0f
+        hint.target = if (action != null && bounds.contains(mouseX, mouseY)) 1f else 0f
         hint.tickFrame()
         val inner =
             surface(graphics, font, mouseX, mouseY) { right, y ->
                 if (status != null) VenusDraw.statusDot(graphics, right - 6, y + 1, status, 6)
                 val h = hint.eased()
-                if (h > 0.01f) {
-                    // Hover affordance: this card opens a history view.
+                val label = action
+                if (h > 0.01f && label != null) {
+                    // Hover affordance: clicking the card opens something.
                     val dotW = if (status != null) 12 else 0
-                    VenusDraw.textRight(graphics, font, "History ›", right - dotW, y, VenusDraw.withAlpha(VenusTheme.ACCENT, h))
+                    VenusDraw.textRight(graphics, font, "$label ›", right - dotW, y, VenusDraw.withAlpha(VenusTheme.ACCENT, h))
                 }
             }
         val value = formatMetric(primary)
@@ -217,9 +218,15 @@ class MetricCardModule(
                 "tps" to HistoryView("MSPT History", "mspt", "tps"),
             )
 
-        val HISTORY_METRICS: Set<String> get() = HISTORY_VIEWS.keys
-
         fun historyView(card: UiModuleInstance): HistoryView? = HISTORY_VIEWS[card.settings.primaryMetric]
+
+        /** The hover hint for a clickable card, or null when the card does nothing on click. */
+        fun actionLabel(card: UiModuleInstance): String? =
+            when {
+                historyView(card) != null -> "History"
+                card.settings.primaryMetric == "online_players" -> "Players"
+                else -> null
+            }
     }
 }
 
@@ -416,7 +423,23 @@ class StatGraphModule(
 
 class OnlinePlayersModule(
     instance: UiModuleInstance,
+    private val onOpenPlayer: ((String) -> Unit)? = null,
 ) : BaseUiModule(instance) {
+    /** Row hit areas from the last frame, so clicks open the player drawn under the cursor. */
+    private var rowTargets: List<Pair<Bounds, String>> = emptyList()
+
+    override fun mouseClicked(
+        mouseX: Double,
+        mouseY: Double,
+        button: Int,
+    ): Boolean {
+        if (button != 0) return false
+        val open = onOpenPlayer ?: return false
+        val uuid = rowTargets.firstOrNull { it.first.contains(mouseX, mouseY) }?.second ?: return false
+        open(uuid)
+        return true
+    }
+
     override fun render(
         graphics: GuiGraphics,
         font: Font,
@@ -438,6 +461,7 @@ class OnlinePlayersModule(
                     if (players.isEmpty()) VenusTheme.TEXT_MUTED else VenusTheme.SUCCESS,
                 )
             }
+        rowTargets = emptyList()
         if (players.isEmpty()) {
             VenusDraw.textCentered(graphics, font, "Nobody online yet", inner, VenusTheme.TEXT_MUTED, false)
             return
@@ -447,8 +471,11 @@ class OnlinePlayersModule(
         val list = inner.shrink(bottom = footerH)
         val rowH = 18
         val rows = (list.height / rowH).coerceAtLeast(1).coerceAtMost(instance.settings.maxRows.coerceIn(1, 32))
+        val targets = mutableListOf<Pair<Bounds, String>>()
+        rowTargets = targets
         players.take(rows).forEachIndexed { index, player ->
             val row = Bounds(list.x - 4, list.y + index * rowH, list.width + 8, rowH - 2)
+            targets.add(row to player.uuid)
             if (row.contains(mouseX, mouseY)) VenusDraw.roundRect(graphics, row, VenusTheme.HOVER)
             VenusPlayerHead(row.x + 4, row.centerY - 6, player.uuid, 12).render(graphics, instance.settings.showPlayerHeads)
             VenusDraw.textTruncated(
@@ -495,6 +522,10 @@ class OnlinePlayersModule(
 class ActiveTransfersModule(
     instance: UiModuleInstance,
 ) : BaseUiModule(instance) {
+    /** Only shown while something is uploading or downloading; finished transfers don't count. */
+    override val hidden: Boolean
+        get() = SessionState.activeFileTransfers.none { it.status !in FINISHED_STATUSES }
+
     override fun render(
         graphics: GuiGraphics,
         font: Font,
@@ -591,6 +622,8 @@ class ActiveTransfersModule(
         }
     }
 }
+
+private val FINISHED_STATUSES = setOf("completed", "failed", "cancelled")
 
 private fun bytes(value: Long): String =
     when {

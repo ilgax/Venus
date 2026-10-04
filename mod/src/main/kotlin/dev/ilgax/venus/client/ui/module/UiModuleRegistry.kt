@@ -25,6 +25,9 @@ interface UiModule {
 
     fun onDeactivate() {}
 
+    /** True while the module has nothing to show; the page gives its grid space to the others. */
+    val hidden: Boolean get() = false
+
     fun children(): List<AbstractWidget> = emptyList()
 
     fun mouseClicked(

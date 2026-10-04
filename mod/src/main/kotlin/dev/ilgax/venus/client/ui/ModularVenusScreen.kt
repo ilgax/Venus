@@ -82,6 +82,8 @@ class ModularVenusScreen(
     private var pageContentHeight = 0
     private var modal: VenusModalRequest? = null
     private var historyPopup: MetricHistoryPopup? = null
+    private var hiddenModuleIds: Set<String> = emptySet()
+    private var playersPage: PlayersPage? = null
     private var toast: ToastState? = null
     private var activated = false
 
@@ -149,9 +151,9 @@ class ModularVenusScreen(
     private fun createModule(instance: UiModuleInstance): UiModule =
         when (instance.type) {
             UiModuleType.SERVER_STATUS -> ServerStatusModule(instance)
-            UiModuleType.METRIC_CARD -> MetricCardModule(instance, ::openHistory)
+            UiModuleType.METRIC_CARD -> MetricCardModule(instance, ::onCardAction)
             UiModuleType.STAT_GRAPH -> StatGraphModule(instance)
-            UiModuleType.ONLINE_PLAYERS -> OnlinePlayersModule(instance)
+            UiModuleType.ONLINE_PLAYERS -> OnlinePlayersModule(instance, ::openPlayers)
             UiModuleType.ACTIVE_TRANSFERS -> ActiveTransfersModule(instance)
             UiModuleType.PLAYERS_WORKFLOW -> playersModule(instance)
             UiModuleType.FILES_WORKFLOW -> filesModule(instance)
@@ -171,6 +173,7 @@ class ModularVenusScreen(
                 services.requestPlayerDetail,
                 services.sendPlayerAction,
             ) { instance.settings.showPlayerHeads }
+        playersPage = page
         return PageWorkflowModule(instance, page, { listOfNotNull(page.searchField()?.editBox()) })
     }
 
@@ -203,7 +206,10 @@ class ModularVenusScreen(
 
     private fun layoutActiveModules() {
         val content = geometry.content.inset(profile.theme.contentPadding)
-        val layout = if (compact) profile.compactLayout else profile.normalLayout
+        val fullLayout = if (compact) profile.compactLayout else profile.normalLayout
+        // Modules with nothing to show (e.g. Active Transfers when idle) give their grid space away.
+        hiddenModuleIds = modules.values.filter { it.hidden }.mapTo(mutableSetOf()) { it.instance.id }
+        val layout = fullLayout.copy(placements = fullLayout.placements.filterNot { it.moduleId in hiddenModuleIds })
         val mode = if (compact) UiLayoutMode.COMPACT else UiLayoutMode.NORMAL
         val placements = layout.placements.filter { it.pageId == activePageId && it.visible }
         val sole = placements.singleOrNull()?.let { modules[it.moduleId] }
@@ -258,6 +264,15 @@ class ModularVenusScreen(
             .toList()
     }
 
+    /** Placed modules that currently have something to show. */
+    private fun visibleModules(): List<UiModule> = activeModules().filterNot { it.instance.id in hiddenModuleIds }
+
+    /** Re-flow the page when a module starts or stops hiding itself. */
+    private fun refreshHiddenModules() {
+        val hidden = modules.values.filter { it.hidden }.mapTo(mutableSetOf()) { it.instance.id }
+        if (hidden != hiddenModuleIds) layoutActiveModules()
+    }
+
     private fun updateChildVisibility() {
         val activeIds = activeModules().mapTo(mutableSetOf()) { it.instance.id }
         modules.values.forEach { module ->
@@ -276,6 +291,7 @@ class ModularVenusScreen(
         partialTick: Float,
     ) {
         Motion.frame()
+        refreshHiddenModules()
         openAnim.tickFrame()
         pageAnim.tickFrame()
         modalAnim.tickFrame()
@@ -309,7 +325,7 @@ class ModularVenusScreen(
         val page = pageAnim.eased(Ease::outCubic)
         pose.pushMatrix()
         pose.translate(0f, (1f - page) * 8f)
-        activeModules().forEach { it.render(graphics, font, panelX, panelY, partialTick) }
+        visibleModules().forEach { it.render(graphics, font, panelX, panelY, partialTick) }
         super.render(graphics, panelX, panelY, partialTick)
         pose.popMatrix()
         val reveal = ((openAnim.value - 0.3f) / 0.7f).coerceIn(0f, 1f)
@@ -651,7 +667,7 @@ class ModularVenusScreen(
                 }
             }
         }
-        if (activeModules().any { it.mouseClicked(event.x(), event.y(), button) }) return true
+        if (visibleModules().any { it.mouseClicked(event.x(), event.y(), button) }) return true
         return super.mouseClicked(event, doubleClick)
     }
 
@@ -662,7 +678,7 @@ class ModularVenusScreen(
         verticalAmount: Double,
     ): Boolean {
         if (historyPopup != null) return true
-        if (activeModules().any { it.mouseScrolled(mouseX, mouseY, horizontalAmount, verticalAmount) }) return true
+        if (visibleModules().any { it.mouseScrolled(mouseX, mouseY, horizontalAmount, verticalAmount) }) return true
         if (!geometry.content.contains(mouseX, mouseY)) return super.mouseScrolled(mouseX, mouseY, horizontalAmount, verticalAmount)
         val maxScroll = (pageContentHeight - geometry.content.height + profile.theme.contentPadding * 2).coerceAtLeast(0)
         if (maxScroll == 0) return false
@@ -772,6 +788,21 @@ class ModularVenusScreen(
     // ------------------------------------------------------------------
     // Metric history popup
     // ------------------------------------------------------------------
+
+    /** A clickable metric card: history cards open their popup, the Players card opens the Players page. */
+    private fun onCardAction(card: UiModuleInstance) {
+        if (MetricCardModule.historyView(card) != null) openHistory(card) else openPlayers(null)
+    }
+
+    /** Navigate to whichever page hosts the Players workflow, optionally opening [uuid]'s profile. */
+    private fun openPlayers(uuid: String?) {
+        val layout = if (compact) profile.compactLayout else profile.normalLayout
+        val pageId =
+            layout.placements.firstOrNull { modules[it.moduleId]?.instance?.type == UiModuleType.PLAYERS_WORKFLOW && it.visible }?.pageId
+                ?: return
+        navigate(pageId)
+        if (uuid != null) playersPage?.selectAndNavigate(uuid)
+    }
 
     private fun openHistory(card: UiModuleInstance) {
         val view = MetricCardModule.historyView(card) ?: return
@@ -890,6 +921,10 @@ class ModularVenusScreen(
     internal fun isSafeModeForTest(): Boolean = safeMode
 
     internal fun historyPopupForTest(): MetricHistoryPopup? = historyPopup
+
+    internal fun selectedPlayerForTest(): String? = playersPage?.currentUiState()?.selectedUuid
+
+    internal fun hiddenModulesForTest(): Set<String> = hiddenModuleIds
 
     internal fun moduleBoundsForTest(id: String): Bounds? = (modules[id] as? BaseUiModule)?.layoutBounds
 
