@@ -73,10 +73,10 @@ class MetricHistoryPopup(
         VenusDraw.eyebrow(g, font, title, bounds.x + PAD, textY, VenusTheme.TEXT)
         val close = closeBounds()
         val value =
-            if (secondary != null && isPair(primary, secondary)) {
-                "${formatMetric(primary)} of ${formatMetric(secondary)}"
-            } else {
-                formatMetric(primary)
+            when {
+                secondary == null -> formatMetric(primary)
+                isPair(primary, secondary) -> "${formatMetric(primary)} of ${formatMetric(secondary)}"
+                else -> "${formatMetric(primary)} ${metricLabel(primary)} · ${formatMetric(secondary)} ${metricLabel(secondary)}"
             }
         VenusDraw.textRight(g, font, value, close.x - 10, textY, VenusTheme.TEXT_MUTED)
         renderClose(g, close, mouseX, mouseY)

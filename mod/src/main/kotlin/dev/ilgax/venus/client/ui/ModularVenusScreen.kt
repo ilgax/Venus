@@ -781,8 +781,8 @@ class ModularVenusScreen(
     // ------------------------------------------------------------------
 
     private fun openHistory(card: UiModuleInstance) {
-        val primary = card.settings.primaryMetric ?: return
-        val popup = MetricHistoryPopup("${card.title ?: "Metric"} History", primary, card.settings.secondaryMetric)
+        val view = MetricCardModule.historyView(card) ?: return
+        val popup = MetricHistoryPopup(view.title, view.primary, view.secondary)
         popup.layout(historyPopupBounds())
         popup.open()
         historyPopup = popup

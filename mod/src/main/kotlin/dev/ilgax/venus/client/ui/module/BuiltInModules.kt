@@ -202,9 +202,24 @@ class MetricCardModule(
         meter.snap(0f)
     }
 
+    /** What a card's history popup plots: its title and the graph's primary/secondary metrics. */
+    data class HistoryView(
+        val title: String,
+        val primary: String,
+        val secondary: String?,
+    )
+
     companion object {
-        /** Metrics whose card opens a [MetricHistoryPopup] on click. */
-        val HISTORY_METRICS = setOf("ram_used")
+        /** Card primary metric -> the history view its click opens. The TPS card graphs MSPT, which actually moves. */
+        private val HISTORY_VIEWS =
+            mapOf(
+                "ram_used" to HistoryView("Memory History", "ram_used", "ram_max"),
+                "tps" to HistoryView("MSPT History", "mspt", "tps"),
+            )
+
+        val HISTORY_METRICS: Set<String> get() = HISTORY_VIEWS.keys
+
+        fun historyView(card: UiModuleInstance): HistoryView? = HISTORY_VIEWS[card.settings.primaryMetric]
     }
 }
 
@@ -260,6 +275,8 @@ class StatGraphModule(
             when {
                 isPair(primary, secondary) -> history.lastOrNull()?.let { statValue(it, secondary) }
                 primary == "tps" -> 20.0
+                // One tick's budget; only drawn when the data gets close to it.
+                primary == "mspt" -> 50.0
                 else -> null
             }
         val (lo, hi) = range(primary, samples, ceiling)
@@ -660,7 +677,7 @@ private fun formatValue(
         else -> String.format("%.1f", value)
     }
 
-private fun metricLabel(metric: String?): String =
+internal fun metricLabel(metric: String?): String =
     when (metric) {
         "tps" -> "tps"
         "mspt" -> "mspt"

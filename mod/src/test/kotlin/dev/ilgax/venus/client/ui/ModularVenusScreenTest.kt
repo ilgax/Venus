@@ -62,9 +62,16 @@ class ModularVenusScreenTest : UiTestFixture() {
         assertTrue(click(screen, close.centerX, close.centerY))
         assertNull(screen.historyPopupForTest())
 
-        // Other metric cards do not open a popup.
+        // The TPS / MSPT card opens the MSPT graph.
         val tps = assertNotNull(screen.moduleBoundsForTest("tps"))
-        click(screen, tps.centerX, tps.centerY)
+        assertTrue(click(screen, tps.centerX, tps.centerY))
+        assertEquals("MSPT History", screen.historyPopupForTest()?.title)
+        assertTrue(click(screen, 2, 2))
+        assertNull(screen.historyPopupForTest())
+
+        // Cards without a history view do not open a popup.
+        val players = assertNotNull(screen.moduleBoundsForTest("players_metric"))
+        click(screen, players.centerX, players.centerY)
         assertNull(screen.historyPopupForTest())
     }
 
