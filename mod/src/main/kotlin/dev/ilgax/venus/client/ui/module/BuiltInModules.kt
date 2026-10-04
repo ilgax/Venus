@@ -131,7 +131,6 @@ class MetricCardModule(
     private val onAction: ((UiModuleInstance) -> Unit)? = null,
 ) : BaseUiModule(instance) {
     private val meter = Smooth(speed = 8f)
-    private val hint = Animation(VenusDimensions.ANIM_HOVER_MS)
 
     private val action: String?
         get() = if (onAction != null) actionLabel(instance) else null
@@ -157,18 +156,9 @@ class MetricCardModule(
         val secondary = instance.settings.secondaryMetric
         val ratio = metricRatio(primary, secondary)
         val status = metricStatus(primary)
-        hint.target = if (action != null && bounds.contains(mouseX, mouseY)) 1f else 0f
-        hint.tickFrame()
         val inner =
             surface(graphics, font, mouseX, mouseY) { right, y ->
                 if (status != null) VenusDraw.statusDot(graphics, right - 6, y + 1, status, 6)
-                val h = hint.eased()
-                val label = action
-                if (h > 0.01f && label != null) {
-                    // Hover affordance: clicking the card opens something.
-                    val dotW = if (status != null) 12 else 0
-                    VenusDraw.textRight(graphics, font, "$label ›", right - dotW, y, VenusDraw.withAlpha(VenusTheme.ACCENT, h))
-                }
             }
         val value = formatMetric(primary)
         val valueColor = if (SessionState.latestStats == null) VenusTheme.TEXT_DISABLED else VenusTheme.TEXT
@@ -220,7 +210,7 @@ class MetricCardModule(
 
         fun historyView(card: UiModuleInstance): HistoryView? = HISTORY_VIEWS[card.settings.primaryMetric]
 
-        /** The hover hint for a clickable card, or null when the card does nothing on click. */
+        /** What clicking the card opens ("History", "Players"), or null when it does nothing. */
         fun actionLabel(card: UiModuleInstance): String? =
             when {
                 historyView(card) != null -> "History"
