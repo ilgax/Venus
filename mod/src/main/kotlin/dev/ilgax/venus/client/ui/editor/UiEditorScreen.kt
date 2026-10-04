@@ -33,6 +33,7 @@ class UiEditorScreen(
 ) : Screen(Component.literal("Venus UI Editor")) {
     private var session = UiEditorSession(source, services.profiles)
     private var mode = UiLayoutMode.NORMAL
+    private var modeChosen = false
     private var selectedPageId =
         session.draft.pages
             .minByOrNull { it.order }!!
@@ -51,6 +52,11 @@ class UiEditorScreen(
 
     override fun init() {
         UiThemeRuntime.activate(session.draft.theme)
+        if (!modeChosen) {
+            // Edit the layout the panel is actually showing at this window size, not always the normal one.
+            mode = if (ModularVenusScreen.isCompact(width, height)) UiLayoutMode.COMPACT else UiLayoutMode.NORMAL
+            modeChosen = true
+        }
         profileName = VenusTextField(font, width = 170, placeholder = "Profile name")
         titleField = VenusTextField(font, width = 170, placeholder = "Page/module title")
         valueField = VenusTextField(font, width = 170, placeholder = "AARRGGBB")
@@ -90,7 +96,10 @@ class UiEditorScreen(
     ) {
         VenusDraw.rect(graphics, Bounds(0, 0, width, TOOLBAR_HEIGHT), VenusTheme.TOP_BAR)
         VenusDraw.fadedSeparator(graphics, 0, TOOLBAR_HEIGHT - 1, width, VenusTheme.BORDER_BRIGHT)
-        toolbarButtons().forEach { (label, bounds) -> drawButton(graphics, label, bounds, mouseX, mouseY) }
+        toolbarButtons().forEach { (key, bounds) ->
+            val label = if (key == "Layout") "Layout: ${if (mode == UiLayoutMode.COMPACT) "Compact" else "Normal"}" else key
+            drawButton(graphics, label, bounds, mouseX, mouseY)
+        }
     }
 
     private fun renderPages(

@@ -116,7 +116,7 @@ class ModularVenusScreen(
     override fun init() {
         UiThemeRuntime.activate(profile.theme)
         Motion.configure(profile.behavior.animationsEnabled, profile.theme.animationScale)
-        compact = width < COMPACT_WIDTH || height < COMPACT_HEIGHT
+        compact = isCompact(width, height)
         geometry = UiLayoutEngine.shell(width, height, profile.shell, profile.theme, compact)
         if (modules.isEmpty()) buildModules()
         modules.values.flatMap(UiModule::children).forEach(::addRenderableWidget)
@@ -928,7 +928,13 @@ class ModularVenusScreen(
 
     internal fun moduleBoundsForTest(id: String): Bounds? = (modules[id] as? BaseUiModule)?.layoutBounds
 
-    private companion object {
+    internal companion object {
+        /** The layout mode a window of this GUI size uses; the editor opens on the same one. */
+        internal fun isCompact(
+            width: Int,
+            height: Int,
+        ): Boolean = width < COMPACT_WIDTH || height < COMPACT_HEIGHT
+
         const val COMPACT_WIDTH = 900
         const val COMPACT_HEIGHT = 520
         const val NAV_TOP = 10
