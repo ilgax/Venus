@@ -3,8 +3,10 @@ package dev.ilgax.venus.client.ui.page
 import dev.ilgax.venus.client.ui.component.HoverSet
 import dev.ilgax.venus.client.ui.component.VenusControls
 import dev.ilgax.venus.client.ui.core.Bounds
+import dev.ilgax.venus.client.ui.core.EffectsConfig
 import dev.ilgax.venus.client.ui.core.EffectsLevel
 import dev.ilgax.venus.client.ui.core.Motion
+import dev.ilgax.venus.client.ui.core.ShadowLevel
 import dev.ilgax.venus.client.ui.core.Smooth
 import dev.ilgax.venus.client.ui.core.UiThemeRuntime
 import dev.ilgax.venus.client.ui.core.VenusEffects
@@ -16,25 +18,67 @@ import net.minecraft.client.gui.GuiGraphics
 
 /**
  * Settings overview: the active UI profile at a glance — a palette preview,
- * readability check, motion state — and the entry point to the editor.
+ * readability check, motion state — the entry point to the editor, and the
+ * machine-wide Effects card (presets plus an Advanced section of individual switches).
  */
 class SettingsOverviewPage(
     private val profileName: () -> String,
     private val onCustomize: () -> Unit,
 ) : VenusPageContract {
+    /** One Advanced switch: its label, choices, current choice, and how a choice updates the config. */
+    private class Switch(
+        val label: String,
+        val options: List<String>,
+        val selected: (EffectsConfig) -> Int,
+        val apply: (EffectsConfig, Int) -> EffectsConfig,
+    ) {
+        val thumb = Smooth(speed = 20f)
+        var segments: List<Bounds> = emptyList()
+    }
+
+    private val switches =
+        listOf(
+            Switch("Smooth corners", ON_OFF, { if (it.smoothShapes) 0 else 1 }, { c, i -> c.copy(smoothShapes = i == 0) }),
+            Switch("Smooth graphs", ON_OFF, { if (it.smoothGraphs) 0 else 1 }, { c, i -> c.copy(smoothGraphs = i == 0) }),
+            Switch(
+                "Shadows",
+                ShadowLevel.entries.map { it.label },
+                { it.shadows.ordinal },
+                { c, i -> c.copy(shadows = ShadowLevel.entries[i]) },
+            ),
+            Switch("Glows", ON_OFF, { if (it.glow) 0 else 1 }, { c, i -> c.copy(glow = i == 0) }),
+        )
+
     private var bounds = Bounds(0, 0, 0, 0)
     private var card = Bounds(0, 0, 0, 0)
+    private var effectsCard = Bounds(0, 0, 0, 0)
     private var customizeBounds = Bounds(0, 0, 0, 0)
-    private var effectsBounds = Bounds(0, 0, 0, 0)
-    private var effectSegments: List<Bounds> = emptyList()
-    private val effectsThumb = Smooth(speed = 20f)
+    private var presetBounds = Bounds(0, 0, 0, 0)
+    private var advancedBounds = Bounds(0, 0, 0, 0)
+    private var presetSegments: List<Bounds> = emptyList()
+    private val presetThumb = Smooth(speed = 20f)
     private val hovers = HoverSet()
+    private var advancedOpen = false
 
     override fun layout(contentBounds: Bounds) {
         bounds = contentBounds.inset(12)
         card = Bounds(bounds.x, bounds.y, minOf(bounds.width, 420), minOf(bounds.height, CARD_HEIGHT))
         customizeBounds = Bounds(card.x + 14, card.bottom - 14 - 22, minOf(150, card.width - 28), 22)
-        effectsBounds = Bounds(card.x + 14, customizeBounds.y - 30, minOf(EFFECTS_WIDTH, card.width - 28), 20)
+        layoutEffects()
+    }
+
+    /** The Effects card sits beside the profile card when there's room, otherwise below it. */
+    private fun layoutEffects() {
+        val height = if (advancedOpen) EFFECTS_OPEN_HEIGHT else EFFECTS_HEIGHT
+        val besideX = card.right + 12
+        effectsCard =
+            if (bounds.right - besideX >= EFFECTS_MIN_WIDTH) {
+                Bounds(besideX, card.y, minOf(bounds.right - besideX, 360), height)
+            } else {
+                Bounds(card.x, card.bottom + 12, card.width, height)
+            }
+        presetBounds = Bounds(effectsCard.x + 14, effectsCard.y + 30, effectsCard.width - 28, 20)
+        advancedBounds = Bounds(effectsCard.x + 10, presetBounds.bottom + 8, 90, 16)
     }
 
     override fun render(
@@ -44,14 +88,26 @@ class SettingsOverviewPage(
         mouseY: Int,
         partialTick: Float,
     ) {
+        renderProfileCard(g, font, mouseX, mouseY)
+        renderEffectsCard(g, font, mouseX, mouseY)
+    }
+
+    private fun renderProfileCard(
+        g: GuiGraphics,
+        font: Font,
+        mouseX: Int,
+        mouseY: Int,
+    ) {
         VenusDraw.glassCard(g, card, VenusTheme.SURFACE, VenusTheme.BORDER)
-        VenusDraw.roundGradient(
-            g,
-            Bounds(card.x + 1, card.y + 1, card.width - 2, 50),
-            VenusDraw.withAlpha(VenusTheme.ACCENT, 0.07f),
-            VenusDraw.withAlpha(VenusTheme.ACCENT, 0f),
-            VenusTheme.RADIUS - 1,
-        )
+        if (VenusEffects.glow) {
+            VenusDraw.roundGradient(
+                g,
+                Bounds(card.x + 1, card.y + 1, card.width - 2, 50),
+                VenusDraw.withAlpha(VenusTheme.ACCENT, 0.07f),
+                VenusDraw.withAlpha(VenusTheme.ACCENT, 0f),
+                VenusTheme.RADIUS - 1,
+            )
+        }
         val x = card.x + 14
         var y = card.y + 14
         VenusIcons.logo(g, x + 9, y + 9, 6)
@@ -89,22 +145,6 @@ class SettingsOverviewPage(
         VenusDraw.statusDot(g, x, y + 1, if (Motion.reduced) VenusTheme.TEXT_DISABLED else VenusTheme.ACCENT, 6)
         VenusDraw.text(g, font, motion, x + 12, y, VenusTheme.TEXT_MUTED, false)
 
-        // Effects: a machine-wide quality knob. Lower levels drop shadows, glows and
-        // screen-resolution curves to save frame time; changes apply immediately.
-        VenusDraw.eyebrow(g, font, "Effects", effectsBounds.x, effectsBounds.y - font.lineHeight - 4, VenusTheme.TEXT_DISABLED)
-        effectSegments =
-            VenusControls.segmented(
-                g,
-                font,
-                effectsBounds,
-                EffectsLevel.entries.map { it.label },
-                VenusEffects.level.ordinal,
-                effectsThumb,
-                hovers,
-                mouseX,
-                mouseY,
-            )
-
         VenusControls.button(
             g,
             font,
@@ -116,9 +156,67 @@ class SettingsOverviewPage(
         )
     }
 
-    private companion object {
-        const val CARD_HEIGHT = 208
-        const val EFFECTS_WIDTH = 220
+    /**
+     * Effects: a machine-wide quality knob. Presets set every switch at once; the
+     * Advanced section changes them one by one (the preset then reads as custom).
+     */
+    private fun renderEffectsCard(
+        g: GuiGraphics,
+        font: Font,
+        mouseX: Int,
+        mouseY: Int,
+    ) {
+        val config = VenusEffects.config
+        VenusDraw.glassCard(g, effectsCard, VenusTheme.SURFACE, VenusTheme.BORDER)
+        VenusDraw.eyebrow(g, font, "Effects", effectsCard.x + 14, effectsCard.y + 14, VenusTheme.TEXT_MUTED)
+        if (config.preset == null) {
+            VenusDraw.textRight(g, font, "Custom", effectsCard.right - 14, effectsCard.y + 14, VenusTheme.ACCENT)
+        }
+        presetSegments =
+            VenusControls.segmented(
+                g,
+                font,
+                presetBounds,
+                EffectsLevel.entries.map { it.label },
+                config.preset?.ordinal ?: -1,
+                presetThumb,
+                hovers,
+                mouseX,
+                mouseY,
+            )
+
+        val toggleColor = if (advancedBounds.contains(mouseX, mouseY)) VenusTheme.TEXT else VenusTheme.TEXT_MUTED
+        val arrow = if (advancedOpen) "▾" else "▸"
+        VenusDraw.text(g, font, "$arrow Advanced", advancedBounds.x + 4, advancedBounds.centerY - font.lineHeight / 2 + 1, toggleColor)
+        if (!advancedOpen) return
+
+        var y = advancedBounds.bottom + 8
+        val controlW = minOf(SWITCH_WIDTH, effectsCard.width / 2)
+        switches.forEach { switch ->
+            val row = Bounds(effectsCard.x + 14, y, effectsCard.width - 28, 20)
+            VenusDraw.textTruncated(
+                g,
+                font,
+                switch.label,
+                row.x,
+                row.centerY - font.lineHeight / 2 + 1,
+                row.width - controlW - 8,
+                VenusTheme.TEXT,
+            )
+            switch.segments =
+                VenusControls.segmented(
+                    g,
+                    font,
+                    Bounds(row.right - controlW, row.y, controlW, row.height),
+                    switch.options,
+                    switch.selected(config),
+                    switch.thumb,
+                    hovers,
+                    mouseX,
+                    mouseY,
+                )
+            y += row.height + 6
+        }
     }
 
     override fun mouseClicked(
@@ -127,14 +225,38 @@ class SettingsOverviewPage(
         button: Int,
     ): Boolean {
         if (button != 0) return false
-        effectSegments.forEachIndexed { i, b ->
+        presetSegments.forEachIndexed { i, b ->
             if (b.contains(mouseX, mouseY)) {
-                VenusEffects.set(EffectsLevel.entries[i])
+                VenusEffects.applyPreset(EffectsLevel.entries[i])
                 return true
+            }
+        }
+        if (advancedBounds.contains(mouseX, mouseY)) {
+            advancedOpen = !advancedOpen
+            layoutEffects()
+            return true
+        }
+        if (advancedOpen) {
+            switches.forEach { switch ->
+                switch.segments.forEachIndexed { i, b ->
+                    if (b.contains(mouseX, mouseY)) {
+                        VenusEffects.set(switch.apply(VenusEffects.config, i))
+                        return true
+                    }
+                }
             }
         }
         if (!customizeBounds.contains(mouseX, mouseY)) return false
         onCustomize()
         return true
+    }
+
+    private companion object {
+        val ON_OFF = listOf("On", "Off")
+        const val CARD_HEIGHT = 166
+        const val EFFECTS_HEIGHT = 92
+        const val EFFECTS_OPEN_HEIGHT = 92 + 4 * 26 + 4
+        const val EFFECTS_MIN_WIDTH = 240
+        const val SWITCH_WIDTH = 150
     }
 }

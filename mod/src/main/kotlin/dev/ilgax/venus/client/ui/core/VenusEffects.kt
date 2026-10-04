@@ -5,7 +5,7 @@ import kotlinx.serialization.json.Json
 import java.nio.file.Files
 import java.nio.file.Path
 
-/** How much visual polish the panel draws; lower levels trade looks for frame time. */
+/** Effects presets; picking one sets every individual switch in [EffectsConfig]. */
 @Serializable
 enum class EffectsLevel(
     val label: String,
@@ -15,54 +15,82 @@ enum class EffectsLevel(
     LOW("Low"),
 }
 
+/** Shadow strength under windows and popups. */
+@Serializable
+enum class ShadowLevel(
+    val label: String,
+    val layers: Int,
+) {
+    OFF("Off", 0),
+    LIGHT("Light", 2),
+    FULL("Full", 4),
+}
+
+/** The individual switches behind the presets, editable under Settings > Advanced. */
+@Serializable
+data class EffectsConfig(
+    /** Rounded corners drawn in screen pixels instead of GUI pixels. */
+    val smoothShapes: Boolean = true,
+    /** Graph lines and fills drawn in screen pixels. */
+    val smoothGraphs: Boolean = true,
+    val shadows: ShadowLevel = ShadowLevel.FULL,
+    /** Ambient glows and color washes. */
+    val glow: Boolean = true,
+) {
+    /** The preset these switches match, or null when they've been customized. */
+    val preset: EffectsLevel? get() = EffectsLevel.entries.firstOrNull { of(it) == this }
+
+    companion object {
+        fun of(level: EffectsLevel): EffectsConfig =
+            when (level) {
+                EffectsLevel.HIGH -> EffectsConfig()
+                EffectsLevel.MEDIUM -> EffectsConfig(shadows = ShadowLevel.LIGHT, glow = false)
+                EffectsLevel.LOW -> EffectsConfig(smoothShapes = false, smoothGraphs = false, shadows = ShadowLevel.OFF, glow = false)
+            }
+    }
+}
+
 /**
- * Client-wide effects setting. It lives outside UI profiles on purpose: what a
+ * Client-wide effects settings. They live outside UI profiles on purpose: what a
  * machine can afford doesn't change with the layout you pick. Stored in
  * `config/venus/ui-settings.json`.
  */
 internal object VenusEffects {
     @Serializable
     private data class Settings(
-        val effects: EffectsLevel = EffectsLevel.HIGH,
+        val effects: EffectsConfig = EffectsConfig(),
     )
 
     private val json =
         Json {
             ignoreUnknownKeys = true
             prettyPrint = true
+            encodeDefaults = true
         }
     private var loaded = false
 
-    var level: EffectsLevel = EffectsLevel.HIGH
+    var config: EffectsConfig = EffectsConfig()
         private set
 
-    /** Curves drawn in screen pixels instead of GUI pixels. */
-    val smoothShapes: Boolean get() = level != EffectsLevel.LOW
-
-    /** Layers in the soft shadow under windows and popups; 0 means no shadow. */
-    val shadowLayers: Int
-        get() =
-            when (level) {
-                EffectsLevel.HIGH -> 4
-                EffectsLevel.MEDIUM -> 2
-                EffectsLevel.LOW -> 0
-            }
-
-    /** Ambient glows and color washes. */
-    val glow: Boolean get() = level == EffectsLevel.HIGH
+    val smoothShapes: Boolean get() = config.smoothShapes
+    val smoothGraphs: Boolean get() = config.smoothGraphs
+    val shadowLayers: Int get() = config.shadows.layers
+    val glow: Boolean get() = config.glow
 
     fun ensureLoaded() {
         if (loaded) return
         loaded = true
-        level =
+        config =
             runCatching { json.decodeFromString(Settings.serializer(), Files.readString(file())).effects }
-                .getOrDefault(EffectsLevel.HIGH)
+                .getOrDefault(EffectsConfig())
     }
 
-    fun set(next: EffectsLevel) {
+    fun applyPreset(level: EffectsLevel) = set(EffectsConfig.of(level))
+
+    fun set(next: EffectsConfig) {
         loaded = true
-        if (next == level) return
-        level = next
+        if (next == config) return
+        config = next
         runCatching {
             val target = file()
             Files.createDirectories(target.parent)
@@ -73,7 +101,7 @@ internal object VenusEffects {
     /** Test hook: forget the loaded value so the next [ensureLoaded] reads the file again. */
     internal fun resetForTest() {
         loaded = false
-        level = EffectsLevel.HIGH
+        config = EffectsConfig()
     }
 
     private fun file(): Path =

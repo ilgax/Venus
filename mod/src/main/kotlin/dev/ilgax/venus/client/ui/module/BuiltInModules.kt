@@ -6,7 +6,9 @@ import dev.ilgax.venus.client.ui.core.Bounds
 import dev.ilgax.venus.client.ui.core.Ease
 import dev.ilgax.venus.client.ui.core.Motion
 import dev.ilgax.venus.client.ui.core.Smooth
+import dev.ilgax.venus.client.ui.core.UiRuntime
 import dev.ilgax.venus.client.ui.core.VenusDimensions
+import dev.ilgax.venus.client.ui.core.VenusEffects
 import dev.ilgax.venus.client.ui.core.VenusTheme
 import dev.ilgax.venus.client.ui.page.VenusPageContract
 import dev.ilgax.venus.client.ui.profile.UiModuleInstance
@@ -313,7 +315,7 @@ class StatGraphModule(
 
         val visibleW = (chart.width * reveal.eased(Ease::inOutCubic)).roundToInt().coerceAtLeast(1)
         // Draw in screen pixels so the line is a smooth curve rather than GUI-pixel stairs.
-        val s = VenusDraw.pixelScale()
+        val s = if (VenusEffects.smoothGraphs) UiRuntime.guiScale() else 1
         ScissorStack.with(graphics, Bounds(chart.x, chart.y - 2, visibleW, chart.height + 4)) {
             VenusDraw.inScreenPixels(graphics, s) {
                 val left = chart.x * s

@@ -7,6 +7,7 @@ import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class VenusEffectsTest : UiTestFixture() {
@@ -20,10 +21,10 @@ class VenusEffectsTest : UiTestFixture() {
         UiRuntime.guiScaleProvider = { 3 }
         VenusEffects.resetForTest()
         VenusEffects.ensureLoaded()
-        assertEquals(EffectsLevel.HIGH, VenusEffects.level)
+        assertEquals(EffectsLevel.HIGH, VenusEffects.config.preset)
         assertEquals(3, VenusDraw.pixelScale())
 
-        VenusEffects.set(EffectsLevel.LOW)
+        VenusEffects.applyPreset(EffectsLevel.LOW)
         assertEquals(1, VenusDraw.pixelScale())
         assertEquals(0, VenusEffects.shadowLayers)
         assertFalse(VenusEffects.glow)
@@ -31,7 +32,13 @@ class VenusEffectsTest : UiTestFixture() {
         // A fresh session reads the saved choice back.
         VenusEffects.resetForTest()
         VenusEffects.ensureLoaded()
-        assertEquals(EffectsLevel.LOW, VenusEffects.level)
+        assertEquals(EffectsLevel.LOW, VenusEffects.config.preset)
+
+        // Changing one switch keeps the others and reads as a custom mix.
+        VenusEffects.set(VenusEffects.config.copy(shadows = ShadowLevel.FULL))
+        assertEquals(4, VenusEffects.shadowLayers)
+        assertEquals(1, VenusDraw.pixelScale())
+        assertNull(VenusEffects.config.preset)
         assertTrue(dir.resolve("config/venus/ui-settings.json").toFile().exists())
     }
 }
