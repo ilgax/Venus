@@ -69,7 +69,8 @@ class ConsoleFeedModule(
                 val parsed = ConsoleLineParser.parse(raw)
                 VenusConsoleLine(
                     bounds = Bounds(inner.x - 2, top + i * lineH, inner.width + 4, lineH),
-                    timestamp = parsed.timestamp,
+                    // No timestamps on the dashboard card; the full Console page keeps them.
+                    timestamp = "",
                     level = parsed.level,
                     text = parsed.text,
                     logger = parsed.logger,

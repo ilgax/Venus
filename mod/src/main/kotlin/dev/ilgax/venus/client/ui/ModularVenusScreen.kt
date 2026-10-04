@@ -596,15 +596,13 @@ class ModularVenusScreen(
         nav: Bounds,
         itemCount: Int,
     ) {
-        val footerHeight = font.lineHeight * 2 + 20
+        // Session status: a green dot while authenticated, red otherwise.
         val itemsBottom = nav.y + NAV_TOP + itemCount * NAV_STEP
-        if (nav.bottom - footerHeight < itemsBottom + 8 || !profile.shell.showNavigationLabels) return
-        val x = nav.x + 12
-        val maxW = nav.width - 24
-        val y = nav.bottom - footerHeight
-        VenusDraw.fadedSeparator(graphics, nav.x + 8, y, nav.width - 16, VenusTheme.BORDER_BRIGHT)
-        VenusDraw.eyebrow(graphics, font, "Profile", x, y + 8, VenusTheme.TEXT_DISABLED)
-        VenusDraw.textTruncated(graphics, font, profile.name, x, y + 10 + font.lineHeight, maxW, VenusTheme.TEXT_MUTED)
+        val cy = nav.bottom - 14
+        if (cy - 6 < itemsBottom) return
+        val active = SessionState.sessionActive
+        val color = if (active) VenusTheme.SUCCESS else VenusTheme.DANGER
+        VenusDraw.pulseDot(graphics, nav.x + 18, cy, color, if (active) Motion.phase(2000f) else 0f, 3)
     }
 
     private fun visiblePages(): List<UiPageDefinition> = profile.pages.filter { it.visible }.sortedBy { it.order }

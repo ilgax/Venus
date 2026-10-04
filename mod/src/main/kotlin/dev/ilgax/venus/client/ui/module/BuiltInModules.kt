@@ -104,20 +104,17 @@ class ServerStatusModule(
         val server = SessionState.serverListName ?: SessionState.serverAddress ?: "No server"
         var x = bounds.x + 26
         val stats = SessionState.latestStats
-        val state = if (active) "Authenticated" else "Offline"
-        val stateW = VenusDraw.chipWidth(font, state)
         val chipH = font.lineHeight + 5
         val chipY = bounds.centerY - chipH / 2
-        VenusDraw.chip(graphics, font, state, bounds.right - 10 - stateW, chipY, stateColor, chipH)
-        val nameMax = bounds.width - 46 - stateW
+        val nameMax = bounds.width - 36
         x += font.width(VenusDraw.textTruncated(graphics, font, server, x, textY, nameMax * 2 / 3, VenusTheme.TEXT)) + 8
         val version = stats?.minecraftVersion
-        if (version != null && x + VenusDraw.chipWidth(font, version) < bounds.right - stateW - 20) {
+        if (version != null && x + VenusDraw.chipWidth(font, version) < bounds.right - 10) {
             x += VenusDraw.chip(graphics, font, version, x, chipY, VenusTheme.TEXT_MUTED, chipH) + 8
         }
         val motd = stats?.serverName
-        if (motd != null && motd != server && x < bounds.right - stateW - 40) {
-            VenusDraw.textTruncated(graphics, font, motd, x, textY, bounds.right - stateW - 20 - x, VenusTheme.TEXT_MUTED)
+        if (motd != null && motd != server && x < bounds.right - 30) {
+            VenusDraw.textTruncated(graphics, font, motd, x, textY, bounds.right - 10 - x, VenusTheme.TEXT_MUTED)
         }
     }
 }
