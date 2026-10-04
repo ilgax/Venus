@@ -26,6 +26,8 @@ import net.minecraft.client.gui.GuiGraphics
 class SettingsOverviewPage(
     private val profileName: () -> String,
     private val onCustomize: () -> Unit,
+    /** The whole page, or just one of its cards when the page is built from separate modules. */
+    private val parts: SettingsParts = SettingsParts.FULL,
 ) : VenusPageContract {
     /** One Advanced switch: its label, choices, current choice, and how a choice updates the config. */
     private class Switch(
@@ -78,9 +80,16 @@ class SettingsOverviewPage(
 
     /** Lays the cards out from the current [scroll]; the page scrolls when the cards outgrow it. */
     private fun relayout() {
-        bounds = viewport.inset(12).translate(0, -scroll)
-        card = Bounds(bounds.x, bounds.y, minOf(bounds.width, 420), minOf(bounds.height, CARD_HEIGHT))
-        customizeBounds = Bounds(card.x + 14, card.bottom - 14 - 22, minOf(150, card.width - 28), 22)
+        // As a module the grid cell is the card; as a whole page the cards sit inside a margin.
+        bounds = viewport.inset(if (parts == SettingsParts.FULL) 12 else 0).translate(0, -scroll)
+        card =
+            when (parts) {
+                SettingsParts.FULL -> Bounds(bounds.x, bounds.y, minOf(bounds.width, 420), minOf(bounds.height, CARD_HEIGHT))
+                SettingsParts.PROFILE -> Bounds(bounds.x, bounds.y, bounds.width, maxOf(bounds.height, CARD_HEIGHT))
+                SettingsParts.EFFECTS -> Bounds(bounds.x, bounds.y, 0, 0)
+            }
+        customizeBounds =
+            if (card.width == 0) Bounds(0, 0, 0, 0) else Bounds(card.x + 14, card.bottom - 14 - 22, minOf(150, card.width - 28), 22)
         layoutEffects()
     }
 
@@ -89,7 +98,11 @@ class SettingsOverviewPage(
         val height = if (advancedOpen) EFFECTS_OPEN_HEIGHT else EFFECTS_HEIGHT
         val besideX = card.right + 12
         effectsCard =
-            if (bounds.right - besideX >= EFFECTS_MIN_WIDTH) {
+            if (parts == SettingsParts.PROFILE) {
+                Bounds(bounds.x, bounds.y, 0, 0)
+            } else if (parts == SettingsParts.EFFECTS) {
+                Bounds(bounds.x, bounds.y, bounds.width, maxOf(height, bounds.height))
+            } else if (bounds.right - besideX >= EFFECTS_MIN_WIDTH) {
                 Bounds(besideX, card.y, minOf(bounds.right - besideX, 360), height)
             } else {
                 Bounds(card.x, card.bottom + 12, card.width, height)
@@ -123,8 +136,8 @@ class SettingsOverviewPage(
         partialTick: Float,
     ) {
         ScissorStack.with(g, viewport) {
-            renderProfileCard(g, font, mouseX, mouseY)
-            renderEffectsCard(g, font, mouseX, mouseY)
+            if (card.width > 0) renderProfileCard(g, font, mouseX, mouseY)
+            if (effectsCard.width > 0) renderEffectsCard(g, font, mouseX, mouseY)
         }
     }
 
@@ -273,7 +286,7 @@ class SettingsOverviewPage(
                 return true
             }
         }
-        if (advancedBounds.contains(mouseX, mouseY)) {
+        if (effectsCard.width > 0 && advancedBounds.contains(mouseX, mouseY)) {
             advancedOpen = !advancedOpen
             relayout()
             scroll = scroll.coerceIn(0, maxScroll())
@@ -308,4 +321,11 @@ class SettingsOverviewPage(
         const val SWITCH_WIDTH = 150
         const val SCROLL_STEP = 20
     }
+}
+
+/** Which part of Settings a [SettingsOverviewPage] draws. */
+enum class SettingsParts {
+    FULL,
+    PROFILE,
+    EFFECTS,
 }

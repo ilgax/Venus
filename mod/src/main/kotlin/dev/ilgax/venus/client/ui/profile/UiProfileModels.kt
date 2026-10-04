@@ -134,6 +134,12 @@ enum class UiModuleType(
     CONSOLE_WORKFLOW(true),
     AUTH_WORKFLOW(true),
     SETTINGS_WORKFLOW(true),
+
+    // The Console and Settings pages as separate cards (one of each per profile).
+    CONSOLE_LOG(true),
+    CONSOLE_INPUT(true),
+    SETTINGS_PROFILE(true),
+    SETTINGS_EFFECTS(true),
 }
 
 @Serializable

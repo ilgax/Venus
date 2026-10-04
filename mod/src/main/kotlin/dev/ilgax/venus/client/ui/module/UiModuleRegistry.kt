@@ -88,6 +88,10 @@ class UiModuleRegistry private constructor(
                     descriptor(UiModuleType.CONSOLE_WORKFLOW, "Console", 8, 8, 6, 10),
                     descriptor(UiModuleType.AUTH_WORKFLOW, "Access", 6, 6, 6, 8),
                     descriptor(UiModuleType.SETTINGS_WORKFLOW, "Settings", 6, 6, 6, 8),
+                    descriptor(UiModuleType.CONSOLE_LOG, "Console Log", 4, 4, 6, 4, UiDataRequirement.LOGS),
+                    descriptor(UiModuleType.CONSOLE_INPUT, "Command Box", 4, 2, 6, 2),
+                    descriptor(UiModuleType.SETTINGS_PROFILE, "UI Profile", 4, 6, 6, 6),
+                    descriptor(UiModuleType.SETTINGS_EFFECTS, "Effects", 4, 4, 6, 4),
                 ).associateBy(UiModuleDescriptor::type),
             )
 

@@ -25,9 +25,11 @@ object FactoryUiProfile {
                 module("console_feed", UiModuleType.CONSOLE_FEED, "Live Console"),
                 module("players_workflow", UiModuleType.PLAYERS_WORKFLOW, "Players"),
                 module("files_workflow", UiModuleType.FILES_WORKFLOW, "Files"),
-                module("console_workflow", UiModuleType.CONSOLE_WORKFLOW, "Console"),
+                module("console_log", UiModuleType.CONSOLE_LOG, "Console"),
+                module("console_input", UiModuleType.CONSOLE_INPUT, "Command"),
                 module("auth_workflow", UiModuleType.AUTH_WORKFLOW, "Access"),
-                module("settings_workflow", UiModuleType.SETTINGS_WORKFLOW, "Settings"),
+                module("settings_profile", UiModuleType.SETTINGS_PROFILE, "UI Profile"),
+                module("settings_effects", UiModuleType.SETTINGS_EFFECTS, "Effects"),
             )
         return UiProfile(
             id = UiProfilesFile.FACTORY_PROFILE_ID,
@@ -51,9 +53,11 @@ object FactoryUiProfile {
             place("transfers", "dashboard", 0, 12, 12, 2),
             place("players_workflow", "players", 0, 0, 12, 12),
             place("files_workflow", "files", 0, 0, 12, 12),
-            place("console_workflow", "console", 0, 0, 12, 12),
+            place("console_log", "console", 0, 0, 12, 10),
+            place("console_input", "console", 0, 10, 12, 2),
             place("auth_workflow", "access", 0, 0, 12, 12),
-            place("settings_workflow", "settings", 0, 0, 12, 12),
+            place("settings_profile", "settings", 0, 0, 6, 8),
+            place("settings_effects", "settings", 6, 0, 6, 8),
         )
 
     private fun compactPlacements(): List<UiPlacement> =
@@ -68,9 +72,11 @@ object FactoryUiProfile {
             place("transfers", "dashboard", 0, 14, 6, 3),
             place("players_workflow", "players", 0, 0, 6, 16),
             place("files_workflow", "files", 0, 0, 6, 16),
-            place("console_workflow", "console", 0, 0, 6, 16),
+            place("console_log", "console", 0, 0, 6, 14),
+            place("console_input", "console", 0, 14, 6, 2),
             place("auth_workflow", "access", 0, 0, 6, 16),
-            place("settings_workflow", "settings", 0, 0, 6, 16),
+            place("settings_profile", "settings", 0, 0, 6, 8),
+            place("settings_effects", "settings", 0, 8, 6, 8),
         )
 
     private fun page(

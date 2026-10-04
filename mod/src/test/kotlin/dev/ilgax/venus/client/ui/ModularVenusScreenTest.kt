@@ -153,6 +153,20 @@ class ModularVenusScreenTest : UiTestFixture() {
     }
 
     @Test
+    fun `console page is built from a log card and a command box card`() {
+        val screen = ModularVenusScreen(services(), FactoryUiProfile.profile)
+        screen.initializeForJvmTest(1280, 720)
+        val feed = assertNotNull(screen.moduleBoundsForTest("console_feed"))
+        click(screen, feed.centerX, feed.centerY)
+        screen.render(graphics, -1, -1, 0f)
+
+        val log = assertNotNull(screen.moduleBoundsForTest("console_log"))
+        val input = assertNotNull(screen.moduleBoundsForTest("console_input"))
+        assertTrue(input.y >= log.bottom, "command box sits under the log")
+        assertTrue(screen.focused is EditBox, "the command box takes typing")
+    }
+
+    @Test
     fun `rounded shapes stay inside their bounds at higher GUI scales`() {
         UiRuntime.guiScaleProvider = { 3 }
         val fills = mutableListOf<IntArray>()

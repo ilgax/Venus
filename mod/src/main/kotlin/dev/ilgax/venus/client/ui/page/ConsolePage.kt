@@ -33,7 +33,23 @@ class ConsolePage(
     private val sendConsoleCommand: (String) -> Unit,
     private val subscribeLogs: () -> Unit,
     private val historyLimit: () -> Int = { 500 },
+    /** Which part this instance draws: the whole page, or one dashboard-style card of it. */
+    private val parts: ConsoleParts = ConsoleParts.FULL,
 ) : VenusPageContract {
+    private val hasLog get() = parts != ConsoleParts.INPUT
+    private val hasInput get() = parts != ConsoleParts.LOG
+
+    // As its own card the command box keeps the side padding (so it lines up with the log) but
+    // drops the vertical one, since the grid already spaces cards apart.
+    private fun innerBounds(): Bounds {
+        val pad = VenusDimensions.CONTENT_PADDING
+        return if (parts == ConsoleParts.INPUT) {
+            Bounds(contentBounds.x + pad, contentBounds.y, contentBounds.width - pad * 2, contentBounds.height)
+        } else {
+            contentBounds.inset(pad)
+        }
+    }
+
     private var contentBounds: Bounds = Bounds(0, 0, 0, 0)
     private var font: Font? = null
     private var inputField: VenusTextField? = null
@@ -64,12 +80,18 @@ class ConsolePage(
 
     override fun layout(contentBounds: Bounds) {
         this.contentBounds = contentBounds
-        val pad = VenusDimensions.CONTENT_PADDING
-        val inner = contentBounds.inset(pad)
+        val inner = innerBounds()
         val inputH = VenusDimensions.INPUT_HEIGHT
-        val inputY = inner.bottom - inputH
+        // On its own the command box centers in its card; on the full page it sits under the log.
+        val inputY = if (parts == ConsoleParts.INPUT) inner.centerY - inputH / 2 else inner.bottom - inputH
         inputField?.leadingInset = PROMPT_INSET
         inputField?.layout(Bounds(inner.x, inputY, inner.width, inputH))
+        if (!hasLog) {
+            clearBtnBounds = Bounds(0, 0, 0, 0)
+            pauseBtnBounds = Bounds(0, 0, 0, 0)
+            autoScrollBtnBounds = Bounds(0, 0, 0, 0)
+            return
+        }
 
         val f = font ?: UiRuntime.font()
         val btnH = VenusDimensions.BUTTON_HEIGHT
@@ -91,6 +113,7 @@ class ConsolePage(
     }
 
     fun inputField(): VenusTextField? {
+        if (!hasInput) return null
         if (inputField == null) {
             inputField =
                 VenusTextField(
@@ -111,7 +134,7 @@ class ConsolePage(
     override fun onEnter() {
         inputField?.setVisible(true)
         inputField?.setFocused(true)
-        if (!logsSubscribed && SessionState.sessionActive) {
+        if (hasLog && !logsSubscribed && SessionState.sessionActive) {
             subscribeLogs()
             logsSubscribed = true
         }
@@ -130,9 +153,12 @@ class ConsolePage(
         partialTick: Float,
     ) {
         this.font = font
-        val pad = VenusDimensions.CONTENT_PADDING
-        val inner = contentBounds.inset(pad)
+        val inner = innerBounds()
 
+        if (!hasLog) {
+            renderInput(g, font, mouseX, mouseY)
+            return
+        }
         renderHeader(g, font, inner)
         renderLabelButton(g, font, autoScrollBtnBounds, if (autoScroll) "Auto" else "Manual", mouseX, mouseY, active = autoScroll)
         renderLabelButton(g, font, pauseBtnBounds, if (paused) "Resume" else "Pause", mouseX, mouseY, active = paused)
@@ -140,7 +166,15 @@ class ConsolePage(
 
         val consoleBounds = consoleBounds(inner)
         renderConsole(g, font, consoleBounds, mouseX, mouseY)
+        if (hasInput) renderInput(g, font, mouseX, mouseY)
+    }
 
+    private fun renderInput(
+        g: GuiGraphics,
+        font: Font,
+        mouseX: Int,
+        mouseY: Int,
+    ) {
         val input = inputField ?: return
         input.renderBackground(g, mouseX, mouseY)
         val ib = input.bounds
@@ -152,8 +186,8 @@ class ConsolePage(
     }
 
     private fun consoleBounds(inner: Bounds): Bounds {
-        val inputH = VenusDimensions.INPUT_HEIGHT
-        return Bounds(inner.x, inner.y + HEADER_OFFSET, inner.width, inner.height - HEADER_OFFSET - inputH - VenusSpacing.SM)
+        val below = if (hasInput) VenusDimensions.INPUT_HEIGHT + VenusSpacing.SM else 0
+        return Bounds(inner.x, inner.y + HEADER_OFFSET, inner.width, inner.height - HEADER_OFFSET - below)
     }
 
     private fun renderHeader(
@@ -329,10 +363,9 @@ class ConsolePage(
         scrollX: Double,
         scrollY: Double,
     ): Boolean {
-        val pad = VenusDimensions.CONTENT_PADDING
-        val inner = contentBounds.inset(pad)
+        val inner = innerBounds()
         val bounds = consoleBounds(inner)
-        if (!bounds.contains(mouseX.toInt(), mouseY.toInt())) return false
+        if (!hasLog || !bounds.contains(mouseX.toInt(), mouseY.toInt())) return false
         val lines = visibleLines()
         val lineH = UiRuntime.font().lineHeight + 2
         val visibleCount = ((bounds.height - LINE_TOP - 2) / lineH).coerceAtLeast(1)
@@ -349,8 +382,7 @@ class ConsolePage(
         button: Int,
     ): Boolean {
         if (button != 0) return false
-        val pad = VenusDimensions.CONTENT_PADDING
-        val inner = contentBounds.inset(pad)
+        val inner = innerBounds()
 
         if (clearBtnBounds.contains(mouseX, mouseY)) {
             SessionState.clearConsole()
@@ -368,7 +400,7 @@ class ConsolePage(
             return true
         }
         val bounds = consoleBounds(inner)
-        if (bounds.contains(mouseX, mouseY)) {
+        if (hasLog && bounds.contains(mouseX, mouseY)) {
             val lines = visibleLines()
             val lineH = UiRuntime.font().lineHeight + 2
             val idx = scrollOffset + ((mouseY.toInt() - bounds.y - LINE_TOP).coerceAtLeast(0)) / lineH
@@ -392,8 +424,8 @@ class ConsolePage(
         scanCode: Int,
         modifiers: Int,
     ): Boolean {
-        val input = inputField ?: return false
-        if (input.isFocused) {
+        val input = inputField
+        if (input != null && input.isFocused) {
             when (keyCode) {
                 GLFW.GLFW_KEY_ENTER, GLFW.GLFW_KEY_KP_ENTER -> {
                     submitCommand()
@@ -409,7 +441,7 @@ class ConsolePage(
                 }
             }
         }
-        if (keyCode == GLFW.GLFW_KEY_C && (modifiers and GLFW.GLFW_MOD_CONTROL) != 0) {
+        if (hasLog && keyCode == GLFW.GLFW_KEY_C && (modifiers and GLFW.GLFW_MOD_CONTROL) != 0) {
             copySelection()
             return true
         }
@@ -452,6 +484,13 @@ class ConsolePage(
         val to = range.last.coerceIn(0, lines.lastIndex)
         UiRuntime.copyToClipboard(lines.subList(from, to + 1).joinToString("\n"))
     }
+}
+
+/** Which part of the console a [ConsolePage] draws. */
+enum class ConsoleParts {
+    FULL,
+    LOG,
+    INPUT,
 }
 
 private const val HEADER_OFFSET = 26

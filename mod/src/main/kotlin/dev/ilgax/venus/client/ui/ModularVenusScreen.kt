@@ -31,9 +31,11 @@ import dev.ilgax.venus.client.ui.module.UiModuleRuntime
 import dev.ilgax.venus.client.ui.module.UiScreenServices
 import dev.ilgax.venus.client.ui.page.AuthPage
 import dev.ilgax.venus.client.ui.page.ConsolePage
+import dev.ilgax.venus.client.ui.page.ConsoleParts
 import dev.ilgax.venus.client.ui.page.FilesPage
 import dev.ilgax.venus.client.ui.page.PlayersPage
 import dev.ilgax.venus.client.ui.page.SettingsOverviewPage
+import dev.ilgax.venus.client.ui.page.SettingsParts
 import dev.ilgax.venus.client.ui.profile.FactoryUiProfile
 import dev.ilgax.venus.client.ui.profile.NavigationPlacement
 import dev.ilgax.venus.client.ui.profile.UiLayoutMode
@@ -168,6 +170,18 @@ class ModularVenusScreen(
                     instance,
                     SettingsOverviewPage({ profile.name }, ::openEditor),
                 )
+            UiModuleType.CONSOLE_LOG -> consoleModule(instance, ConsoleParts.LOG)
+            UiModuleType.CONSOLE_INPUT -> consoleModule(instance, ConsoleParts.INPUT)
+            UiModuleType.SETTINGS_PROFILE ->
+                PageWorkflowModule(
+                    instance,
+                    SettingsOverviewPage({ profile.name }, ::openEditor, SettingsParts.PROFILE),
+                )
+            UiModuleType.SETTINGS_EFFECTS ->
+                PageWorkflowModule(
+                    instance,
+                    SettingsOverviewPage({ profile.name }, ::openEditor, SettingsParts.EFFECTS),
+                )
         }
 
     private fun playersModule(instance: UiModuleInstance): UiModule {
@@ -200,8 +214,11 @@ class ModularVenusScreen(
         return PageWorkflowModule(instance, page, page::widgets)
     }
 
-    private fun consoleModule(instance: UiModuleInstance): UiModule {
-        val page = ConsolePage(services.sendConsoleCommand, services.subscribeLogs) { instance.settings.consoleHistoryLimit }
+    private fun consoleModule(
+        instance: UiModuleInstance,
+        parts: ConsoleParts = ConsoleParts.FULL,
+    ): UiModule {
+        val page = ConsolePage(services.sendConsoleCommand, services.subscribeLogs, { instance.settings.consoleHistoryLimit }, parts)
         return PageWorkflowModule(
             instance,
             page,
@@ -247,6 +264,10 @@ class ModularVenusScreen(
         val base = profile.theme.rowHeight
         val rows = placements.maxOfOrNull { it.row + it.height } ?: return base
         val fitted = (content.height - profile.theme.spacing * (rows - 1)) / rows
+        // Pages built only from page-sized cards (Console log + command box, Settings cards)
+        // fit the window exactly, like the single-workflow pages they replace, instead of scrolling.
+        val pageParts = placements.all { modules[it.moduleId]?.instance?.type?.singleton == true }
+        if (pageParts) return fitted.coerceAtLeast(MIN_FITTED_ROW)
         return fitted.coerceIn(base, base * 3 / 2)
     }
 
@@ -823,7 +844,11 @@ class ModularVenusScreen(
     }
 
     private fun openConsole() {
-        pageHosting(UiModuleType.CONSOLE_WORKFLOW)?.let(::navigate)
+        (
+            pageHosting(
+                UiModuleType.CONSOLE_WORKFLOW,
+            ) ?: pageHosting(UiModuleType.CONSOLE_LOG) ?: pageHosting(UiModuleType.CONSOLE_INPUT)
+        )?.let(::navigate)
     }
 
     private fun pageHosting(type: UiModuleType): String? {
@@ -971,6 +996,7 @@ class ModularVenusScreen(
         // Odd, so the 9px icons sit exactly centered (an even size leaves them half a pixel off).
         const val CHROME_SIZE = 21
         const val HISTORY_MAX_WIDTH = 560
+        const val MIN_FITTED_ROW = 8
         const val HISTORY_MAX_HEIGHT = 280
         const val TOAST_WIDTH = 236
         const val TOAST_MS = 4200L

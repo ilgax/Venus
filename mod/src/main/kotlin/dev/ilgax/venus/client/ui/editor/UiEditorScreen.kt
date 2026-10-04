@@ -948,6 +948,10 @@ class UiEditorScreen(
                 UiModuleType.CONSOLE_FEED to "Live console",
                 UiModuleType.ACTIVE_TRANSFERS to "File transfers",
                 UiModuleType.SERVER_STATUS to "Server banner",
+                UiModuleType.CONSOLE_LOG to "Console log",
+                UiModuleType.CONSOLE_INPUT to "Command box",
+                UiModuleType.SETTINGS_PROFILE to "UI profile card",
+                UiModuleType.SETTINGS_EFFECTS to "Effects card",
             )
 
         /** What a number card or graph can show: metric, label, and the metric it's shown against. */
