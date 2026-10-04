@@ -3,6 +3,7 @@ package dev.ilgax.venus.client.ui.page
 import dev.ilgax.venus.client.ui.component.HoverSet
 import dev.ilgax.venus.client.ui.component.VenusControls
 import dev.ilgax.venus.client.ui.core.Bounds
+import dev.ilgax.venus.client.ui.core.CornerQuality
 import dev.ilgax.venus.client.ui.core.EffectsConfig
 import dev.ilgax.venus.client.ui.core.EffectsLevel
 import dev.ilgax.venus.client.ui.core.Motion
@@ -39,7 +40,14 @@ class SettingsOverviewPage(
 
     private val switches =
         listOf(
-            Switch("Smooth corners", ON_OFF, { if (it.smoothShapes) 0 else 1 }, { c, i -> c.copy(smoothShapes = i == 0) }),
+            Switch(
+                "Smooth corners",
+                CornerQuality.entries.map {
+                    it.label
+                },
+                { it.corners.ordinal },
+                { c, i -> c.copy(corners = CornerQuality.entries[i]) },
+            ),
             Switch("Smooth graphs", ON_OFF, { if (it.smoothGraphs) 0 else 1 }, { c, i -> c.copy(smoothGraphs = i == 0) }),
             Switch(
                 "Shadows",

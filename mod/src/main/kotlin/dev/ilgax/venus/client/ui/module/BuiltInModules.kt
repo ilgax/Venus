@@ -94,13 +94,14 @@ class ServerStatusModule(
             instance.style.borderOverride ?: VenusTheme.BORDER,
         )
         // Soft wash of the state color from the left edge.
-        VenusDraw.hGradient(
-            graphics,
-            Bounds(bounds.x + 1, bounds.y + 1, (bounds.width / 3).coerceAtLeast(1), bounds.height - 2),
-            VenusDraw.withAlpha(stateColor, 0.08f),
-            VenusDraw.withAlpha(stateColor, 0f),
-            step = 3,
-        )
+        if (VenusEffects.glow) {
+            VenusDraw.hGradient(
+                graphics,
+                Bounds(bounds.x + 1, bounds.y + 1, (bounds.width / 3).coerceAtLeast(1), bounds.height - 2),
+                VenusDraw.withAlpha(stateColor, 0.08f),
+                VenusDraw.withAlpha(stateColor, 0f),
+            )
+        }
         val textY = bounds.centerY - font.lineHeight / 2 + 1
         VenusDraw.pulseDot(graphics, bounds.x + 14, bounds.centerY, stateColor, if (active) Motion.phase(2000f) else 0f, 3)
         val server = SessionState.serverListName ?: SessionState.serverAddress ?: "No server"

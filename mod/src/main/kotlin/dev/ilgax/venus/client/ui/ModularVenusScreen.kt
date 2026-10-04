@@ -400,11 +400,12 @@ class ModularVenusScreen(
     ) {
         if (!VenusEffects.glow) return
         val glowHeight = (window.height / 3).coerceAtMost(120)
-        VenusDraw.vGradient(
+        VenusDraw.roundGradient(
             graphics,
-            Bounds(window.x + radius, window.y + 1, window.width - radius * 2, glowHeight),
+            Bounds(window.x + 1, window.y + 1, window.width - 2, glowHeight),
             VenusDraw.withAlpha(VenusTheme.ACCENT, 0.035f),
             VenusDraw.withAlpha(VenusTheme.ACCENT, 0f),
+            radius - 1,
         )
         val rim = Bounds(window.x + radius + 6, window.y, window.width - radius * 2 - 12, 1)
         VenusDraw.hGradient3(
@@ -966,7 +967,9 @@ class ModularVenusScreen(
         const val COMPACT_HEIGHT = 320
         const val NAV_TOP = 10
         const val NAV_STEP = 28
-        const val CHROME_SIZE = 20
+
+        // Odd, so the 9px icons sit exactly centered (an even size leaves them half a pixel off).
+        const val CHROME_SIZE = 21
         const val HISTORY_MAX_WIDTH = 560
         const val HISTORY_MAX_HEIGHT = 280
         const val TOAST_WIDTH = 236

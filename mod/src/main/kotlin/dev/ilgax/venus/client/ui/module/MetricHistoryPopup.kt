@@ -3,6 +3,7 @@ package dev.ilgax.venus.client.ui.module
 import dev.ilgax.venus.client.ui.core.Animation
 import dev.ilgax.venus.client.ui.core.Bounds
 import dev.ilgax.venus.client.ui.core.VenusDimensions
+import dev.ilgax.venus.client.ui.core.VenusEffects
 import dev.ilgax.venus.client.ui.core.VenusTheme
 import dev.ilgax.venus.client.ui.profile.UiModuleInstance
 import dev.ilgax.venus.client.ui.profile.UiModuleSettings
@@ -60,14 +61,16 @@ class MetricHistoryPopup(
         VenusDraw.shadow(g, bounds, spread = 14, strength = 0.7f, radius = radius, offsetY = 5)
         VenusDraw.roundRect(g, bounds, VenusTheme.WINDOW, radius)
         VenusDraw.roundOutline(g, bounds, VenusTheme.BORDER_BRIGHT, radius)
-        VenusDraw.hGradient3(
-            g,
-            Bounds(bounds.x + radius + 6, bounds.y, bounds.width - radius * 2 - 12, 1),
-            VenusDraw.withAlpha(VenusTheme.ACCENT, 0f),
-            VenusDraw.withAlpha(VenusDraw.blendColor(VenusTheme.ACCENT, VenusTheme.ACCENT_2, 0.5f), 0.75f),
-            VenusDraw.withAlpha(VenusTheme.ACCENT_2, 0f),
-            step = 3,
-        )
+        if (VenusEffects.glow) {
+            VenusDraw.hGradient3(
+                g,
+                Bounds(bounds.x + radius + 6, bounds.y, bounds.width - radius * 2 - 12, 1),
+                VenusDraw.withAlpha(VenusTheme.ACCENT, 0f),
+                VenusDraw.withAlpha(VenusDraw.blendColor(VenusTheme.ACCENT, VenusTheme.ACCENT_2, 0.5f), 0.75f),
+                VenusDraw.withAlpha(VenusTheme.ACCENT_2, 0f),
+                step = 3,
+            )
+        }
 
         val textY = bounds.y + (HEADER_HEIGHT - font.lineHeight) / 2 + 3
         VenusDraw.eyebrow(g, font, title, bounds.x + PAD, textY, VenusTheme.TEXT)
@@ -110,6 +113,8 @@ class MetricHistoryPopup(
     private companion object {
         const val PAD = 14
         const val HEADER_HEIGHT = 26
-        const val CLOSE_SIZE = 20
+
+        // Matches the window close button; odd so the 9px icon centers exactly.
+        const val CLOSE_SIZE = 21
     }
 }

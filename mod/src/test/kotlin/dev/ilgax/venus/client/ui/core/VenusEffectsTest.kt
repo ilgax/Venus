@@ -40,5 +40,10 @@ class VenusEffectsTest : UiTestFixture() {
         assertEquals(1, VenusDraw.pixelScale())
         assertNull(VenusEffects.config.preset)
         assertTrue(dir.resolve("config/venus/ui-settings.json").toFile().exists())
+
+        // Medium corners sit between plain GUI pixels and full screen resolution.
+        assertEquals(2, CornerQuality.MEDIUM.pixelScale(3))
+        assertEquals(1, CornerQuality.OFF.pixelScale(3))
+        assertEquals(CornerQuality.MEDIUM, EffectsConfig.of(EffectsLevel.MEDIUM).corners)
     }
 }

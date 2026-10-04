@@ -19,8 +19,8 @@ import kotlin.math.sqrt
  * so they stay crisp at every GUI scale without textures.
  */
 object VenusDraw {
-    /** Screen pixels per drawing unit for curves: the GUI scale, or 1 when smooth shapes are off. */
-    internal fun pixelScale(): Int = if (VenusEffects.smoothShapes) UiRuntime.guiScale() else 1
+    /** Drawing units per GUI pixel for curves, from the Smooth corners setting (1 = plain GUI pixels). */
+    internal fun pixelScale(): Int = VenusEffects.corners.pixelScale(UiRuntime.guiScale())
 
     fun rect(
         g: GuiGraphics,
@@ -360,7 +360,7 @@ object VenusDraw {
     ) {
         card(g, bounds, fill, border, radius)
         val inset = radius.coerceAtLeast(2) + 2
-        if (bounds.width > inset * 2) {
+        if (VenusEffects.glow && bounds.width > inset * 2) {
             hGradient3(
                 g,
                 Bounds(bounds.x + inset, bounds.y, bounds.width - inset * 2, 1),

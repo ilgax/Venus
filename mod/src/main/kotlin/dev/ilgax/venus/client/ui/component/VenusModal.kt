@@ -4,6 +4,7 @@ import dev.ilgax.venus.client.ui.core.Animation
 import dev.ilgax.venus.client.ui.core.Bounds
 import dev.ilgax.venus.client.ui.core.ModalKind
 import dev.ilgax.venus.client.ui.core.VenusDimensions
+import dev.ilgax.venus.client.ui.core.VenusEffects
 import dev.ilgax.venus.client.ui.core.VenusModalRequest
 import dev.ilgax.venus.client.ui.core.VenusTheme
 import dev.ilgax.venus.client.ui.render.TextRenderUtil
@@ -52,26 +53,32 @@ class VenusModal(
         val radius = VenusTheme.RADIUS + 3
         VenusDraw.shadow(g, bounds, spread = 18, strength = 0.7f, radius = radius, offsetY = 6)
         VenusDraw.roundRect(g, bounds, VenusTheme.WINDOW, radius)
-        VenusDraw.vGradient(
-            g,
-            Bounds(bounds.x + radius, bounds.y + 1, bounds.width - radius * 2, 40),
-            VenusDraw.withAlpha(accentColor, 0.10f),
-            VenusDraw.withAlpha(accentColor, 0f),
-        )
+        if (VenusEffects.glow) {
+            // Header wash follows the rounded corners instead of stopping in a hard-edged band.
+            VenusDraw.roundGradient(
+                g,
+                Bounds(bounds.x + 1, bounds.y + 1, bounds.width - 2, 40),
+                VenusDraw.withAlpha(accentColor, 0.07f),
+                VenusDraw.withAlpha(accentColor, 0f),
+                radius - 1,
+            )
+        }
         VenusDraw.roundOutline(g, bounds, VenusDraw.blendColor(VenusTheme.BORDER, accentColor, 0.35f), radius)
-        VenusDraw.hGradient3(
-            g,
-            Bounds(bounds.x + radius + 4, bounds.y, bounds.width - radius * 2 - 8, 1),
-            VenusDraw.withAlpha(accentColor, 0f),
-            accentColor,
-            VenusDraw.withAlpha(accentColor, 0f),
-        )
+        if (VenusEffects.glow) {
+            VenusDraw.hGradient3(
+                g,
+                Bounds(bounds.x + radius + 4, bounds.y, bounds.width - radius * 2 - 8, 1),
+                VenusDraw.withAlpha(accentColor, 0f),
+                accentColor,
+                VenusDraw.withAlpha(accentColor, 0f),
+            )
+        }
 
         val pad = VenusDimensions.MODAL_PADDING
         // Semantic glyph: tinted disc with a mark.
         val iconCx = bounds.x + pad + 8
         val iconCy = bounds.y + pad + 8
-        VenusDraw.disc(g, iconCx, iconCy, 10, VenusDraw.withAlpha(accentColor, 0.16f))
+        if (VenusEffects.glow) VenusDraw.disc(g, iconCx, iconCy, 10, VenusDraw.withAlpha(accentColor, 0.16f))
         VenusDraw.disc(g, iconCx, iconCy, 7, VenusDraw.withAlpha(accentColor, 0.28f))
         val mark = if (request.kind == ModalKind.INFO || request.kind == ModalKind.CONFIRM) "?" else "!"
         VenusDraw.textCenteredX(g, font, mark, iconCx + 1, iconCy - font.lineHeight / 2 + 1, accentColor)

@@ -26,11 +26,30 @@ enum class ShadowLevel(
     FULL("Full", 4),
 }
 
+/** How finely rounded corners are drawn. */
+@Serializable
+enum class CornerQuality(
+    val label: String,
+) {
+    OFF("Off"),
+    MEDIUM("Medium"),
+    FULL("Full"),
+    ;
+
+    /** Drawing units per GUI pixel for curves: none, about half the screen resolution, or all of it. */
+    fun pixelScale(guiScale: Int): Int =
+        when (this) {
+            OFF -> 1
+            MEDIUM -> ((guiScale + 1) / 2).coerceAtLeast(1)
+            FULL -> guiScale.coerceAtLeast(1)
+        }
+}
+
 /** The individual switches behind the presets, editable under Settings > Advanced. */
 @Serializable
 data class EffectsConfig(
-    /** Rounded corners drawn in screen pixels instead of GUI pixels. */
-    val smoothShapes: Boolean = true,
+    /** Rounded corners drawn finer than GUI pixels. */
+    val corners: CornerQuality = CornerQuality.FULL,
     /** Graph lines and fills drawn in screen pixels. */
     val smoothGraphs: Boolean = true,
     val shadows: ShadowLevel = ShadowLevel.FULL,
@@ -44,8 +63,14 @@ data class EffectsConfig(
         fun of(level: EffectsLevel): EffectsConfig =
             when (level) {
                 EffectsLevel.HIGH -> EffectsConfig()
-                EffectsLevel.MEDIUM -> EffectsConfig(shadows = ShadowLevel.LIGHT, glow = false)
-                EffectsLevel.LOW -> EffectsConfig(smoothShapes = false, smoothGraphs = false, shadows = ShadowLevel.OFF, glow = false)
+                EffectsLevel.MEDIUM -> EffectsConfig(corners = CornerQuality.MEDIUM, shadows = ShadowLevel.LIGHT, glow = false)
+                EffectsLevel.LOW ->
+                    EffectsConfig(
+                        corners = CornerQuality.OFF,
+                        smoothGraphs = false,
+                        shadows = ShadowLevel.OFF,
+                        glow = false,
+                    )
             }
     }
 }
@@ -72,7 +97,7 @@ internal object VenusEffects {
     var config: EffectsConfig = EffectsConfig()
         private set
 
-    val smoothShapes: Boolean get() = config.smoothShapes
+    val corners: CornerQuality get() = config.corners
     val smoothGraphs: Boolean get() = config.smoothGraphs
     val shadowLayers: Int get() = config.shadows.layers
     val glow: Boolean get() = config.glow
