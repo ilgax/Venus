@@ -60,7 +60,9 @@ class VenusTextField(
     fun layout(b: Bounds) {
         bounds = b
         editBox.setX(b.x + INSET + leadingInset)
-        editBox.setY(b.y + (b.height - font.lineHeight) / 2)
+        // An unbordered EditBox draws its text at getY(); match the baseline the
+        // rest of the panel's labels (and the console prompt) use.
+        editBox.setY(textBaseline())
         editBox.setWidth(b.width - INSET * 2 - leadingInset)
         editBox.setHeight(font.lineHeight + 2)
     }
@@ -125,13 +127,15 @@ class VenusTextField(
                 font,
                 placeholder,
                 bounds.x + INSET + leadingInset,
-                bounds.y + (bounds.height - font.lineHeight) / 2 + 1,
+                textBaseline(),
                 bounds.width - INSET * 2 - leadingInset,
                 VenusTheme.TEXT_DISABLED,
                 false,
             )
         }
     }
+
+    private fun textBaseline(): Int = bounds.centerY - font.lineHeight / 2 + 1
 
     private fun updateSuggestion() {
         editBox.setSuggestion(if (value.isEmpty()) placeholder else null)
