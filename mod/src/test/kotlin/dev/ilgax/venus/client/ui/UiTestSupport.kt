@@ -91,6 +91,7 @@ abstract class UiTestFixture {
         // JOML's stack cannot be mock-instrumented; transforms run against a real one.
         val poseStack = Matrix3x2fStack(16)
         UiRuntime.poseProvider = { poseStack }
+        UiRuntime.guiScaleProvider = { 1 }
     }
 
     @AfterTest

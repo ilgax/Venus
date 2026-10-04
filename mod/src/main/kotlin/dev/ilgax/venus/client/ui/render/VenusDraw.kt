@@ -90,6 +90,26 @@ object VenusDraw {
         radius: Int,
     ): Int = radius.coerceAtMost(minOf(width, height) / 2).coerceAtLeast(0)
 
+    /**
+     * Runs [block] in screen-pixel space: one unit is one physical pixel instead of
+     * one GUI pixel. At GUI scale 3 a 5px corner drawn in GUI pixels is a coarse
+     * staircase; drawn here it gets 15 rows and reads as a real curve.
+     */
+    internal inline fun inScreenPixels(
+        g: GuiGraphics,
+        scale: Int,
+        block: () -> Unit,
+    ) {
+        val pose = UiRuntime.pose(g)
+        pose.pushMatrix()
+        pose.scale(1f / scale, 1f / scale)
+        try {
+            block()
+        } finally {
+            pose.popMatrix()
+        }
+    }
+
     /** Filled rectangle with rounded corners. */
     fun roundRect(
         g: GuiGraphics,
@@ -104,6 +124,19 @@ object VenusDraw {
         val r = effectiveRadius(width, height, radius)
         if (r == 0) {
             g.fill(x, y, x + width, y + height, color)
+            return
+        }
+        val s = UiRuntime.guiScale()
+        if (s > 1) {
+            inScreenPixels(g, s) {
+                val (px, py, pw, ph, pr) = listOf(x * s, y * s, width * s, height * s, r * s)
+                for (row in 0 until pr) {
+                    val inset = cornerInset(pr, row)
+                    g.fill(px + inset, py + row, px + pw - inset, py + row + 1, color)
+                    g.fill(px + inset, py + ph - row - 1, px + pw - inset, py + ph - row, color)
+                }
+                g.fill(px, py + pr, px + pw, py + ph - pr, color)
+            }
             return
         }
         for (row in 0 until r) {
@@ -132,6 +165,34 @@ object VenusDraw {
         val (x, y, width, height) = bounds
         if (width <= 0 || height <= 0) return
         val r = effectiveRadius(width, height, radius)
+        val s = UiRuntime.guiScale()
+        if (s > 1 && r > 0) {
+            inScreenPixels(g, s) {
+                val (px, py, pw, ph, pr) = listOf(x * s, y * s, width * s, height * s, r * s)
+                val pspan = (ph - 1).coerceAtLeast(1).toFloat()
+                for (row in 0 until pr) {
+                    val inset = cornerInset(pr, row)
+                    g.fill(px + inset, py + row, px + pw - inset, py + row + 1, blendArgb(top, bottom, row / pspan))
+                    val bottomRow = ph - row - 1
+                    g.fill(px + inset, py + bottomRow, px + pw - inset, py + bottomRow + 1, blendArgb(top, bottom, bottomRow / pspan))
+                }
+                if (ph > pr * 2) {
+                    g.fillGradient(
+                        px,
+                        py + pr,
+                        px + pw,
+                        py + ph - pr,
+                        blendArgb(top, bottom, pr / pspan),
+                        blendArgb(
+                            top,
+                            bottom,
+                            (ph - pr - 1) / pspan,
+                        ),
+                    )
+                }
+            }
+            return
+        }
         val span = (height - 1).coerceAtLeast(1).toFloat()
         for (row in 0 until r) {
             val inset = cornerInset(r, row)
@@ -171,6 +232,11 @@ object VenusDraw {
             g.renderOutline(x, y, width, height, color)
             return
         }
+        val s = UiRuntime.guiScale()
+        if (s > 1 && r > 1) {
+            inScreenPixels(g, s) { screenOutline(g, x * s, y * s, width * s, height * s, r * s, s, color) }
+            return
+        }
         val right = x + width
         val bottom = y + height
         // Straight edges
@@ -195,6 +261,41 @@ object VenusDraw {
         color: Int,
         radius: Int = VenusTheme.RADIUS,
     ) = roundOutline(g, bounds.x, bounds.y, bounds.width, bounds.height, color, radius)
+
+    /**
+     * A [thickness]-wide rounded ring in screen pixels: each corner row is the outer
+     * curve minus the inner one, so no pixel is painted twice (matters for alpha).
+     */
+    private fun screenOutline(
+        g: GuiGraphics,
+        x: Int,
+        y: Int,
+        width: Int,
+        height: Int,
+        radius: Int,
+        thickness: Int,
+        color: Int,
+    ) {
+        val right = x + width
+        val bottom = y + height
+        for (row in 0 until radius) {
+            val outer = cornerInset(radius, row)
+            val innerRow = row - thickness
+            if (innerRow < 0) {
+                g.fill(x + outer, y + row, right - outer, y + row + 1, color)
+                g.fill(x + outer, bottom - row - 1, right - outer, bottom - row, color)
+                continue
+            }
+            val inner = (thickness + cornerInset(radius - thickness, innerRow)).coerceAtLeast(outer)
+            if (inner == outer) continue
+            g.fill(x + outer, y + row, x + inner, y + row + 1, color)
+            g.fill(right - inner, y + row, right - outer, y + row + 1, color)
+            g.fill(x + outer, bottom - row - 1, x + inner, bottom - row, color)
+            g.fill(right - inner, bottom - row - 1, right - outer, bottom - row, color)
+        }
+        g.fill(x, y + radius, x + thickness, bottom - radius, color)
+        g.fill(right - thickness, y + radius, right, bottom - radius, color)
+    }
 
     /** Rounded card: fill plus a hairline border. */
     fun card(

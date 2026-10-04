@@ -6,6 +6,7 @@ import dev.ilgax.venus.client.ui.core.Bounds
 import dev.ilgax.venus.client.ui.core.Ease
 import dev.ilgax.venus.client.ui.core.Motion
 import dev.ilgax.venus.client.ui.core.Smooth
+import dev.ilgax.venus.client.ui.core.UiRuntime
 import dev.ilgax.venus.client.ui.core.VenusDimensions
 import dev.ilgax.venus.client.ui.core.VenusTheme
 import dev.ilgax.venus.client.ui.page.VenusPageContract
@@ -312,31 +313,40 @@ class StatGraphModule(
         }
 
         val visibleW = (chart.width * reveal.eased(Ease::inOutCubic)).roundToInt().coerceAtLeast(1)
-        val step = if (chart.width > 360) 2 else 1
-        var prevY = yAt(samples, 0f, ::yFor)
+        // Draw in screen pixels so the line is a smooth curve rather than GUI-pixel stairs.
+        val s = UiRuntime.guiScale()
         ScissorStack.with(graphics, Bounds(chart.x, chart.y - 2, visibleW, chart.height + 4)) {
-            var dx = 0
-            while (dx < chart.width) {
-                val t = dx / (chart.width - 1f).coerceAtLeast(1f)
-                val y = yAt(samples, t, ::yFor)
-                val top = y.roundToInt().coerceIn(chart.y, chart.bottom - 1)
-                val lineColor = VenusDraw.blendColor(accent, VenusTheme.ACCENT_2, t)
-                // Area
-                graphics.fillGradient(
-                    chart.x + dx,
-                    top,
-                    chart.x + dx + step,
-                    chart.bottom,
-                    VenusDraw.withAlpha(lineColor, 0.26f),
-                    VenusDraw.withAlpha(lineColor, 0f),
-                )
-                // Line: bridge the vertical gap from the previous column so steep slopes stay continuous.
-                val a = prevY.roundToInt().coerceIn(chart.y, chart.bottom - 1)
-                val y0 = minOf(a, top)
-                val y1 = maxOf(a, top) + 1
-                graphics.fill(chart.x + dx, y0, chart.x + dx + step, y1, lineColor)
-                prevY = y
-                dx += step
+            VenusDraw.inScreenPixels(graphics, s) {
+                val left = chart.x * s
+                val ceilY = chart.y * s
+                val floorY = chart.bottom * s
+                val width = chart.width * s
+                val height = (chart.height * s).coerceAtLeast(1)
+                val step = (width / 900).coerceAtLeast(1)
+                val half = s / 2
+                var prevY = yAt(samples, 0f, ::yFor) * s
+                var dx = 0
+                while (dx < width) {
+                    val t = dx / (width - 1f).coerceAtLeast(1f)
+                    val y = yAt(samples, t, ::yFor) * s
+                    val top = y.roundToInt().coerceIn(ceilY, floorY - 1)
+                    val lineColor = VenusDraw.blendColor(accent, VenusTheme.ACCENT_2, t)
+                    // Area: the fade is anchored to the chart, not the column, so neighbouring columns match.
+                    val depth = (floorY - top).toFloat() / height
+                    graphics.fillGradient(
+                        left + dx,
+                        top,
+                        left + dx + step,
+                        floorY,
+                        VenusDraw.withAlpha(lineColor, 0.26f * depth),
+                        VenusDraw.withAlpha(lineColor, 0f),
+                    )
+                    // Line: bridge the vertical gap from the previous column so steep slopes stay continuous.
+                    val a = prevY.roundToInt().coerceIn(ceilY, floorY - 1)
+                    graphics.fill(left + dx, minOf(a, top) - half, left + dx + step, maxOf(a, top) + s - half, lineColor)
+                    prevY = y
+                    dx += step
+                }
             }
         }
 

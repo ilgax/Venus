@@ -266,6 +266,19 @@ class ModularVenusScreen(
             .toList()
     }
 
+    /**
+     * Pages focus their text boxes directly (EditBox.setFocused), which never tells the
+     * Screen; typed characters go to the Screen's focused child, so hand it the box.
+     */
+    private fun syncInputFocus() {
+        val box =
+            visibleModules()
+                .flatMap(UiModule::children)
+                .filterIsInstance<net.minecraft.client.gui.components.EditBox>()
+                .firstOrNull { it.visible && it.isFocused }
+        if (box != null && focused !== box) focused = box
+    }
+
     /** Placed modules that currently have something to show. */
     private fun visibleModules(): List<UiModule> = activeModules().filterNot { it.instance.id in hiddenModuleIds }
 
@@ -294,6 +307,7 @@ class ModularVenusScreen(
     ) {
         Motion.frame()
         refreshHiddenModules()
+        syncInputFocus()
         openAnim.tickFrame()
         pageAnim.tickFrame()
         modalAnim.tickFrame()

@@ -1,14 +1,18 @@
 package dev.ilgax.venus.client.ui
 
+import dev.ilgax.venus.client.ui.core.UiRuntime
 import dev.ilgax.venus.client.ui.module.UiScreenServices
 import dev.ilgax.venus.client.ui.profile.FactoryUiProfile
 import dev.ilgax.venus.client.ui.profile.UiProfileController
 import dev.ilgax.venus.client.ui.profile.UiProfileStore
+import dev.ilgax.venus.client.ui.render.VenusDraw
 import dev.ilgax.venus.keybind.PanelKeybind
 import dev.ilgax.venus.protocol.PlayerListPacket
 import dev.ilgax.venus.protocol.PlayerSummaryPacket
 import dev.ilgax.venus.state.SessionState
+import io.mockk.every
 import io.mockk.verify
+import net.minecraft.client.gui.components.EditBox
 import org.junit.Test
 import org.lwjgl.glfw.GLFW
 import kotlin.io.path.createTempDirectory
@@ -133,6 +137,35 @@ class ModularVenusScreenTest : UiTestFixture() {
 
         assertTrue(click(screen, console.centerX, console.centerY))
         assertEquals("console", screen.activePageForTest())
+    }
+
+    @Test
+    fun `console input receives keyboard focus so typing reaches it`() {
+        val screen = ModularVenusScreen(services(), FactoryUiProfile.profile)
+        screen.initializeForJvmTest(1280, 720)
+        val console = assertNotNull(screen.moduleBoundsForTest("console_feed"))
+        click(screen, console.centerX, console.centerY)
+
+        screen.render(graphics, -1, -1, 0f)
+
+        val focused = screen.focused
+        assertTrue(focused is EditBox && focused.isFocused)
+    }
+
+    @Test
+    fun `rounded shapes stay inside their bounds at higher GUI scales`() {
+        UiRuntime.guiScaleProvider = { 3 }
+        val fills = mutableListOf<IntArray>()
+        every { graphics.fill(any<Int>(), any(), any(), any(), any()) } answers {
+            fills += intArrayOf(firstArg(), secondArg(), thirdArg(), arg(3))
+        }
+
+        VenusDraw.roundRect(graphics, 10, 20, 40, 16, 0xFFFFFFFF.toInt(), 6)
+        VenusDraw.roundOutline(graphics, 10, 20, 40, 16, 0xFFFFFFFF.toInt(), 6)
+
+        // Drawn in screen pixels (x3) inside the 40x16 GUI box, with finer corner rows than GUI pixels allow.
+        assertTrue(fills.size > 2 * 6 * 2)
+        assertTrue(fills.all { it[0] >= 30 && it[2] <= 150 && it[1] >= 60 && it[3] <= 108 })
     }
 
     @Test
