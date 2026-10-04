@@ -53,14 +53,14 @@ class SettingsOverviewPage(
                 { it.corners.ordinal },
                 { c, i -> c.copy(corners = CornerQuality.entries[i]) },
             ),
-            Switch("Smooth graphs", ON_OFF, { if (it.smoothGraphs) 0 else 1 }, { c, i -> c.copy(smoothGraphs = i == 0) }),
+            Switch("Smooth graphs", OFF_ON, { if (it.smoothGraphs) 1 else 0 }, { c, i -> c.copy(smoothGraphs = i == 1) }),
             Switch(
                 "Shadows",
                 ShadowLevel.entries.map { it.label },
                 { it.shadows.ordinal },
                 { c, i -> c.copy(shadows = ShadowLevel.entries[i]) },
             ),
-            Switch("Glows", ON_OFF, { if (it.glow) 0 else 1 }, { c, i -> c.copy(glow = i == 0) }),
+            Switch("Glows", OFF_ON, { if (it.glow) 1 else 0 }, { c, i -> c.copy(glow = i == 1) }),
         )
 
     private var viewport = Bounds(0, 0, 0, 0)
@@ -341,7 +341,7 @@ class SettingsOverviewPage(
     internal fun advancedToggleForTest(): Bounds = advancedBounds
 
     private companion object {
-        val ON_OFF = listOf("On", "Off")
+        val OFF_ON = listOf("Off", "On")
         const val CARD_HEIGHT = 200
         const val EFFECTS_HEIGHT = 92
         const val EFFECTS_OPEN_HEIGHT = 92 + 4 * 26 + 4
