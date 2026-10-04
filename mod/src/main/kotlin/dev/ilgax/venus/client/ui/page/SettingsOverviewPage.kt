@@ -38,11 +38,12 @@ class SettingsOverviewPage(
         partialTick: Float,
     ) {
         VenusDraw.glassCard(g, card, VenusTheme.SURFACE, VenusTheme.BORDER)
-        VenusDraw.vGradient(
+        VenusDraw.roundGradient(
             g,
-            Bounds(card.x + VenusTheme.RADIUS, card.y + 1, card.width - VenusTheme.RADIUS * 2, 50),
+            Bounds(card.x + 1, card.y + 1, card.width - 2, 50),
             VenusDraw.withAlpha(VenusTheme.ACCENT, 0.07f),
             VenusDraw.withAlpha(VenusTheme.ACCENT, 0f),
+            VenusTheme.RADIUS - 1,
         )
         val x = card.x + 14
         var y = card.y + 14

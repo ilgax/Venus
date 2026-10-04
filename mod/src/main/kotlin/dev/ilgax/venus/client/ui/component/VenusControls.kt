@@ -5,6 +5,7 @@ import dev.ilgax.venus.client.ui.core.Bounds
 import dev.ilgax.venus.client.ui.core.Smooth
 import dev.ilgax.venus.client.ui.core.VenusDimensions
 import dev.ilgax.venus.client.ui.core.VenusTheme
+import dev.ilgax.venus.client.ui.render.TextRenderUtil
 import dev.ilgax.venus.client.ui.render.VenusDraw
 import dev.ilgax.venus.client.ui.render.VenusIcons
 import net.minecraft.client.gui.Font
@@ -103,7 +104,7 @@ object VenusControls {
         val labelW = font.width(label)
         val total = iconW + labelW
         if (total > bounds.width - 6) {
-            VenusDraw.textCentered(g, font, font.plainSubstrByWidth(label, bounds.width - 6), bounds, text, false)
+            VenusDraw.textCentered(g, font, TextRenderUtil.truncate(font, label, bounds.width - 6), bounds, text, false)
             return
         }
         val sx = bounds.centerX - total / 2

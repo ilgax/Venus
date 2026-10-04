@@ -11,6 +11,7 @@ import dev.ilgax.venus.client.ui.core.UiRuntime
 import dev.ilgax.venus.client.ui.core.VenusDimensions
 import dev.ilgax.venus.client.ui.core.VenusSpacing
 import dev.ilgax.venus.client.ui.core.VenusTheme
+import dev.ilgax.venus.client.ui.render.ScissorStack
 import dev.ilgax.venus.client.ui.render.VenusDraw
 import dev.ilgax.venus.client.ui.widget.SearchFilter
 import dev.ilgax.venus.client.ui.widget.VenusList
@@ -51,6 +52,11 @@ class PlayersPage(
     private var requestedList = false
     private var actionButtonBounds: List<Pair<Bounds, PlayerAction>> = emptyList()
     private var backBounds: Bounds = Bounds(0, 0, 0, 0)
+
+    // The profile body scrolls when its tiles and actions outgrow the card (compact windows).
+    private var detailBody: Bounds = Bounds(0, 0, 0, 0)
+    private var detailScroll = 0
+    private var detailContentHeight = 0
     private val hovers = HoverSet()
     private val filterThumb = Smooth(speed = 20f)
 
@@ -125,6 +131,7 @@ class PlayersPage(
 
     fun selectAndNavigate(uuid: String) {
         selectedUuid = uuid
+        detailScroll = 0
         requestPlayerDetail(uuid)
     }
 
@@ -220,11 +227,12 @@ class PlayersPage(
         VenusDraw.glassCard(g, inner, VenusTheme.SURFACE, VenusTheme.BORDER)
 
         // Hero: soft accent wash, large avatar, name and identity chips.
-        VenusDraw.vGradient(
+        VenusDraw.roundGradient(
             g,
-            Bounds(inner.x + VenusTheme.RADIUS, inner.y + 1, inner.width - VenusTheme.RADIUS * 2, HERO_HEIGHT),
+            Bounds(inner.x + 1, inner.y + 1, inner.width - 2, HERO_HEIGHT),
             VenusDraw.withAlpha(VenusTheme.ACCENT_2, 0.08f),
             VenusDraw.withAlpha(VenusTheme.ACCENT_2, 0f),
+            VenusTheme.RADIUS - 1,
         )
         backBounds = Bounds(inner.right - 12 - BACK_WIDTH, inner.y + 12, BACK_WIDTH, VenusDimensions.BUTTON_HEIGHT)
         VenusControls.button(
@@ -289,7 +297,12 @@ class PlayersPage(
             return
         }
 
-        renderDetailFields(g, font, body, detail, mouseX, mouseY)
+        detailBody = body
+        detailScroll = detailScroll.coerceIn(0, (detailContentHeight - body.height).coerceAtLeast(0))
+        // Clip with a little slack so tile outlines at the edges are not shaved off.
+        ScissorStack.with(g, body.x - 2, body.y - 2, body.width + 4, body.height + 4) {
+            renderDetailFields(g, font, body.translate(0, -detailScroll), detail, mouseX, mouseY)
+        }
     }
 
     private fun renderDetailFields(
@@ -347,7 +360,8 @@ class PlayersPage(
             }
         }
         val rows = (tiles.size + columns - 1) / columns
-        renderActionButtons(g, font, body, detail, body.y + rows * (tileH + gap) + 6, mouseX, mouseY)
+        val actionsBottom = renderActionButtons(g, font, body, detail, body.y + rows * (tileH + gap) + 6, mouseX, mouseY)
+        detailContentHeight = actionsBottom - body.y
     }
 
     private fun renderActionButtons(
@@ -358,18 +372,22 @@ class PlayersPage(
         startY: Int,
         mouseX: Int,
         mouseY: Int,
-    ) {
+    ): Int {
         val actions = availableActions(detail)
         VenusDraw.eyebrow(g, font, "Actions", body.x, startY, VenusTheme.TEXT_MUTED)
         val y = startY + font.lineHeight + 6
-        val btnW = ((body.width - (actions.size - 1) * VenusSpacing.SM) / actions.size).coerceAtMost(120)
+        // Wrap onto extra rows rather than squeezing labels like "Unwhitelist" past legibility.
+        val gap = VenusSpacing.SM
+        val perRow = ((body.width + gap) / (MIN_ACTION_WIDTH + gap)).coerceIn(1, actions.size)
+        val btnW = ((body.width - (perRow - 1) * gap) / perRow).coerceAtMost(120)
+        val btnH = VenusDimensions.BUTTON_HEIGHT + 2
         val boundsList = mutableListOf<Pair<Bounds, PlayerAction>>()
         actions.forEachIndexed { i, action ->
-            val x = body.x + i * (btnW + VenusSpacing.SM)
-            val bounds = Bounds(x, y, btnW, VenusDimensions.BUTTON_HEIGHT + 2)
+            val x = body.x + (i % perRow) * (btnW + gap)
+            val bounds = Bounds(x, y + (i / perRow) * (btnH + gap), btnW, btnH)
             boundsList.add(bounds to action)
             val isPending = action.id == pendingAction
-            val hovered = bounds.contains(mouseX, mouseY) && !isPending
+            val hovered = bounds.contains(mouseX, mouseY) && detailBody.contains(mouseX, mouseY) && !isPending
             VenusControls.button(
                 g,
                 font,
@@ -381,6 +399,8 @@ class PlayersPage(
             )
         }
         actionButtonBounds = boundsList
+        val buttonRows = (actions.size + perRow - 1) / perRow
+        return y + buttonRows * (btnH + gap) - gap
     }
 
     private data class PlayerAction(
@@ -406,7 +426,12 @@ class PlayersPage(
         scrollX: Double,
         scrollY: Double,
     ): Boolean {
-        if (selectedUuid != null) return false
+        if (selectedUuid != null) {
+            if (!detailBody.contains(mouseX.toInt(), mouseY.toInt())) return false
+            val max = (detailContentHeight - detailBody.height).coerceAtLeast(0)
+            detailScroll = (detailScroll - (scrollY * DETAIL_SCROLL_STEP).toInt()).coerceIn(0, max)
+            return true
+        }
         val list = this.list ?: return false
         val players = filteredPlayers()
         if (list.bounds.contains(mouseX.toInt(), mouseY.toInt())) {
@@ -434,7 +459,7 @@ class PlayersPage(
             }
             val uuid = selectedUuid!!
             val detail = SessionState.latestPlayerDetail
-            if (detail != null && detail.uuid == uuid && pendingRequestId == null) {
+            if (detail != null && detail.uuid == uuid && pendingRequestId == null && detailBody.contains(mouseX, mouseY)) {
                 for ((bounds, action) in actionButtonBounds) {
                     if (bounds.contains(mouseX, mouseY)) {
                         val value =
@@ -468,6 +493,7 @@ class PlayersPage(
         val idx = list.hitTest(mouseX.toInt(), mouseY.toInt(), players.size)
         if (idx >= 0) {
             selectedUuid = players[idx].uuid
+            detailScroll = 0
             requestPlayerDetail(players[idx].uuid)
             return true
         }
@@ -478,6 +504,8 @@ class PlayersPage(
         const val HEADER_HEIGHT = 22
         const val HERO_HEIGHT = 60
         const val BACK_WIDTH = 64
+        const val MIN_ACTION_WIDTH = 64
+        const val DETAIL_SCROLL_STEP = 12
     }
 }
 

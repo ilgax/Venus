@@ -541,9 +541,9 @@ class UiEditorScreen(
 
     private fun pageBounds(index: Int) = Bounds(8, TOOLBAR_HEIGHT + 24 + index * 26, LEFT_WIDTH - 16, 22)
 
-    private fun addPageBounds() = Bounds(8, TOOLBAR_HEIGHT + 190, 68, 22)
+    private fun addPageBounds() = Bounds(8, TOOLBAR_HEIGHT + 190, 54, 22)
 
-    private fun deletePageBounds() = Bounds(80, TOOLBAR_HEIGHT + 190, LEFT_WIDTH - 88, 22)
+    private fun deletePageBounds() = Bounds(66, TOOLBAR_HEIGHT + 190, LEFT_WIDTH - 74, 22)
 
     private fun paletteTypeBounds() = Bounds(8, TOOLBAR_HEIGHT + 246, LEFT_WIDTH - 16, 22)
 

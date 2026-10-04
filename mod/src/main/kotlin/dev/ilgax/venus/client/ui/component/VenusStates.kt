@@ -4,6 +4,7 @@ import dev.ilgax.venus.client.ui.core.Bounds
 import dev.ilgax.venus.client.ui.core.Motion
 import dev.ilgax.venus.client.ui.core.VenusDimensions
 import dev.ilgax.venus.client.ui.core.VenusTheme
+import dev.ilgax.venus.client.ui.render.TextRenderUtil
 import dev.ilgax.venus.client.ui.render.VenusDraw
 import dev.ilgax.venus.client.ui.render.VenusIcons
 import net.minecraft.client.gui.Font
@@ -24,9 +25,12 @@ class VenusEmptyState(
         g: GuiGraphics,
         font: Font,
     ) {
-        val blockH = VenusIcons.SIZE + 26 + font.lineHeight + (if (subtext != null) font.lineHeight + 4 else 0)
+        val maxW = (bounds.width - 16).coerceAtLeast(1)
+        // Wrap the subtext so narrow cards (compact Access page) don't spill it past their edges.
+        val subLines = subtext?.let { TextRenderUtil.split(font, it, maxW).take(2) }.orEmpty()
+        val blockH = VenusIcons.SIZE + 26 + font.lineHeight + subLines.size * (font.lineHeight + 2) + (if (subLines.isEmpty()) 0 else 2)
         if (bounds.height < blockH) {
-            VenusDraw.textCentered(g, font, message, bounds, VenusTheme.TEXT_MUTED, false)
+            VenusDraw.textCentered(g, font, TextRenderUtil.truncate(font, message, maxW), bounds, VenusTheme.TEXT_MUTED, false)
             return
         }
         var y = bounds.centerY - blockH / 2
@@ -36,9 +40,11 @@ class VenusEmptyState(
         VenusDraw.disc(g, cx, y + 10, 9, VenusDraw.withAlpha(VenusTheme.ACCENT, 0.08f))
         VenusIcons.draw(g, icon, cx - VenusIcons.SIZE / 2, y + 10 - VenusIcons.SIZE / 2, VenusDraw.withAlpha(VenusTheme.ACCENT, 0.85f))
         y += 30
-        VenusDraw.textCenteredX(g, font, message, cx, y, VenusTheme.TEXT, false)
-        subtext?.let {
-            VenusDraw.textCenteredX(g, font, it, cx, y + font.lineHeight + 4, VenusTheme.TEXT_MUTED, false)
+        VenusDraw.textCenteredX(g, font, TextRenderUtil.truncate(font, message, maxW), cx, y, VenusTheme.TEXT, false)
+        y += font.lineHeight + 4
+        subLines.forEach { line ->
+            VenusDraw.textCenteredX(g, font, TextRenderUtil.truncate(font, line, maxW), cx, y, VenusTheme.TEXT_MUTED, false)
+            y += font.lineHeight + 2
         }
     }
 }

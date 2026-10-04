@@ -82,9 +82,11 @@ class AuthPage(
         mouseY: Int,
     ) {
         VenusDraw.glassCard(g, bounds, VenusTheme.SURFACE, VenusTheme.BORDER)
-        VenusDraw.eyebrow(g, font, "Pending Requests", bounds.x + 10, bounds.y + 9, VenusTheme.TEXT_MUTED)
         val count = pendingRequests.size.toString()
-        VenusDraw.chip(g, font, count, bounds.right - 10 - VenusDraw.chipWidth(font, count), bounds.y + 6, VenusTheme.TEXT_MUTED)
+        val chipW = VenusDraw.chipWidth(font, count)
+        val title = fitLabel(font, "Pending Requests", "Pending", bounds.width - 26 - chipW)
+        VenusDraw.eyebrow(g, font, title, bounds.x + 10, bounds.y + 9, VenusTheme.TEXT_MUTED)
+        VenusDraw.chip(g, font, count, bounds.right - 10 - chipW, bounds.y + 6, VenusTheme.TEXT_MUTED)
         VenusDraw.fadedSeparator(g, bounds.x + 8, bounds.y + 24, bounds.width - 16)
 
         if (pendingRequests.isEmpty()) {
@@ -191,11 +193,13 @@ class AuthPage(
         val pulse = if (state == SessionState.HandshakeState.IDLE) 0f else Motion.phase(2000f)
         VenusDraw.disc(g, x + 12, y + 12, 12, VenusDraw.withAlpha(color, 0.10f))
         VenusDraw.pulseDot(g, x + 12, y + 12, color, pulse, 4)
-        VenusDraw.text(g, font, "Current Session", x + 32, y + 2, VenusTheme.TEXT_MUTED, false)
-        VenusDraw.text(g, font, label, x + 32, y + 4 + font.lineHeight, color, false)
+        val textW = bounds.right - (x + 32) - 8
+        val caption = if (font.width("Current Session") <= textW) "Current Session" else "Session"
+        VenusDraw.textTruncated(g, font, caption, x + 32, y + 2, textW, VenusTheme.TEXT_MUTED, false)
+        VenusDraw.textTruncated(g, font, label, x + 32, y + 4 + font.lineHeight, textW, color, false)
         y += 36
 
-        VenusDraw.eyebrow(g, font, "Recent History", x, y, VenusTheme.TEXT_DISABLED)
+        VenusDraw.eyebrow(g, font, fitLabel(font, "Recent History", "History", bounds.right - x - 8), x, y, VenusTheme.TEXT_DISABLED)
         y += font.lineHeight + 8
         recentHistory.forEach { line ->
             // Timeline node
@@ -205,6 +209,14 @@ class AuthPage(
             y += font.lineHeight + 8
         }
     }
+
+    /** The full eyebrow label when it fits in [maxWidth], otherwise the shorter [fallback]. */
+    private fun fitLabel(
+        font: Font,
+        label: String,
+        fallback: String,
+        maxWidth: Int,
+    ): String = if (VenusDraw.eyebrowWidth(font, label) <= maxWidth) label else fallback
 
     override fun mouseClicked(
         mouseX: Double,
