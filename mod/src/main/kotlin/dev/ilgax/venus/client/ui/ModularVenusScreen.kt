@@ -17,6 +17,7 @@ import dev.ilgax.venus.client.ui.layout.UiLayoutEngine
 import dev.ilgax.venus.client.ui.layout.UiShellGeometry
 import dev.ilgax.venus.client.ui.module.ActiveTransfersModule
 import dev.ilgax.venus.client.ui.module.BaseUiModule
+import dev.ilgax.venus.client.ui.module.ConsoleFeedModule
 import dev.ilgax.venus.client.ui.module.MetricCardModule
 import dev.ilgax.venus.client.ui.module.MetricHistoryPopup
 import dev.ilgax.venus.client.ui.module.OnlinePlayersModule
@@ -155,6 +156,7 @@ class ModularVenusScreen(
             UiModuleType.STAT_GRAPH -> StatGraphModule(instance)
             UiModuleType.ONLINE_PLAYERS -> OnlinePlayersModule(instance, ::openPlayers)
             UiModuleType.ACTIVE_TRANSFERS -> ActiveTransfersModule(instance)
+            UiModuleType.CONSOLE_FEED -> ConsoleFeedModule(instance, ::openConsole)
             UiModuleType.PLAYERS_WORKFLOW -> playersModule(instance)
             UiModuleType.FILES_WORKFLOW -> filesModule(instance)
             UiModuleType.CONSOLE_WORKFLOW -> consoleModule(instance)
@@ -796,12 +798,18 @@ class ModularVenusScreen(
 
     /** Navigate to whichever page hosts the Players workflow, optionally opening [uuid]'s profile. */
     private fun openPlayers(uuid: String?) {
-        val layout = if (compact) profile.compactLayout else profile.normalLayout
-        val pageId =
-            layout.placements.firstOrNull { modules[it.moduleId]?.instance?.type == UiModuleType.PLAYERS_WORKFLOW && it.visible }?.pageId
-                ?: return
+        val pageId = pageHosting(UiModuleType.PLAYERS_WORKFLOW) ?: return
         navigate(pageId)
         if (uuid != null) playersPage?.selectAndNavigate(uuid)
+    }
+
+    private fun openConsole() {
+        pageHosting(UiModuleType.CONSOLE_WORKFLOW)?.let(::navigate)
+    }
+
+    private fun pageHosting(type: UiModuleType): String? {
+        val layout = if (compact) profile.compactLayout else profile.normalLayout
+        return layout.placements.firstOrNull { modules[it.moduleId]?.instance?.type == type && it.visible }?.pageId
     }
 
     private fun openHistory(card: UiModuleInstance) {

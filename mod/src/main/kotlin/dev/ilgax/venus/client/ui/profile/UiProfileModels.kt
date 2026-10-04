@@ -128,6 +128,7 @@ enum class UiModuleType(
     STAT_GRAPH(false),
     ONLINE_PLAYERS(false),
     ACTIVE_TRANSFERS(false),
+    CONSOLE_FEED(false),
     PLAYERS_WORKFLOW(true),
     FILES_WORKFLOW(true),
     CONSOLE_WORKFLOW(true),

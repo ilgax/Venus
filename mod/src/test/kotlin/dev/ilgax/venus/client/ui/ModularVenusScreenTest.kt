@@ -126,6 +126,16 @@ class ModularVenusScreenTest : UiTestFixture() {
     }
 
     @Test
+    fun `live console card opens the console page`() {
+        val screen = ModularVenusScreen(services(), FactoryUiProfile.profile)
+        screen.initializeForJvmTest(1280, 720)
+        val console = assertNotNull(screen.moduleBoundsForTest("console_feed"))
+
+        assertTrue(click(screen, console.centerX, console.centerY))
+        assertEquals("console", screen.activePageForTest())
+    }
+
+    @Test
     fun `active transfers card hides while nothing is transferring`() {
         val screen = ModularVenusScreen(services(), FactoryUiProfile.profile)
         screen.initializeForJvmTest(1280, 720)

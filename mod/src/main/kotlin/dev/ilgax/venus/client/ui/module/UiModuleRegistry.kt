@@ -82,6 +82,7 @@ class UiModuleRegistry private constructor(
                     descriptor(UiModuleType.STAT_GRAPH, "Stat Graph", 4, 3, 6, 3, UiDataRequirement.STATS),
                     descriptor(UiModuleType.ONLINE_PLAYERS, "Online Players", 3, 3, 6, 3, UiDataRequirement.PLAYERS),
                     descriptor(UiModuleType.ACTIVE_TRANSFERS, "Active Transfers", 3, 2, 6, 2),
+                    descriptor(UiModuleType.CONSOLE_FEED, "Live Console", 4, 3, 6, 3, UiDataRequirement.LOGS),
                     descriptor(UiModuleType.PLAYERS_WORKFLOW, "Players", 6, 6, 6, 8),
                     descriptor(UiModuleType.FILES_WORKFLOW, "Files", 8, 8, 6, 10),
                     descriptor(UiModuleType.CONSOLE_WORKFLOW, "Console", 8, 8, 6, 10),
