@@ -11,6 +11,7 @@ import dev.ilgax.venus.client.ui.core.ToastKind
 import dev.ilgax.venus.client.ui.core.UiRuntime
 import dev.ilgax.venus.client.ui.core.UiThemeRuntime
 import dev.ilgax.venus.client.ui.core.VenusDimensions
+import dev.ilgax.venus.client.ui.core.VenusEffects
 import dev.ilgax.venus.client.ui.core.VenusModalRequest
 import dev.ilgax.venus.client.ui.core.VenusTheme
 import dev.ilgax.venus.client.ui.layout.UiLayoutEngine
@@ -116,6 +117,7 @@ class ModularVenusScreen(
 
     override fun init() {
         UiThemeRuntime.activate(profile.theme)
+        VenusEffects.ensureLoaded()
         Motion.configure(profile.behavior.animationsEnabled, profile.theme.animationScale)
         compact = isCompact(width, height)
         geometry = UiLayoutEngine.shell(width, height, profile.shell, profile.theme, compact)
@@ -361,6 +363,7 @@ class ModularVenusScreen(
     ) {
         val opacity = profile.shell.backgroundOpacity * open
         graphics.fill(0, 0, width, height, VenusDraw.withAlpha(VenusTheme.BACKGROUND, opacity))
+        if (!VenusEffects.glow) return
         // A faint dusk wash: rose at the top fading to nothing, gold rising from below.
         VenusDraw.vGradient(
             graphics,
@@ -393,6 +396,7 @@ class ModularVenusScreen(
         window: Bounds,
         radius: Int,
     ) {
+        if (!VenusEffects.glow) return
         val glowHeight = (window.height / 3).coerceAtMost(120)
         VenusDraw.vGradient(
             graphics,

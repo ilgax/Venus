@@ -2,6 +2,7 @@ package dev.ilgax.venus.client.ui.render
 
 import dev.ilgax.venus.client.ui.core.Bounds
 import dev.ilgax.venus.client.ui.core.UiRuntime
+import dev.ilgax.venus.client.ui.core.VenusEffects
 import dev.ilgax.venus.client.ui.core.VenusSpacing
 import dev.ilgax.venus.client.ui.core.VenusTheme
 import dev.ilgax.venus.client.ui.core.lerp
@@ -18,7 +19,8 @@ import kotlin.math.sqrt
  * so they stay crisp at every GUI scale without textures.
  */
 object VenusDraw {
-    private const val SHADOW_LAYERS = 4
+    /** Screen pixels per drawing unit for curves: the GUI scale, or 1 when smooth shapes are off. */
+    internal fun pixelScale(): Int = if (VenusEffects.smoothShapes) UiRuntime.guiScale() else 1
 
     fun rect(
         g: GuiGraphics,
@@ -128,7 +130,7 @@ object VenusDraw {
             g.fill(x, y, x + width, y + height, color)
             return
         }
-        val s = UiRuntime.guiScale()
+        val s = VenusDraw.pixelScale()
         if (s > 1) {
             inScreenPixels(g, s) {
                 val (px, py, pw, ph, pr) = listOf(x * s, y * s, width * s, height * s, r * s)
@@ -191,7 +193,7 @@ object VenusDraw {
         val (x, y, width, height) = bounds
         if (width <= 0 || height <= 0) return
         val r = effectiveRadius(width, height, radius)
-        val s = UiRuntime.guiScale()
+        val s = VenusDraw.pixelScale()
         if (s > 1 && r > 0) {
             inScreenPixels(g, s) {
                 val (px, py, pw, ph, pr) = listOf(x * s, y * s, width * s, height * s, r * s)
@@ -258,7 +260,7 @@ object VenusDraw {
             g.renderOutline(x, y, width, height, color)
             return
         }
-        val s = UiRuntime.guiScale()
+        val s = VenusDraw.pixelScale()
         if (s > 1 && r > 1) {
             inScreenPixels(g, s) { screenOutline(g, x * s, y * s, width * s, height * s, r * s, s, color) }
             return
@@ -386,7 +388,8 @@ object VenusDraw {
         // A soft blur needs neither curve precision nor a ring per pixel: a few stacked,
         // faint rounded fills at GUI resolution fall off the same way for a fraction of
         // the draw calls (each fill is a GUI element, and they add up fast).
-        val layers = SHADOW_LAYERS.coerceAtMost(spread)
+        val layers = VenusEffects.shadowLayers.coerceAtMost(spread)
+        if (layers <= 0) return
         val alpha = (strength * 0.55f / layers).coerceIn(0f, 1f)
         for (k in layers downTo 1) {
             val grow = spread * k / layers

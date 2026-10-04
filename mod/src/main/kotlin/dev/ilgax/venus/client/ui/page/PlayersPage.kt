@@ -9,6 +9,7 @@ import dev.ilgax.venus.client.ui.core.Bounds
 import dev.ilgax.venus.client.ui.core.Smooth
 import dev.ilgax.venus.client.ui.core.UiRuntime
 import dev.ilgax.venus.client.ui.core.VenusDimensions
+import dev.ilgax.venus.client.ui.core.VenusEffects
 import dev.ilgax.venus.client.ui.core.VenusSpacing
 import dev.ilgax.venus.client.ui.core.VenusTheme
 import dev.ilgax.venus.client.ui.render.ScissorStack
@@ -227,13 +228,15 @@ class PlayersPage(
         VenusDraw.glassCard(g, inner, VenusTheme.SURFACE, VenusTheme.BORDER)
 
         // Hero: soft accent wash, large avatar, name and identity chips.
-        VenusDraw.roundGradient(
-            g,
-            Bounds(inner.x + 1, inner.y + 1, inner.width - 2, HERO_HEIGHT),
-            VenusDraw.withAlpha(VenusTheme.ACCENT_2, 0.08f),
-            VenusDraw.withAlpha(VenusTheme.ACCENT_2, 0f),
-            VenusTheme.RADIUS - 1,
-        )
+        if (VenusEffects.glow) {
+            VenusDraw.roundGradient(
+                g,
+                Bounds(inner.x + 1, inner.y + 1, inner.width - 2, HERO_HEIGHT),
+                VenusDraw.withAlpha(VenusTheme.ACCENT_2, 0.08f),
+                VenusDraw.withAlpha(VenusTheme.ACCENT_2, 0f),
+                VenusTheme.RADIUS - 1,
+            )
+        }
         backBounds = Bounds(inner.right - 12 - BACK_WIDTH, inner.y + 12, BACK_WIDTH, VenusDimensions.BUTTON_HEIGHT)
         VenusControls.button(
             g,
