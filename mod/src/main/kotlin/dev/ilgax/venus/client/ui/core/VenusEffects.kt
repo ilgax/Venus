@@ -84,6 +84,7 @@ internal object VenusEffects {
     @Serializable
     private data class Settings(
         val effects: EffectsConfig = EffectsConfig(),
+        val palette: VenusPalette = VenusPalette.DUSK,
     )
 
     private val json =
@@ -97,6 +98,10 @@ internal object VenusEffects {
     var config: EffectsConfig = EffectsConfig()
         private set
 
+    /** Light or dark: Venus at dusk (default) or Venus at dawn. */
+    var palette: VenusPalette = VenusPalette.DUSK
+        private set
+
     val corners: CornerQuality get() = config.corners
     val smoothGraphs: Boolean get() = config.smoothGraphs
     val shadowLayers: Int get() = config.shadows.layers
@@ -105,9 +110,9 @@ internal object VenusEffects {
     fun ensureLoaded() {
         if (loaded) return
         loaded = true
-        config =
-            runCatching { json.decodeFromString(Settings.serializer(), Files.readString(file())).effects }
-                .getOrDefault(EffectsConfig())
+        val saved = runCatching { json.decodeFromString(Settings.serializer(), Files.readString(file())) }.getOrDefault(Settings())
+        config = saved.effects
+        palette = saved.palette
     }
 
     fun applyPreset(level: EffectsLevel) = set(EffectsConfig.of(level))
@@ -116,10 +121,21 @@ internal object VenusEffects {
         loaded = true
         if (next == config) return
         config = next
+        save()
+    }
+
+    fun setPalette(next: VenusPalette) {
+        loaded = true
+        if (next == palette) return
+        palette = next
+        save()
+    }
+
+    private fun save() {
         runCatching {
             val target = file()
             Files.createDirectories(target.parent)
-            Files.writeString(target, json.encodeToString(Settings.serializer(), Settings(next)))
+            Files.writeString(target, json.encodeToString(Settings.serializer(), Settings(config, palette)))
         }
     }
 
@@ -127,6 +143,7 @@ internal object VenusEffects {
     internal fun resetForTest() {
         loaded = false
         config = EffectsConfig()
+        palette = VenusPalette.DUSK
     }
 
     private fun file(): Path =

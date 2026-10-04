@@ -11,6 +11,7 @@ import dev.ilgax.venus.client.ui.core.ShadowLevel
 import dev.ilgax.venus.client.ui.core.Smooth
 import dev.ilgax.venus.client.ui.core.UiThemeRuntime
 import dev.ilgax.venus.client.ui.core.VenusEffects
+import dev.ilgax.venus.client.ui.core.VenusPalette
 import dev.ilgax.venus.client.ui.core.VenusTheme
 import dev.ilgax.venus.client.ui.render.ScissorStack
 import dev.ilgax.venus.client.ui.render.VenusDraw
@@ -28,6 +29,8 @@ class SettingsOverviewPage(
     private val onCustomize: () -> Unit,
     /** The whole page, or just one of its cards when the page is built from separate modules. */
     private val parts: SettingsParts = SettingsParts.FULL,
+    /** Re-applies the theme after the Dusk/Dawn choice changes. */
+    private val onThemeChange: () -> Unit = {},
 ) : VenusPageContract {
     /** One Advanced switch: its label, choices, current choice, and how a choice updates the config. */
     private class Switch(
@@ -69,6 +72,8 @@ class SettingsOverviewPage(
     private var presetBounds = Bounds(0, 0, 0, 0)
     private var advancedBounds = Bounds(0, 0, 0, 0)
     private var presetSegments: List<Bounds> = emptyList()
+    private var themeSegments: List<Bounds> = emptyList()
+    private val themeThumb = Smooth(speed = 20f)
     private val presetThumb = Smooth(speed = 20f)
     private val hovers = HoverSet()
     private var advancedOpen = false
@@ -180,7 +185,7 @@ class SettingsOverviewPage(
         swatches.forEachIndexed { i, color ->
             val sb = Bounds(x + i * (size + 6), y, size, size)
             VenusDraw.roundRect(g, sb, color, size / 2)
-            VenusDraw.roundOutline(g, sb, VenusDraw.withAlpha(0xFFFFFFFF.toInt(), 0.10f), size / 2)
+            VenusDraw.roundOutline(g, sb, VenusDraw.withAlpha(VenusTheme.TEXT, 0.14f), size / 2)
         }
         y += size + 12
 
@@ -193,6 +198,22 @@ class SettingsOverviewPage(
         val motion = if (Motion.reduced) "Animations off" else "Animations on · ${"%.1f".format(Motion.scale)}x"
         VenusDraw.statusDot(g, x, y + 1, if (Motion.reduced) VenusTheme.TEXT_DISABLED else VenusTheme.ACCENT, 6)
         VenusDraw.text(g, font, motion, x + 12, y, VenusTheme.TEXT_MUTED, false)
+        y += font.lineHeight + 10
+
+        // Theme: Venus at dusk (dark, default) or Venus at dawn (light). Saved for this PC.
+        VenusDraw.text(g, font, "Theme", x, y + 6, VenusTheme.TEXT_MUTED, false)
+        themeSegments =
+            VenusControls.segmented(
+                g,
+                font,
+                Bounds(x + 48, y, minOf(140, card.right - 14 - (x + 48)), 20),
+                VenusPalette.entries.map { it.label },
+                VenusEffects.palette.ordinal,
+                themeThumb,
+                hovers,
+                mouseX,
+                mouseY,
+            )
 
         VenusControls.button(
             g,
@@ -280,6 +301,13 @@ class SettingsOverviewPage(
         button: Int,
     ): Boolean {
         if (button != 0 || !viewport.contains(mouseX, mouseY)) return false
+        themeSegments.forEachIndexed { i, b ->
+            if (card.width > 0 && b.contains(mouseX, mouseY)) {
+                VenusEffects.setPalette(VenusPalette.entries[i])
+                onThemeChange()
+                return true
+            }
+        }
         presetSegments.forEachIndexed { i, b ->
             if (b.contains(mouseX, mouseY)) {
                 VenusEffects.applyPreset(EffectsLevel.entries[i])
@@ -314,7 +342,7 @@ class SettingsOverviewPage(
 
     private companion object {
         val ON_OFF = listOf("On", "Off")
-        const val CARD_HEIGHT = 166
+        const val CARD_HEIGHT = 200
         const val EFFECTS_HEIGHT = 92
         const val EFFECTS_OPEN_HEIGHT = 92 + 4 * 26 + 4
         const val EFFECTS_MIN_WIDTH = 240

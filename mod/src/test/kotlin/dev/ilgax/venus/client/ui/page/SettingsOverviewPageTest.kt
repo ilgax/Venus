@@ -18,7 +18,7 @@ class SettingsOverviewPageTest : UiTestFixture() {
         val dir = createTempDirectory("venus-settings")
         dev.ilgax.venus.client.ui.core.UiRuntime.gameDirectoryProvider = { dir }
         val page = SettingsOverviewPage({ "My Profile" }, {})
-        val viewport = Bounds(0, 0, 400, 300)
+        val viewport = Bounds(0, 0, 400, 340)
         page.layout(viewport)
         page.render(graphics, font, -1, -1, 0f)
         // Collapsed, everything fits: nothing to scroll.

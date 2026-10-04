@@ -1,6 +1,7 @@
 package dev.ilgax.venus.client.ui.core
 
 import dev.ilgax.venus.client.ui.UiTestFixture
+import dev.ilgax.venus.client.ui.profile.UiTheme
 import dev.ilgax.venus.client.ui.render.VenusDraw
 import kotlin.io.path.createTempDirectory
 import kotlin.test.AfterTest
@@ -45,5 +46,29 @@ class VenusEffectsTest : UiTestFixture() {
         assertEquals(2, CornerQuality.MEDIUM.pixelScale(3))
         assertEquals(1, CornerQuality.OFF.pixelScale(3))
         assertEquals(CornerQuality.MEDIUM, EffectsConfig.of(EffectsLevel.MEDIUM).corners)
+    }
+
+    @Test
+    fun `dawn palette lightens the theme and is remembered`() {
+        val dir = createTempDirectory("venus-palette")
+        UiRuntime.gameDirectoryProvider = { dir }
+        VenusEffects.resetForTest()
+        UiThemeRuntime.activate(UiTheme())
+        assertEquals(UiTheme().window, VenusTheme.WINDOW)
+
+        VenusEffects.setPalette(VenusPalette.DAWN)
+        UiThemeRuntime.activate(UiTheme())
+        assertEquals(VenusPalette.DAWN_THEME.window, VenusTheme.WINDOW)
+        assertEquals(VenusPalette.DAWN_THEME.accent, VenusTheme.ACCENT)
+        // Customized accents survive the switch to dawn.
+        UiThemeRuntime.activate(UiTheme(accent = 0xFF336699.toInt()))
+        assertEquals(0xFF336699.toInt(), VenusTheme.ACCENT)
+        assertTrue(UiThemeRuntime.contrastWarnings(VenusPalette.DAWN.resolve(UiTheme())).isEmpty(), "dawn colors stay readable")
+
+        VenusEffects.resetForTest()
+        VenusEffects.ensureLoaded()
+        assertEquals(VenusPalette.DAWN, VenusEffects.palette)
+        VenusEffects.setPalette(VenusPalette.DUSK)
+        UiThemeRuntime.reset()
     }
 }

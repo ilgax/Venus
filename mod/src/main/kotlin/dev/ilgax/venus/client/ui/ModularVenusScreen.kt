@@ -168,14 +168,14 @@ class ModularVenusScreen(
             UiModuleType.SETTINGS_WORKFLOW ->
                 PageWorkflowModule(
                     instance,
-                    SettingsOverviewPage({ profile.name }, ::openEditor),
+                    SettingsOverviewPage({ profile.name }, ::openEditor, onThemeChange = ::reapplyTheme),
                 )
             UiModuleType.CONSOLE_LOG -> consoleModule(instance, ConsoleParts.LOG)
             UiModuleType.CONSOLE_INPUT -> consoleModule(instance, ConsoleParts.INPUT)
             UiModuleType.SETTINGS_PROFILE ->
                 PageWorkflowModule(
                     instance,
-                    SettingsOverviewPage({ profile.name }, ::openEditor, SettingsParts.PROFILE),
+                    SettingsOverviewPage({ profile.name }, ::openEditor, SettingsParts.PROFILE, ::reapplyTheme),
                 )
             UiModuleType.SETTINGS_EFFECTS ->
                 PageWorkflowModule(
@@ -841,6 +841,10 @@ class ModularVenusScreen(
         val pageId = pageHosting(UiModuleType.PLAYERS_WORKFLOW) ?: return
         navigate(pageId)
         if (uuid != null) playersPage?.selectAndNavigate(uuid)
+    }
+
+    private fun reapplyTheme() {
+        UiThemeRuntime.activate(profile.theme)
     }
 
     private fun openConsole() {
