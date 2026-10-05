@@ -1,10 +1,11 @@
 package dev.ilgax.venus.client.ui.widget
 
+import dev.ilgax.venus.client.ui.component.VenusControls
 import dev.ilgax.venus.client.ui.core.Animation
 import dev.ilgax.venus.client.ui.core.UiRuntime
 import dev.ilgax.venus.client.ui.core.VenusDimensions
-import dev.ilgax.venus.client.ui.core.VenusTheme
 import dev.ilgax.venus.client.ui.render.VenusDraw
+import dev.ilgax.venus.client.ui.render.VenusIcons
 import net.minecraft.client.gui.GuiGraphics
 import net.minecraft.client.input.KeyEvent
 import net.minecraft.client.input.MouseButtonEvent
@@ -12,13 +13,12 @@ import net.minecraft.network.chat.Component
 import org.lwjgl.glfw.GLFW
 
 /**
- * Standard Venus button. Sharp corners, thin border, no pill shape.
+ * Standard Venus button. Softly rounded, hover-eased, with a focus ring.
  *
  * States: normal, hovered, pressed, disabled, active, danger, success.
  * Keyboard: Enter/Space activate when focused. Focus outline drawn.
  * Narration: via [AbstractWidget.defaultButtonNarrationText].
- * Optional leading icon drawn as a small filled square placeholder until a
- * texture asset is wired (see [leadingIcon]).
+ * [leadingIcon] takes a [VenusIcons] glyph name.
  */
 class VenusButton(
     x: Int = 0,
@@ -59,76 +59,17 @@ class VenusButton(
     ) {
         hover.target = if (isHovered && enabled) 1f else 0f
         hover.tickFrame()
-
-        val base = baseColor()
-        val hoverColor = VenusTheme.HOVER
-        val bg =
-            if (pressed && enabled) {
-                VenusDraw.blendColor(base, hoverColor, 1f)
-            } else {
-                VenusDraw.blendColor(base, hoverColor, hover.value)
-            }
-
-        VenusDraw.rect(g, bounds, bg)
-        VenusDraw.border(g, bounds, borderColor())
-
-        if (isFocused && enabled) {
-            VenusDraw.focusOutline(g, bounds, focusColor())
-        }
-
-        val label = message.string
-        val font = UiRuntime.font()
-        val textColor = if (!enabled) VenusTheme.TEXT_DISABLED else textColor()
-
-        val iconW = if (leadingIcon != null) VenusDimensions.ICON_SMALL + 4 else 0
-        VenusDraw.textCentered(g, font, label, bounds, textColor, false)
-        if (iconW > 0) {
-            // Placeholder: draw a small accent square until icon textures are wired
-            VenusDraw.rect(
-                g,
-                bounds.x + 6,
-                bounds.y + (bounds.height - VenusDimensions.ICON_SMALL) / 2,
-                VenusDimensions.ICON_SMALL,
-                VenusDimensions.ICON_SMALL,
-                textColor,
-            )
-        }
-    }
-
-    private fun baseColor(): Int =
-        when (variant) {
-            Variant.ACTIVE -> VenusTheme.ACTIVE
-            Variant.DANGER -> VenusTheme.DANGER_DIM
-            Variant.SUCCESS -> VenusTheme.SUCCESS
-            Variant.NORMAL -> VenusTheme.RAISED
-        }
-
-    private fun borderColor(): Int =
-        if (!enabled) {
-            VenusTheme.BORDER
-        } else {
+        val h = if (pressed && enabled) 1f else hover.eased()
+        val style =
             when (variant) {
-                Variant.ACTIVE -> VenusTheme.ACCENT
-                Variant.DANGER -> VenusTheme.DANGER
-                Variant.SUCCESS -> VenusTheme.SUCCESS
-                Variant.NORMAL -> VenusTheme.BORDER_BRIGHT
+                Variant.ACTIVE, Variant.SUCCESS -> VenusControls.Style.PRIMARY
+                Variant.DANGER -> VenusControls.Style.DANGER
+                Variant.NORMAL -> VenusControls.Style.SECONDARY
             }
-        }
-
-    private fun textColor(): Int =
-        when (variant) {
-            Variant.ACTIVE -> VenusTheme.TEXT
-            Variant.DANGER -> VenusTheme.DANGER
-            Variant.SUCCESS -> VenusTheme.TEXT
-            Variant.NORMAL -> VenusTheme.TEXT
-        }
-
-    private fun focusColor(): Int =
-        when (variant) {
-            Variant.DANGER -> VenusTheme.DANGER
-            Variant.SUCCESS -> VenusTheme.SUCCESS
-            else -> VenusTheme.ACCENT
-        }
+        val icon = leadingIcon?.takeIf { VenusIcons.has(it) }
+        VenusControls.button(g, UiRuntime.font(), bounds, message.string, h, style, enabled, icon)
+        if (isFocused && enabled) VenusDraw.focusOutline(g, bounds)
+    }
 
     override fun mouseClicked(
         mouseButtonEvent: MouseButtonEvent,

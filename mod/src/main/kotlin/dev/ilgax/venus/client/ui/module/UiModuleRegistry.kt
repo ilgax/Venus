@@ -25,6 +25,9 @@ interface UiModule {
 
     fun onDeactivate() {}
 
+    /** True while the module has nothing to show; the page gives its grid space to the others. */
+    val hidden: Boolean get() = false
+
     fun children(): List<AbstractWidget> = emptyList()
 
     fun mouseClicked(
@@ -79,11 +82,16 @@ class UiModuleRegistry private constructor(
                     descriptor(UiModuleType.STAT_GRAPH, "Stat Graph", 4, 3, 6, 3, UiDataRequirement.STATS),
                     descriptor(UiModuleType.ONLINE_PLAYERS, "Online Players", 3, 3, 6, 3, UiDataRequirement.PLAYERS),
                     descriptor(UiModuleType.ACTIVE_TRANSFERS, "Active Transfers", 3, 2, 6, 2),
+                    descriptor(UiModuleType.CONSOLE_FEED, "Live Console", 4, 3, 6, 3, UiDataRequirement.LOGS),
                     descriptor(UiModuleType.PLAYERS_WORKFLOW, "Players", 6, 6, 6, 8),
                     descriptor(UiModuleType.FILES_WORKFLOW, "Files", 8, 8, 6, 10),
                     descriptor(UiModuleType.CONSOLE_WORKFLOW, "Console", 8, 8, 6, 10),
                     descriptor(UiModuleType.AUTH_WORKFLOW, "Access", 6, 6, 6, 8),
                     descriptor(UiModuleType.SETTINGS_WORKFLOW, "Settings", 6, 6, 6, 8),
+                    descriptor(UiModuleType.CONSOLE_LOG, "Console Log", 4, 4, 6, 4, UiDataRequirement.LOGS),
+                    descriptor(UiModuleType.CONSOLE_INPUT, "Command Box", 4, 2, 6, 2),
+                    descriptor(UiModuleType.SETTINGS_PROFILE, "UI Profile", 4, 6, 6, 6),
+                    descriptor(UiModuleType.SETTINGS_EFFECTS, "Effects", 4, 4, 6, 4),
                 ).associateBy(UiModuleDescriptor::type),
             )
 

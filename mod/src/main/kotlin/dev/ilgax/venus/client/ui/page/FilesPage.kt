@@ -1,5 +1,7 @@
 package dev.ilgax.venus.client.ui.page
 
+import dev.ilgax.venus.client.ui.component.HoverSet
+import dev.ilgax.venus.client.ui.component.VenusControls
 import dev.ilgax.venus.client.ui.component.VenusEmptyState
 import dev.ilgax.venus.client.ui.core.Bounds
 import dev.ilgax.venus.client.ui.core.ModalKind
@@ -9,6 +11,7 @@ import dev.ilgax.venus.client.ui.core.VenusDimensions
 import dev.ilgax.venus.client.ui.core.VenusSpacing
 import dev.ilgax.venus.client.ui.core.VenusTheme
 import dev.ilgax.venus.client.ui.render.VenusDraw
+import dev.ilgax.venus.client.ui.render.VenusIcons
 import dev.ilgax.venus.client.ui.widget.VenusList
 import dev.ilgax.venus.client.ui.widget.VenusTextField
 import dev.ilgax.venus.client.ui.widget.scrollbarForList
@@ -64,6 +67,7 @@ class FilesPage(
     private var handledActionRequest: String? = null
     private var loadedEditorHash: String? = null
     private var buttonBounds: Map<String, Bounds> = emptyMap()
+    private val hovers = HoverSet()
 
     internal fun currentUiState(): FilesUiState =
         FilesUiState(
@@ -145,10 +149,15 @@ class FilesPage(
         }
         editor.visible = false
         setFieldsVisible(true)
-        VenusDraw.text(g, font, "Files", bounds.x, bounds.y, VenusTheme.TEXT, false)
+        val titleW = VenusDraw.eyebrow(g, font, "Files", bounds.x, bounds.y + 2, VenusTheme.TEXT)
         if (!SessionState.sessionActive) {
             setFieldsVisible(false)
-            VenusEmptyState(bounds).apply { message = "Authenticate to manage files" }.render(g, font)
+            VenusEmptyState(bounds)
+                .apply {
+                    icon = "access"
+                    message = "Authenticate to manage files"
+                    subtext = "File access opens once your session is active"
+                }.render(g, font)
             return
         }
         val roots = SessionState.latestFileRoots?.roots.orEmpty()
@@ -156,11 +165,13 @@ class FilesPage(
             setFieldsVisible(false)
             VenusEmptyState(bounds)
                 .apply {
+                    icon = "folder"
                     message = "File access is disabled"
                     subtext = "Configure at least one server file root"
                 }.render(g, font)
             return
         }
+        renderBreadcrumb(g, font, bounds.x + titleW + 10, bounds.y + 2)
         ensureRoot(roots)
         pathField.renderBackground(g, mouseX, mouseY)
         destinationField.renderBackground(g, mouseX, mouseY)
@@ -179,37 +190,44 @@ class FilesPage(
         }
         val root = roots.first { it.id == selectedRootId }
         val rootBounds = Bounds(bounds.x, bounds.y + 24, 90, VenusDimensions.INPUT_HEIGHT)
-        drawButton(g, font, rootBounds, root.label, mouseX, mouseY)
+        drawButton(g, font, rootBounds, root.label, mouseX, mouseY, icon = "folder")
         val refreshBounds = Bounds(bounds.right - 112, bounds.y + 24, 54, VenusDimensions.INPUT_HEIGHT)
         val upBounds = Bounds(bounds.right - 54, bounds.y + 24, 54, VenusDimensions.INPUT_HEIGHT)
-        drawButton(g, font, refreshBounds, "Refresh", mouseX, mouseY)
-        drawButton(g, font, upBounds, "Up", mouseX, mouseY)
+        drawButton(g, font, refreshBounds, "Refresh", mouseX, mouseY, ghost = true)
+        drawButton(g, font, upBounds, "Up", mouseX, mouseY, ghost = true)
 
         val entries = currentEntries()
         val list = list ?: return
         list.render(g, mouseX, mouseY, entries.size, scrollbarForList(list) { entries.size }, "Directory is empty") { index, row, hovered ->
             val entry = entries[index]
             val selected = entry.path == selectedPath
-            VenusDraw.rect(
-                g,
-                row,
-                if (selected) {
-                    VenusTheme.ACTIVE
-                } else if (hovered) {
-                    VenusTheme.HOVER
-                } else {
-                    VenusTheme.SURFACE
-                },
-            )
-            val prefix =
+            val rb = row.inset(0, 1)
+            if (selected) {
+                VenusDraw.roundRect(g, rb, VenusDraw.withAlpha(VenusTheme.ACTIVE, 0.8f))
+                VenusDraw.roundRect(g, Bounds(rb.x + 1, rb.y + 4, 2, rb.height - 8), VenusTheme.ACCENT, 1)
+            } else if (hovered) {
+                VenusDraw.roundRect(g, rb, VenusTheme.HOVER)
+            }
+            val (icon, iconColor) =
                 when (entry.kind) {
-                    "directory" -> "[D]"
-                    "symlink" -> "[L]"
-                    else -> "[F]"
+                    "directory" -> "folder" to VenusTheme.ACCENT
+                    "symlink" -> "link" to VenusTheme.ACCENT_2
+                    else -> "file" to VenusTheme.TEXT_MUTED
                 }
-            VenusDraw.text(g, font, "$prefix ${entry.name}", row.x + 6, row.y + (row.height - font.lineHeight) / 2, VenusTheme.TEXT, false)
+            val textY = rb.y + (rb.height - font.lineHeight) / 2 + 1
+            VenusIcons.draw(g, icon, rb.x + 8, rb.centerY - VenusIcons.SIZE / 2, iconColor)
             val size = if (entry.kind == "file") formatBytes(entry.sizeBytes) else ""
-            VenusDraw.textRight(g, font, size, row.right - 6, row.y + (row.height - font.lineHeight) / 2, VenusTheme.TEXT_MUTED, false)
+            VenusDraw.textTruncated(
+                g,
+                font,
+                entry.name,
+                rb.x + 22,
+                textY,
+                rb.width - 40 - font.width(size),
+                if (entry.kind == "directory") VenusTheme.TEXT else VenusDraw.blendColor(VenusTheme.TEXT, VenusTheme.TEXT_MUTED, 0.15f),
+                false,
+            )
+            VenusDraw.textRight(g, font, size, rb.right - 8, textY, VenusTheme.TEXT_DISABLED, false)
         }
 
         val y = bounds.bottom - 28
@@ -220,7 +238,18 @@ class FilesPage(
         labels.forEachIndexed { index, label ->
             val b = Bounds(bounds.x + index * (width + gap), y, width, 22)
             buttons[label] = b
-            drawButton(g, font, b, label, mouseX, mouseY, label != "Next" || nextOffset != null, label == "Delete")
+            drawButton(
+                g,
+                font,
+                b,
+                label,
+                mouseX,
+                mouseY,
+                label != "Next" || nextOffset != null,
+                label == "Delete",
+                primary =
+                    label == "Open",
+            )
         }
         buttonBounds = buttons + mapOf("Root" to rootBounds, "Refresh" to refreshBounds, "Up" to upBounds)
         renderTransfer(g, font)
@@ -239,12 +268,22 @@ class FilesPage(
             editor.setValue(state.content)
             loadedEditorHash = state.sha256
         }
-        VenusDraw.text(g, font, "Editing ${state.path}", bounds.x, bounds.y, VenusTheme.TEXT, false)
+        val w = VenusDraw.eyebrow(g, font, "Editing", bounds.x, bounds.y + 2, VenusTheme.ACCENT)
+        VenusDraw.textTruncated(g, font, state.path, bounds.x + w + 8, bounds.y + 2, bounds.width - w - 8, VenusTheme.TEXT, false)
+        VenusDraw.roundOutline(
+            g,
+            editor.x - 2,
+            editor.y - 2,
+            editor.width + 4,
+            editor.height + 4,
+            VenusDraw.withAlpha(VenusTheme.ACCENT, if (editor.isFocused) 0.45f else 0.12f),
+            VenusTheme.RADIUS + 2,
+        )
         val save = Bounds(bounds.right - 162, bounds.bottom - 26, 76, 22)
         val force = Bounds(bounds.right - 82, bounds.bottom - 26, 78, 22)
         val close = Bounds(bounds.x, bounds.bottom - 26, 64, 22)
-        drawButton(g, font, close, "Close", mouseX, mouseY)
-        drawButton(g, font, save, "Save", mouseX, mouseY)
+        drawButton(g, font, close, "Close", mouseX, mouseY, ghost = true)
+        drawButton(g, font, save, "Save", mouseX, mouseY, primary = true)
         drawButton(g, font, force, "Force Save", mouseX, mouseY, danger = true)
         buttonBounds = mapOf("EditorClose" to close, "EditorSave" to save, "EditorForce" to force)
     }
@@ -425,6 +464,42 @@ class FilesPage(
         localField.setVisible(visible)
     }
 
+    private fun renderBreadcrumb(
+        g: GuiGraphics,
+        font: Font,
+        x: Int,
+        y: Int,
+    ) {
+        val parts = currentPath.split('/').filter { it.isNotEmpty() }
+        val root =
+            SessionState.latestFileRoots
+                ?.roots
+                ?.firstOrNull { it.id == selectedRootId }
+                ?.label ?: return
+        var cx = x
+        val limit = bounds.right - 200
+        (listOf(root) + parts).forEachIndexed { i, part ->
+            if (cx > limit) return
+            if (i > 0) {
+                VenusDraw.text(g, font, "/", cx, y, VenusTheme.TEXT_DISABLED, false)
+                cx += font.width("/") + 4
+            }
+            val last = i == parts.size
+            val shown =
+                VenusDraw.textTruncated(
+                    g,
+                    font,
+                    part,
+                    cx,
+                    y,
+                    limit - cx,
+                    if (last) VenusTheme.TEXT_MUTED else VenusTheme.TEXT_DISABLED,
+                    false,
+                )
+            cx += font.width(shown) + 4
+        }
+    }
+
     private fun renderTransfer(
         g: GuiGraphics,
         font: Font,
@@ -434,6 +509,14 @@ class FilesPage(
             "${transfer.direction}: ${formatBytes(transfer.transferredBytes)} / ${formatBytes(transfer.totalBytes)} " +
                 "${formatBytes(transfer.bytesPerSecond)}/s ${transfer.status}"
         VenusDraw.textRight(g, font, text, bounds.right, bounds.y, VenusTheme.TEXT_MUTED, false)
+        if (transfer.totalBytes > 0) {
+            val w = font.width(text).coerceAtMost(bounds.width / 2)
+            VenusDraw.gradientProgress(
+                g,
+                Bounds(bounds.right - w, bounds.y + font.lineHeight + 1, w, 2),
+                transfer.transferredBytes.toFloat() / transfer.totalBytes,
+            )
+        }
         if (transfer.status == "running") {
             val cancel = Bounds(bounds.right - 48, bounds.y + 12, 48, 18)
             drawButton(g, font, cancel, "Cancel", -1, -1, danger = true)
@@ -450,20 +533,19 @@ class FilesPage(
         mouseY: Int,
         enabled: Boolean = true,
         danger: Boolean = false,
+        primary: Boolean = false,
+        ghost: Boolean = false,
+        icon: String? = null,
     ) {
-        val color =
-            if (!enabled) {
-                VenusTheme.SURFACE
-            } else if (button.contains(mouseX, mouseY)) {
-                VenusTheme.HOVER
-            } else if (danger) {
-                VenusTheme.DANGER_DIM
-            } else {
-                VenusTheme.RAISED
+        val style =
+            when {
+                danger -> VenusControls.Style.DANGER
+                primary -> VenusControls.Style.PRIMARY
+                ghost -> VenusControls.Style.GHOST
+                else -> VenusControls.Style.SECONDARY
             }
-        VenusDraw.rect(g, button, color)
-        VenusDraw.border(g, button, if (danger) VenusTheme.DANGER else VenusTheme.BORDER)
-        VenusDraw.textCentered(g, font, label, button, if (enabled) VenusTheme.TEXT else VenusTheme.TEXT_DISABLED, false)
+        val shownIcon = icon?.takeIf { font.width(label) + VenusIcons.SIZE + 11 <= button.width }
+        VenusControls.button(g, font, button, label, hovers.value(label, button.contains(mouseX, mouseY)), style, enabled, shownIcon)
     }
 
     private fun localTargetExists(raw: String): Boolean =

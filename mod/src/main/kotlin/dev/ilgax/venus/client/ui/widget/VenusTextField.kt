@@ -1,9 +1,11 @@
 package dev.ilgax.venus.client.ui.widget
 
+import dev.ilgax.venus.client.ui.core.Animation
 import dev.ilgax.venus.client.ui.core.Bounds
 import dev.ilgax.venus.client.ui.core.VenusDimensions
 import dev.ilgax.venus.client.ui.core.VenusTheme
 import dev.ilgax.venus.client.ui.render.VenusDraw
+import dev.ilgax.venus.client.ui.render.VenusIcons
 import net.minecraft.client.gui.Font
 import net.minecraft.client.gui.GuiGraphics
 import net.minecraft.client.gui.components.EditBox
@@ -33,10 +35,17 @@ class VenusTextField(
             setSuggestion("")
             setTextColor(VenusTheme.TEXT)
             setTextColorUneditable(VenusTheme.TEXT_MUTED)
+            setTextShadow(false)
         }
 
     var bounds: Bounds = Bounds(x, y, width, height)
         private set
+
+    /** Extra left padding reserved for a leading glyph (e.g. search icon). */
+    var leadingInset: Int = 0
+
+    private val hover = Animation(VenusDimensions.ANIM_HOVER_MS)
+    private val focus = Animation(VenusDimensions.ANIM_HOVER_MS)
 
     var placeholder: String = placeholder
         set(value) {
@@ -50,9 +59,11 @@ class VenusTextField(
 
     fun layout(b: Bounds) {
         bounds = b
-        editBox.setX(b.x + INSET)
-        editBox.setY(b.y + (b.height - font.lineHeight) / 2 - 1)
-        editBox.setWidth(b.width - INSET * 2)
+        editBox.setX(b.x + INSET + leadingInset)
+        // An unbordered EditBox draws its text at getY(); match the baseline the
+        // rest of the panel's labels (and the console prompt) use.
+        editBox.setY(textBaseline())
+        editBox.setWidth(b.width - INSET * 2 - leadingInset)
         editBox.setHeight(font.lineHeight + 2)
     }
 
@@ -87,31 +98,44 @@ class VenusTextField(
         mouseX: Int,
         mouseY: Int,
     ) {
+        if (!editBox.isVisible) return
         val hovered = bounds.contains(mouseX, mouseY)
-        VenusDraw.rect(g, bounds, VenusTheme.SURFACE)
-        VenusDraw.border(
-            g,
-            bounds,
-            if (isFocused) {
-                VenusTheme.ACCENT
-            } else if (hovered) {
-                VenusTheme.BORDER_BRIGHT
-            } else {
-                VenusTheme.BORDER
-            },
-        )
+        hover.target = if (hovered) 1f else 0f
+        hover.tickFrame()
+        focus.target = if (isFocused) 1f else 0f
+        focus.tickFrame()
+        val f = focus.eased()
+        val h = hover.eased()
+        val r = VenusTheme.RADIUS
+        if (f > 0f) {
+            VenusDraw.roundOutline(
+                g,
+                bounds.x - 2,
+                bounds.y - 2,
+                bounds.width + 4,
+                bounds.height + 4,
+                VenusDraw.withAlpha(VenusTheme.ACCENT, 0.22f * f),
+                r + 2,
+            )
+        }
+        VenusDraw.roundRect(g, bounds, VenusDraw.blendColor(VenusTheme.SURFACE, VenusTheme.RAISED, 0.35f + 0.25f * h), r)
+        val idle = VenusDraw.blendColor(VenusTheme.BORDER, VenusTheme.BORDER_BRIGHT, h)
+        VenusDraw.roundOutline(g, bounds, VenusDraw.blendColor(idle, VenusTheme.ACCENT, f * 0.85f), r)
         if (value.isEmpty() && !isFocused && placeholder.isNotEmpty()) {
-            VenusDraw.text(
+            VenusDraw.textTruncated(
                 g,
                 font,
                 placeholder,
-                bounds.x + INSET,
-                bounds.y + (bounds.height - font.lineHeight) / 2,
+                bounds.x + INSET + leadingInset,
+                textBaseline(),
+                bounds.width - INSET * 2 - leadingInset,
                 VenusTheme.TEXT_DISABLED,
                 false,
             )
         }
     }
+
+    private fun textBaseline(): Int = bounds.centerY - font.lineHeight / 2 + 1
 
     private fun updateSuggestion() {
         editBox.setSuggestion(if (value.isEmpty()) placeholder else null)
@@ -142,6 +166,7 @@ class VenusSearchField(
     val isFocused: Boolean get() = textField.isFocused
 
     init {
+        textField.leadingInset = VenusIcons.SIZE + 4
         textField.editBox.setResponder { onQueryChange(it) }
     }
 
@@ -165,15 +190,8 @@ class VenusSearchField(
         mouseY: Int,
     ) {
         textField.renderBackground(g, mouseX, mouseY)
-        // Leading search glyph
-        val gx = textField.bounds.x + 4
-        val gy = textField.bounds.centerY
-        g.fill(gx, gy - 3, gx + 5, gy - 2, VenusTheme.TEXT_MUTED)
-        g.fill(gx, gy - 3, gx + 1, gy + 2, VenusTheme.TEXT_MUTED)
-        g.fill(gx + 4, gy - 3, gx + 5, gy + 2, VenusTheme.TEXT_MUTED)
-        g.fill(gx, gy + 1, gx + 5, gy + 2, VenusTheme.TEXT_MUTED)
-        g.fill(gx + 5, gy + 2, gx + 7, gy + 3, VenusTheme.TEXT_MUTED)
-        g.fill(gx + 6, gy + 3, gx + 7, gy + 5, VenusTheme.TEXT_MUTED)
+        val color = if (isFocused) VenusTheme.ACCENT else VenusTheme.TEXT_MUTED
+        VenusIcons.draw(g, "search", textField.bounds.x + 6, textField.bounds.centerY - VenusIcons.SIZE / 2, color)
     }
 }
 

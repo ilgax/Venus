@@ -1,0 +1,193 @@
+package dev.ilgax.venus.client.ui.component
+
+import dev.ilgax.venus.client.ui.core.Animation
+import dev.ilgax.venus.client.ui.core.Bounds
+import dev.ilgax.venus.client.ui.core.Smooth
+import dev.ilgax.venus.client.ui.core.VenusDimensions
+import dev.ilgax.venus.client.ui.core.VenusTheme
+import dev.ilgax.venus.client.ui.render.TextRenderUtil
+import dev.ilgax.venus.client.ui.render.VenusDraw
+import dev.ilgax.venus.client.ui.render.VenusIcons
+import net.minecraft.client.gui.Font
+import net.minecraft.client.gui.GuiGraphics
+
+/**
+ * Per-key hover easing for immediate-mode controls. Pages that draw buttons
+ * directly each frame keep one [HoverSet] so every control fades smoothly
+ * without a dedicated widget instance.
+ */
+class HoverSet {
+    private val anims = HashMap<String, Animation>()
+
+    fun value(
+        key: String,
+        hovered: Boolean,
+    ): Float {
+        val anim = anims.getOrPut(key) { Animation(VenusDimensions.ANIM_HOVER_MS) }
+        anim.target = if (hovered) 1f else 0f
+        anim.tickFrame()
+        return anim.eased()
+    }
+}
+
+/**
+ * Immediate-mode controls shared by pages: buttons and segmented pickers that
+ * all speak the same visual language as [dev.ilgax.venus.client.ui.widget.VenusButton].
+ */
+object VenusControls {
+    enum class Style {
+        /** Filled gold call-to-action. */
+        PRIMARY,
+
+        /** Quiet raised surface — the default. */
+        SECONDARY,
+
+        /** Transparent until hovered. */
+        GHOST,
+
+        /** Coral-tinted destructive action. */
+        DANGER,
+    }
+
+    fun button(
+        g: GuiGraphics,
+        font: Font,
+        bounds: Bounds,
+        label: String,
+        hover: Float,
+        style: Style = Style.SECONDARY,
+        enabled: Boolean = true,
+        icon: String? = null,
+    ) {
+        val r = VenusTheme.RADIUS
+        val h = if (enabled) hover else 0f
+        val (fill, border, text) =
+            when {
+                !enabled ->
+                    Triple(VenusDraw.withAlpha(VenusTheme.RAISED, 0.5f), VenusTheme.BORDER, VenusTheme.TEXT_DISABLED)
+                style == Style.PRIMARY ->
+                    Triple(
+                        VenusDraw.blendColor(VenusTheme.ACCENT, 0xFFFFFFFF.toInt(), 0.14f * h),
+                        VenusDraw.blendColor(VenusTheme.ACCENT, 0xFFFFFFFF.toInt(), 0.25f * h),
+                        VenusTheme.WINDOW,
+                    )
+                style == Style.DANGER ->
+                    Triple(
+                        VenusDraw.blendColor(
+                            VenusTheme.DANGER_DIM,
+                            VenusDraw.blendColor(VenusTheme.DANGER_DIM, VenusTheme.DANGER, 0.35f),
+                            h,
+                        ),
+                        VenusDraw.blendColor(VenusDraw.blendColor(VenusTheme.BORDER, VenusTheme.DANGER, 0.45f), VenusTheme.DANGER, h),
+                        VenusDraw.blendColor(VenusTheme.DANGER, 0xFFFFFFFF.toInt(), 0.2f * h),
+                    )
+                style == Style.GHOST ->
+                    Triple(
+                        VenusDraw.withAlpha(VenusTheme.HOVER, h),
+                        VenusDraw.withAlpha(VenusTheme.BORDER_BRIGHT, h),
+                        VenusDraw.blendColor(VenusTheme.TEXT_MUTED, VenusTheme.TEXT, h),
+                    )
+                else ->
+                    Triple(
+                        VenusDraw.blendColor(VenusTheme.RAISED, VenusTheme.HOVER, h),
+                        VenusDraw.blendColor(VenusTheme.BORDER, VenusTheme.BORDER_BRIGHT, 0.5f + 0.5f * h),
+                        VenusTheme.TEXT,
+                    )
+            }
+        VenusDraw.roundRect(g, bounds, fill, r)
+        VenusDraw.roundOutline(g, bounds, border, r)
+        if (style == Style.PRIMARY && enabled) {
+            // Lit top edge for a subtle bevel.
+            VenusDraw.rect(g, bounds.x + r, bounds.y + 1, bounds.width - r * 2, 1, VenusDraw.withAlpha(0xFFFFFFFF.toInt(), 0.25f))
+        }
+        val iconW = if (icon != null) VenusIcons.SIZE + 5 else 0
+        val labelW = font.width(label)
+        val total = iconW + labelW
+        if (total > bounds.width - 6) {
+            VenusDraw.textCentered(g, font, TextRenderUtil.truncate(font, label, bounds.width - 6), bounds, text, false)
+            return
+        }
+        val sx = bounds.centerX - total / 2
+        if (icon != null) VenusIcons.draw(g, icon, sx, bounds.centerY - VenusIcons.SIZE / 2, text)
+        VenusDraw.text(g, font, label, sx + iconW, bounds.centerY - font.lineHeight / 2 + 1, text)
+    }
+
+    /**
+     * Segmented control with a sliding thumb. Returns the bounds of each
+     * segment so callers can hit-test clicks. [thumb] keeps the slide state.
+     */
+    fun segmented(
+        g: GuiGraphics,
+        font: Font,
+        bounds: Bounds,
+        labels: List<String>,
+        selected: Int,
+        thumb: Smooth,
+        hovers: HoverSet,
+        mouseX: Int,
+        mouseY: Int,
+    ): List<Bounds> {
+        val segments = segmentBounds(font, bounds, labels)
+        VenusDraw.roundRect(g, bounds, VenusDraw.withAlpha(VenusTheme.BACKGROUND, 0.55f))
+        VenusDraw.roundOutline(g, bounds, VenusTheme.BORDER)
+        val target = segments.getOrNull(selected)
+        if (target != null) {
+            thumb.target = target.x.toFloat()
+            thumb.tick()
+            val tb = Bounds(thumb.value.toInt(), target.y, target.width, target.height)
+            VenusDraw.roundRect(g, tb, VenusDraw.withAlpha(VenusTheme.ACCENT, 0.16f), VenusTheme.RADIUS - 1)
+            VenusDraw.roundOutline(g, tb, VenusDraw.withAlpha(VenusTheme.ACCENT, 0.45f), VenusTheme.RADIUS - 1)
+        }
+        labels.forEachIndexed { i, label ->
+            val sb = segments[i]
+            val h = hovers.value("seg:$label", sb.contains(mouseX, mouseY) && i != selected)
+            val color = if (i == selected) VenusTheme.ACCENT else VenusDraw.blendColor(VenusTheme.TEXT_MUTED, VenusTheme.TEXT, h)
+            VenusDraw.textCentered(g, font, label, sb, color, false)
+        }
+        return segments
+    }
+
+    fun segmentBounds(
+        font: Font,
+        bounds: Bounds,
+        labels: List<String>,
+    ): List<Bounds> {
+        if (labels.isEmpty()) return emptyList()
+        val available = (bounds.width - 4).coerceAtLeast(labels.size)
+        val textWidths = labels.map { font.width(it) }
+        // Shrink the per-label padding when the labels don't fit, so segments never spill out of the control.
+        val padding = ((available - textWidths.sum()) / labels.size).coerceIn(2, 16)
+        val widths = textWidths.map { it + padding }
+        val extra = ((available - widths.sum()) / labels.size).coerceAtLeast(0)
+        var x = bounds.x + 2
+        val right = bounds.x + 2 + available
+        return widths.mapIndexed { i, w ->
+            // The last segment ends exactly at the control's inner edge, absorbing rounding.
+            val width = if (i == labels.lastIndex) right - x else (w + extra).coerceAtMost(right - x)
+            val b = Bounds(x, bounds.y + 2, width.coerceAtLeast(0), bounds.height - 4)
+            x += width
+            b
+        }
+    }
+
+    fun segmentedWidth(
+        font: Font,
+        labels: List<String>,
+    ): Int = labels.sumOf { font.width(it) + 16 } + 4
+
+    /** Section header: eyebrow title with an optional muted caption after it. */
+    fun sectionHeader(
+        g: GuiGraphics,
+        font: Font,
+        title: String,
+        x: Int,
+        y: Int,
+        caption: String? = null,
+        maxWidth: Int = Int.MAX_VALUE,
+    ) {
+        val w = VenusDraw.eyebrow(g, font, title, x, y, VenusTheme.TEXT_MUTED)
+        if (caption != null && w + 10 < maxWidth) {
+            VenusDraw.textTruncated(g, font, caption, x + w + 8, y, maxWidth - w - 8, VenusTheme.TEXT_DISABLED)
+        }
+    }
+}

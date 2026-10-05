@@ -125,3 +125,5 @@ runs/
 
 # Local developer overrides
 gradle-local.properties
+# Test-run logs
+mod/logs/

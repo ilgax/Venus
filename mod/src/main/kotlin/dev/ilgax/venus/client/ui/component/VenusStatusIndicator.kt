@@ -19,6 +19,6 @@ class VenusStatusIndicator(
         font: Font,
     ) {
         VenusDraw.statusDot(g, x, y + (font.lineHeight - 6) / 2, color)
-        VenusDraw.text(g, font, label, x + 10, y, color, false)
+        VenusDraw.text(g, font, label, x + 11, y + 1, color, false)
     }
 }

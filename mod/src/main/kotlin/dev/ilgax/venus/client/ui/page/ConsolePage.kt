@@ -1,9 +1,12 @@
 package dev.ilgax.venus.client.ui.page
 
 import dev.ilgax.venus.client.ui.component.ConsoleLineParser
+import dev.ilgax.venus.client.ui.component.HoverSet
 import dev.ilgax.venus.client.ui.component.VenusConsoleLine
+import dev.ilgax.venus.client.ui.component.VenusControls
 import dev.ilgax.venus.client.ui.component.VenusEmptyState
 import dev.ilgax.venus.client.ui.core.Bounds
+import dev.ilgax.venus.client.ui.core.Motion
 import dev.ilgax.venus.client.ui.core.UiRuntime
 import dev.ilgax.venus.client.ui.core.VenusDimensions
 import dev.ilgax.venus.client.ui.core.VenusSpacing
@@ -30,7 +33,23 @@ class ConsolePage(
     private val sendConsoleCommand: (String) -> Unit,
     private val subscribeLogs: () -> Unit,
     private val historyLimit: () -> Int = { 500 },
+    /** Which part this instance draws: the whole page, or one dashboard-style card of it. */
+    private val parts: ConsoleParts = ConsoleParts.FULL,
 ) : VenusPageContract {
+    private val hasLog get() = parts != ConsoleParts.INPUT
+    private val hasInput get() = parts != ConsoleParts.LOG
+
+    // As its own card the command box keeps the side padding (so it lines up with the log) but
+    // drops the vertical one, since the grid already spaces cards apart.
+    private fun innerBounds(): Bounds {
+        val pad = VenusDimensions.CONTENT_PADDING
+        return if (parts == ConsoleParts.INPUT) {
+            Bounds(contentBounds.x + pad, contentBounds.y, contentBounds.width - pad * 2, contentBounds.height)
+        } else {
+            contentBounds.inset(pad)
+        }
+    }
+
     private var contentBounds: Bounds = Bounds(0, 0, 0, 0)
     private var font: Font? = null
     private var inputField: VenusTextField? = null
@@ -42,6 +61,7 @@ class ConsolePage(
     private var selectedEnd: Int? = null
     private var draggingScrollbar = false
     private val commandHistory = mutableListOf<String>()
+    private val hovers = HoverSet()
     private var historyIndex: Int? = null
     private var clearBtnBounds: Bounds = Bounds(0, 0, 0, 0)
     private var pauseBtnBounds: Bounds = Bounds(0, 0, 0, 0)
@@ -60,11 +80,18 @@ class ConsolePage(
 
     override fun layout(contentBounds: Bounds) {
         this.contentBounds = contentBounds
-        val pad = VenusDimensions.CONTENT_PADDING
-        val inner = contentBounds.inset(pad)
+        val inner = innerBounds()
         val inputH = VenusDimensions.INPUT_HEIGHT
-        val inputY = inner.bottom - inputH
-        inputField?.layout(Bounds(inner.x + 16, inputY, inner.width - 16, inputH))
+        // On its own the command box centers in its card; on the full page it sits under the log.
+        val inputY = if (parts == ConsoleParts.INPUT) inner.centerY - inputH / 2 else inner.bottom - inputH
+        inputField?.leadingInset = PROMPT_INSET
+        inputField?.layout(Bounds(inner.x, inputY, inner.width, inputH))
+        if (!hasLog) {
+            clearBtnBounds = Bounds(0, 0, 0, 0)
+            pauseBtnBounds = Bounds(0, 0, 0, 0)
+            autoScrollBtnBounds = Bounds(0, 0, 0, 0)
+            return
+        }
 
         val f = font ?: UiRuntime.font()
         val btnH = VenusDimensions.BUTTON_HEIGHT
@@ -86,6 +113,7 @@ class ConsolePage(
     }
 
     fun inputField(): VenusTextField? {
+        if (!hasInput) return null
         if (inputField == null) {
             inputField =
                 VenusTextField(
@@ -106,7 +134,7 @@ class ConsolePage(
     override fun onEnter() {
         inputField?.setVisible(true)
         inputField?.setFocused(true)
-        if (!logsSubscribed && SessionState.sessionActive) {
+        if (hasLog && !logsSubscribed && SessionState.sessionActive) {
             subscribeLogs()
             logsSubscribed = true
         }
@@ -125,21 +153,41 @@ class ConsolePage(
         partialTick: Float,
     ) {
         this.font = font
-        val pad = VenusDimensions.CONTENT_PADDING
-        val inner = contentBounds.inset(pad)
+        val inner = innerBounds()
 
+        if (!hasLog) {
+            renderInput(g, font, mouseX, mouseY)
+            return
+        }
         renderHeader(g, font, inner)
-        renderLabelButton(g, font, clearBtnBounds, "Clear", mouseX, mouseY)
-        renderLabelButton(g, font, pauseBtnBounds, if (paused) "Resume" else "Pause", mouseX, mouseY)
-        renderLabelButton(g, font, autoScrollBtnBounds, if (autoScroll) "Auto" else "Manual", mouseX, mouseY)
+        renderLabelButton(g, font, autoScrollBtnBounds, if (autoScroll) "Auto" else "Manual", mouseX, mouseY, active = autoScroll)
+        renderLabelButton(g, font, pauseBtnBounds, if (paused) "Resume" else "Pause", mouseX, mouseY, active = paused)
+        renderLabelButton(g, font, clearBtnBounds, "Clear", mouseX, mouseY, danger = true)
 
-        val inputH = VenusDimensions.INPUT_HEIGHT
-        val consoleBounds = Bounds(inner.x, inner.y + 24, inner.width, inner.height - 24 - inputH - VenusSpacing.SM)
+        val consoleBounds = consoleBounds(inner)
         renderConsole(g, font, consoleBounds, mouseX, mouseY)
+        if (hasInput) renderInput(g, font, mouseX, mouseY)
+    }
 
-        inputField?.renderBackground(g, mouseX, mouseY)
-        val promptY = inner.bottom - inputH + (inputH - font.lineHeight) / 2
-        VenusDraw.text(g, font, ">", inner.x + 4, promptY, VenusTheme.TEXT_MUTED, false)
+    private fun renderInput(
+        g: GuiGraphics,
+        font: Font,
+        mouseX: Int,
+        mouseY: Int,
+    ) {
+        val input = inputField ?: return
+        input.renderBackground(g, mouseX, mouseY)
+        val ib = input.bounds
+        val promptY = ib.centerY - font.lineHeight / 2 + 1
+        VenusDraw.text(g, font, "\u203A", ib.x + 8, promptY, if (input.isFocused) VenusTheme.ACCENT else VenusTheme.TEXT_MUTED, false)
+        if (input.isFocused && input.value.isNotEmpty() && ib.width > 240) {
+            VenusDraw.textRight(g, font, "Enter \u21B5", ib.right - 8, promptY, VenusTheme.TEXT_DISABLED, false)
+        }
+    }
+
+    private fun consoleBounds(inner: Bounds): Bounds {
+        val below = if (hasInput) VenusDimensions.INPUT_HEIGHT + VenusSpacing.SM else 0
+        return Bounds(inner.x, inner.y + HEADER_OFFSET, inner.width, inner.height - HEADER_OFFSET - below)
     }
 
     private fun renderHeader(
@@ -147,9 +195,25 @@ class ConsolePage(
         font: Font,
         inner: Bounds,
     ) {
-        VenusDraw.text(g, font, "Console", inner.x, inner.y + 4, VenusTheme.TEXT, false)
-        val hint = if (SessionState.sessionActive) "Live server console" else "Authenticate to send commands"
-        VenusDraw.text(g, font, hint, inner.x + font.width("Console") + VenusSpacing.LG, inner.y + 4, VenusTheme.TEXT_MUTED, false)
+        val y = inner.y + (VenusDimensions.BUTTON_HEIGHT - font.lineHeight) / 2 + 1
+        val w = VenusDraw.eyebrow(g, font, "Console", inner.x, y, VenusTheme.TEXT)
+        val live = SessionState.sessionActive && !paused
+        val color =
+            when {
+                !SessionState.sessionActive -> VenusTheme.TEXT_DISABLED
+                paused -> VenusTheme.WARNING
+                else -> VenusTheme.SUCCESS
+            }
+        val dotX = inner.x + w + 12
+        VenusDraw.pulseDot(g, dotX, y + font.lineHeight / 2 - 1, color, if (live) Motion.phase(1600f) else 0f, 2)
+        val hint =
+            when {
+                !SessionState.sessionActive -> "Authenticate to send commands"
+                paused -> "Paused"
+                else -> "Live"
+            }
+        val limit = autoScrollBtnBounds.x - dotX - 16
+        if (limit > 20) VenusDraw.textTruncated(g, font, hint, dotX + 8, y, limit, VenusTheme.TEXT_MUTED, false)
     }
 
     private fun renderLabelButton(
@@ -159,12 +223,19 @@ class ConsolePage(
         label: String,
         mouseX: Int,
         mouseY: Int,
+        active: Boolean = false,
+        danger: Boolean = false,
     ) {
         if (bounds.width == 0) return
-        val hovered = bounds.contains(mouseX, mouseY)
-        VenusDraw.rect(g, bounds, if (hovered) VenusTheme.HOVER else VenusTheme.RAISED)
-        VenusDraw.border(g, bounds, VenusTheme.BORDER_BRIGHT)
-        VenusDraw.textCentered(g, font, label, bounds, VenusTheme.TEXT, false)
+        val style =
+            when {
+                danger -> VenusControls.Style.GHOST
+                active -> VenusControls.Style.SECONDARY
+                else -> VenusControls.Style.GHOST
+            }
+        val h = hovers.value(label, bounds.contains(mouseX, mouseY))
+        VenusControls.button(g, font, bounds, label, h, style)
+        if (active) VenusDraw.roundOutline(g, bounds, VenusDraw.withAlpha(VenusTheme.ACCENT, 0.5f))
     }
 
     private fun renderConsole(
@@ -174,12 +245,12 @@ class ConsolePage(
         mouseX: Int,
         mouseY: Int,
     ) {
-        VenusDraw.rect(g, bounds, VenusTheme.SURFACE)
-        VenusDraw.border(g, bounds, VenusTheme.BORDER)
+        VenusDraw.card(g, bounds, VenusDraw.blendColor(VenusTheme.WINDOW, VenusTheme.BACKGROUND, 0.5f), VenusTheme.BORDER)
 
         val lines = visibleLines()
         val lineH = font.lineHeight + 2
-        val visibleCount = (bounds.height / lineH).coerceAtLeast(1)
+        val view = bounds.shrink(top = LINE_TOP, bottom = 2)
+        val visibleCount = (view.height / lineH).coerceAtLeast(1)
         val maxScroll = (lines.size - visibleCount).coerceAtLeast(0)
 
         if (autoScroll && !paused && !draggingScrollbar) {
@@ -189,6 +260,7 @@ class ConsolePage(
 
         if (lines.isEmpty()) {
             VenusEmptyState(bounds).run {
+                icon = "console"
                 message = if (SessionState.sessionActive) "Waiting for logs..." else "Authenticate to view console"
                 render(g, font)
             }
@@ -198,13 +270,16 @@ class ConsolePage(
         val first = scrollOffset
         val last = minOf(lines.size, scrollOffset + visibleCount + 1)
 
-        ScissorStack.with(g, bounds) {
+        ScissorStack.with(g, bounds.inset(1)) {
             for (i in first until last) {
-                val y = bounds.y + (i - scrollOffset) * lineH
+                val y = view.y + (i - scrollOffset) * lineH
                 if (y + lineH < bounds.y || y > bounds.bottom) continue
                 val parsed = ConsoleLineParser.parse(lines[i])
-                val lineBounds = Bounds(bounds.x + 2, y, bounds.width - 4, lineH)
+                val lineBounds = Bounds(bounds.x + 2, y, bounds.width - 4 - VenusDimensions.SCROLLBAR_WIDTH - 4, lineH)
                 val selected = selectedStart != null && i in selectionRange()
+                if (!selected && lineBounds.contains(mouseX, mouseY)) {
+                    VenusDraw.rect(g, lineBounds, VenusDraw.withAlpha(VenusTheme.HOVER, 0.6f))
+                }
                 VenusConsoleLine(
                     bounds = lineBounds,
                     timestamp = parsed.timestamp,
@@ -220,7 +295,24 @@ class ConsolePage(
             }
         }
 
+        // Fade the top edge so lines dissolve as they scroll away.
+        VenusDraw.vGradient(
+            g,
+            Bounds(bounds.x + 1, bounds.y + 1, bounds.width - 2, 8),
+            VenusDraw.blendColor(VenusTheme.WINDOW, VenusTheme.BACKGROUND, 0.5f),
+            VenusDraw.withAlpha(VenusDraw.blendColor(VenusTheme.WINDOW, VenusTheme.BACKGROUND, 0.5f), 0f),
+        )
         renderScrollbar(g, bounds, lines.size, visibleCount, maxScroll, mouseY)
+
+        if (!autoScroll && scrollOffset < maxScroll) {
+            val label = "${maxScroll - scrollOffset} newer \u2193"
+            val w = VenusDraw.chipWidth(font, label)
+            val ch = font.lineHeight + 5
+            val cx = bounds.right - w - 14
+            val cy = bounds.bottom - ch - 6
+            VenusDraw.roundRect(g, Bounds(cx, cy, w, ch), VenusTheme.RAISED, ch / 2)
+            VenusDraw.chip(g, font, label, cx, cy, VenusTheme.ACCENT, ch)
+        }
     }
 
     private fun renderScrollbar(
@@ -235,15 +327,17 @@ class ConsolePage(
         val trackH = bounds.height - 8
         val thumbH = (trackH * visible / total).coerceAtLeast(VenusDimensions.SCROLLBAR_THUMB_MIN)
         val thumbY = bounds.y + 4 + (if (maxScroll == 0) 0 else (trackH - thumbH) * scrollOffset / maxScroll)
-        val sbX = bounds.right - VenusDimensions.SCROLLBAR_WIDTH - 2
-        VenusDraw.rect(g, sbX, bounds.y + 4, VenusDimensions.SCROLLBAR_WIDTH, trackH, VenusTheme.RAISED)
-        VenusDraw.rect(
+        val w = VenusDimensions.SCROLLBAR_WIDTH
+        val sbX = bounds.right - w - 3
+        VenusDraw.roundRect(g, sbX, bounds.y + 4, w, trackH, VenusDraw.withAlpha(VenusTheme.RAISED, 0.5f), w / 2)
+        VenusDraw.roundRect(
             g,
             sbX,
             thumbY,
-            VenusDimensions.SCROLLBAR_WIDTH,
+            w,
             thumbH,
-            if (draggingScrollbar) VenusTheme.ACCENT else VenusTheme.TEXT_MUTED,
+            if (draggingScrollbar) VenusTheme.ACCENT else VenusTheme.TEXT_DISABLED,
+            w / 2,
         )
     }
 
@@ -269,14 +363,12 @@ class ConsolePage(
         scrollX: Double,
         scrollY: Double,
     ): Boolean {
-        val pad = VenusDimensions.CONTENT_PADDING
-        val inner = contentBounds.inset(pad)
-        val inputH = VenusDimensions.INPUT_HEIGHT
-        val bounds = Bounds(inner.x, inner.y + 24, inner.width, inner.height - 24 - inputH - VenusSpacing.SM)
-        if (!bounds.contains(mouseX.toInt(), mouseY.toInt())) return false
+        val inner = innerBounds()
+        val bounds = consoleBounds(inner)
+        if (!hasLog || !bounds.contains(mouseX.toInt(), mouseY.toInt())) return false
         val lines = visibleLines()
         val lineH = UiRuntime.font().lineHeight + 2
-        val visibleCount = (bounds.height / lineH).coerceAtLeast(1)
+        val visibleCount = ((bounds.height - LINE_TOP - 2) / lineH).coerceAtLeast(1)
         val maxScroll = (lines.size - visibleCount).coerceAtLeast(0)
         val dir = if (scrollY > 0) -1 else 1
         scrollOffset = (scrollOffset + dir * VenusDimensions.SCROLL_LINES).coerceIn(0, maxScroll)
@@ -290,8 +382,7 @@ class ConsolePage(
         button: Int,
     ): Boolean {
         if (button != 0) return false
-        val pad = VenusDimensions.CONTENT_PADDING
-        val inner = contentBounds.inset(pad)
+        val inner = innerBounds()
 
         if (clearBtnBounds.contains(mouseX, mouseY)) {
             SessionState.clearConsole()
@@ -308,12 +399,11 @@ class ConsolePage(
             autoScroll = !autoScroll
             return true
         }
-        val inputH = VenusDimensions.INPUT_HEIGHT
-        val bounds = Bounds(inner.x, inner.y + 24, inner.width, inner.height - 24 - inputH - VenusSpacing.SM)
-        if (bounds.contains(mouseX, mouseY)) {
+        val bounds = consoleBounds(inner)
+        if (hasLog && bounds.contains(mouseX, mouseY)) {
             val lines = visibleLines()
             val lineH = UiRuntime.font().lineHeight + 2
-            val idx = scrollOffset + (mouseY.toInt() - bounds.y) / lineH
+            val idx = scrollOffset + ((mouseY.toInt() - bounds.y - LINE_TOP).coerceAtLeast(0)) / lineH
             if (idx in lines.indices) {
                 selectedStart = idx
                 selectedEnd = idx
@@ -334,8 +424,8 @@ class ConsolePage(
         scanCode: Int,
         modifiers: Int,
     ): Boolean {
-        val input = inputField ?: return false
-        if (input.isFocused) {
+        val input = inputField
+        if (input != null && input.isFocused) {
             when (keyCode) {
                 GLFW.GLFW_KEY_ENTER, GLFW.GLFW_KEY_KP_ENTER -> {
                     submitCommand()
@@ -351,7 +441,7 @@ class ConsolePage(
                 }
             }
         }
-        if (keyCode == GLFW.GLFW_KEY_C && (modifiers and GLFW.GLFW_MOD_CONTROL) != 0) {
+        if (hasLog && keyCode == GLFW.GLFW_KEY_C && (modifiers and GLFW.GLFW_MOD_CONTROL) != 0) {
             copySelection()
             return true
         }
@@ -395,6 +485,17 @@ class ConsolePage(
         UiRuntime.copyToClipboard(lines.subList(from, to + 1).joinToString("\n"))
     }
 }
+
+/** Which part of the console a [ConsolePage] draws. */
+enum class ConsoleParts {
+    FULL,
+    LOG,
+    INPUT,
+}
+
+private const val HEADER_OFFSET = 26
+private const val LINE_TOP = 4
+private const val PROMPT_INSET = 10
 
 internal data class ConsoleUiState(
     val logsSubscribed: Boolean,

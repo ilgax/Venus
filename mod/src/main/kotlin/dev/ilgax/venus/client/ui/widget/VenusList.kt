@@ -1,5 +1,6 @@
 package dev.ilgax.venus.client.ui.widget
 
+import dev.ilgax.venus.client.ui.component.VenusEmptyState
 import dev.ilgax.venus.client.ui.core.Bounds
 import dev.ilgax.venus.client.ui.core.UiRuntime
 import dev.ilgax.venus.client.ui.core.VenusDimensions
@@ -44,7 +45,7 @@ class VenusList(
 
     fun rowBounds(index: Int): Bounds {
         val y = bounds.y + (index - scrollOffset) * rowHeight
-        return Bounds(bounds.x, y, bounds.width - VenusDimensions.SCROLLBAR_WIDTH - 2, rowHeight)
+        return Bounds(bounds.x + ROW_INSET, y, bounds.width - VenusDimensions.SCROLLBAR_WIDTH - 2 - ROW_INSET * 2, rowHeight)
     }
 
     fun hitTest(
@@ -73,25 +74,17 @@ class VenusList(
         renderer: (index: Int, rowBounds: Bounds, hovered: Boolean) -> Unit,
     ) {
         clampScroll(itemCount)
-        VenusDraw.rect(g, bounds, VenusTheme.SURFACE)
-        VenusDraw.border(g, bounds, VenusTheme.BORDER)
+        VenusDraw.card(g, bounds, VenusTheme.SURFACE, VenusTheme.BORDER)
 
         if (itemCount == 0 && emptyText != null) {
-            VenusDraw.textCentered(
-                g,
-                UiRuntime.font(),
-                emptyText,
-                bounds,
-                VenusTheme.TEXT_MUTED,
-                false,
-            )
+            VenusEmptyState(bounds).apply { message = emptyText }.render(g, UiRuntime.font())
             return
         }
 
         val firstVisible = scrollOffset
         val lastVisible = minOf(itemCount, scrollOffset + visibleRows() + 1)
 
-        ScissorStack.with(g, bounds) {
+        ScissorStack.with(g, bounds.inset(1)) {
             for (i in firstVisible until lastVisible) {
                 val rb = rowBounds(i)
                 if (rb.bottom < bounds.y || rb.y > bounds.bottom) continue
@@ -100,6 +93,10 @@ class VenusList(
         }
 
         scrollbar?.renderVenus(g, mouseX, mouseY, 0f)
+    }
+
+    private companion object {
+        const val ROW_INSET = 2
     }
 }
 

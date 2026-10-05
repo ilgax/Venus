@@ -7,11 +7,14 @@ object UiThemeRuntime {
     var current: UiTheme = UiTheme()
         private set
 
+    /** Applies a profile's theme through the chosen light/dark palette (see [VenusPalette]). */
     fun activate(theme: UiTheme) {
-        current = theme
-        VenusTheme.apply(theme)
-        VenusSpacing.apply(theme)
-        VenusDimensions.apply(theme)
+        VenusEffects.ensureLoaded()
+        val effective = VenusEffects.palette.resolve(theme)
+        current = effective
+        VenusTheme.apply(effective)
+        VenusSpacing.apply(effective)
+        VenusDimensions.apply(effective)
     }
 
     fun reset() {
