@@ -908,8 +908,14 @@ class UiEditorScreen(
     /** Grid rows shrink so the whole page fits the canvas without scrolling. */
     private fun rowHeight(): Int {
         val rows = currentPlacements().filter { it.pageId == selectedPageId && it.visible }.maxOfOrNull { it.row + it.height } ?: 6
+        val canvasHeight = canvasBounds().height
         // Two spare rows below the content so cards can be dragged downward.
-        return (canvasBounds().height / (rows + 2).coerceAtLeast(6)).coerceIn(14, 24)
+        val withSpare = canvasHeight / (rows + 2).coerceAtLeast(6)
+        if (withSpare >= MIN_ROW_HEIGHT) return withSpare.coerceAtMost(MAX_ROW_HEIGHT)
+        // On a short canvas, give up the spare rows first and only then go below the
+        // usual minimum, so cards never run past the canvas into the hint line.
+        val contentOnly = canvasHeight / rows.coerceAtLeast(1)
+        return contentOnly.coerceAtMost(MIN_ROW_HEIGHT).coerceAtLeast(1)
     }
 
     private fun gripBounds(card: Bounds) = Bounds(card.right - 8, card.bottom - 8, 6, 6)
@@ -939,6 +945,8 @@ class UiEditorScreen(
 
     private companion object {
         const val TOP_HEIGHT = 32
+        const val MIN_ROW_HEIGHT = 14
+        const val MAX_ROW_HEIGHT = 24
 
         /** Cards you can add, in plain words. Full-page workflows live on their own pages already. */
         val ADDABLE =
