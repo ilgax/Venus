@@ -44,12 +44,15 @@ abstract class BaseUiModule(
     /**
      * Draw the module's card and header; returns the body bounds below the
      * header. [trailing] renders right-aligned header content (counts, values).
+     * [trailingWidth] reserves room for it so a long title is shortened instead of
+     * running into it.
      */
     protected fun surface(
         graphics: GuiGraphicsExtractor,
         font: Font,
         mouseX: Int = -1,
         mouseY: Int = -1,
+        trailingWidth: Int = 0,
         trailing: ((Int, Int) -> Unit)? = null,
     ): Bounds {
         hover.target = if (bounds.contains(mouseX, mouseY)) 1f else 0f
@@ -62,7 +65,8 @@ abstract class BaseUiModule(
         val inner = bounds.inset(padding)
         val title = instance.title
         if (instance.style.showTitle && !title.isNullOrBlank() && inner.height > font.lineHeight * 2) {
-            VenusDraw.eyebrow(graphics, font, title, inner.x, inner.y, VenusTheme.TEXT_MUTED)
+            val titleRoom = if (trailingWidth > 0) inner.width - trailingWidth - TITLE_TRAILING_GAP else inner.width
+            VenusDraw.eyebrow(graphics, font, fitEyebrow(font, title, titleRoom), inner.x, inner.y, VenusTheme.TEXT_MUTED)
             trailing?.invoke(inner.right, inner.y)
             val headerH = font.lineHeight + 6
             return Bounds(inner.x, inner.y + headerH, inner.width, inner.height - headerH)
@@ -72,6 +76,19 @@ abstract class BaseUiModule(
 
     protected companion object {
         const val CARD_PADDING = 10
+        const val TITLE_TRAILING_GAP = 6
+
+        /** Shortens an eyebrow title with an ellipsis so it fits within [maxWidth]. */
+        fun fitEyebrow(
+            font: Font,
+            title: String,
+            maxWidth: Int,
+        ): String {
+            if (VenusDraw.eyebrowWidth(font, title) <= maxWidth) return title
+            var end = title.length
+            while (end > 0 && VenusDraw.eyebrowWidth(font, title.take(end).trimEnd() + "...") > maxWidth) end--
+            return title.take(end).trimEnd() + "..."
+        }
     }
 }
 
@@ -158,7 +175,7 @@ class MetricCardModule(
         val ratio = metricRatio(primary, secondary)
         val status = metricStatus(primary)
         val inner =
-            surface(graphics, font, mouseX, mouseY) { right, y ->
+            surface(graphics, font, mouseX, mouseY, trailingWidth = if (status != null) 6 else 0) { right, y ->
                 if (status != null) VenusDraw.statusDot(graphics, right - 6, y + 1, status, 6)
             }
         val value = formatMetric(primary)

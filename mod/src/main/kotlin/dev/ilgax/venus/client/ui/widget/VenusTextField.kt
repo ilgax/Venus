@@ -79,6 +79,9 @@ class VenusTextField(
 
     fun setValue(v: String) {
         editBox.setValue(v)
+        // EditBox leaves the cursor at the end, which scrolls a long value so only its
+        // tail shows; when the field isn't being edited, show the start instead.
+        if (!editBox.isFocused) editBox.moveCursorToStart(false)
     }
 
     fun moveCursorToEnd(select: Boolean = false) {

@@ -66,6 +66,7 @@ class FilesPage(
     private var lastListRequest: String? = null
     private var lastActionRequest: String? = null
     private var handledActionRequest: String? = null
+    private val refreshedUploads = mutableSetOf<String>()
     private var loadedEditorHash: String? = null
     private var buttonBounds: Map<String, Bounds> = emptyMap()
     private val hovers = HoverSet()
@@ -113,7 +114,8 @@ class FilesPage(
         editor.setX(bounds.x)
         editor.setY(bounds.y + 24)
         editor.setWidth(bounds.width)
-        editor.setHeight((bounds.height - 58).coerceAtLeast(80))
+        // Leave room under the editor for its character counter above the buttons.
+        editor.setHeight((bounds.height - 68).coerceAtLeast(80))
     }
 
     override fun onEnter() {
@@ -143,6 +145,7 @@ class FilesPage(
             requestedRoots = true
         }
         resolveActionResult()
+        refreshAfterUploads()
         val editState = SessionState.fileEditor
         if (editState != null) {
             renderEditor(g, font, mouseX, mouseY, editState)
@@ -462,6 +465,17 @@ class FilesPage(
             result.message,
         )
         if (result.success) navigate(currentPath)
+    }
+
+    // An upload (including an editor save) changes the listing, e.g. the file size, so
+    // reload it once each upload finishes.
+    private fun refreshAfterUploads() {
+        val finished =
+            SessionState.activeFileTransfers
+                .filter { it.direction == "upload" && it.status == "completed" && it.transferId !in refreshedUploads }
+        if (finished.isEmpty()) return
+        finished.forEach { refreshedUploads += it.transferId }
+        if (SessionState.fileEditor == null) navigate(currentPath)
     }
 
     private fun setFieldsVisible(visible: Boolean) {
