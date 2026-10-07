@@ -153,6 +153,25 @@ class FilesPageBehaviorTest : UiTestFixture() {
         assertNull(page.currentUiState().loadedEditorHash)
     }
 
+    @Test
+    fun `editor buttons work on a page rebuilt while the editor is open`() {
+        val harness = Harness()
+        val page = harness.page()
+        page.layout(Bounds(0, 0, 800, 500))
+        SessionState.markActive()
+        SessionState.updateFileRoots(roots())
+        SessionState.openFileEditor(FileEditorState("r1", "notes.txt", "before", "hash-1"))
+        page.onEnter()
+        page.render(graphics, font, 0, 0, 0f)
+        assertNull(page.currentUiState().selectedRootId)
+
+        assertTrue(page.mouseClicked(630.0, 465.0, InputConstants.MOUSE_BUTTON_LEFT))
+        assertEquals(EditorSave("r1", "notes.txt", "before", "hash-1", false), harness.editorSaves.last())
+
+        assertTrue(page.mouseClicked(20.0, 465.0, InputConstants.MOUSE_BUTTON_LEFT))
+        assertNull(SessionState.fileEditor)
+    }
+
     private fun readyPage(harness: Harness): FilesPage {
         val page = harness.page()
         page.layout(Bounds(0, 0, 800, 500))

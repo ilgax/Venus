@@ -1,8 +1,13 @@
 package dev.ilgax.venus.protocol
 
 object LogSanitizer {
+    // Terminal colour/style sequences (e.g. Paper's "System chat" lines); dropping only
+    // the ESC byte would leave "[38;5;11m" in the text.
+    private val ANSI_ESCAPE = Regex("\u001B\\[[0-?]*[ -/]*[@-~]")
+
     fun sanitize(s: String): String =
         s
+            .replace(ANSI_ESCAPE, "")
             .replace("\\", "\\\\")
             .replace("\n", "\\n")
             .replace("\r", "\\r")

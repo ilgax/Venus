@@ -328,6 +328,20 @@ class FilesPage(
     }
 
     private fun handleButton(name: String) {
+        // Editor buttons carry their own root, and a page rebuilt while the editor
+        // is open (e.g. the panel reopened after respawning) has no root selected yet.
+        when (name) {
+            "EditorClose" -> {
+                SessionState.closeFileEditor()
+                loadedEditorHash = null
+                return
+            }
+            "EditorSave" -> return saveCurrentEditor(force = false)
+            "EditorForce" ->
+                return confirm("Force save", "Overwrite the server file even if it changed?", {
+                    saveCurrentEditor(force = true)
+                }, ModalKind.DANGER)
+        }
         val root = selectedRootId ?: return
         when (name) {
             "Root" -> cycleRoot()
@@ -377,15 +391,6 @@ class FilesPage(
                     lastListRequest = requestList(root, currentPath, it)
                     lastActionRequest = lastListRequest
                 }
-            "EditorClose" -> {
-                SessionState.closeFileEditor()
-                loadedEditorHash = null
-            }
-            "EditorSave" -> saveCurrentEditor(force = false)
-            "EditorForce" ->
-                confirm("Force save", "Overwrite the server file even if it changed?", {
-                    saveCurrentEditor(force = true)
-                }, ModalKind.DANGER)
             "CancelTransfer" ->
                 SessionState.activeFileTransfers.lastOrNull { it.status == "running" }?.let {
                     cancelTransfer(

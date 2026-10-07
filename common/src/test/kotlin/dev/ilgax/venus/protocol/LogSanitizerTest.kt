@@ -26,6 +26,14 @@ class LogSanitizerTest {
     }
 
     @Test
+    fun `sanitize strips ansi colour sequences`() {
+        assertEquals(
+            "System chat: VenusTester joined the game",
+            LogSanitizer.sanitize("System chat: \u001B[38;5;11mVenusTester joined the game\u001B[0m"),
+        )
+    }
+
+    @Test
     fun `sanitize strips control characters`() {
         val result = LogSanitizer.sanitize("a\u0000b\u0001c")
         assertFalse(result.contains("\u0000"))
