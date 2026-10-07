@@ -1,7 +1,7 @@
 name: Venus
 version: "${version}"
 main: dev.ilgax.venus.VenusPlugin
-api-version: "1.21"
+api-version: "26.3"
 description: In-game server management over plugin messaging channels
 authors:
   - ilgax
