@@ -7,7 +7,7 @@ import dev.ilgax.venus.client.ui.core.VenusDimensions
 import dev.ilgax.venus.client.ui.core.VenusTheme
 import dev.ilgax.venus.client.ui.render.ScissorStack
 import dev.ilgax.venus.client.ui.render.VenusDraw
-import net.minecraft.client.gui.GuiGraphics
+import net.minecraft.client.gui.GuiGraphicsExtractor
 
 /**
  * Scrollable list. Clips with scissor, mouse wheel support, stable when
@@ -65,7 +65,7 @@ class VenusList(
      * [renderRows] via the provided [renderer] so no per-item widget exists.
      */
     fun render(
-        g: GuiGraphics,
+        g: GuiGraphicsExtractor,
         mouseX: Int,
         mouseY: Int,
         itemCount: Int,

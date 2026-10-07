@@ -2,7 +2,7 @@ plugins {
     kotlin("jvm")
     kotlin("plugin.serialization")
     id("org.jlleitschuh.gradle.ktlint")
-    id("fabric-loom") version "1.15-SNAPSHOT"
+    id("net.fabricmc.fabric-loom") version "1.18.3"
     id("maven-publish")
     id("org.jetbrains.kotlinx.kover")
 }
@@ -12,17 +12,16 @@ repositories {
     maven("https://maven.fabricmc.net/")
 }
 
-val minecraftVersion = "1.21.11"
-val fabricLoaderVersion = "0.18.4"
-val fabricApiVersion = "0.141.4+1.21.11"
-val fabricLanguageKotlinVersion = "1.13.11+kotlin.2.3.21"
+val minecraftVersion = "26.3"
+val fabricLoaderVersion = "0.19.5"
+val fabricApiVersion = "0.162.0+26.3"
+val fabricLanguageKotlinVersion = "1.14.1+kotlin.2.4.20"
 
 dependencies {
     minecraft("com.mojang:minecraft:$minecraftVersion")
-    mappings(loom.officialMojangMappings())
-    modImplementation("net.fabricmc:fabric-loader:$fabricLoaderVersion")
-    modImplementation("net.fabricmc.fabric-api:fabric-api:$fabricApiVersion")
-    modImplementation("net.fabricmc:fabric-language-kotlin:$fabricLanguageKotlinVersion")
+    implementation("net.fabricmc:fabric-loader:$fabricLoaderVersion")
+    implementation("net.fabricmc.fabric-api:fabric-api:$fabricApiVersion")
+    implementation("net.fabricmc:fabric-language-kotlin:$fabricLanguageKotlinVersion")
     compileOnly("org.apache.logging.log4j:log4j-api:2.25.2")
     compileOnly("org.apache.logging.log4j:log4j-core:2.25.2")
     implementation(project(":common"))
@@ -32,7 +31,7 @@ dependencies {
 }
 
 kotlin {
-    jvmToolchain(21)
+    jvmToolchain(25)
 }
 
 sourceSets {
@@ -52,10 +51,6 @@ tasks.processResources {
 }
 
 tasks.jar {
-    archiveBaseName = "venus-mod"
-}
-
-tasks.remapJar {
     archiveBaseName = "venus-mod"
     from(
         zipTree(
@@ -84,9 +79,9 @@ if (deployDir != null) {
     tasks.register<Copy>("deploy") {
         from(layout.buildDirectory.file("libs/venus-mod-${project.version}.jar"))
         into(deployDir)
-        dependsOn(tasks.remapJar)
+        dependsOn(tasks.jar)
     }
-    tasks.remapJar { finalizedBy("deploy") }
+    tasks.jar { finalizedBy("deploy") }
 }
 
 val fabricServerDeployDir: String? = findProperty("venus.deploy.fabricServerModDir") as? String
@@ -94,12 +89,12 @@ if (fabricServerDeployDir != null) {
     tasks.register<Copy>("deployFabricServer") {
         from(layout.buildDirectory.file("libs/venus-mod-${project.version}.jar"))
         into(fabricServerDeployDir)
-        dependsOn(tasks.remapJar)
+        dependsOn(tasks.jar)
         doFirst {
             delete(fileTree(fabricServerDeployDir) { include("venus-mod-*.jar") })
         }
     }
-    tasks.remapJar { finalizedBy("deployFabricServer") }
+    tasks.jar { finalizedBy("deployFabricServer") }
 }
 
 loom {

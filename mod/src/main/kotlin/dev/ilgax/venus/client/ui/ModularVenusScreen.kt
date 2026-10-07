@@ -1,5 +1,6 @@
 package dev.ilgax.venus.client.ui
 
+import com.mojang.blaze3d.platform.InputConstants
 import dev.ilgax.venus.client.ui.component.VenusModal
 import dev.ilgax.venus.client.ui.core.Animation
 import dev.ilgax.venus.client.ui.core.Bounds
@@ -49,12 +50,11 @@ import dev.ilgax.venus.client.ui.render.VenusDraw
 import dev.ilgax.venus.client.ui.render.VenusIcons
 import dev.ilgax.venus.keybind.PanelKeybind
 import dev.ilgax.venus.state.SessionState
-import net.minecraft.client.gui.GuiGraphics
+import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.gui.screens.Screen
 import net.minecraft.client.input.KeyEvent
 import net.minecraft.client.input.MouseButtonEvent
 import net.minecraft.network.chat.Component
-import org.lwjgl.glfw.GLFW
 
 class ModularVenusScreen(
     private val services: UiScreenServices,
@@ -324,8 +324,8 @@ class ModularVenusScreen(
     // Rendering
     // ------------------------------------------------------------------
 
-    override fun render(
-        graphics: GuiGraphics,
+    override fun extractRenderState(
+        graphics: GuiGraphicsExtractor,
         mouseX: Int,
         mouseY: Int,
         partialTick: Float,
@@ -367,7 +367,7 @@ class ModularVenusScreen(
         pose.pushMatrix()
         pose.translate(0f, (1f - page) * 8f)
         visibleModules().forEach { it.render(graphics, font, panelX, panelY, partialTick) }
-        super.render(graphics, panelX, panelY, partialTick)
+        super.extractRenderState(graphics, panelX, panelY, partialTick)
         pose.popMatrix()
         val reveal = ((openAnim.value - 0.3f) / 0.7f).coerceIn(0f, 1f)
         val veil = maxOf(1f - page, 1f - Ease.outCubic(reveal))
@@ -381,7 +381,7 @@ class ModularVenusScreen(
     }
 
     private fun renderBackdrop(
-        graphics: GuiGraphics,
+        graphics: GuiGraphicsExtractor,
         open: Float,
     ) {
         val opacity = profile.shell.backgroundOpacity * open
@@ -404,7 +404,7 @@ class ModularVenusScreen(
 
     /** Top bar fill in the profile's top-bar color, rounded only where it meets the window corners. */
     private fun renderTopBarSurface(
-        graphics: GuiGraphics,
+        graphics: GuiGraphicsExtractor,
         radius: Int,
     ) {
         val bar = geometry.topBar
@@ -415,7 +415,7 @@ class ModularVenusScreen(
 
     /** Soft light pooling from the top edge of the window, plus the gold→rose rim. */
     private fun renderAmbientGlow(
-        graphics: GuiGraphics,
+        graphics: GuiGraphicsExtractor,
         window: Bounds,
         radius: Int,
     ) {
@@ -440,7 +440,7 @@ class ModularVenusScreen(
     }
 
     private fun renderTopBar(
-        graphics: GuiGraphics,
+        graphics: GuiGraphicsExtractor,
         mouseX: Int,
         mouseY: Int,
     ) {
@@ -475,7 +475,7 @@ class ModularVenusScreen(
 
     /** Right-aligned connection pill: pulsing state dot + server name. */
     private fun renderConnection(
-        graphics: GuiGraphics,
+        graphics: GuiGraphicsExtractor,
         right: Int,
         centerY: Int,
     ) {
@@ -514,7 +514,7 @@ class ModularVenusScreen(
     }
 
     private fun renderChromeButton(
-        graphics: GuiGraphics,
+        graphics: GuiGraphicsExtractor,
         key: String,
         bounds: Bounds,
         label: String?,
@@ -550,7 +550,7 @@ class ModularVenusScreen(
     }
 
     private fun renderNavigation(
-        graphics: GuiGraphics,
+        graphics: GuiGraphicsExtractor,
         mouseX: Int,
         mouseY: Int,
     ) {
@@ -634,7 +634,7 @@ class ModularVenusScreen(
     }
 
     private fun renderNavigationFooter(
-        graphics: GuiGraphics,
+        graphics: GuiGraphicsExtractor,
         nav: Bounds,
         itemCount: Int,
     ) {
@@ -685,9 +685,9 @@ class ModularVenusScreen(
         val mouseX = event.x().toInt()
         val mouseY = event.y().toInt()
         val button = event.button()
-        if (modal != null) return if (button == GLFW.GLFW_MOUSE_BUTTON_LEFT) handleModalClick(mouseX, mouseY) else true
-        if (historyPopup != null) return if (button == GLFW.GLFW_MOUSE_BUTTON_LEFT) handleHistoryClick(mouseX, mouseY) else true
-        if (button == GLFW.GLFW_MOUSE_BUTTON_LEFT) {
+        if (modal != null) return if (button == InputConstants.MOUSE_BUTTON_LEFT) handleModalClick(mouseX, mouseY) else true
+        if (historyPopup != null) return if (button == InputConstants.MOUSE_BUTTON_LEFT) handleHistoryClick(mouseX, mouseY) else true
+        if (button == InputConstants.MOUSE_BUTTON_LEFT) {
             if (toastBounds()?.contains(mouseX, mouseY) == true) {
                 toast = null
                 return true
@@ -695,7 +695,7 @@ class ModularVenusScreen(
             if (safeMode && resetBounds().contains(mouseX, mouseY)) {
                 // Safe mode must always reach the factory profile, even if persisting the choice fails.
                 runCatching { services.profiles.activate(UiProfilesFile.FACTORY_PROFILE_ID) }
-                minecraft.setScreen(ModularVenusScreen(services, FactoryUiProfile.profile))
+                minecraft.gui.setScreen(ModularVenusScreen(services, FactoryUiProfile.profile))
                 return true
             }
             if (closeBounds().contains(mouseX, mouseY)) {
@@ -732,14 +732,14 @@ class ModularVenusScreen(
 
     override fun keyPressed(event: KeyEvent): Boolean {
         if (PanelKeybind.matchesRecovery(event)) {
-            minecraft.setScreen(ModularVenusScreen(services, FactoryUiProfile.profile, safeMode = true))
+            minecraft.gui.setScreen(ModularVenusScreen(services, FactoryUiProfile.profile, safeMode = true))
             return true
         }
         if (PanelKeybind.matches(event, focused is net.minecraft.client.gui.components.EditBox)) {
             onClose()
             return true
         }
-        if (event.key() == GLFW.GLFW_KEY_ESCAPE) {
+        if (event.key() == InputConstants.KEY_ESCAPE) {
             if (modal != null) {
                 modal?.onCancel?.invoke()
                 modal = null
@@ -791,7 +791,7 @@ class ModularVenusScreen(
     }
 
     private fun renderModal(
-        graphics: GuiGraphics,
+        graphics: GuiGraphicsExtractor,
         mouseX: Int,
         mouseY: Int,
     ) {
@@ -883,7 +883,7 @@ class ModularVenusScreen(
     }
 
     private fun renderHistoryPopup(
-        graphics: GuiGraphics,
+        graphics: GuiGraphicsExtractor,
         mouseX: Int,
         mouseY: Int,
         partialTick: Float,
@@ -925,7 +925,7 @@ class ModularVenusScreen(
         return Bounds(width - TOAST_WIDTH - 14, height - h - 14, TOAST_WIDTH, h)
     }
 
-    private fun renderToast(graphics: GuiGraphics) {
+    private fun renderToast(graphics: GuiGraphicsExtractor) {
         val current = toast ?: return
         val age = System.currentTimeMillis() - current.createdAt
         if (age >= current.durationMs) {

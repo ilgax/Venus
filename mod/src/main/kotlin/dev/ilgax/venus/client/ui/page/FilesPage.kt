@@ -1,5 +1,6 @@
 package dev.ilgax.venus.client.ui.page
 
+import com.mojang.blaze3d.platform.InputConstants
 import dev.ilgax.venus.client.ui.component.HoverSet
 import dev.ilgax.venus.client.ui.component.VenusControls
 import dev.ilgax.venus.client.ui.component.VenusEmptyState
@@ -19,7 +20,7 @@ import dev.ilgax.venus.protocol.FileEntryPacket
 import dev.ilgax.venus.protocol.FileRootPacket
 import dev.ilgax.venus.state.SessionState
 import net.minecraft.client.gui.Font
-import net.minecraft.client.gui.GuiGraphics
+import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.gui.components.AbstractWidget
 import net.minecraft.client.gui.components.MultiLineEditBox
 import net.minecraft.network.chat.Component
@@ -129,7 +130,7 @@ class FilesPage(
     }
 
     override fun render(
-        g: GuiGraphics,
+        g: GuiGraphicsExtractor,
         font: Font,
         mouseX: Int,
         mouseY: Int,
@@ -256,7 +257,7 @@ class FilesPage(
     }
 
     private fun renderEditor(
-        g: GuiGraphics,
+        g: GuiGraphicsExtractor,
         font: Font,
         mouseX: Int,
         mouseY: Int,
@@ -293,7 +294,7 @@ class FilesPage(
         mouseY: Double,
         button: Int,
     ): Boolean {
-        if (button != 0) return false
+        if (button != InputConstants.MOUSE_BUTTON_LEFT) return false
         val x = mouseX.toInt()
         val y = mouseY.toInt()
         buttonBounds.entries.firstOrNull { it.value.contains(x, y) }?.let {
@@ -465,7 +466,7 @@ class FilesPage(
     }
 
     private fun renderBreadcrumb(
-        g: GuiGraphics,
+        g: GuiGraphicsExtractor,
         font: Font,
         x: Int,
         y: Int,
@@ -501,7 +502,7 @@ class FilesPage(
     }
 
     private fun renderTransfer(
-        g: GuiGraphics,
+        g: GuiGraphicsExtractor,
         font: Font,
     ) {
         val transfer = SessionState.activeFileTransfers.lastOrNull() ?: return
@@ -525,7 +526,7 @@ class FilesPage(
     }
 
     private fun drawButton(
-        g: GuiGraphics,
+        g: GuiGraphicsExtractor,
         font: Font,
         button: Bounds,
         label: String,

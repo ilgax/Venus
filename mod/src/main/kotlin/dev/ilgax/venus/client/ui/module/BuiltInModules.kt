@@ -1,5 +1,6 @@
 package dev.ilgax.venus.client.ui.module
 
+import com.mojang.blaze3d.platform.InputConstants
 import dev.ilgax.venus.client.ui.component.VenusPlayerHead
 import dev.ilgax.venus.client.ui.core.Animation
 import dev.ilgax.venus.client.ui.core.Bounds
@@ -18,7 +19,7 @@ import dev.ilgax.venus.client.ui.render.VenusIcons
 import dev.ilgax.venus.protocol.StatsPacket
 import dev.ilgax.venus.state.SessionState
 import net.minecraft.client.gui.Font
-import net.minecraft.client.gui.GuiGraphics
+import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.gui.components.AbstractWidget
 import kotlin.math.roundToInt
 
@@ -45,7 +46,7 @@ abstract class BaseUiModule(
      * header. [trailing] renders right-aligned header content (counts, values).
      */
     protected fun surface(
-        graphics: GuiGraphics,
+        graphics: GuiGraphicsExtractor,
         font: Font,
         mouseX: Int = -1,
         mouseY: Int = -1,
@@ -79,7 +80,7 @@ class ServerStatusModule(
     instance: UiModuleInstance,
 ) : BaseUiModule(instance) {
     override fun render(
-        graphics: GuiGraphics,
+        graphics: GuiGraphicsExtractor,
         font: Font,
         mouseX: Int,
         mouseY: Int,
@@ -140,13 +141,13 @@ class MetricCardModule(
         mouseY: Double,
         button: Int,
     ): Boolean {
-        if (button != 0 || action == null || !bounds.contains(mouseX, mouseY)) return false
+        if (button != InputConstants.MOUSE_BUTTON_LEFT || action == null || !bounds.contains(mouseX, mouseY)) return false
         onAction?.invoke(instance)
         return true
     }
 
     override fun render(
-        graphics: GuiGraphics,
+        graphics: GuiGraphicsExtractor,
         font: Font,
         mouseX: Int,
         mouseY: Int,
@@ -235,7 +236,7 @@ class StatGraphModule(
     }
 
     override fun render(
-        graphics: GuiGraphics,
+        graphics: GuiGraphicsExtractor,
         font: Font,
         mouseX: Int,
         mouseY: Int,
@@ -379,7 +380,7 @@ class StatGraphModule(
     }
 
     private fun renderWaiting(
-        graphics: GuiGraphics,
+        graphics: GuiGraphicsExtractor,
         font: Font,
         inner: Bounds,
     ) {
@@ -433,7 +434,7 @@ class OnlinePlayersModule(
         mouseY: Double,
         button: Int,
     ): Boolean {
-        if (button != 0) return false
+        if (button != InputConstants.MOUSE_BUTTON_LEFT) return false
         val open = onOpenPlayer ?: return false
         val uuid = rowTargets.firstOrNull { it.first.contains(mouseX, mouseY) }?.second ?: return false
         open(uuid)
@@ -441,7 +442,7 @@ class OnlinePlayersModule(
     }
 
     override fun render(
-        graphics: GuiGraphics,
+        graphics: GuiGraphicsExtractor,
         font: Font,
         mouseX: Int,
         mouseY: Int,
@@ -527,7 +528,7 @@ class ActiveTransfersModule(
         get() = SessionState.activeFileTransfers.none { it.status !in FINISHED_STATUSES }
 
     override fun render(
-        graphics: GuiGraphics,
+        graphics: GuiGraphicsExtractor,
         font: Font,
         mouseX: Int,
         mouseY: Int,
@@ -599,7 +600,7 @@ class ActiveTransfersModule(
 
     /** Compact idle state: a quiet glyph and a hint, sized for a short card. */
     private fun renderIdle(
-        graphics: GuiGraphics,
+        graphics: GuiGraphicsExtractor,
         font: Font,
         inner: Bounds,
     ) {
@@ -644,7 +645,7 @@ class PageWorkflowModule(
     }
 
     override fun render(
-        graphics: GuiGraphics,
+        graphics: GuiGraphicsExtractor,
         font: Font,
         mouseX: Int,
         mouseY: Int,

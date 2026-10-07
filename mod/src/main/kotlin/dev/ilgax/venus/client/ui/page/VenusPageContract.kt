@@ -2,7 +2,7 @@ package dev.ilgax.venus.client.ui.page
 
 import dev.ilgax.venus.client.ui.core.Bounds
 import net.minecraft.client.gui.Font
-import net.minecraft.client.gui.GuiGraphics
+import net.minecraft.client.gui.GuiGraphicsExtractor
 
 /**
  * A Venus page. Pages render into [contentBounds] (the area below the top bar
@@ -19,7 +19,7 @@ interface VenusPageContract {
     fun layout(contentBounds: Bounds)
 
     fun render(
-        g: GuiGraphics,
+        g: GuiGraphicsExtractor,
         font: Font,
         mouseX: Int,
         mouseY: Int,

@@ -1,5 +1,6 @@
 package dev.ilgax.venus.client.ui.page
 
+import com.mojang.blaze3d.platform.InputConstants
 import dev.ilgax.venus.client.ui.component.ConsoleLineParser
 import dev.ilgax.venus.client.ui.component.HoverSet
 import dev.ilgax.venus.client.ui.component.VenusConsoleLine
@@ -16,8 +17,7 @@ import dev.ilgax.venus.client.ui.render.VenusDraw
 import dev.ilgax.venus.client.ui.widget.VenusTextField
 import dev.ilgax.venus.state.SessionState
 import net.minecraft.client.gui.Font
-import net.minecraft.client.gui.GuiGraphics
-import org.lwjgl.glfw.GLFW
+import net.minecraft.client.gui.GuiGraphicsExtractor
 
 /**
  * Console page. Scrollable console output with timestamp, log level, colored
@@ -146,7 +146,7 @@ class ConsolePage(
     }
 
     override fun render(
-        g: GuiGraphics,
+        g: GuiGraphicsExtractor,
         font: Font,
         mouseX: Int,
         mouseY: Int,
@@ -170,7 +170,7 @@ class ConsolePage(
     }
 
     private fun renderInput(
-        g: GuiGraphics,
+        g: GuiGraphicsExtractor,
         font: Font,
         mouseX: Int,
         mouseY: Int,
@@ -191,7 +191,7 @@ class ConsolePage(
     }
 
     private fun renderHeader(
-        g: GuiGraphics,
+        g: GuiGraphicsExtractor,
         font: Font,
         inner: Bounds,
     ) {
@@ -217,7 +217,7 @@ class ConsolePage(
     }
 
     private fun renderLabelButton(
-        g: GuiGraphics,
+        g: GuiGraphicsExtractor,
         font: Font,
         bounds: Bounds,
         label: String,
@@ -239,7 +239,7 @@ class ConsolePage(
     }
 
     private fun renderConsole(
-        g: GuiGraphics,
+        g: GuiGraphicsExtractor,
         font: Font,
         bounds: Bounds,
         mouseX: Int,
@@ -316,7 +316,7 @@ class ConsolePage(
     }
 
     private fun renderScrollbar(
-        g: GuiGraphics,
+        g: GuiGraphicsExtractor,
         bounds: Bounds,
         total: Int,
         visible: Int,
@@ -381,7 +381,7 @@ class ConsolePage(
         mouseY: Double,
         button: Int,
     ): Boolean {
-        if (button != 0) return false
+        if (button != InputConstants.MOUSE_BUTTON_LEFT) return false
         val inner = innerBounds()
 
         if (clearBtnBounds.contains(mouseX, mouseY)) {
@@ -427,21 +427,21 @@ class ConsolePage(
         val input = inputField
         if (input != null && input.isFocused) {
             when (keyCode) {
-                GLFW.GLFW_KEY_ENTER, GLFW.GLFW_KEY_KP_ENTER -> {
+                InputConstants.KEY_RETURN, InputConstants.KEY_NUMPADENTER -> {
                     submitCommand()
                     return true
                 }
-                GLFW.GLFW_KEY_UP -> {
+                InputConstants.KEY_UP -> {
                     navigateHistory(-1)
                     return true
                 }
-                GLFW.GLFW_KEY_DOWN -> {
+                InputConstants.KEY_DOWN -> {
                     navigateHistory(1)
                     return true
                 }
             }
         }
-        if (hasLog && keyCode == GLFW.GLFW_KEY_C && (modifiers and GLFW.GLFW_MOD_CONTROL) != 0) {
+        if (hasLog && keyCode == InputConstants.KEY_C && (modifiers and InputConstants.MOD_CONTROL) != 0) {
             copySelection()
             return true
         }

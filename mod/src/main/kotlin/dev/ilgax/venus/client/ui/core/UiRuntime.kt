@@ -2,7 +2,7 @@ package dev.ilgax.venus.client.ui.core
 
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.Font
-import net.minecraft.client.gui.GuiGraphics
+import net.minecraft.client.gui.GuiGraphicsExtractor
 import org.joml.Matrix3x2fStack
 import java.nio.file.Path
 
@@ -15,13 +15,13 @@ internal object UiRuntime {
     private val defaultFontProvider: () -> Font = { Minecraft.getInstance().font }
     private val defaultClipboardWriter: (String) -> Unit = { Minecraft.getInstance().keyboardHandler.setClipboard(it) }
     private val defaultGameDirectoryProvider: () -> Path = { Minecraft.getInstance().gameDirectory.toPath() }
-    private val defaultPoseProvider: (GuiGraphics) -> Matrix3x2fStack = { it.pose() }
+    private val defaultPoseProvider: (GuiGraphicsExtractor) -> Matrix3x2fStack = { it.pose() }
     private val defaultGuiScaleProvider: () -> Int = { Minecraft.getInstance().window.guiScale }
 
     var fontProvider: () -> Font = defaultFontProvider
     var clipboardWriter: (String) -> Unit = defaultClipboardWriter
     var gameDirectoryProvider: () -> Path = defaultGameDirectoryProvider
-    var poseProvider: (GuiGraphics) -> Matrix3x2fStack = defaultPoseProvider
+    var poseProvider: (GuiGraphicsExtractor) -> Matrix3x2fStack = defaultPoseProvider
     var guiScaleProvider: () -> Int = defaultGuiScaleProvider
 
     fun font(): Font = fontProvider()
@@ -31,7 +31,7 @@ internal object UiRuntime {
     fun gameDirectory(): Path = gameDirectoryProvider()
 
     /** The 2D transform stack for [graphics]; used for slide/scale motion and scaled text. */
-    fun pose(graphics: GuiGraphics): Matrix3x2fStack = poseProvider(graphics)
+    fun pose(graphics: GuiGraphicsExtractor): Matrix3x2fStack = poseProvider(graphics)
 
     /** Screen pixels per GUI unit; lets shapes draw curves finer than one GUI pixel. */
     fun guiScale(): Int = runCatching(guiScaleProvider).getOrDefault(1).coerceAtLeast(1)

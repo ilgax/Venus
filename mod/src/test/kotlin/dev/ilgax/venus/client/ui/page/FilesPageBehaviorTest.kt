@@ -1,5 +1,6 @@
 package dev.ilgax.venus.client.ui.page
 
+import com.mojang.blaze3d.platform.InputConstants
 import dev.ilgax.venus.client.ui.UiTestFixture
 import dev.ilgax.venus.client.ui.core.Bounds
 import dev.ilgax.venus.client.ui.core.ModalKind
@@ -49,10 +50,10 @@ class FilesPageBehaviorTest : UiTestFixture() {
         assertTrue(page.mouseScrolled(20.0, 80.0, 0.0, -1.0))
         assertFalse(page.mouseScrolled(0.0, 0.0, 0.0, -1.0))
 
-        assertTrue(page.mouseClicked(20.0, 70.0, 0))
+        assertTrue(page.mouseClicked(20.0, 70.0, InputConstants.MOUSE_BUTTON_LEFT))
         assertEquals("notes.txt", page.currentUiState().selectedPath)
         assertTrue(page.currentUiState().selectedEditable)
-        assertTrue(page.mouseClicked(700.0, 465.0, 0))
+        assertTrue(page.mouseClicked(700.0, 465.0, InputConstants.MOUSE_BUTTON_LEFT))
         assertEquals(
             50,
             harness.listRequests
@@ -67,13 +68,13 @@ class FilesPageBehaviorTest : UiTestFixture() {
             ),
         )
         page.render(graphics, font, 0, 0, 0f)
-        assertTrue(page.mouseClicked(20.0, 70.0, 0))
-        assertTrue(page.mouseClicked(20.0, 465.0, 0))
+        assertTrue(page.mouseClicked(20.0, 70.0, InputConstants.MOUSE_BUTTON_LEFT))
+        assertTrue(page.mouseClicked(20.0, 465.0, InputConstants.MOUSE_BUTTON_LEFT))
         assertEquals("world", page.currentUiState().currentPath)
         assertEquals(Triple("r1", "world", 0), harness.listRequests.last().second)
 
         page.render(graphics, font, 0, 0, 0f)
-        assertTrue(page.mouseClicked(20.0, 38.0, 0))
+        assertTrue(page.mouseClicked(20.0, 38.0, InputConstants.MOUSE_BUTTON_LEFT))
         assertEquals("r2", page.currentUiState().selectedRootId)
         assertEquals("", page.currentUiState().currentPath)
     }
@@ -84,28 +85,28 @@ class FilesPageBehaviorTest : UiTestFixture() {
         val page = readyPage(harness)
         val widgets = page.widgets()
 
-        assertTrue(page.mouseClicked(20.0, 70.0, 0))
+        assertTrue(page.mouseClicked(20.0, 70.0, InputConstants.MOUSE_BUTTON_LEFT))
         (widgets[2] as net.minecraft.client.gui.components.EditBox).setValue("missing-local.txt")
 
-        assertTrue(page.mouseClicked(210.0, 465.0, 0))
+        assertTrue(page.mouseClicked(210.0, 465.0, InputConstants.MOUSE_BUTTON_LEFT))
         assertEquals(Download("r1", "notes.txt", "missing-local.txt", false), harness.downloads.single())
         assertFalse(harness.downloads.single().overwrite)
 
-        assertTrue(page.mouseClicked(115.0, 465.0, 0))
+        assertTrue(page.mouseClicked(115.0, 465.0, InputConstants.MOUSE_BUTTON_LEFT))
         assertEquals("Upload file", harness.confirmations.last().title)
         harness.confirmations.last().action()
         assertEquals(1, harness.uploads.size)
 
-        assertTrue(page.mouseClicked(500.0, 465.0, 0))
+        assertTrue(page.mouseClicked(500.0, 465.0, InputConstants.MOUSE_BUTTON_LEFT))
         harness.confirmations.last().action()
         assertEquals("move", harness.actions.last().action)
 
-        assertTrue(page.mouseClicked(600.0, 465.0, 0))
+        assertTrue(page.mouseClicked(600.0, 465.0, InputConstants.MOUSE_BUTTON_LEFT))
         assertEquals(ModalKind.DANGER, harness.confirmations.last().kind)
         harness.confirmations.last().action()
         assertEquals("delete", harness.actions.last().action)
 
-        assertTrue(page.mouseClicked(305.0, 465.0, 0))
+        assertTrue(page.mouseClicked(305.0, 465.0, InputConstants.MOUSE_BUTTON_LEFT))
         val actionRequest = page.currentUiState().lastActionRequest!!
         SessionState.updateFileActionResult(FileActionResultPacket("file_action_result", "unrelated", true, "ok", "wrong"))
         page.render(graphics, font, 0, 0, 0f)
@@ -117,7 +118,7 @@ class FilesPageBehaviorTest : UiTestFixture() {
 
         SessionState.updateFileTransfer(FileTransferView("transfer-1", "download", "notes.txt", 10, 100, 5, "running"))
         page.render(graphics, font, 0, 0, 0f)
-        assertTrue(page.mouseClicked(750.0, 30.0, 0))
+        assertTrue(page.mouseClicked(750.0, 30.0, InputConstants.MOUSE_BUTTON_LEFT))
         assertEquals(listOf("transfer-1"), harness.cancelledTransfers)
     }
 
@@ -131,10 +132,10 @@ class FilesPageBehaviorTest : UiTestFixture() {
 
         val editor = page.widgets().last() as MultiLineEditBox
         editor.setValue("after")
-        assertTrue(page.mouseClicked(630.0, 465.0, 0))
+        assertTrue(page.mouseClicked(630.0, 465.0, InputConstants.MOUSE_BUTTON_LEFT))
         assertEquals(EditorSave("r1", "notes.txt", "after", "hash-1", false), harness.editorSaves.last())
 
-        assertTrue(page.mouseClicked(710.0, 465.0, 0))
+        assertTrue(page.mouseClicked(710.0, 465.0, InputConstants.MOUSE_BUTTON_LEFT))
         assertEquals("Force save", harness.confirmations.last().title)
         harness.confirmations.last().action()
         assertTrue(harness.editorSaves.last().force)
@@ -142,12 +143,12 @@ class FilesPageBehaviorTest : UiTestFixture() {
         harness.failNextAction = true
         SessionState.closeFileEditor()
         page.render(graphics, font, 0, 0, 0f)
-        assertTrue(page.mouseClicked(305.0, 465.0, 0))
+        assertTrue(page.mouseClicked(305.0, 465.0, InputConstants.MOUSE_BUTTON_LEFT))
         assertEquals(ToastKind.DANGER, harness.toasts.last().kind)
 
         SessionState.openFileEditor(FileEditorState("r1", "notes.txt", "again", "hash-2"))
         page.render(graphics, font, 0, 0, 0f)
-        assertTrue(page.mouseClicked(20.0, 465.0, 0))
+        assertTrue(page.mouseClicked(20.0, 465.0, InputConstants.MOUSE_BUTTON_LEFT))
         assertNull(SessionState.fileEditor)
         assertNull(page.currentUiState().loadedEditorHash)
     }

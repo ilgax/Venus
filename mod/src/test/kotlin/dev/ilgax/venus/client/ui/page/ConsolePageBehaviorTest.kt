@@ -1,9 +1,9 @@
 package dev.ilgax.venus.client.ui.page
 
+import com.mojang.blaze3d.platform.InputConstants
 import dev.ilgax.venus.client.ui.UiTestFixture
 import dev.ilgax.venus.client.ui.core.Bounds
 import dev.ilgax.venus.state.SessionState
-import org.lwjgl.glfw.GLFW
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -23,7 +23,7 @@ class ConsolePageBehaviorTest : UiTestFixture() {
         assertEquals(0, subscriptions)
         assertTrue(input.isFocused)
         input.setValue("ignored")
-        assertTrue(page.keyPressed(GLFW.GLFW_KEY_ENTER, 0, 0))
+        assertTrue(page.keyPressed(InputConstants.KEY_RETURN, 0, 0))
         assertTrue(commands.isEmpty())
 
         SessionState.markActive()
@@ -38,11 +38,11 @@ class ConsolePageBehaviorTest : UiTestFixture() {
         assertEquals(listOf("say alpha", "say alpha", "say beta"), commands)
         assertEquals(listOf("say alpha", "say beta"), page.currentUiState().commandHistory)
 
-        assertTrue(page.keyPressed(GLFW.GLFW_KEY_UP, 0, 0))
+        assertTrue(page.keyPressed(InputConstants.KEY_UP, 0, 0))
         assertEquals("say beta", input.value)
-        assertTrue(page.keyPressed(GLFW.GLFW_KEY_UP, 0, 0))
+        assertTrue(page.keyPressed(InputConstants.KEY_UP, 0, 0))
         assertEquals("say alpha", input.value)
-        assertTrue(page.keyPressed(GLFW.GLFW_KEY_DOWN, 0, 0))
+        assertTrue(page.keyPressed(InputConstants.KEY_DOWN, 0, 0))
         assertEquals("say beta", input.value)
 
         page.onLeave()
@@ -59,20 +59,20 @@ class ConsolePageBehaviorTest : UiTestFixture() {
         SessionState.addConsoleLines(listOf("old", "one", "two", "three"))
         page.render(graphics, font, 0, 0, 0f)
 
-        assertFalse(page.mouseClicked(20.0, 40.0, 1))
-        assertTrue(page.mouseClicked(20.0, 40.0, 0))
+        assertFalse(page.mouseClicked(20.0, 40.0, InputConstants.MOUSE_BUTTON_RIGHT))
+        assertTrue(page.mouseClicked(20.0, 40.0, InputConstants.MOUSE_BUTTON_LEFT))
         assertEquals(0..0, page.currentUiState().selection)
-        assertTrue(page.keyPressed(GLFW.GLFW_KEY_C, 0, GLFW.GLFW_MOD_CONTROL))
+        assertTrue(page.keyPressed(InputConstants.KEY_C, 0, InputConstants.MOD_CONTROL))
         assertEquals(listOf("one"), copiedText)
 
         assertFalse(page.mouseScrolled(0.0, 0.0, 0.0, -1.0))
         assertTrue(page.mouseScrolled(20.0, 60.0, 0.0, -1.0))
         assertFalse(page.currentUiState().autoScroll)
 
-        assertFalse(page.mouseClicked(300.0, 15.0, 0))
-        assertTrue(page.mouseClicked(400.0, 15.0, 0))
+        assertFalse(page.mouseClicked(300.0, 15.0, InputConstants.MOUSE_BUTTON_LEFT))
+        assertTrue(page.mouseClicked(400.0, 15.0, InputConstants.MOUSE_BUTTON_LEFT))
         assertTrue(page.currentUiState().paused)
-        assertTrue(page.mouseClicked(450.0, 15.0, 0))
+        assertTrue(page.mouseClicked(450.0, 15.0, InputConstants.MOUSE_BUTTON_LEFT))
         assertTrue(SessionState.consoleLines.isEmpty())
         assertNull(page.currentUiState().selection)
     }
@@ -83,7 +83,7 @@ class ConsolePageBehaviorTest : UiTestFixture() {
         command: String,
     ) {
         input.setValue(command)
-        assertTrue(page.keyPressed(GLFW.GLFW_KEY_ENTER, 0, 0))
+        assertTrue(page.keyPressed(InputConstants.KEY_RETURN, 0, 0))
         assertEquals("", input.value)
     }
 }

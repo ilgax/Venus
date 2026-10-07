@@ -31,7 +31,7 @@ class RenderUtilityTest : UiTestFixture() {
         VenusDraw.hoverOverlay(graphics, bounds, 0.5f)
 
         verify { graphics.fill(10, 20, 110, 60, 1) }
-        verify { graphics.renderOutline(10, 20, 100, 40, 6) }
+        verify { graphics.outline(10, 20, 100, 40, 6) }
         verify { graphics.fillGradient(10, 20, 110, 60, 12, 13) }
     }
 

@@ -12,7 +12,7 @@ import dev.ilgax.venus.client.ui.profile.UiModuleType
 import dev.ilgax.venus.client.ui.render.VenusDraw
 import dev.ilgax.venus.client.ui.render.VenusIcons
 import net.minecraft.client.gui.Font
-import net.minecraft.client.gui.GuiGraphics
+import net.minecraft.client.gui.GuiGraphicsExtractor
 
 /**
  * Floating panel that shows a metric's history graph above the main window,
@@ -51,7 +51,7 @@ class MetricHistoryPopup(
         Bounds(bounds.right - PAD - CLOSE_SIZE + 2, bounds.y + (HEADER_HEIGHT - CLOSE_SIZE) / 2 + 2, CLOSE_SIZE, CLOSE_SIZE)
 
     fun render(
-        g: GuiGraphics,
+        g: GuiGraphicsExtractor,
         font: Font,
         mouseX: Int,
         mouseY: Int,
@@ -89,7 +89,7 @@ class MetricHistoryPopup(
     }
 
     private fun renderClose(
-        g: GuiGraphics,
+        g: GuiGraphicsExtractor,
         close: Bounds,
         mouseX: Int,
         mouseY: Int,

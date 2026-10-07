@@ -1,5 +1,6 @@
 package dev.ilgax.venus.client.ui.page
 
+import com.mojang.blaze3d.platform.InputConstants
 import dev.ilgax.venus.client.ui.component.HoverSet
 import dev.ilgax.venus.client.ui.component.VenusControls
 import dev.ilgax.venus.client.ui.core.Bounds
@@ -17,7 +18,7 @@ import dev.ilgax.venus.client.ui.render.ScissorStack
 import dev.ilgax.venus.client.ui.render.VenusDraw
 import dev.ilgax.venus.client.ui.render.VenusIcons
 import net.minecraft.client.gui.Font
-import net.minecraft.client.gui.GuiGraphics
+import net.minecraft.client.gui.GuiGraphicsExtractor
 
 /**
  * Settings overview: the active UI profile at a glance — a palette preview,
@@ -134,7 +135,7 @@ class SettingsOverviewPage(
     }
 
     override fun render(
-        g: GuiGraphics,
+        g: GuiGraphicsExtractor,
         font: Font,
         mouseX: Int,
         mouseY: Int,
@@ -147,7 +148,7 @@ class SettingsOverviewPage(
     }
 
     private fun renderProfileCard(
-        g: GuiGraphics,
+        g: GuiGraphicsExtractor,
         font: Font,
         mouseX: Int,
         mouseY: Int,
@@ -231,7 +232,7 @@ class SettingsOverviewPage(
      * Advanced section changes them one by one (the preset then reads as custom).
      */
     private fun renderEffectsCard(
-        g: GuiGraphics,
+        g: GuiGraphicsExtractor,
         font: Font,
         mouseX: Int,
         mouseY: Int,
@@ -300,7 +301,7 @@ class SettingsOverviewPage(
         mouseY: Double,
         button: Int,
     ): Boolean {
-        if (button != 0 || !viewport.contains(mouseX, mouseY)) return false
+        if (button != InputConstants.MOUSE_BUTTON_LEFT || !viewport.contains(mouseX, mouseY)) return false
         themeSegments.forEachIndexed { i, b ->
             if (card.width > 0 && b.contains(mouseX, mouseY)) {
                 VenusEffects.setPalette(VenusPalette.entries[i])

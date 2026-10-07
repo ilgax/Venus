@@ -1,5 +1,6 @@
 package dev.ilgax.venus.client.ui
 
+import com.mojang.blaze3d.platform.InputConstants
 import dev.ilgax.venus.client.ui.component.VenusControls
 import dev.ilgax.venus.client.ui.core.Bounds
 import dev.ilgax.venus.client.ui.core.UiRuntime
@@ -16,7 +17,6 @@ import io.mockk.every
 import io.mockk.verify
 import net.minecraft.client.gui.components.EditBox
 import org.junit.Test
-import org.lwjgl.glfw.GLFW
 import kotlin.io.path.createTempDirectory
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -35,18 +35,18 @@ class ModularVenusScreenTest : UiTestFixture() {
         assertEquals("dashboard", screen.activePageForTest())
         assertFalse(screen.isPauseScreen)
 
-        assertFalse(screen.mouseClicked(UiTestSupport.mouse(20.0, 86.0, GLFW.GLFW_MOUSE_BUTTON_RIGHT), false))
+        assertFalse(screen.mouseClicked(UiTestSupport.mouse(20.0, 86.0, InputConstants.MOUSE_BUTTON_RIGHT), false))
         assertEquals("dashboard", screen.activePageForTest())
-        assertTrue(screen.mouseClicked(UiTestSupport.mouse(20.0, 86.0, GLFW.GLFW_MOUSE_BUTTON_LEFT), false))
+        assertTrue(screen.mouseClicked(UiTestSupport.mouse(20.0, 86.0, InputConstants.MOUSE_BUTTON_LEFT), false))
         assertEquals("players", screen.activePageForTest())
 
-        assertTrue(screen.keyPressed(UiTestSupport.key(GLFW.GLFW_KEY_F6)))
-        verify(exactly = 1) { minecraft.setScreen(null) }
+        assertTrue(screen.keyPressed(UiTestSupport.key(InputConstants.KEY_F6)))
+        verify(exactly = 1) { minecraft.gui.setScreen(null) }
     }
 
     @Test
     fun `recovery chord opens protected factory safe mode`() {
-        assertTrue(PanelKeybind.matchesRecovery(UiTestSupport.key(GLFW.GLFW_KEY_F6, GLFW.GLFW_MOD_SHIFT)))
+        assertTrue(PanelKeybind.matchesRecovery(UiTestSupport.key(InputConstants.KEY_F6, InputConstants.MOD_SHIFT)))
 
         val screen = ModularVenusScreen(services(), FactoryUiProfile.profile, safeMode = true)
         screen.initializeForJvmTest(1280, 720)
@@ -91,9 +91,9 @@ class ModularVenusScreenTest : UiTestFixture() {
         val memory = assertNotNull(screen.moduleBoundsForTest("memory"))
         click(screen, memory.centerX, memory.centerY)
 
-        assertTrue(screen.keyPressed(UiTestSupport.key(GLFW.GLFW_KEY_ESCAPE)))
+        assertTrue(screen.keyPressed(UiTestSupport.key(InputConstants.KEY_ESCAPE)))
         assertNull(screen.historyPopupForTest())
-        verify(exactly = 0) { minecraft.setScreen(null) }
+        verify(exactly = 0) { minecraft.gui.setScreen(null) }
     }
 
     @Test
@@ -122,7 +122,7 @@ class ModularVenusScreenTest : UiTestFixture() {
         )
         val screen = ModularVenusScreen(services(), FactoryUiProfile.profile)
         screen.initializeForJvmTest(1280, 720)
-        screen.render(graphics, -1, -1, 0f)
+        screen.extractRenderState(graphics, -1, -1, 0f)
         val online = assertNotNull(screen.moduleBoundsForTest("online"))
 
         // First row sits under the card's padding and title.
@@ -148,7 +148,7 @@ class ModularVenusScreenTest : UiTestFixture() {
         val console = assertNotNull(screen.moduleBoundsForTest("console_feed"))
         click(screen, console.centerX, console.centerY)
 
-        screen.render(graphics, -1, -1, 0f)
+        screen.extractRenderState(graphics, -1, -1, 0f)
 
         val focused = screen.focused
         assertTrue(focused is EditBox && focused.isFocused)
@@ -160,7 +160,7 @@ class ModularVenusScreenTest : UiTestFixture() {
         screen.initializeForJvmTest(1280, 720)
         val feed = assertNotNull(screen.moduleBoundsForTest("console_feed"))
         click(screen, feed.centerX, feed.centerY)
-        screen.render(graphics, -1, -1, 0f)
+        screen.extractRenderState(graphics, -1, -1, 0f)
 
         val log = assertNotNull(screen.moduleBoundsForTest("console_log"))
         val input = assertNotNull(screen.moduleBoundsForTest("console_input"))
@@ -207,7 +207,7 @@ class ModularVenusScreenTest : UiTestFixture() {
         screen: ModularVenusScreen,
         x: Int,
         y: Int,
-    ): Boolean = screen.mouseClicked(UiTestSupport.mouse(x.toDouble(), y.toDouble(), GLFW.GLFW_MOUSE_BUTTON_LEFT), false)
+    ): Boolean = screen.mouseClicked(UiTestSupport.mouse(x.toDouble(), y.toDouble(), InputConstants.MOUSE_BUTTON_LEFT), false)
 
     private fun services(): UiScreenServices =
         UiScreenServices(

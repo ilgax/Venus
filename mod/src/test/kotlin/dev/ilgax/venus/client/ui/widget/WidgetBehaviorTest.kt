@@ -1,9 +1,9 @@
 package dev.ilgax.venus.client.ui.widget
 
+import com.mojang.blaze3d.platform.InputConstants
 import dev.ilgax.venus.client.ui.UiTestFixture
 import dev.ilgax.venus.client.ui.UiTestSupport
 import dev.ilgax.venus.client.ui.core.Bounds
-import org.lwjgl.glfw.GLFW
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -15,13 +15,13 @@ class WidgetBehaviorTest : UiTestFixture() {
         var presses = 0
         val button = VenusButton(width = 80, text = "Run") { presses++ }
 
-        assertFalse(button.keyPressed(UiTestSupport.key(GLFW.GLFW_KEY_ENTER)))
+        assertFalse(button.keyPressed(UiTestSupport.key(InputConstants.KEY_RETURN)))
         button.isFocused = true
-        assertTrue(button.keyPressed(UiTestSupport.key(GLFW.GLFW_KEY_ENTER)))
+        assertTrue(button.keyPressed(UiTestSupport.key(InputConstants.KEY_RETURN)))
         assertEquals(1, presses)
 
         button.enabled = false
-        assertFalse(button.keyPressed(UiTestSupport.key(GLFW.GLFW_KEY_ENTER)))
+        assertFalse(button.keyPressed(UiTestSupport.key(InputConstants.KEY_RETURN)))
         assertEquals(1, presses)
     }
 
@@ -29,13 +29,13 @@ class WidgetBehaviorTest : UiTestFixture() {
     fun `button mouse press requires visibility left button and bounds`() {
         val button = VenusButton(10, 20, 80, text = "Run") {}
 
-        assertFalse(button.mouseClicked(UiTestSupport.mouse(20.0, 25.0, GLFW.GLFW_MOUSE_BUTTON_RIGHT), false))
-        assertFalse(button.mouseClicked(UiTestSupport.mouse(200.0, 25.0, GLFW.GLFW_MOUSE_BUTTON_LEFT), false))
-        assertTrue(button.mouseClicked(UiTestSupport.mouse(20.0, 25.0, GLFW.GLFW_MOUSE_BUTTON_LEFT), false))
-        assertFalse(button.mouseReleased(UiTestSupport.mouse(200.0, 25.0, GLFW.GLFW_MOUSE_BUTTON_LEFT)))
+        assertFalse(button.mouseClicked(UiTestSupport.mouse(20.0, 25.0, InputConstants.MOUSE_BUTTON_RIGHT), false))
+        assertFalse(button.mouseClicked(UiTestSupport.mouse(200.0, 25.0, InputConstants.MOUSE_BUTTON_LEFT), false))
+        assertTrue(button.mouseClicked(UiTestSupport.mouse(20.0, 25.0, InputConstants.MOUSE_BUTTON_LEFT), false))
+        assertFalse(button.mouseReleased(UiTestSupport.mouse(200.0, 25.0, InputConstants.MOUSE_BUTTON_LEFT)))
 
         button.visible = false
-        assertFalse(button.mouseClicked(UiTestSupport.mouse(20.0, 25.0, GLFW.GLFW_MOUSE_BUTTON_LEFT), false))
+        assertFalse(button.mouseClicked(UiTestSupport.mouse(20.0, 25.0, InputConstants.MOUSE_BUTTON_LEFT), false))
     }
 
     @Test
@@ -65,11 +65,11 @@ class WidgetBehaviorTest : UiTestFixture() {
             )
         val x = scrollbar.bounds.x.toDouble()
 
-        assertTrue(scrollbar.mouseClicked(UiTestSupport.mouse(x, 50.0, GLFW.GLFW_MOUSE_BUTTON_LEFT), false))
-        assertTrue(scrollbar.mouseDragged(UiTestSupport.mouse(x, 100.0, GLFW.GLFW_MOUSE_BUTTON_LEFT), 0.0, 50.0))
+        assertTrue(scrollbar.mouseClicked(UiTestSupport.mouse(x, 50.0, InputConstants.MOUSE_BUTTON_LEFT), false))
+        assertTrue(scrollbar.mouseDragged(UiTestSupport.mouse(x, 100.0, InputConstants.MOUSE_BUTTON_LEFT), 0.0, 50.0))
         assertTrue(scroll > 0)
-        assertTrue(scrollbar.mouseReleased(UiTestSupport.mouse(x, 100.0, GLFW.GLFW_MOUSE_BUTTON_LEFT)))
-        assertFalse(scrollbar.mouseDragged(UiTestSupport.mouse(x, 50.0, GLFW.GLFW_MOUSE_BUTTON_LEFT), 0.0, 0.0))
+        assertTrue(scrollbar.mouseReleased(UiTestSupport.mouse(x, 100.0, InputConstants.MOUSE_BUTTON_LEFT)))
+        assertFalse(scrollbar.mouseDragged(UiTestSupport.mouse(x, 50.0, InputConstants.MOUSE_BUTTON_LEFT), 0.0, 0.0))
     }
 
     @Test

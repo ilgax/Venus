@@ -9,18 +9,18 @@ import net.minecraft.resources.Identifier
 
 object VenusPayloads {
     fun registerPayloadTypes() {
-        PayloadTypeRegistry.playC2S().register(HelloPayload.TYPE, HelloPayload.CODEC)
-        PayloadTypeRegistry.playC2S().register(ClientKeyPayload.TYPE, ClientKeyPayload.CODEC)
-        PayloadTypeRegistry.playC2S().register(AuthResponsePayload.TYPE, AuthResponsePayload.CODEC)
-        PayloadTypeRegistry.playC2S().register(ErrorPayload.TYPE, ErrorPayload.CODEC)
-        PayloadTypeRegistry.playC2S().register(CmdPayload.TYPE, CmdPayload.CODEC)
-        PayloadTypeRegistry.playC2S().register(TransferPayload.TYPE, TransferPayload.CODEC)
-        PayloadTypeRegistry.playS2C().register(ErrorPayload.TYPE, ErrorPayload.CODEC)
-        PayloadTypeRegistry.playS2C().register(VenusRawPayload.TYPE, VenusRawPayload.CODEC)
-        PayloadTypeRegistry.playS2C().register(VenusRawAuthPayload.TYPE, VenusRawAuthPayload.CODEC)
-        PayloadTypeRegistry.playS2C().register(VenusRawReadyPayload.TYPE, VenusRawReadyPayload.CODEC)
-        PayloadTypeRegistry.playS2C().register(VenusRawDataPayload.TYPE, VenusRawDataPayload.CODEC)
-        PayloadTypeRegistry.playS2C().register(TransferPayload.TYPE, TransferPayload.CODEC)
+        PayloadTypeRegistry.serverboundPlay().register(HelloPayload.TYPE, HelloPayload.CODEC)
+        PayloadTypeRegistry.serverboundPlay().register(ClientKeyPayload.TYPE, ClientKeyPayload.CODEC)
+        PayloadTypeRegistry.serverboundPlay().register(AuthResponsePayload.TYPE, AuthResponsePayload.CODEC)
+        PayloadTypeRegistry.serverboundPlay().register(ErrorPayload.TYPE, ErrorPayload.CODEC)
+        PayloadTypeRegistry.serverboundPlay().register(CmdPayload.TYPE, CmdPayload.CODEC)
+        PayloadTypeRegistry.serverboundPlay().register(TransferPayload.TYPE, TransferPayload.CODEC)
+        PayloadTypeRegistry.clientboundPlay().register(ErrorPayload.TYPE, ErrorPayload.CODEC)
+        PayloadTypeRegistry.clientboundPlay().register(VenusRawPayload.TYPE, VenusRawPayload.CODEC)
+        PayloadTypeRegistry.clientboundPlay().register(VenusRawAuthPayload.TYPE, VenusRawAuthPayload.CODEC)
+        PayloadTypeRegistry.clientboundPlay().register(VenusRawReadyPayload.TYPE, VenusRawReadyPayload.CODEC)
+        PayloadTypeRegistry.clientboundPlay().register(VenusRawDataPayload.TYPE, VenusRawDataPayload.CODEC)
+        PayloadTypeRegistry.clientboundPlay().register(TransferPayload.TYPE, TransferPayload.CODEC)
     }
 }
 

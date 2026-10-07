@@ -1,5 +1,6 @@
 package dev.ilgax.venus.client.ui.page
 
+import com.mojang.blaze3d.platform.InputConstants
 import dev.ilgax.venus.client.ui.component.VenusEmptyState
 import dev.ilgax.venus.client.ui.component.VenusPlayerHead
 import dev.ilgax.venus.client.ui.component.VenusStatusIndicator
@@ -12,7 +13,7 @@ import dev.ilgax.venus.client.ui.render.VenusDraw
 import dev.ilgax.venus.client.ui.widget.VenusButton
 import dev.ilgax.venus.state.SessionState
 import net.minecraft.client.gui.Font
-import net.minecraft.client.gui.GuiGraphics
+import net.minecraft.client.gui.GuiGraphicsExtractor
 
 /**
  * Authentication page. Pending requests list, selected request details,
@@ -57,7 +58,7 @@ class AuthPage(
     }
 
     override fun render(
-        g: GuiGraphics,
+        g: GuiGraphicsExtractor,
         font: Font,
         mouseX: Int,
         mouseY: Int,
@@ -75,7 +76,7 @@ class AuthPage(
     }
 
     private fun renderPendingList(
-        g: GuiGraphics,
+        g: GuiGraphicsExtractor,
         font: Font,
         bounds: Bounds,
         mouseX: Int,
@@ -124,7 +125,7 @@ class AuthPage(
     }
 
     private fun renderDetails(
-        g: GuiGraphics,
+        g: GuiGraphicsExtractor,
         font: Font,
         bounds: Bounds,
         mouseX: Int,
@@ -176,7 +177,7 @@ class AuthPage(
     }
 
     private fun renderSessionStatus(
-        g: GuiGraphics,
+        g: GuiGraphicsExtractor,
         font: Font,
         bounds: Bounds,
     ) {
@@ -223,7 +224,7 @@ class AuthPage(
         mouseY: Double,
         button: Int,
     ): Boolean {
-        if (button != 0) return false
+        if (button != InputConstants.MOUSE_BUTTON_LEFT) return false
         val pad = VenusDimensions.CONTENT_PADDING
         val inner = contentBounds.inset(pad)
         val leftW = (inner.width - VenusSpacing.LG) * 3 / 5

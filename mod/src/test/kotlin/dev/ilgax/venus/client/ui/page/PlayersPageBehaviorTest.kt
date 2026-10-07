@@ -1,5 +1,6 @@
 package dev.ilgax.venus.client.ui.page
 
+import com.mojang.blaze3d.platform.InputConstants
 import dev.ilgax.venus.client.ui.UiTestFixture
 import dev.ilgax.venus.client.ui.core.Bounds
 import dev.ilgax.venus.protocol.PlayerActionResultPacket
@@ -33,7 +34,7 @@ class PlayersPageBehaviorTest : UiTestFixture() {
         page.render(graphics, font, 0, 0, 0f)
         assertEquals(listOf("u1", "u2", "u3", "u4"), page.currentUiState().visiblePlayerUuids)
 
-        assertTrue(page.mouseClicked(440.0, 20.0, 0))
+        assertTrue(page.mouseClicked(440.0, 20.0, InputConstants.MOUSE_BUTTON_LEFT))
         search.editBox().setValue("ali")
         assertEquals(PlayersPage.PlayerFilter.ONLINE, page.currentUiState().filter)
         assertEquals("ali", page.currentUiState().query)
@@ -41,8 +42,8 @@ class PlayersPageBehaviorTest : UiTestFixture() {
 
         assertFalse(page.mouseScrolled(0.0, 0.0, 0.0, -1.0))
         assertTrue(page.mouseScrolled(20.0, 60.0, 0.0, -1.0))
-        assertFalse(page.mouseClicked(20.0, 50.0, 1))
-        assertTrue(page.mouseClicked(20.0, 50.0, 0))
+        assertFalse(page.mouseClicked(20.0, 50.0, InputConstants.MOUSE_BUTTON_RIGHT))
+        assertTrue(page.mouseClicked(20.0, 50.0, InputConstants.MOUSE_BUTTON_LEFT))
         assertEquals("u1", page.currentUiState().selectedUuid)
         assertEquals(listOf("u1"), detailRequests)
 
@@ -66,14 +67,14 @@ class PlayersPageBehaviorTest : UiTestFixture() {
         page.selectAndNavigate("u1")
         page.render(graphics, font, 0, 0, 0f)
 
-        assertTrue(page.mouseClicked(40.0, 225.0, 0))
+        assertTrue(page.mouseClicked(40.0, 225.0, InputConstants.MOUSE_BUTTON_LEFT))
         assertEquals(1, actions.size)
         assertEquals("u1", actions.single().first)
         assertEquals("heal", actions.single().second)
         assertNull(actions.single().third)
         assertEquals("heal", page.currentUiState().pendingAction)
         assertEquals("action-1", page.currentUiState().pendingRequestId)
-        assertFalse(page.mouseClicked(40.0, 225.0, 0))
+        assertFalse(page.mouseClicked(40.0, 225.0, InputConstants.MOUSE_BUTTON_LEFT))
 
         SessionState.updatePlayerActionResult(PlayerActionResultPacket("player_action_result", "other", "u1", "heal", true, "ok"))
         page.render(graphics, font, 0, 0, 0f)
@@ -84,7 +85,7 @@ class PlayersPageBehaviorTest : UiTestFixture() {
         assertNull(page.currentUiState().pendingAction)
         assertNull(page.currentUiState().pendingRequestId)
 
-        assertTrue(page.mouseClicked(540.0, 36.0, 0))
+        assertTrue(page.mouseClicked(540.0, 36.0, InputConstants.MOUSE_BUTTON_LEFT))
         assertNull(page.currentUiState().selectedUuid)
     }
 
@@ -119,7 +120,7 @@ class PlayersPageBehaviorTest : UiTestFixture() {
         // (hitting another action first would start a request and block further clicks).
         var x = 596.0
         while (pending == null && actions.isEmpty() && x > 0) {
-            page.mouseClicked(x, 225.0, 0)
+            page.mouseClicked(x, 225.0, InputConstants.MOUSE_BUTTON_LEFT)
             x -= 8
         }
         assertTrue(title.startsWith("Ban "))

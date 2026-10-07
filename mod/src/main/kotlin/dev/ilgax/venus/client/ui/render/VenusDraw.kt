@@ -7,14 +7,14 @@ import dev.ilgax.venus.client.ui.core.VenusSpacing
 import dev.ilgax.venus.client.ui.core.VenusTheme
 import dev.ilgax.venus.client.ui.core.lerp
 import net.minecraft.client.gui.Font
-import net.minecraft.client.gui.GuiGraphics
+import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.network.chat.Component
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
 /**
  * Reusable native Minecraft drawing helpers for the Venus UI kit.
- * Every method is stateless; callers pass a [GuiGraphics] and integer
+ * Every method is stateless; callers pass a [GuiGraphicsExtractor] and integer
  * coordinates. Rounded shapes are rasterized as a handful of horizontal spans
  * so they stay crisp at every GUI scale without textures.
  */
@@ -23,7 +23,7 @@ object VenusDraw {
     internal fun pixelScale(): Int = VenusEffects.corners.pixelScale(UiRuntime.guiScale())
 
     fun rect(
-        g: GuiGraphics,
+        g: GuiGraphicsExtractor,
         bounds: Bounds,
         color: Int,
     ) {
@@ -31,7 +31,7 @@ object VenusDraw {
     }
 
     fun rect(
-        g: GuiGraphics,
+        g: GuiGraphicsExtractor,
         x: Int,
         y: Int,
         width: Int,
@@ -42,26 +42,26 @@ object VenusDraw {
     }
 
     fun border(
-        g: GuiGraphics,
+        g: GuiGraphicsExtractor,
         bounds: Bounds,
         color: Int = VenusTheme.BORDER,
     ) {
-        g.renderOutline(bounds.x, bounds.y, bounds.width, bounds.height, color)
+        g.outline(bounds.x, bounds.y, bounds.width, bounds.height, color)
     }
 
     fun border(
-        g: GuiGraphics,
+        g: GuiGraphicsExtractor,
         x: Int,
         y: Int,
         width: Int,
         height: Int,
         color: Int = VenusTheme.BORDER,
     ) {
-        g.renderOutline(x, y, width, height, color)
+        g.outline(x, y, width, height, color)
     }
 
     fun panel(
-        g: GuiGraphics,
+        g: GuiGraphicsExtractor,
         bounds: Bounds,
         fill: Int = VenusTheme.SURFACE,
         border: Int = VenusTheme.BORDER,
@@ -100,7 +100,7 @@ object VenusDraw {
      * staircase; drawn here it gets 15 rows and reads as a real curve.
      */
     internal inline fun inScreenPixels(
-        g: GuiGraphics,
+        g: GuiGraphicsExtractor,
         scale: Int,
         block: () -> Unit,
     ) {
@@ -116,7 +116,7 @@ object VenusDraw {
 
     /** Filled rectangle with rounded corners. */
     fun roundRect(
-        g: GuiGraphics,
+        g: GuiGraphicsExtractor,
         x: Int,
         y: Int,
         width: Int,
@@ -153,7 +153,7 @@ object VenusDraw {
 
     /** [roundRect] rasterized in GUI pixels; cheaper, for soft shapes where curve precision doesn't show. */
     private fun guiRoundRect(
-        g: GuiGraphics,
+        g: GuiGraphicsExtractor,
         x: Int,
         y: Int,
         width: Int,
@@ -176,7 +176,7 @@ object VenusDraw {
     }
 
     fun roundRect(
-        g: GuiGraphics,
+        g: GuiGraphicsExtractor,
         bounds: Bounds,
         color: Int,
         radius: Int = VenusTheme.RADIUS,
@@ -184,7 +184,7 @@ object VenusDraw {
 
     /** Rounded rectangle filled with a vertical gradient ([top] → [bottom]). */
     fun roundGradient(
-        g: GuiGraphics,
+        g: GuiGraphicsExtractor,
         bounds: Bounds,
         top: Int,
         bottom: Int,
@@ -246,7 +246,7 @@ object VenusDraw {
 
     /** One-pixel outline that follows [roundRect]'s silhouette exactly. */
     fun roundOutline(
-        g: GuiGraphics,
+        g: GuiGraphicsExtractor,
         x: Int,
         y: Int,
         width: Int,
@@ -257,7 +257,7 @@ object VenusDraw {
         if (width <= 1 || height <= 1) return
         val r = effectiveRadius(width, height, radius)
         if (r == 0) {
-            g.renderOutline(x, y, width, height, color)
+            g.outline(x, y, width, height, color)
             return
         }
         val s = VenusDraw.pixelScale()
@@ -284,7 +284,7 @@ object VenusDraw {
     }
 
     fun roundOutline(
-        g: GuiGraphics,
+        g: GuiGraphicsExtractor,
         bounds: Bounds,
         color: Int,
         radius: Int = VenusTheme.RADIUS,
@@ -295,7 +295,7 @@ object VenusDraw {
      * curve minus the inner one, so no pixel is painted twice (matters for alpha).
      */
     private fun screenOutline(
-        g: GuiGraphics,
+        g: GuiGraphicsExtractor,
         x: Int,
         y: Int,
         width: Int,
@@ -337,7 +337,7 @@ object VenusDraw {
 
     /** Rounded card: fill plus a hairline border. */
     fun card(
-        g: GuiGraphics,
+        g: GuiGraphicsExtractor,
         bounds: Bounds,
         fill: Int = VenusTheme.SURFACE,
         border: Int = VenusTheme.BORDER,
@@ -352,7 +352,7 @@ object VenusDraw {
      * Use for primary containers (modules, modals, the main window).
      */
     fun glassCard(
-        g: GuiGraphics,
+        g: GuiGraphicsExtractor,
         bounds: Bounds,
         fill: Int = VenusTheme.SURFACE,
         border: Int = VenusTheme.BORDER,
@@ -376,7 +376,7 @@ object VenusDraw {
      * [spread] is the blur radius in pixels; [strength] the peak alpha 0..1.
      */
     fun shadow(
-        g: GuiGraphics,
+        g: GuiGraphicsExtractor,
         bounds: Bounds,
         spread: Int = 10,
         strength: Float = 0.45f,
@@ -407,7 +407,7 @@ object VenusDraw {
 
     /** Filled circle centered on ([cx], [cy]). */
     fun disc(
-        g: GuiGraphics,
+        g: GuiGraphicsExtractor,
         cx: Int,
         cy: Int,
         radius: Int,
@@ -419,7 +419,7 @@ object VenusDraw {
 
     /** Disc with a vertical two-tone gradient (top → bottom). */
     fun gradientDisc(
-        g: GuiGraphics,
+        g: GuiGraphicsExtractor,
         cx: Int,
         cy: Int,
         radius: Int,
@@ -438,7 +438,7 @@ object VenusDraw {
 
     /** Pill (fully rounded ends). */
     fun pill(
-        g: GuiGraphics,
+        g: GuiGraphicsExtractor,
         bounds: Bounds,
         color: Int,
     ) = roundRect(g, bounds, color, bounds.height / 2)
@@ -451,7 +451,7 @@ object VenusDraw {
      * Horizontal separator line, 1px tall.
      */
     fun hSeparator(
-        g: GuiGraphics,
+        g: GuiGraphicsExtractor,
         x: Int,
         y: Int,
         width: Int,
@@ -461,7 +461,7 @@ object VenusDraw {
     }
 
     fun vSeparator(
-        g: GuiGraphics,
+        g: GuiGraphicsExtractor,
         x: Int,
         y: Int,
         height: Int,
@@ -472,7 +472,7 @@ object VenusDraw {
 
     /** Hairline that fades out at both ends — softer than a hard rule. */
     fun fadedSeparator(
-        g: GuiGraphics,
+        g: GuiGraphicsExtractor,
         x: Int,
         y: Int,
         width: Int,
@@ -486,7 +486,7 @@ object VenusDraw {
      * as decorative clutter.
      */
     fun vGradient(
-        g: GuiGraphics,
+        g: GuiGraphicsExtractor,
         bounds: Bounds,
         top: Int,
         bottom: Int,
@@ -499,7 +499,7 @@ object VenusDraw {
      * smoothness for draw calls on wide areas.
      */
     fun hGradient(
-        g: GuiGraphics,
+        g: GuiGraphicsExtractor,
         bounds: Bounds,
         left: Int,
         right: Int,
@@ -519,7 +519,7 @@ object VenusDraw {
 
     /** Three-stop horizontal gradient (left → mid → right). */
     fun hGradient3(
-        g: GuiGraphics,
+        g: GuiGraphicsExtractor,
         bounds: Bounds,
         left: Int,
         mid: Int,
@@ -533,7 +533,7 @@ object VenusDraw {
 
     /** Thin accent stroke: gold fading into rose — the Venus signature. */
     fun accentStroke(
-        g: GuiGraphics,
+        g: GuiGraphicsExtractor,
         bounds: Bounds,
         alpha: Float = 1f,
     ) {
@@ -544,7 +544,7 @@ object VenusDraw {
      * Status dot — small filled circle.
      */
     fun statusDot(
-        g: GuiGraphics,
+        g: GuiGraphicsExtractor,
         x: Int,
         y: Int,
         color: Int,
@@ -557,7 +557,7 @@ object VenusDraw {
      * Status dot with an expanding, fading halo. [pulse] in 0..1 drives the halo.
      */
     fun pulseDot(
-        g: GuiGraphics,
+        g: GuiGraphicsExtractor,
         cx: Int,
         cy: Int,
         color: Int,
@@ -574,7 +574,7 @@ object VenusDraw {
      * Horizontal progress bar. [progress] in 0..1.
      */
     fun progressBar(
-        g: GuiGraphics,
+        g: GuiGraphicsExtractor,
         bounds: Bounds,
         progress: Float,
         fill: Int = VenusTheme.ACCENT,
@@ -591,7 +591,7 @@ object VenusDraw {
 
     /** Progress bar whose fill is the gold→rose accent gradient. */
     fun gradientProgress(
-        g: GuiGraphics,
+        g: GuiGraphicsExtractor,
         bounds: Bounds,
         progress: Float,
         track: Int = VenusTheme.RAISED,
@@ -623,7 +623,7 @@ object VenusDraw {
      * Ping/connection bar — N segments lit by [bars] (0..[segments]).
      */
     fun pingBars(
-        g: GuiGraphics,
+        g: GuiGraphicsExtractor,
         x: Int,
         y: Int,
         bars: Int,
@@ -648,7 +648,7 @@ object VenusDraw {
      * Focus ring drawn around a widget when it holds keyboard focus.
      */
     fun focusOutline(
-        g: GuiGraphics,
+        g: GuiGraphicsExtractor,
         bounds: Bounds,
         color: Int = VenusTheme.ACCENT,
     ) {
@@ -660,7 +660,7 @@ object VenusDraw {
      * Hover overlay blended at [t] (0..1) — used by widgets for fade in.
      */
     fun hoverOverlay(
-        g: GuiGraphics,
+        g: GuiGraphicsExtractor,
         bounds: Bounds,
         t: Float,
         color: Int = VenusTheme.HOVER,
@@ -674,7 +674,7 @@ object VenusDraw {
     // ------------------------------------------------------------------
 
     fun text(
-        g: GuiGraphics,
+        g: GuiGraphicsExtractor,
         font: Font,
         text: String,
         x: Int,
@@ -682,11 +682,11 @@ object VenusDraw {
         color: Int = VenusTheme.TEXT,
         shadow: Boolean = false,
     ) {
-        g.drawString(font, text, x, y, color, shadow)
+        g.text(font, text, x, y, color, shadow)
     }
 
     fun text(
-        g: GuiGraphics,
+        g: GuiGraphicsExtractor,
         font: Font,
         text: Component,
         x: Int,
@@ -694,7 +694,7 @@ object VenusDraw {
         color: Int = VenusTheme.TEXT,
         shadow: Boolean = false,
     ) {
-        g.drawString(font, text, x, y, color, shadow)
+        g.text(font, text, x, y, color, shadow)
     }
 
     /**
@@ -702,7 +702,7 @@ object VenusDraw {
      * Coordinates are the unscaled top-left.
      */
     fun scaledText(
-        g: GuiGraphics,
+        g: GuiGraphicsExtractor,
         font: Font,
         text: String,
         x: Int,
@@ -712,20 +712,20 @@ object VenusDraw {
         shadow: Boolean = false,
     ) {
         if (scale == 1f) {
-            g.drawString(font, text, x, y, color, shadow)
+            g.text(font, text, x, y, color, shadow)
             return
         }
         val pose = UiRuntime.pose(g)
         pose.pushMatrix()
         pose.translate(x.toFloat(), y.toFloat())
         pose.scale(scale, scale)
-        g.drawString(font, text, 0, 0, color, shadow)
+        g.text(font, text, 0, 0, color, shadow)
         pose.popMatrix()
     }
 
     /** Small uppercase, letter-spaced label used for section headers. */
     fun eyebrow(
-        g: GuiGraphics,
+        g: GuiGraphicsExtractor,
         font: Font,
         text: String,
         x: Int,
@@ -735,7 +735,7 @@ object VenusDraw {
         var cx = x
         for (ch in text.uppercase()) {
             val s = ch.toString()
-            g.drawString(font, s, cx, y, color, false)
+            g.text(font, s, cx, y, color, false)
             cx += font.width(s) + 1
         }
         return cx - x
@@ -747,7 +747,7 @@ object VenusDraw {
     ): Int = text.uppercase().sumOf { font.width(it.toString()) + 1 }
 
     fun textCentered(
-        g: GuiGraphics,
+        g: GuiGraphicsExtractor,
         font: Font,
         text: String,
         bounds: Bounds,
@@ -755,11 +755,11 @@ object VenusDraw {
         shadow: Boolean = false,
     ) {
         val w = font.width(text)
-        g.drawString(font, text, bounds.x + (bounds.width - w) / 2, bounds.y + (bounds.height - font.lineHeight) / 2 + 1, color, shadow)
+        g.text(font, text, bounds.x + (bounds.width - w) / 2, bounds.y + (bounds.height - font.lineHeight) / 2 + 1, color, shadow)
     }
 
     fun textCenteredX(
-        g: GuiGraphics,
+        g: GuiGraphicsExtractor,
         font: Font,
         text: String,
         centerX: Int,
@@ -768,14 +768,14 @@ object VenusDraw {
         shadow: Boolean = false,
     ) {
         val w = font.width(text)
-        g.drawString(font, text, centerX - w / 2, y, color, shadow)
+        g.text(font, text, centerX - w / 2, y, color, shadow)
     }
 
     /**
      * Left-aligned text truncated with ellipsis if it exceeds [maxWidth].
      */
     fun textTruncated(
-        g: GuiGraphics,
+        g: GuiGraphicsExtractor,
         font: Font,
         text: String,
         x: Int,
@@ -786,20 +786,20 @@ object VenusDraw {
     ): String {
         val fullW = font.width(text)
         if (fullW <= maxWidth) {
-            g.drawString(font, text, x, y, color, shadow)
+            g.text(font, text, x, y, color, shadow)
             return text
         }
         val ellipsis = "..."
         val ellipsisW = font.width(ellipsis)
         val limit = maxWidth - ellipsisW
         if (limit <= 0) {
-            g.drawString(font, ellipsis, x, y, color, shadow)
+            g.text(font, ellipsis, x, y, color, shadow)
             return ellipsis
         }
         var end = text.length
         while (end > 0 && font.width(text.substring(0, end)) > limit) end--
         val truncated = text.substring(0, end) + ellipsis
-        g.drawString(font, truncated, x, y, color, shadow)
+        g.text(font, truncated, x, y, color, shadow)
         return truncated
     }
 
@@ -807,7 +807,7 @@ object VenusDraw {
      * Right-aligned text.
      */
     fun textRight(
-        g: GuiGraphics,
+        g: GuiGraphicsExtractor,
         font: Font,
         text: String,
         rightX: Int,
@@ -816,7 +816,7 @@ object VenusDraw {
         shadow: Boolean = false,
     ) {
         val w = font.width(text)
-        g.drawString(font, text, rightX - w, y, color, shadow)
+        g.text(font, text, rightX - w, y, color, shadow)
     }
 
     // ------------------------------------------------------------------
@@ -825,7 +825,7 @@ object VenusDraw {
 
     /** Pill-shaped tag with tinted fill. Returns the drawn width. */
     fun chip(
-        g: GuiGraphics,
+        g: GuiGraphicsExtractor,
         font: Font,
         label: String,
         x: Int,
@@ -837,7 +837,7 @@ object VenusDraw {
         val b = Bounds(x, y, w, height)
         roundRect(g, b, withAlpha(color, 0.16f), height / 2)
         roundOutline(g, b, withAlpha(color, 0.38f), height / 2)
-        g.drawString(font, label, x + 6, y + (height - font.lineHeight) / 2 + 1, color, false)
+        g.text(font, label, x + 6, y + (height - font.lineHeight) / 2 + 1, color, false)
         return w
     }
 
@@ -900,7 +900,7 @@ object VenusDraw {
      * tooltip fits on screen (the screen clips to its bounds anyway).
      */
     fun tooltip(
-        g: GuiGraphics,
+        g: GuiGraphicsExtractor,
         font: Font,
         text: String,
         x: Int,
@@ -908,7 +908,7 @@ object VenusDraw {
     ) = tooltip(g, font, listOf(text), x, y)
 
     fun tooltip(
-        g: GuiGraphics,
+        g: GuiGraphicsExtractor,
         font: Font,
         lines: List<String>,
         x: Int,
@@ -924,7 +924,7 @@ object VenusDraw {
         shadow(g, b, spread = 6, strength = 0.5f)
         card(g, b, VenusTheme.RAISED, VenusTheme.BORDER_BRIGHT)
         lines.forEachIndexed { i, line ->
-            g.drawString(font, line, tx + pad, ty + pad + i * font.lineHeight, VenusTheme.TEXT, false)
+            g.text(font, line, tx + pad, ty + pad + i * font.lineHeight, VenusTheme.TEXT, false)
         }
     }
 }

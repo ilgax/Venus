@@ -9,7 +9,7 @@ import dev.ilgax.venus.client.ui.render.TextRenderUtil
 import dev.ilgax.venus.client.ui.render.VenusDraw
 import dev.ilgax.venus.client.ui.render.VenusIcons
 import net.minecraft.client.gui.Font
-import net.minecraft.client.gui.GuiGraphics
+import net.minecraft.client.gui.GuiGraphicsExtractor
 
 /**
  * Per-key hover easing for immediate-mode controls. Pages that draw buttons
@@ -50,7 +50,7 @@ object VenusControls {
     }
 
     fun button(
-        g: GuiGraphics,
+        g: GuiGraphicsExtractor,
         font: Font,
         bounds: Bounds,
         label: String,
@@ -117,7 +117,7 @@ object VenusControls {
      * segment so callers can hit-test clicks. [thumb] keeps the slide state.
      */
     fun segmented(
-        g: GuiGraphics,
+        g: GuiGraphicsExtractor,
         font: Font,
         bounds: Bounds,
         labels: List<String>,
@@ -177,7 +177,7 @@ object VenusControls {
 
     /** Section header: eyebrow title with an optional muted caption after it. */
     fun sectionHeader(
-        g: GuiGraphics,
+        g: GuiGraphicsExtractor,
         font: Font,
         title: String,
         x: Int,

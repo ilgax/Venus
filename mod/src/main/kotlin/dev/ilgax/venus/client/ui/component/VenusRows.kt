@@ -6,7 +6,7 @@ import dev.ilgax.venus.client.ui.core.VenusSpacing
 import dev.ilgax.venus.client.ui.core.VenusTheme
 import dev.ilgax.venus.client.ui.render.VenusDraw
 import net.minecraft.client.gui.Font
-import net.minecraft.client.gui.GuiGraphics
+import net.minecraft.client.gui.GuiGraphicsExtractor
 
 /**
  * Player row — head, name, online status dot, op indicator. Rendered in a list
@@ -21,7 +21,7 @@ class VenusPlayerRow(
     val operator: Boolean,
 ) {
     fun render(
-        g: GuiGraphics,
+        g: GuiGraphicsExtractor,
         font: Font,
         hovered: Boolean,
         selected: Boolean,
@@ -95,7 +95,7 @@ class VenusConsoleLine(
     val message: String = "",
 ) {
     fun render(
-        g: GuiGraphics,
+        g: GuiGraphicsExtractor,
         font: Font,
         selected: Boolean = false,
     ) {

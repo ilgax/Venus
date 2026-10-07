@@ -2,14 +2,14 @@ package dev.ilgax.venus.client.ui.render
 
 import dev.ilgax.venus.client.ui.core.Bounds
 import net.minecraft.client.gui.Font
-import net.minecraft.client.gui.GuiGraphics
+import net.minecraft.client.gui.GuiGraphicsExtractor
 
 /**
  * Text rendering utilities beyond what [VenusDraw] covers: measurement,
  * truncation helpers, and vertical centering math that pages reuse.
  *
  * All methods are allocation-free. [truncate] returns a substring but does not
- * touch [GuiGraphics]; callers use the returned string for display.
+ * touch [GuiGraphicsExtractor]; callers use the returned string for display.
  */
 object TextRenderUtil {
     fun width(

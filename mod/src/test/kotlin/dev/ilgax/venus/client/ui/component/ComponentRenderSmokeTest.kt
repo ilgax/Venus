@@ -29,8 +29,8 @@ class ComponentRenderSmokeTest : UiTestFixture() {
             VenusConsoleLine(bounds, "12:00", level, "[$level] line").render(graphics, font, selected = true)
         }
         VenusConsoleLine(bounds, "", "INFO", "full line", "a.b.Logger", "message").render(graphics, font)
-        verify { graphics.drawString(font, "[Logger/INFO]", any(), any(), any(), false) }
-        verify { graphics.drawString(font, "message", any(), any(), any(), false) }
+        verify { graphics.text(font, "[Logger/INFO]", any(), any(), any(), false) }
+        verify { graphics.text(font, "message", any(), any(), any(), false) }
     }
 
     @Test

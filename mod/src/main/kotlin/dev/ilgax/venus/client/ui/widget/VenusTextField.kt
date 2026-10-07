@@ -7,7 +7,7 @@ import dev.ilgax.venus.client.ui.core.VenusTheme
 import dev.ilgax.venus.client.ui.render.VenusDraw
 import dev.ilgax.venus.client.ui.render.VenusIcons
 import net.minecraft.client.gui.Font
-import net.minecraft.client.gui.GuiGraphics
+import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.gui.components.EditBox
 import net.minecraft.network.chat.Component
 
@@ -94,7 +94,7 @@ class VenusTextField(
      * itself is rendered by the screen's renderable list; this draws the frame.
      */
     fun renderBackground(
-        g: GuiGraphics,
+        g: GuiGraphicsExtractor,
         mouseX: Int,
         mouseY: Int,
     ) {
@@ -185,7 +185,7 @@ class VenusSearchField(
     }
 
     fun render(
-        g: GuiGraphics,
+        g: GuiGraphicsExtractor,
         mouseX: Int,
         mouseY: Int,
     ) {

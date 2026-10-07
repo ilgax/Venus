@@ -1,5 +1,6 @@
 package dev.ilgax.venus.client.ui.page
 
+import com.mojang.blaze3d.platform.InputConstants
 import dev.ilgax.venus.client.ui.UiTestFixture
 import dev.ilgax.venus.client.ui.core.Bounds
 import dev.ilgax.venus.state.SessionState
@@ -18,7 +19,7 @@ class AuthPageTest : UiTestFixture() {
         SessionState.markActive()
         page.render(graphics, font, 0, 0, 0f)
 
-        assertFalse(page.mouseClicked(20.0, 50.0, 1))
-        assertFalse(page.mouseClicked(20.0, 50.0, 0))
+        assertFalse(page.mouseClicked(20.0, 50.0, InputConstants.MOUSE_BUTTON_RIGHT))
+        assertFalse(page.mouseClicked(20.0, 50.0, InputConstants.MOUSE_BUTTON_LEFT))
     }
 }

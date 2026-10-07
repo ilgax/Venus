@@ -8,7 +8,7 @@ import dev.ilgax.venus.client.ui.render.TextRenderUtil
 import dev.ilgax.venus.client.ui.render.VenusDraw
 import dev.ilgax.venus.client.ui.render.VenusIcons
 import net.minecraft.client.gui.Font
-import net.minecraft.client.gui.GuiGraphics
+import net.minecraft.client.gui.GuiGraphicsExtractor
 
 /**
  * Empty state — centered muted message + optional subtext.
@@ -22,7 +22,7 @@ class VenusEmptyState(
     var icon: String = "dot"
 
     fun render(
-        g: GuiGraphics,
+        g: GuiGraphicsExtractor,
         font: Font,
     ) {
         val maxW = (bounds.width - 16).coerceAtLeast(1)
@@ -61,7 +61,7 @@ class VenusPlayerHead(
     val size: Int = VenusDimensions.PLAYER_HEAD_SIZE,
 ) {
     fun render(
-        g: GuiGraphics,
+        g: GuiGraphicsExtractor,
         showHeads: Boolean = true,
     ) {
         val radius = (size / 4).coerceAtLeast(2)

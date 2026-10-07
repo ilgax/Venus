@@ -24,7 +24,7 @@ object AuthToasts {
         val minecraft = Minecraft.getInstance()
         minecraft.execute {
             SystemToast.addOrUpdate(
-                minecraft.toastManager,
+                minecraft.gui.toastManager(),
                 id,
                 Component.literal(title),
                 Component.literal(message),

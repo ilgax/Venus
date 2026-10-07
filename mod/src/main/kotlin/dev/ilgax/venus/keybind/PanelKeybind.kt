@@ -9,12 +9,11 @@ import dev.ilgax.venus.client.ui.profile.FactoryUiProfile
 import dev.ilgax.venus.client.ui.profile.UiProfileController
 import dev.ilgax.venus.state.SessionState
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents
-import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper
+import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper
 import net.minecraft.client.KeyMapping
 import net.minecraft.client.Minecraft
 import net.minecraft.client.input.KeyEvent
 import net.minecraft.resources.Identifier
-import org.lwjgl.glfw.GLFW
 
 object PanelKeybind {
     private val category =
@@ -25,8 +24,8 @@ object PanelKeybind {
     private val keybind =
         KeyMapping(
             "key.venus.panel",
-            InputConstants.Type.KEYSYM,
-            GLFW.GLFW_KEY_F6,
+            InputConstants.Type.KEYBOARD,
+            InputConstants.KEY_F6,
             category,
         )
 
@@ -34,14 +33,13 @@ object PanelKeybind {
         channelClient: ChannelClient,
         profiles: UiProfileController,
     ) {
-        KeyBindingHelper.registerKeyBinding(keybind)
+        KeyMappingHelper.registerKeyMapping(keybind)
 
         ClientTickEvents.END_CLIENT_TICK.register { client ->
             while (keybind.consumeClick()) {
-                val window = client.window.handle()
                 val safeMode =
-                    GLFW.glfwGetKey(window, GLFW.GLFW_KEY_LEFT_SHIFT) == GLFW.GLFW_PRESS ||
-                        GLFW.glfwGetKey(window, GLFW.GLFW_KEY_RIGHT_SHIFT) == GLFW.GLFW_PRESS
+                    InputConstants.isKeyDown(InputConstants.KEY_LSHIFT) ||
+                        InputConstants.isKeyDown(InputConstants.KEY_RSHIFT)
                 toggle(client, channelClient, profiles, safeMode)
             }
         }
@@ -52,12 +50,12 @@ object PanelKeybind {
         textInputFocused: Boolean = false,
     ): Boolean {
         if (textInputFocused) {
-            return keyEvent.key() == GLFW.GLFW_KEY_F6 && keyEvent.modifiers() == 0
+            return keyEvent.key() == InputConstants.KEY_F6 && keyEvent.modifiers() == 0
         }
         return keyEvent.modifiers() == 0 && keybind.matches(keyEvent)
     }
 
-    fun matchesRecovery(keyEvent: KeyEvent): Boolean = keyEvent.modifiers() and GLFW.GLFW_MOD_SHIFT != 0 && keybind.matches(keyEvent)
+    fun matchesRecovery(keyEvent: KeyEvent): Boolean = keyEvent.modifiers() and InputConstants.MOD_SHIFT != 0 && keybind.matches(keyEvent)
 
     private fun toggle(
         client: Minecraft,
@@ -67,12 +65,12 @@ object PanelKeybind {
     ) {
         val services = services(client, channelClient, profiles)
         if (safeMode) {
-            client.setScreen(ModularVenusScreen(services, FactoryUiProfile.profile, safeMode = true))
-        } else if (client.screen is ModularVenusScreen || client.screen is UiEditorScreen) {
-            client.setScreen(null)
+            client.gui.setScreen(ModularVenusScreen(services, FactoryUiProfile.profile, safeMode = true))
+        } else if (client.gui.screen() is ModularVenusScreen || client.gui.screen() is UiEditorScreen) {
+            client.gui.setScreen(null)
         } else {
             val profile = profiles.resolve(SessionState.serverAddress)
-            client.setScreen(ModularVenusScreen(services, profile))
+            client.gui.setScreen(ModularVenusScreen(services, profile))
         }
     }
 
@@ -108,7 +106,7 @@ object PanelKeybind {
                 cancelFileTransfer = channelClient.fileTransfers::cancel,
                 profiles = profiles,
                 openEditor = { profile ->
-                    client.setScreen(UiEditorScreen(services, profile, SessionState.serverAddress))
+                    client.gui.setScreen(UiEditorScreen(services, profile, SessionState.serverAddress))
                 },
             )
         return services

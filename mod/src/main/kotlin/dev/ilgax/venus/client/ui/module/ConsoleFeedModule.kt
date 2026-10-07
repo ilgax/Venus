@@ -1,5 +1,6 @@
 package dev.ilgax.venus.client.ui.module
 
+import com.mojang.blaze3d.platform.InputConstants
 import dev.ilgax.venus.client.ui.component.ConsoleLineParser
 import dev.ilgax.venus.client.ui.component.VenusConsoleLine
 import dev.ilgax.venus.client.ui.core.Bounds
@@ -10,7 +11,7 @@ import dev.ilgax.venus.client.ui.render.ScissorStack
 import dev.ilgax.venus.client.ui.render.VenusDraw
 import dev.ilgax.venus.state.SessionState
 import net.minecraft.client.gui.Font
-import net.minecraft.client.gui.GuiGraphics
+import net.minecraft.client.gui.GuiGraphicsExtractor
 
 /**
  * Small live console for the dashboard: the newest log lines that fit,
@@ -25,13 +26,13 @@ class ConsoleFeedModule(
         mouseY: Double,
         button: Int,
     ): Boolean {
-        if (button != 0 || onOpenConsole == null || !bounds.contains(mouseX, mouseY)) return false
+        if (button != InputConstants.MOUSE_BUTTON_LEFT || onOpenConsole == null || !bounds.contains(mouseX, mouseY)) return false
         onOpenConsole.invoke()
         return true
     }
 
     override fun render(
-        graphics: GuiGraphics,
+        graphics: GuiGraphicsExtractor,
         font: Font,
         mouseX: Int,
         mouseY: Int,

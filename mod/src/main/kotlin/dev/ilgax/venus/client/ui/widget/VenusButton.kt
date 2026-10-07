@@ -1,16 +1,16 @@
 package dev.ilgax.venus.client.ui.widget
 
+import com.mojang.blaze3d.platform.InputConstants
 import dev.ilgax.venus.client.ui.component.VenusControls
 import dev.ilgax.venus.client.ui.core.Animation
 import dev.ilgax.venus.client.ui.core.UiRuntime
 import dev.ilgax.venus.client.ui.core.VenusDimensions
 import dev.ilgax.venus.client.ui.render.VenusDraw
 import dev.ilgax.venus.client.ui.render.VenusIcons
-import net.minecraft.client.gui.GuiGraphics
+import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.input.KeyEvent
 import net.minecraft.client.input.MouseButtonEvent
 import net.minecraft.network.chat.Component
-import org.lwjgl.glfw.GLFW
 
 /**
  * Standard Venus button. Softly rounded, hover-eased, with a focus ring.
@@ -52,7 +52,7 @@ class VenusButton(
     }
 
     override fun drawVenus(
-        g: GuiGraphics,
+        g: GuiGraphicsExtractor,
         mouseX: Int,
         mouseY: Int,
         partialTick: Float,
@@ -79,7 +79,7 @@ class VenusButton(
         val mouseX = mouseButtonEvent.x().toInt()
         val mouseY = mouseButtonEvent.y().toInt()
         if (!bounds.contains(mouseX, mouseY)) return false
-        if (mouseButtonEvent.button() == GLFW.GLFW_MOUSE_BUTTON_LEFT) {
+        if (mouseButtonEvent.button() == InputConstants.MOUSE_BUTTON_LEFT) {
             pressed = true
             return true
         }
@@ -90,7 +90,7 @@ class VenusButton(
         if (!enabled || !visible) return false
         val mouseX = mouseButtonEvent.x().toInt()
         val mouseY = mouseButtonEvent.y().toInt()
-        if (pressed && mouseButtonEvent.button() == GLFW.GLFW_MOUSE_BUTTON_LEFT) {
+        if (pressed && mouseButtonEvent.button() == InputConstants.MOUSE_BUTTON_LEFT) {
             pressed = false
             if (bounds.contains(mouseX, mouseY)) {
                 playDownSound(
@@ -107,7 +107,10 @@ class VenusButton(
 
     override fun keyPressed(keyEvent: KeyEvent): Boolean {
         if (!enabled || !isFocused) return false
-        if (keyEvent.key() == GLFW.GLFW_KEY_ENTER || keyEvent.key() == GLFW.GLFW_KEY_SPACE || keyEvent.key() == GLFW.GLFW_KEY_KP_ENTER) {
+        if (keyEvent.key() == InputConstants.KEY_RETURN ||
+            keyEvent.key() == InputConstants.KEY_SPACE ||
+            keyEvent.key() == InputConstants.KEY_NUMPADENTER
+        ) {
             pressed = true
             onPressed()
             pressed = false

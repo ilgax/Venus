@@ -1,5 +1,6 @@
 package dev.ilgax.venus.client.ui.page
 
+import com.mojang.blaze3d.platform.InputConstants
 import dev.ilgax.venus.client.ui.UiTestFixture
 import dev.ilgax.venus.client.ui.core.Bounds
 import dev.ilgax.venus.client.ui.core.VenusEffects
@@ -25,7 +26,13 @@ class SettingsOverviewPageTest : UiTestFixture() {
         assertFalse(page.mouseScrolled(10.0, 10.0, 0.0, -1.0) && page.scrolledForTest() > 0)
 
         // Open Advanced (the toggle sits under the presets in the stacked Effects card).
-        assertTrue(page.mouseClicked(page.advancedToggleForTest().centerX.toDouble(), page.advancedToggleForTest().centerY.toDouble(), 0))
+        assertTrue(
+            page.mouseClicked(
+                page.advancedToggleForTest().centerX.toDouble(),
+                page.advancedToggleForTest().centerY.toDouble(),
+                InputConstants.MOUSE_BUTTON_LEFT,
+            ),
+        )
         assertTrue(page.mouseScrolled(10.0, 10.0, 0.0, -3.0))
         assertTrue(page.scrolledForTest() > 0)
     }

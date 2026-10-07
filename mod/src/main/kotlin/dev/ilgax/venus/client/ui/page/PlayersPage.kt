@@ -1,5 +1,6 @@
 package dev.ilgax.venus.client.ui.page
 
+import com.mojang.blaze3d.platform.InputConstants
 import dev.ilgax.venus.client.ui.component.HoverSet
 import dev.ilgax.venus.client.ui.component.VenusControls
 import dev.ilgax.venus.client.ui.component.VenusEmptyState
@@ -21,7 +22,7 @@ import dev.ilgax.venus.client.ui.widget.scrollbarForList
 import dev.ilgax.venus.protocol.PlayerSummaryPacket
 import dev.ilgax.venus.state.SessionState
 import net.minecraft.client.gui.Font
-import net.minecraft.client.gui.GuiGraphics
+import net.minecraft.client.gui.GuiGraphicsExtractor
 
 /**
  * Players page. Search field, segmented online/offline filter, scrollable
@@ -143,7 +144,7 @@ class PlayersPage(
     }
 
     override fun render(
-        g: GuiGraphics,
+        g: GuiGraphicsExtractor,
         font: Font,
         mouseX: Int,
         mouseY: Int,
@@ -213,7 +214,7 @@ class PlayersPage(
     }
 
     private fun renderDetail(
-        g: GuiGraphics,
+        g: GuiGraphicsExtractor,
         font: Font,
         inner: Bounds,
         mouseX: Int,
@@ -311,7 +312,7 @@ class PlayersPage(
     }
 
     private fun renderDetailFields(
-        g: GuiGraphics,
+        g: GuiGraphicsExtractor,
         font: Font,
         body: Bounds,
         detail: dev.ilgax.venus.protocol.PlayerDetail,
@@ -370,7 +371,7 @@ class PlayersPage(
     }
 
     private fun renderActionButtons(
-        g: GuiGraphics,
+        g: GuiGraphicsExtractor,
         font: Font,
         body: Bounds,
         detail: dev.ilgax.venus.protocol.PlayerDetail,
@@ -451,7 +452,7 @@ class PlayersPage(
         mouseY: Double,
         button: Int,
     ): Boolean {
-        if (button != 0) return false
+        if (button != InputConstants.MOUSE_BUTTON_LEFT) return false
         val inner = inner()
 
         if (selectedUuid != null) {

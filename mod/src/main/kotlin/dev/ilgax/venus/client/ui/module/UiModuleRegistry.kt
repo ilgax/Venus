@@ -5,7 +5,7 @@ import dev.ilgax.venus.client.ui.profile.UiLayoutMode
 import dev.ilgax.venus.client.ui.profile.UiModuleInstance
 import dev.ilgax.venus.client.ui.profile.UiModuleType
 import net.minecraft.client.gui.Font
-import net.minecraft.client.gui.GuiGraphics
+import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.gui.components.AbstractWidget
 
 interface UiModule {
@@ -14,7 +14,7 @@ interface UiModule {
     fun layout(bounds: Bounds)
 
     fun render(
-        graphics: GuiGraphics,
+        graphics: GuiGraphicsExtractor,
         font: Font,
         mouseX: Int,
         mouseY: Int,

@@ -1,5 +1,6 @@
 package dev.ilgax.venus.client.ui.editor
 
+import com.mojang.blaze3d.platform.InputConstants
 import dev.ilgax.venus.client.ui.ModularVenusScreen
 import dev.ilgax.venus.client.ui.component.HoverSet
 import dev.ilgax.venus.client.ui.component.VenusControls
@@ -24,13 +25,12 @@ import dev.ilgax.venus.client.ui.render.TextRenderUtil
 import dev.ilgax.venus.client.ui.render.VenusDraw
 import dev.ilgax.venus.client.ui.widget.VenusTextField
 import dev.ilgax.venus.keybind.PanelKeybind
-import net.minecraft.client.gui.GuiGraphics
+import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.gui.components.EditBox
 import net.minecraft.client.gui.screens.Screen
 import net.minecraft.client.input.KeyEvent
 import net.minecraft.client.input.MouseButtonEvent
 import net.minecraft.network.chat.Component
-import org.lwjgl.glfw.GLFW
 import kotlin.math.roundToInt
 
 /**
@@ -103,8 +103,8 @@ class UiEditorScreen(
         addRenderableWidget(hexField.editBox())
     }
 
-    override fun render(
-        graphics: GuiGraphics,
+    override fun extractRenderState(
+        graphics: GuiGraphicsExtractor,
         mouseX: Int,
         mouseY: Int,
         partialTick: Float,
@@ -116,7 +116,7 @@ class UiEditorScreen(
         renderPages(graphics, mouseX, mouseY)
         renderCanvas(graphics, mouseX, mouseY)
         renderPanel(graphics, mouseX, mouseY)
-        super.render(graphics, mouseX, mouseY, partialTick)
+        super.extractRenderState(graphics, mouseX, mouseY, partialTick)
     }
 
     // ------------------------------------------------------------------
@@ -124,7 +124,7 @@ class UiEditorScreen(
     // ------------------------------------------------------------------
 
     private fun renderTopBar(
-        g: GuiGraphics,
+        g: GuiGraphicsExtractor,
         mouseX: Int,
         mouseY: Int,
     ) {
@@ -163,7 +163,7 @@ class UiEditorScreen(
     // ------------------------------------------------------------------
 
     private fun renderPages(
-        g: GuiGraphics,
+        g: GuiGraphicsExtractor,
         mouseX: Int,
         mouseY: Int,
     ) {
@@ -194,7 +194,7 @@ class UiEditorScreen(
     // ------------------------------------------------------------------
 
     private fun renderCanvas(
-        g: GuiGraphics,
+        g: GuiGraphicsExtractor,
         mouseX: Int,
         mouseY: Int,
     ) {
@@ -254,7 +254,7 @@ class UiEditorScreen(
     // ------------------------------------------------------------------
 
     private fun renderPanel(
-        g: GuiGraphics,
+        g: GuiGraphicsExtractor,
         mouseX: Int,
         mouseY: Int,
     ) {
@@ -297,7 +297,7 @@ class UiEditorScreen(
     }
 
     private fun renderEditTab(
-        g: GuiGraphics,
+        g: GuiGraphicsExtractor,
         area: Bounds,
         mouseX: Int,
         mouseY: Int,
@@ -366,7 +366,7 @@ class UiEditorScreen(
     }
 
     private fun renderLookTab(
-        g: GuiGraphics,
+        g: GuiGraphicsExtractor,
         area: Bounds,
         mouseX: Int,
         mouseY: Int,
@@ -446,7 +446,7 @@ class UiEditorScreen(
     }
 
     private fun renderProfileTab(
-        g: GuiGraphics,
+        g: GuiGraphicsExtractor,
         area: Bounds,
         mouseX: Int,
         mouseY: Int,
@@ -458,14 +458,14 @@ class UiEditorScreen(
         y =
             stepper(g, "profile", profiles[index].name, area, y, mouseX, mouseY) { d ->
                 val next = profiles[(index + d + profiles.size) % profiles.size]
-                minecraft.setScreen(UiEditorScreen(services, next, serverAddress))
+                minecraft.gui.setScreen(UiEditorScreen(services, next, serverAddress))
             }
         y =
             rowButton(g, "duplicate", "Save as a copy", area, y, mouseX, mouseY) {
                 persist("Could not duplicate profile") {
                     val copy = services.profiles.editableCopy(session.draft)
                     services.profiles.saveProfile(copy)
-                    minecraft.setScreen(UiEditorScreen(services, copy, serverAddress))
+                    minecraft.gui.setScreen(UiEditorScreen(services, copy, serverAddress))
                 }
             }
         y =
@@ -504,7 +504,7 @@ class UiEditorScreen(
         y =
             rowButton(g, "import", "Paste profile code", area, y, mouseX, mouseY) {
                 runCatching { services.profiles.importAsCopy(minecraft.keyboardHandler.clipboard) }
-                    .onSuccess { minecraft.setScreen(UiEditorScreen(services, it, serverAddress)) }
+                    .onSuccess { minecraft.gui.setScreen(UiEditorScreen(services, it, serverAddress)) }
                     .onFailure { status = it.message ?: "That isn't a valid profile code" }
             }
         y += 6
@@ -516,7 +516,7 @@ class UiEditorScreen(
             } else {
                 persist("Could not delete profile") {
                     services.profiles.delete(session.draft.id)
-                    minecraft.setScreen(UiEditorScreen(services, services.profiles.resolve(serverAddress), serverAddress))
+                    minecraft.gui.setScreen(UiEditorScreen(services, services.profiles.resolve(serverAddress), serverAddress))
                 }
             }
         }
@@ -527,7 +527,7 @@ class UiEditorScreen(
     // ------------------------------------------------------------------
 
     private fun header(
-        g: GuiGraphics,
+        g: GuiGraphicsExtractor,
         title: String,
         x: Int,
         y: Int,
@@ -537,7 +537,7 @@ class UiEditorScreen(
     }
 
     private fun label(
-        g: GuiGraphics,
+        g: GuiGraphicsExtractor,
         text: String,
         x: Int,
         y: Int,
@@ -547,7 +547,7 @@ class UiEditorScreen(
     }
 
     private fun button(
-        g: GuiGraphics,
+        g: GuiGraphicsExtractor,
         key: String,
         label: String,
         bounds: Bounds,
@@ -564,7 +564,7 @@ class UiEditorScreen(
     }
 
     private fun rowButton(
-        g: GuiGraphics,
+        g: GuiGraphicsExtractor,
         key: String,
         label: String,
         area: Bounds,
@@ -579,7 +579,7 @@ class UiEditorScreen(
 
     /** "‹ value ›" row: arrows step through choices or nudge a number. */
     private fun stepper(
-        g: GuiGraphics,
+        g: GuiGraphicsExtractor,
         key: String,
         value: String,
         area: Bounds,
@@ -599,7 +599,7 @@ class UiEditorScreen(
     }
 
     private fun choice(
-        g: GuiGraphics,
+        g: GuiGraphicsExtractor,
         key: String,
         options: List<String>,
         selected: Int,
@@ -616,7 +616,7 @@ class UiEditorScreen(
     }
 
     private fun swatches(
-        g: GuiGraphics,
+        g: GuiGraphicsExtractor,
         colors: List<Int>,
         current: Int,
         area: Bounds,
@@ -644,7 +644,7 @@ class UiEditorScreen(
 
     /** Name box plus a Rename button for the selected card or page. */
     private fun nameRow(
-        g: GuiGraphics,
+        g: GuiGraphicsExtractor,
         area: Bounds,
         y: Int,
         mouseX: Int,
@@ -667,7 +667,7 @@ class UiEditorScreen(
         event: MouseButtonEvent,
         doubleClick: Boolean,
     ): Boolean {
-        if (event.button() != GLFW.GLFW_MOUSE_BUTTON_LEFT) return super.mouseClicked(event, doubleClick)
+        if (event.button() != InputConstants.MOUSE_BUTTON_LEFT) return super.mouseClicked(event, doubleClick)
         val x = event.x().toInt()
         val y = event.y().toInt()
         tabSegments.forEachIndexed { i, b ->
@@ -756,40 +756,41 @@ class UiEditorScreen(
 
     override fun keyPressed(event: KeyEvent): Boolean {
         if (PanelKeybind.matchesRecovery(event)) {
-            minecraft.setScreen(ModularVenusScreen(services, FactoryUiProfile.profile, safeMode = true))
+            minecraft.gui.setScreen(ModularVenusScreen(services, FactoryUiProfile.profile, safeMode = true))
             return true
         }
         if (focused is EditBox) {
-            if (event.key() == GLFW.GLFW_KEY_ENTER || event.key() == GLFW.GLFW_KEY_ESCAPE) {
+            if (event.key() == InputConstants.KEY_RETURN || event.key() == InputConstants.KEY_ESCAPE) {
                 focused = null
                 return true
             }
             return super.keyPressed(event)
         }
-        if (event.key() == GLFW.GLFW_KEY_ESCAPE) {
+        if (event.key() == InputConstants.KEY_ESCAPE) {
             cancel()
             return true
         }
-        if (event.modifiers() and GLFW.GLFW_MOD_CONTROL != 0) {
-            if (event.key() == GLFW.GLFW_KEY_Z) return session.undo()
-            if (event.key() == GLFW.GLFW_KEY_Y) return session.redo()
-            if (event.key() == GLFW.GLFW_KEY_S) return true.also { save() }
+        if (event.modifiers() and InputConstants.MOD_CONTROL != 0) {
+            // Shortcuts follow the keyboard layout (SDL keycode), like vanilla's copy/paste.
+            if (event.shortcutKey() == InputConstants.KEYCODE_Z) return session.undo()
+            if (event.shortcutKey() == InputConstants.KEYCODE_Y) return session.redo()
+            if (event.shortcutKey() == 's'.code) return true.also { save() }
         }
         val moduleId = selectedModuleId
         if (moduleId != null) {
-            if (event.key() == GLFW.GLFW_KEY_DELETE || event.key() == GLFW.GLFW_KEY_BACKSPACE) {
+            if (event.key() == InputConstants.KEY_DELETE || event.key() == InputConstants.KEY_BACKSPACE) {
                 return session.deleteModule(moduleId).also {
                     selectedModuleId = null
                     syncFields()
                 }
             }
             val placement = currentPlacements().first { it.moduleId == moduleId }
-            val resize = event.modifiers() and GLFW.GLFW_MOD_SHIFT != 0
+            val resize = event.modifiers() and InputConstants.MOD_SHIFT != 0
             return when (event.key()) {
-                GLFW.GLFW_KEY_LEFT -> nudge(moduleId, placement, -1, 0, resize)
-                GLFW.GLFW_KEY_RIGHT -> nudge(moduleId, placement, 1, 0, resize)
-                GLFW.GLFW_KEY_UP -> nudge(moduleId, placement, 0, -1, resize)
-                GLFW.GLFW_KEY_DOWN -> nudge(moduleId, placement, 0, 1, resize)
+                InputConstants.KEY_LEFT -> nudge(moduleId, placement, -1, 0, resize)
+                InputConstants.KEY_RIGHT -> nudge(moduleId, placement, 1, 0, resize)
+                InputConstants.KEY_UP -> nudge(moduleId, placement, 0, -1, resize)
+                InputConstants.KEY_DOWN -> nudge(moduleId, placement, 0, 1, resize)
                 else -> super.keyPressed(event)
             }
         }
@@ -816,7 +817,7 @@ class UiEditorScreen(
     private fun save() {
         session.renameProfile(profileName.value)
         persist("Could not save profile") {
-            minecraft.setScreen(ModularVenusScreen(services, session.apply()))
+            minecraft.gui.setScreen(ModularVenusScreen(services, session.apply()))
         }
     }
 
@@ -829,7 +830,7 @@ class UiEditorScreen(
     }
 
     private fun cancel() {
-        minecraft.setScreen(ModularVenusScreen(services, session.original))
+        minecraft.gui.setScreen(ModularVenusScreen(services, session.original))
     }
 
     private fun selectPage(pageId: String) {

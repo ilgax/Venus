@@ -2,7 +2,7 @@ package dev.ilgax.venus.client.ui.render
 
 import dev.ilgax.venus.client.ui.core.Motion
 import dev.ilgax.venus.client.ui.core.VenusTheme
-import net.minecraft.client.gui.GuiGraphics
+import net.minecraft.client.gui.GuiGraphicsExtractor
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.roundToInt
@@ -192,7 +192,7 @@ object VenusIcons {
     fun has(name: String): Boolean = name in glyphs
 
     fun draw(
-        g: GuiGraphics,
+        g: GuiGraphicsExtractor,
         name: String,
         x: Int,
         y: Int,
@@ -213,7 +213,7 @@ object VenusIcons {
      * satellite that slowly circles it. [size] is the planet diameter.
      */
     fun logo(
-        g: GuiGraphics,
+        g: GuiGraphicsExtractor,
         cx: Int,
         cy: Int,
         radius: Int = 6,
@@ -255,7 +255,7 @@ object VenusIcons {
     }
 
     private fun drawRing(
-        g: GuiGraphics,
+        g: GuiGraphicsExtractor,
         cx: Int,
         cy: Int,
         a: Float,

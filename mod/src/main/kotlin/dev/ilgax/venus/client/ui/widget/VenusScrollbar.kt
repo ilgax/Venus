@@ -1,11 +1,11 @@
 package dev.ilgax.venus.client.ui.widget
 
+import com.mojang.blaze3d.platform.InputConstants
 import dev.ilgax.venus.client.ui.core.Bounds
 import dev.ilgax.venus.client.ui.core.VenusDimensions
 import dev.ilgax.venus.client.ui.core.VenusTheme
 import dev.ilgax.venus.client.ui.render.VenusDraw
 import net.minecraft.client.input.MouseButtonEvent
-import org.lwjgl.glfw.GLFW
 
 /**
  * Scrollbar metrics and drag math — pure, unit-testable.
@@ -83,7 +83,7 @@ class VenusScrollbar(
             .Animation(VenusDimensions.ANIM_HOVER_MS)
 
     override fun drawVenus(
-        g: net.minecraft.client.gui.GuiGraphics,
+        g: net.minecraft.client.gui.GuiGraphicsExtractor,
         mouseX: Int,
         mouseY: Int,
         partialTick: Float,
@@ -117,7 +117,7 @@ class VenusScrollbar(
         mouseButtonEvent: MouseButtonEvent,
         doubleClick: Boolean,
     ): Boolean {
-        if (!visible || mouseButtonEvent.button() != GLFW.GLFW_MOUSE_BUTTON_LEFT) return false
+        if (!visible || mouseButtonEvent.button() != InputConstants.MOUSE_BUTTON_LEFT) return false
         val mouseX = mouseButtonEvent.x().toInt()
         val mouseY = mouseButtonEvent.y().toInt()
         val metrics = ScrollbarMath.metrics(bounds, totalItems(), visibleItems()) ?: return false
@@ -136,13 +136,13 @@ class VenusScrollbar(
         dragX: Double,
         dragY: Double,
     ): Boolean {
-        if (!dragging || mouseButtonEvent.button() != GLFW.GLFW_MOUSE_BUTTON_LEFT) return false
+        if (!dragging || mouseButtonEvent.button() != InputConstants.MOUSE_BUTTON_LEFT) return false
         setFromMouse(mouseButtonEvent.y())
         return true
     }
 
     override fun mouseReleased(mouseButtonEvent: MouseButtonEvent): Boolean {
-        if (dragging && mouseButtonEvent.button() == GLFW.GLFW_MOUSE_BUTTON_LEFT) {
+        if (dragging && mouseButtonEvent.button() == InputConstants.MOUSE_BUTTON_LEFT) {
             dragging = false
             return true
         }

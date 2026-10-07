@@ -10,7 +10,7 @@ import dev.ilgax.venus.client.ui.core.VenusTheme
 import dev.ilgax.venus.client.ui.render.TextRenderUtil
 import dev.ilgax.venus.client.ui.render.VenusDraw
 import net.minecraft.client.gui.Font
-import net.minecraft.client.gui.GuiGraphics
+import net.minecraft.client.gui.GuiGraphicsExtractor
 
 /**
  * Modal dialog. Only one modal receives input at a time — the screen routes
@@ -45,7 +45,7 @@ class VenusModal(
     }
 
     fun render(
-        g: GuiGraphics,
+        g: GuiGraphicsExtractor,
         font: Font,
         mouseX: Int = -1,
         mouseY: Int = -1,
@@ -126,7 +126,7 @@ class VenusModal(
     }
 
     private fun renderWrapped(
-        g: GuiGraphics,
+        g: GuiGraphicsExtractor,
         font: Font,
         text: String,
         bounds: Bounds,

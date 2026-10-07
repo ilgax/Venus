@@ -1,7 +1,7 @@
 package dev.ilgax.venus.client.ui.widget
 
 import dev.ilgax.venus.client.ui.core.Bounds
-import net.minecraft.client.gui.GuiGraphics
+import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.gui.components.AbstractWidget
 import net.minecraft.client.gui.narration.NarrationElementOutput
 import net.minecraft.network.chat.Component
@@ -52,16 +52,16 @@ abstract class VenusWidget(
      * Call this from pages/components instead of the protected renderWidget.
      */
     fun renderVenus(
-        g: GuiGraphics,
+        g: GuiGraphicsExtractor,
         mouseX: Int,
         mouseY: Int,
         partialTick: Float,
     ) {
-        renderWidget(g, mouseX, mouseY, partialTick)
+        extractWidgetRenderState(g, mouseX, mouseY, partialTick)
     }
 
-    override fun renderWidget(
-        g: GuiGraphics,
+    override fun extractWidgetRenderState(
+        g: GuiGraphicsExtractor,
         mouseX: Int,
         mouseY: Int,
         partialTick: Float,
@@ -81,7 +81,7 @@ abstract class VenusWidget(
     }
 
     protected abstract fun drawVenus(
-        g: GuiGraphics,
+        g: GuiGraphicsExtractor,
         mouseX: Int,
         mouseY: Int,
         partialTick: Float,

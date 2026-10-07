@@ -10,7 +10,8 @@ import io.mockk.unmockkStatic
 import net.minecraft.SharedConstants
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.Font
-import net.minecraft.client.gui.GuiGraphics
+import net.minecraft.client.gui.Gui
+import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.input.KeyEvent
 import net.minecraft.client.input.MouseButtonEvent
 import net.minecraft.server.Bootstrap
@@ -38,13 +39,17 @@ object UiTestSupport {
         return font
     }
 
-    fun graphics(): GuiGraphics = mockk(relaxed = true)
+    fun graphics(): GuiGraphicsExtractor = mockk(relaxed = true)
 
     fun minecraft(font: Font): Minecraft {
         val minecraft = mockk<Minecraft>(relaxed = true)
         Minecraft::class.java.getDeclaredField("font").apply {
             isAccessible = true
             set(minecraft, font)
+        }
+        Minecraft::class.java.getDeclaredField("gui").apply {
+            isAccessible = true
+            set(minecraft, mockk<Gui>(relaxed = true))
         }
         return minecraft
     }
@@ -72,7 +77,7 @@ object UiTestSupport {
 
 abstract class UiTestFixture {
     protected lateinit var font: Font
-    protected lateinit var graphics: GuiGraphics
+    protected lateinit var graphics: GuiGraphicsExtractor
     protected lateinit var minecraft: Minecraft
     protected val copiedText = mutableListOf<String>()
 
