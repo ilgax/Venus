@@ -17,6 +17,7 @@ import dev.ilgax.venus.client.ui.core.VenusTheme
 import dev.ilgax.venus.client.ui.render.ScissorStack
 import dev.ilgax.venus.client.ui.render.VenusDraw
 import dev.ilgax.venus.client.ui.render.VenusIcons
+import dev.ilgax.venus.client.ui.render.gpu.GpuShapes
 import net.minecraft.client.gui.Font
 import net.minecraft.client.gui.GuiGraphicsExtractor
 
@@ -39,6 +40,8 @@ class SettingsOverviewPage(
         val options: List<String>,
         val selected: (EffectsConfig) -> Int,
         val apply: (EffectsConfig, Int) -> EffectsConfig,
+        /** Why the switch has no effect right now (shown greyed out), or null when it applies. */
+        val inactiveReason: () -> String? = { null },
     ) {
         val thumb = Smooth(speed = 20f)
         var segments: List<Bounds> = emptyList()
@@ -53,6 +56,7 @@ class SettingsOverviewPage(
                 },
                 { it.corners.ordinal },
                 { c, i -> c.copy(corners = CornerQuality.entries[i]) },
+                { if (GpuShapes.available()) "GPU shapes draw every corner smooth" else null },
             ),
             Switch("Smooth graphs", OFF_ON, { if (it.smoothGraphs) 1 else 0 }, { c, i -> c.copy(smoothGraphs = i == 1) }),
             Switch(
@@ -270,8 +274,10 @@ class SettingsOverviewPage(
 
         var y = advancedBounds.bottom + 8
         val controlW = minOf(SWITCH_WIDTH, effectsCard.width / 2)
+        var tooltip: Pair<String, Bounds>? = null
         switches.forEach { switch ->
             val row = Bounds(effectsCard.x + 14, y, effectsCard.width - 28, 20)
+            val inactive = switch.inactiveReason()
             VenusDraw.textTruncated(
                 g,
                 font,
@@ -279,22 +285,32 @@ class SettingsOverviewPage(
                 row.x,
                 row.centerY - font.lineHeight / 2 + 1,
                 row.width - controlW - 8,
-                VenusTheme.TEXT,
+                if (inactive == null) VenusTheme.TEXT else VenusTheme.TEXT_DISABLED,
             )
-            switch.segments =
+            val control = Bounds(row.right - controlW, row.y, controlW, row.height)
+            val segments =
                 VenusControls.segmented(
                     g,
                     font,
-                    Bounds(row.right - controlW, row.y, controlW, row.height),
+                    control,
                     switch.options,
                     switch.selected(config),
                     switch.thumb,
                     hovers,
-                    mouseX,
-                    mouseY,
+                    if (inactive == null) mouseX else -1,
+                    if (inactive == null) mouseY else -1,
                 )
+            if (inactive == null) {
+                switch.segments = segments
+            } else {
+                // Greyed out: veil the control in the card colour and stop it taking clicks.
+                switch.segments = emptyList()
+                VenusDraw.roundRect(g, control, VenusDraw.withAlpha(VenusTheme.SURFACE, 0.6f))
+                if (row.contains(mouseX, mouseY)) tooltip = inactive to row
+            }
             y += row.height + 6
         }
+        tooltip?.let { (text, row) -> VenusDraw.tooltip(g, font, text, row.x, row.bottom + 4) }
     }
 
     override fun mouseClicked(
