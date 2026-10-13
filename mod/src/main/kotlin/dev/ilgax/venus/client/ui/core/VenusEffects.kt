@@ -55,6 +55,8 @@ data class EffectsConfig(
     val shadows: ShadowLevel = ShadowLevel.FULL,
     /** Ambient glows and color washes. */
     val glow: Boolean = true,
+    /** Rounded shapes and shadows drawn by a GPU shader: one quad each, smooth at any scale. */
+    val gpuShapes: Boolean = true,
 ) {
     /** The preset these switches match, or null when they've been customized. */
     val preset: EffectsLevel? get() = EffectsLevel.entries.firstOrNull { of(it) == this }
@@ -106,6 +108,7 @@ internal object VenusEffects {
     val smoothGraphs: Boolean get() = config.smoothGraphs
     val shadowLayers: Int get() = config.shadows.layers
     val glow: Boolean get() = config.glow
+    val gpuShapes: Boolean get() = config.gpuShapes
 
     fun ensureLoaded() {
         if (loaded) return

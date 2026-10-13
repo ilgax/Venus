@@ -62,6 +62,7 @@ class SettingsOverviewPage(
                 { c, i -> c.copy(shadows = ShadowLevel.entries[i]) },
             ),
             Switch("Glows", OFF_ON, { if (it.glow) 1 else 0 }, { c, i -> c.copy(glow = i == 1) }),
+            Switch("GPU shapes", OFF_ON, { if (it.gpuShapes) 1 else 0 }, { c, i -> c.copy(gpuShapes = i == 1) }),
         )
 
     private var viewport = Bounds(0, 0, 0, 0)
@@ -345,7 +346,7 @@ class SettingsOverviewPage(
         val OFF_ON = listOf("Off", "On")
         const val CARD_HEIGHT = 200
         const val EFFECTS_HEIGHT = 92
-        const val EFFECTS_OPEN_HEIGHT = 92 + 4 * 26 + 4
+        const val EFFECTS_OPEN_HEIGHT = 92 + 5 * 26 + 4
         const val EFFECTS_MIN_WIDTH = 240
         const val SWITCH_WIDTH = 150
         const val SCROLL_STEP = 20

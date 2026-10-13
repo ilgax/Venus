@@ -6,6 +6,7 @@ import dev.ilgax.venus.client.ui.core.VenusEffects
 import dev.ilgax.venus.client.ui.core.VenusSpacing
 import dev.ilgax.venus.client.ui.core.VenusTheme
 import dev.ilgax.venus.client.ui.core.lerp
+import dev.ilgax.venus.client.ui.render.gpu.GpuShapes
 import net.minecraft.client.gui.Font
 import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.network.chat.Component
@@ -130,6 +131,10 @@ object VenusDraw {
             g.fill(x, y, x + width, y + height, color)
             return
         }
+        if (GpuShapes.available()) {
+            GpuShapes.rect(g, x.toFloat(), y.toFloat(), width.toFloat(), height.toFloat(), r.toFloat(), color)
+            return
+        }
         val s = VenusDraw.pixelScale()
         if (s > 1) {
             inScreenPixels(g, s) {
@@ -193,6 +198,10 @@ object VenusDraw {
         val (x, y, width, height) = bounds
         if (width <= 0 || height <= 0) return
         val r = effectiveRadius(width, height, radius)
+        if (r > 0 && GpuShapes.available()) {
+            GpuShapes.rect(g, x.toFloat(), y.toFloat(), width.toFloat(), height.toFloat(), r.toFloat(), top, bottom)
+            return
+        }
         val s = VenusDraw.pixelScale()
         if (s > 1 && r > 0) {
             inScreenPixels(g, s) {
@@ -258,6 +267,10 @@ object VenusDraw {
         val r = effectiveRadius(width, height, radius)
         if (r == 0) {
             g.outline(x, y, width, height, color)
+            return
+        }
+        if (GpuShapes.available()) {
+            GpuShapes.rect(g, x.toFloat(), y.toFloat(), width.toFloat(), height.toFloat(), r.toFloat(), 0, border = color, borderWidth = 1f)
             return
         }
         val s = VenusDraw.pixelScale()
@@ -343,6 +356,13 @@ object VenusDraw {
         border: Int = VenusTheme.BORDER,
         radius: Int = VenusTheme.RADIUS,
     ) {
+        if (GpuShapes.available() && bounds.width > 1 && bounds.height > 1) {
+            // Fill and border in one quad.
+            val (x, y, width, height) = bounds
+            val r = effectiveRadius(width, height, radius).toFloat()
+            GpuShapes.rect(g, x.toFloat(), y.toFloat(), width.toFloat(), height.toFloat(), r, fill, border = border, borderWidth = 1f)
+            return
+        }
         roundRect(g, bounds, fill, radius)
         roundOutline(g, bounds, border, radius)
     }
@@ -390,6 +410,20 @@ object VenusDraw {
         // the draw calls (each fill is a GUI element, and they add up fast).
         val layers = VenusEffects.shadowLayers.coerceAtMost(spread)
         if (layers <= 0) return
+        if (GpuShapes.available()) {
+            // One quad with a smooth falloff; peak strength matches the stacked layers.
+            GpuShapes.shadow(
+                g,
+                bounds.x.toFloat(),
+                (bounds.y + offsetY).toFloat(),
+                bounds.width.toFloat(),
+                bounds.height.toFloat(),
+                radius.toFloat(),
+                withAlpha(color, strength * 0.55f),
+                spread.toFloat(),
+            )
+            return
+        }
         val alpha = (strength * 0.55f / layers).coerceIn(0f, 1f)
         for (k in layers downTo 1) {
             val grow = spread * k / layers
@@ -428,6 +462,11 @@ object VenusDraw {
     ) {
         if (radius <= 0) return
         val size = radius * 2
+        if (GpuShapes.available()) {
+            val d = size.toFloat()
+            GpuShapes.rect(g, (cx - radius).toFloat(), (cy - radius).toFloat(), d, d, radius.toFloat(), top, bottom)
+            return
+        }
         for (row in 0 until size) {
             val fromEdge = if (row < radius) row else size - row - 1
             val inset = cornerInset(radius, fromEdge)
