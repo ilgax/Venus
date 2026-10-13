@@ -122,7 +122,16 @@ class ModularVenusScreen(
         VenusEffects.ensureLoaded()
         Motion.configure(profile.behavior.animationsEnabled, profile.theme.animationScale)
         compact = isCompact(width, height)
-        geometry = UiLayoutEngine.shell(width, height, profile.shell, profile.theme, compact)
+        geometry =
+            UiLayoutEngine.shell(
+                width,
+                height,
+                profile.shell,
+                profile.theme,
+                compact,
+                chromeWidth = (if (safeMode) RESET_OFFSET else CLOSE_OFFSET) + 6,
+                chromeHeight = CHROME_SIZE + 12,
+            )
         if (modules.isEmpty()) buildModules()
         modules.values.flatMap(UiModule::children).forEach(::addRenderableWidget)
         layoutActiveModules()
@@ -360,6 +369,7 @@ class ModularVenusScreen(
         VenusDraw.roundOutline(graphics, window, VenusTheme.BORDER, radius)
         renderTopBar(graphics, panelX, panelY)
         renderNavigation(graphics, panelX, panelY)
+        renderChrome(graphics, panelX, panelY)
 
         val content = geometry.content
         graphics.enableScissor(content.x, content.y, content.right, content.bottom)
@@ -469,6 +479,14 @@ class ModularVenusScreen(
             }
             VenusDraw.fadedSeparator(graphics, bar.x + 8, bar.bottom - 1, bar.width - 16, VenusTheme.BORDER_BRIGHT)
         }
+    }
+
+    /** The window's own buttons; drawn after the navigation, which hosts them when the top bar is hidden. */
+    private fun renderChrome(
+        graphics: GuiGraphicsExtractor,
+        mouseX: Int,
+        mouseY: Int,
+    ) {
         if (safeMode) renderChromeButton(graphics, "reset", resetBounds(), "Use Default", null, mouseX, mouseY)
         renderChromeButton(graphics, "close", closeBounds(), null, "close", mouseX, mouseY, danger = true)
     }
@@ -639,7 +657,7 @@ class ModularVenusScreen(
         itemCount: Int,
     ) {
         // Session status: a green dot while authenticated, red otherwise.
-        val itemsBottom = nav.y + NAV_TOP + itemCount * NAV_STEP
+        val itemsBottom = nav.y + geometry.navigationLead + NAV_TOP + itemCount * NAV_STEP
         val cy = nav.bottom - 14
         if (cy - 6 < itemsBottom) return
         val active = SessionState.sessionActive
@@ -660,7 +678,8 @@ class ModularVenusScreen(
     private fun navigationItemBounds(index: Int): Bounds {
         val pages = visiblePages()
         return if (profile.shell.navigationPlacement.isVertical()) {
-            Bounds(geometry.navigation.x + 8, geometry.navigation.y + NAV_TOP + index * NAV_STEP, geometry.navigation.width - 16, 24)
+            val top = geometry.navigation.y + geometry.navigationLead + NAV_TOP
+            Bounds(geometry.navigation.x + 8, top + index * NAV_STEP, geometry.navigation.width - 16, 24)
         } else {
             val inner = geometry.navigation.inset(8, 0)
             val itemWidth = inner.width / pages.size.coerceAtLeast(1)
@@ -668,11 +687,11 @@ class ModularVenusScreen(
         }
     }
 
-    private fun chromeButtonY(): Int = geometry.window.y + (geometry.topBar.height.coerceAtLeast(CHROME_SIZE + 12) - CHROME_SIZE) / 2
+    private fun chromeButtonY(): Int = geometry.chrome.y + (geometry.chrome.height - CHROME_SIZE) / 2
 
-    private fun resetBounds(): Bounds = Bounds(geometry.window.right - 120, chromeButtonY(), 78, CHROME_SIZE)
+    private fun resetBounds(): Bounds = Bounds(geometry.chrome.right - RESET_OFFSET, chromeButtonY(), 78, CHROME_SIZE)
 
-    private fun closeBounds(): Bounds = Bounds(geometry.window.right - 34, chromeButtonY(), CHROME_SIZE, CHROME_SIZE)
+    private fun closeBounds(): Bounds = Bounds(geometry.chrome.right - CLOSE_OFFSET, chromeButtonY(), CHROME_SIZE, CHROME_SIZE)
 
     // ------------------------------------------------------------------
     // Input
@@ -999,6 +1018,10 @@ class ModularVenusScreen(
 
         // Odd, so the 9px icons sit exactly centered (an even size leaves them half a pixel off).
         const val CHROME_SIZE = 21
+
+        /** How far the close and Use Default buttons start from the window's right edge. */
+        const val CLOSE_OFFSET = 34
+        const val RESET_OFFSET = 120
         const val HISTORY_MAX_WIDTH = 560
         const val MIN_FITTED_ROW = 8
         const val HISTORY_MAX_HEIGHT = 280
