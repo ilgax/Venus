@@ -1,6 +1,7 @@
 package dev.ilgax.venus.client.ui.render.gpu
 
 import com.mojang.blaze3d.systems.RenderSystem
+import com.mojang.renderpearl.api.pipeline.RenderPipeline
 import dev.ilgax.venus.client.ui.core.UiRuntime
 import dev.ilgax.venus.client.ui.core.VenusEffects
 import net.fabricmc.fabric.api.resource.v1.ResourceLoader
@@ -28,33 +29,96 @@ object GpuShapes {
     @Volatile
     private var registered = false
 
-    @Volatile
-    private var failed = false
+    /**
+     * Whether one optional pipeline is usable. A hit is a map lookup; a miss makes Minecraft try to
+     * build the pipeline on the spot, so a failure is remembered until the next resource reload
+     * instead of being retried every frame.
+     */
+    private class Gate(
+        private val what: String,
+        private val pipeline: () -> RenderPipeline,
+    ) {
+        @Volatile
+        var failed = false
+
+        fun ready(): Boolean {
+            if (!registered || failed) return false
+            val ready = runCatching { RenderSystem.getCompiledPipelineNullable(pipeline()) != null }.getOrDefault(false)
+            if (!ready) {
+                failed = true
+                LOGGER.warn("Venus GPU {} are unavailable; drawing them with fills instead", what)
+            }
+            return ready
+        }
+    }
+
+    private val shapes = Gate("shapes") { ShapePipeline.PIPELINE }
+    private val graphs = Gate("graphs") { GraphPipeline.PIPELINE }
 
     /** Called once from client init, before the first resource load compiles pipelines. */
     fun register() {
         if (registered) return
         RenderPipelines.registerOptional(ShapePipeline.PIPELINE)
+        RenderPipelines.registerOptional(GraphPipeline.PIPELINE)
         ResourceLoader.get(PackType.CLIENT_RESOURCES).registerReloadListener(
             Identifier.fromNamespaceAndPath("venus", "gpu_shapes"),
-            ResourceManagerReloadListener { failed = false },
+            ResourceManagerReloadListener {
+                shapes.failed = false
+                graphs.failed = false
+            },
         )
         registered = true
     }
 
     /** True when shapes should go through the GPU path this frame. */
-    fun available(): Boolean = VenusEffects.gpuShapes && pipelineReady()
+    fun available(): Boolean = VenusEffects.gpuShapes && shapes.ready()
 
-    private fun pipelineReady(): Boolean {
-        if (!registered || failed) return false
-        // A hit is a map lookup. A miss makes Minecraft try to build the pipeline on the spot,
-        // so remember the failure instead of retrying every frame.
-        val ready = runCatching { RenderSystem.getCompiledPipelineNullable(ShapePipeline.PIPELINE) != null }.getOrDefault(false)
-        if (!ready) {
-            failed = true
-            LOGGER.warn("Venus GPU shapes are unavailable; drawing shapes with fills instead")
+    /** True when graphs should go through the GPU path this frame. */
+    fun graphsAvailable(): Boolean = VenusEffects.gpuShapes && graphs.ready()
+
+    /**
+     * Area graph through the points ([xs], [ys]) (GUI units, xs increasing): a smoothstep curve
+     * between neighbouring points, an anti-aliased line [lineWidth] thick along it, and an area
+     * below it fading from [areaStrength] at [chartTop] to nothing at [floorY]. [colorAt] gives the
+     * line colour at a point index; the area uses the same colour.
+     */
+    fun graph(
+        g: GuiGraphicsExtractor,
+        xs: FloatArray,
+        ys: FloatArray,
+        chartTop: Int,
+        floorY: Int,
+        colorAt: (Int) -> Int,
+        lineWidth: Float = 1.2f,
+        areaStrength: Float = 0.26f,
+    ) {
+        if (xs.size < 2 || xs.size != ys.size || floorY <= chartTop) return
+        val pose = Matrix3x2f(UiRuntime.pose(g))
+        val scissor = g.scissorStack.peek()
+        val half = (lineWidth / 2f).coerceIn(0f, ShapeRenderState.MAX_BORDER_WIDTH)
+        val height = floorY - chartTop
+        for (i in 0 until xs.size - 1) {
+            val x0 = xs[i]
+            val x1 = xs[i + 1]
+            if (x1 <= x0) continue
+            g.guiRenderState.addGuiElement(
+                GraphSegmentRenderState(
+                    pose = pose,
+                    x0 = x0,
+                    x1 = x1,
+                    top = minOf(ys[i], ys[i + 1]) - half - EDGE_MARGIN,
+                    y0 = ys[i],
+                    y1 = ys[i + 1],
+                    colorStart = colorAt(i),
+                    colorEnd = colorAt(i + 1),
+                    floorY = floorY,
+                    chartHeight = height,
+                    halfThickness = half,
+                    areaStrength = areaStrength,
+                    scissor = scissor,
+                ),
+            )
         }
-        return ready
     }
 
     /**

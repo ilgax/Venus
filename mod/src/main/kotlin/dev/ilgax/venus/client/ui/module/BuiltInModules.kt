@@ -16,6 +16,7 @@ import dev.ilgax.venus.client.ui.profile.UiModuleInstance
 import dev.ilgax.venus.client.ui.render.ScissorStack
 import dev.ilgax.venus.client.ui.render.VenusDraw
 import dev.ilgax.venus.client.ui.render.VenusIcons
+import dev.ilgax.venus.client.ui.render.gpu.GpuShapes
 import dev.ilgax.venus.protocol.StatsPacket
 import dev.ilgax.venus.state.SessionState
 import net.minecraft.client.gui.Font
@@ -336,6 +337,20 @@ class StatGraphModule(
         // Draw in screen pixels so the line is a smooth curve rather than GUI-pixel stairs.
         val s = if (VenusEffects.smoothGraphs) UiRuntime.guiScale() else 1
         ScissorStack.with(graphics, Bounds(chart.x, chart.y - 2, visibleW, chart.height + 4)) {
+            if (GpuShapes.graphsAvailable()) {
+                // One shader quad per sample segment instead of two fills per pixel column.
+                val last = (samples.size - 1).coerceAtLeast(1)
+                val xs = FloatArray(samples.size) { chart.x + chart.width * it / last.toFloat() }
+                val ys = FloatArray(samples.size) { yFor(samples[it]).coerceIn(chart.y.toFloat(), chart.bottom - 1f) }
+                GpuShapes.graph(graphics, xs, ys, chart.y, chart.bottom, {
+                    VenusDraw.blendColor(
+                        accent,
+                        VenusTheme.ACCENT_2,
+                        it / last.toFloat(),
+                    )
+                })
+                return@with
+            }
             VenusDraw.inScreenPixels(graphics, s) {
                 val left = chart.x * s
                 val ceilY = chart.y * s

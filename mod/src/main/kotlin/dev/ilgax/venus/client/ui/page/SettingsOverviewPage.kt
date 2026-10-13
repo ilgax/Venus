@@ -58,7 +58,13 @@ class SettingsOverviewPage(
                 { c, i -> c.copy(corners = CornerQuality.entries[i]) },
                 { if (GpuShapes.available()) "GPU shapes draw every corner smooth" else null },
             ),
-            Switch("Smooth graphs", OFF_ON, { if (it.smoothGraphs) 1 else 0 }, { c, i -> c.copy(smoothGraphs = i == 1) }),
+            Switch(
+                "Smooth graphs",
+                OFF_ON,
+                { if (it.smoothGraphs) 1 else 0 },
+                { c, i -> c.copy(smoothGraphs = i == 1) },
+                { if (GpuShapes.graphsAvailable()) "GPU shapes draw every graph smooth" else null },
+            ),
             Switch(
                 "Shadows",
                 ShadowLevel.entries.map { it.label },
