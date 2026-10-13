@@ -41,7 +41,7 @@ internal class ShapeRenderState(
             floor(quadY0).toInt(),
             (ceil(quadX1) - floor(quadX0)).toInt(),
             (ceil(quadY1) - floor(quadY0)).toInt(),
-        ).transformMaxBounds(pose).let { bounds -> scissor?.intersection(bounds) ?: bounds }
+        ).transformMaxBounds(pose).let { bounds -> if (scissor != null) scissor.intersection(bounds) else bounds }
 
     override fun buildVertices(consumer: VertexConsumer) {
         vertex(consumer, quadX0, quadY0)

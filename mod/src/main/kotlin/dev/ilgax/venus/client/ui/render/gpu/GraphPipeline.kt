@@ -50,7 +50,7 @@ internal class GraphSegmentRenderState(
             floor(top).toInt(),
             (ceil(x1) - floor(x0)).toInt().coerceAtLeast(1),
             (floorY - floor(top).toInt()).coerceAtLeast(1),
-        ).transformMaxBounds(pose).let { bounds -> scissor?.intersection(bounds) ?: bounds }
+        ).transformMaxBounds(pose).let { bounds -> if (scissor != null) scissor.intersection(bounds) else bounds }
 
     override fun buildVertices(consumer: VertexConsumer) {
         vertex(consumer, x0, top, colorStart)

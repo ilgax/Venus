@@ -72,6 +72,33 @@ class GpuShapesTest : UiTestFixture() {
     }
 
     @Test
+    fun `fully clipped pieces have no bounds so Minecraft drops them`() {
+        // An empty clip (e.g. a graph on the first frame of its open animation) must not reach the draw
+        // with a 0x0 scissor: vanilla skips elements whose bounds are null.
+        val empty =
+            net.minecraft.client.gui.navigation.ScreenRectangle
+                .empty()
+        val elsewhere =
+            net.minecraft.client.gui.navigation
+                .ScreenRectangle(500, 500, 10, 10)
+        val pose = org.joml.Matrix3x2f()
+        val shape = { clip: net.minecraft.client.gui.navigation.ScreenRectangle? ->
+            ShapeRenderState(pose, 0f, 0f, 20f, 20f, 10f, 10f, 10f, 10f, 4f, -1, -1, 0, 0f, 0f, 0f, clip)
+        }
+        val segment = { clip: net.minecraft.client.gui.navigation.ScreenRectangle? ->
+            GraphSegmentRenderState(pose, 0f, 20f, 2f, 5f, 8f, -1, -1, 30, 28, 0.6f, 0.26f, clip)
+        }
+        assertEquals(null, shape(empty).bounds())
+        assertEquals(null, shape(elsewhere).bounds())
+        assertEquals(null, segment(empty).bounds())
+        assertEquals(
+            net.minecraft.client.gui.navigation
+                .ScreenRectangle(0, 0, 20, 20),
+            shape(null).bounds(),
+        )
+    }
+
+    @Test
     fun `without a registered pipeline shapes fall back to fills`() {
         // JVM tests never register the pipeline, so even with the setting on nothing touches the GPU.
         assertFalse(GpuShapes.available())
