@@ -4,6 +4,7 @@ import com.mojang.blaze3d.systems.RenderSystem
 import com.mojang.renderpearl.api.pipeline.RenderPipeline
 import dev.ilgax.venus.client.ui.core.UiRuntime
 import dev.ilgax.venus.client.ui.core.VenusEffects
+import dev.ilgax.venus.client.ui.render.ChartMath
 import net.fabricmc.fabric.api.resource.v1.ResourceLoader
 import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.renderer.RenderPipelines
@@ -77,8 +78,8 @@ object GpuShapes {
     fun graphsAvailable(): Boolean = VenusEffects.gpuShapes && graphs.ready()
 
     /**
-     * Area graph through the points ([xs], [ys]) (GUI units, xs increasing): a smoothstep curve
-     * between neighbouring points, an anti-aliased line [lineWidth] thick along it, and an area
+     * Area graph through the points ([xs], [ys]) (GUI units, xs increasing): a monotone cubic
+     * through the points ([ChartMath.tangents]), an anti-aliased line [lineWidth] thick along it, and an area
      * below it fading from [areaStrength] at [chartTop] to nothing at [floorY]. [colorAt] gives the
      * line colour at a point index; the area uses the same colour.
      */
@@ -97,10 +98,12 @@ object GpuShapes {
         val scissor = g.scissorStack.peek()
         val half = (lineWidth / 2f).coerceIn(0f, ShapeRenderState.MAX_BORDER_WIDTH)
         val height = floorY - chartTop
+        val slopes = ChartMath.tangents(xs, ys)
         for (i in 0 until xs.size - 1) {
             val x0 = xs[i]
             val x1 = xs[i + 1]
             if (x1 <= x0) continue
+            // The monotone curve stays between its two samples, so the quad only reaches up to the higher one.
             g.guiRenderState.addGuiElement(
                 GraphSegmentRenderState(
                     pose = pose,
@@ -109,6 +112,8 @@ object GpuShapes {
                     top = minOf(ys[i], ys[i + 1]) - half - EDGE_MARGIN,
                     y0 = ys[i],
                     y1 = ys[i + 1],
+                    m0 = slopes[i] * (x1 - x0),
+                    m1 = slopes[i + 1] * (x1 - x0),
                     colorStart = colorAt(i),
                     colorEnd = colorAt(i + 1),
                     floorY = floorY,

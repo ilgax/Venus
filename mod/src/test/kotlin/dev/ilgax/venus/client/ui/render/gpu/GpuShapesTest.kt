@@ -39,6 +39,13 @@ class GpuShapesTest : UiTestFixture() {
     }
 
     @Test
+    fun `graph slopes fit the short they travel in`() {
+        assertEquals(96, GraphSegmentRenderState.packSlope(3f))
+        assertEquals(-16, GraphSegmentRenderState.packSlope(-0.5f))
+        assertEquals(Short.MAX_VALUE.toInt(), GraphSegmentRenderState.packSlope(5000f))
+    }
+
+    @Test
     fun `strips and middle tile the quad exactly`() {
         val quad = ShapeBands.Rect(9.5f, 19f, 111.5f, 61f)
         val split = ShapeBands.split(quad, 10.5f, 20f, 100f, 40f, inset = 7f)!!
@@ -86,7 +93,7 @@ class GpuShapesTest : UiTestFixture() {
             ShapeRenderState(pose, 0f, 0f, 20f, 20f, 10f, 10f, 10f, 10f, 4f, -1, -1, 0, 0f, 0f, 0f, clip)
         }
         val segment = { clip: net.minecraft.client.gui.navigation.ScreenRectangle? ->
-            GraphSegmentRenderState(pose, 0f, 20f, 2f, 5f, 8f, -1, -1, 30, 28, 0.6f, 0.26f, clip)
+            GraphSegmentRenderState(pose, 0f, 20f, 2f, 5f, 8f, 3f, 3f, -1, -1, 30, 28, 0.6f, 0.26f, clip)
         }
         assertEquals(null, shape(empty).bounds())
         assertEquals(null, shape(elsewhere).bounds())

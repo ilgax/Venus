@@ -13,6 +13,7 @@ layout(location = 1) in vec4 lineColor;
 layout(location = 2) in vec2 ends;
 layout(location = 3) in vec4 chart;
 layout(location = 4) in float areaStrength;
+layout(location = 5) in vec2 slopes;
 
 layout(location = 0) out vec4 fragColor;
 
@@ -22,10 +23,15 @@ void main() {
     float segmentWidth = max(chart.z, 1e-4);
     float halfThickness = chart.w;
 
-    // Smoothstep between the two samples, and its slope, so the line keeps an even thickness on steep parts.
+    // Cubic Hermite between the two samples (ChartMath.hermite), and its slope, so the line keeps an even
+    // thickness on steep parts.
     float u = clamp(localPos.x / segmentWidth, 0.0, 1.0);
-    float curveY = mix(ends.x, ends.y, u * u * (3.0 - 2.0 * u));
-    float slope = (ends.y - ends.x) * 6.0 * u * (1.0 - u) / segmentWidth;
+    float u2 = u * u;
+    float u3 = u2 * u;
+    float curveY = (2.0 * u3 - 3.0 * u2 + 1.0) * ends.x + (u3 - 2.0 * u2 + u) * slopes.x
+        + (3.0 * u2 - 2.0 * u3) * ends.y + (u3 - u2) * slopes.y;
+    float slope = ((6.0 * u2 - 6.0 * u) * (ends.x - ends.y) + (3.0 * u2 - 4.0 * u + 1.0) * slopes.x
+        + (3.0 * u2 - 2.0 * u) * slopes.y) / segmentWidth;
     float dist = abs(localPos.y - curveY) / sqrt(1.0 + slope * slope);
 
     // One screen pixel in GUI units keeps the edges one pixel soft at any GUI scale.

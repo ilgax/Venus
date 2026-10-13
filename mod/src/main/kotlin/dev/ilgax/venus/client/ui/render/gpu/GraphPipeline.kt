@@ -10,6 +10,7 @@ import net.minecraft.resources.Identifier
 import org.joml.Matrix3x2fc
 import kotlin.math.ceil
 import kotlin.math.floor
+import kotlin.math.roundToInt
 
 /** The render pipeline behind [GpuShapes.graph]; same vertex format as [ShapePipeline]. */
 internal object GraphPipeline {
@@ -27,7 +28,8 @@ internal object GraphPipeline {
 
 /**
  * One graph segment: the quad from [x0] to [x1] and from the top of the curve (plus room for the
- * line) down to the chart floor. The shader rebuilds the smoothstep curve between [y0] and [y1].
+ * line) down to the chart floor. The shader rebuilds the cubic between [y0] and [y1] from the end
+ * slopes [m0] and [m1] (height change per whole segment).
  */
 internal class GraphSegmentRenderState(
     private val pose: Matrix3x2fc,
@@ -36,6 +38,8 @@ internal class GraphSegmentRenderState(
     private val top: Float,
     private val y0: Float,
     private val y1: Float,
+    private val m0: Float,
+    private val m1: Float,
     private val colorStart: Int,
     private val colorEnd: Int,
     private val floorY: Int,
@@ -70,7 +74,7 @@ internal class GraphSegmentRenderState(
             .setColor(color)
             .setUv(x - x0, y)
             .setUv1(floorY, chartHeight)
-            .setUv2(0, 0)
+            .setUv2(packSlope(m0), packSlope(m1))
             .setUv3(y0, y1)
             .setNormal(halfThickness / ShapeRenderState.MAX_BORDER_WIDTH, areaStrength, 0f)
             .setLineWidth(x1 - x0)
@@ -83,4 +87,11 @@ internal class GraphSegmentRenderState(
     override fun scissorArea(): ScreenRectangle? = scissor
 
     override fun bounds(): ScreenRectangle? = screenBounds
+
+    companion object {
+        /** End slopes travel as signed shorts in 1/32 GUI units; `gui_graph.vsh` divides them back. */
+        const val SLOPE_SCALE = 32f
+
+        fun packSlope(slope: Float): Int = (slope * SLOPE_SCALE).roundToInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
+    }
 }
