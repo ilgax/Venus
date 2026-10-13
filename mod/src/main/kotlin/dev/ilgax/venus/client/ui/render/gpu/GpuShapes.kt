@@ -77,8 +77,9 @@ object GpuShapes {
     ) {
         if (width <= 0f || height <= 0f) return
         if (fillTop ushr 24 == 0 && fillBottom ushr 24 == 0 && (border ushr 24 == 0 || borderWidth <= 0f)) return
-        val halfWidth = width / 2f
-        val halfHeight = height / 2f
+        val r = radius.coerceIn(0f, minOf(width, height) / 2f)
+        val bw = borderWidth.coerceIn(0f, ShapeRenderState.MAX_BORDER_WIDTH)
+        val light = glass.coerceIn(0f, 1f)
         submit(
             g,
             x,
@@ -86,13 +87,16 @@ object GpuShapes {
             width,
             height,
             EDGE_MARGIN,
-            radius.coerceIn(0f, minOf(halfWidth, halfHeight)),
+            r,
             fillTop,
             fillBottom,
             border,
-            borderWidth.coerceIn(0f, ShapeRenderState.MAX_BORDER_WIDTH),
-            glass.coerceIn(0f, 1f),
+            bw,
+            light,
             softness = 0f,
+            // The glass sheen isn't a straight gradient, so glass shapes stay one quad.
+            middleInset = if (light > 0f) null else maxOf(r, bw) + 1f,
+            middleFill = fillTop ushr 24 != 0 || fillBottom ushr 24 != 0,
         )
     }
 
@@ -114,6 +118,7 @@ object GpuShapes {
     ) {
         if (width <= 0f || height <= 0f || color ushr 24 == 0 || softness <= 0f) return
         val soft = softness.coerceAtMost(ShapeRenderState.MAX_SOFTNESS)
+        val r = radius.coerceIn(0f, minOf(width, height) / 2f)
         submit(
             g,
             x,
@@ -121,16 +126,23 @@ object GpuShapes {
             width,
             height,
             soft + EDGE_MARGIN,
-            radius.coerceIn(0f, minOf(width, height) / 2f),
+            r,
             color,
             color,
             0,
             0f,
             if (cutout) 1f else 0f,
             soft,
+            middleInset = r + 1f,
+            middleFill = !cutout,
         )
     }
 
+    /**
+     * Adds the shape as shader strips around a plain-fill middle when [middleInset] allows it
+     * (see [ShapeBands]), otherwise as one shader quad. Every piece carries the same shape
+     * description, so the strips render exactly the pixels the single quad would have.
+     */
     private fun submit(
         g: GuiGraphicsExtractor,
         x: Float,
@@ -145,28 +157,61 @@ object GpuShapes {
         borderWidth: Float,
         effect: Float,
         softness: Float,
+        middleInset: Float?,
+        middleFill: Boolean,
     ) {
-        g.guiRenderState.addGuiElement(
-            ShapeRenderState(
-                pose = Matrix3x2f(UiRuntime.pose(g)),
-                quadX0 = x - margin,
-                quadY0 = y - margin,
-                quadX1 = x + width + margin,
-                quadY1 = y + height + margin,
-                centerX = x + width / 2f,
-                centerY = y + height / 2f,
-                halfWidth = width / 2f,
-                halfHeight = height / 2f,
-                radius = radius,
-                fillTop = fillTop,
-                fillBottom = fillBottom,
-                border = border,
-                borderWidth = borderWidth,
-                effect = effect,
-                softness = softness,
-                scissor = g.scissorStack.peek(),
-            ),
-        )
+        val quad = ShapeBands.Rect(x - margin, y - margin, x + width + margin, y + height + margin)
+        val split = middleInset?.let { ShapeBands.split(quad, x, y, width, height, it) }
+        val pose = Matrix3x2f(UiRuntime.pose(g))
+        val scissor = g.scissorStack.peek()
+        val pieces = split?.strips ?: listOf(quad)
+        for (piece in pieces) {
+            if (piece.width <= 0f || piece.height <= 0f) continue
+            g.guiRenderState.addGuiElement(
+                ShapeRenderState(
+                    pose = pose,
+                    quadX0 = piece.x0,
+                    quadY0 = piece.y0,
+                    quadX1 = piece.x1,
+                    quadY1 = piece.y1,
+                    centerX = x + width / 2f,
+                    centerY = y + height / 2f,
+                    halfWidth = width / 2f,
+                    halfHeight = height / 2f,
+                    radius = radius,
+                    fillTop = fillTop,
+                    fillBottom = fillBottom,
+                    border = border,
+                    borderWidth = borderWidth,
+                    effect = effect,
+                    softness = softness,
+                    scissor = scissor,
+                ),
+            )
+        }
+        if (split != null && middleFill) {
+            val middle = split.middle
+            // Same straight-alpha vertical blend the shader uses, sampled at the middle's edges.
+            val top = lerpArgb(fillTop, fillBottom, (middle.y0 - y) / height)
+            val bottom = lerpArgb(fillTop, fillBottom, (middle.y1 - y) / height)
+            g.fillGradient(middle.x0.toInt(), middle.y0.toInt(), middle.x1.toInt(), middle.y1.toInt(), top, bottom)
+        }
+    }
+
+    internal fun lerpArgb(
+        from: Int,
+        to: Int,
+        t: Float,
+    ): Int {
+        if (from == to) return from
+        val f = t.coerceIn(0f, 1f)
+
+        fun channel(shift: Int): Int {
+            val a = (from ushr shift) and 0xFF
+            val b = (to ushr shift) and 0xFF
+            return Math.round(a + (b - a) * f) and 0xFF
+        }
+        return (channel(24) shl 24) or (channel(16) shl 16) or (channel(8) shl 8) or channel(0)
     }
 
     /** Room around a shape for its half-pixel anti-aliased edge (one GUI unit is ≥ one pixel). */

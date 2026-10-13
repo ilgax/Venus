@@ -39,6 +39,39 @@ class GpuShapesTest : UiTestFixture() {
     }
 
     @Test
+    fun `strips and middle tile the quad exactly`() {
+        val quad = ShapeBands.Rect(9.5f, 19f, 111.5f, 61f)
+        val split = ShapeBands.split(quad, 10.5f, 20f, 100f, 40f, inset = 7f)!!
+        // The middle snaps inward to whole GUI units, clear of the corners.
+        assertEquals(ShapeBands.Rect(18f, 27f, 103f, 53f), split.middle)
+        // Sample a fine grid: every point of the quad is covered by exactly one piece.
+        val pieces = split.strips + split.middle
+        var y = quad.y0 + 0.125f
+        while (y < quad.y1) {
+            var x = quad.x0 + 0.125f
+            while (x < quad.x1) {
+                val hits = pieces.count { x >= it.x0 && x < it.x1 && y >= it.y0 && y < it.y1 }
+                assertEquals(1, hits, "($x, $y)")
+                x += 0.25f
+            }
+            y += 0.25f
+        }
+    }
+
+    @Test
+    fun `small shapes stay a single quad`() {
+        val quad = ShapeBands.Rect(0f, 0f, 30f, 20f)
+        assertEquals(null, ShapeBands.split(quad, 1f, 1f, 28f, 18f, inset = 4f))
+    }
+
+    @Test
+    fun `middle gradient matches the shader blend`() {
+        assertEquals(0xFF000000.toInt(), GpuShapes.lerpArgb(0xFF000000.toInt(), 0xFFFFFFFF.toInt(), 0f))
+        assertEquals(0xFF808080.toInt(), GpuShapes.lerpArgb(0xFF000000.toInt(), 0xFFFFFFFF.toInt(), 0.5f))
+        assertEquals(0x40FF0000, GpuShapes.lerpArgb(0x40FF0000, 0x40FF0000, 0.3f))
+    }
+
+    @Test
     fun `without a registered pipeline shapes fall back to fills`() {
         // JVM tests never register the pipeline, so even with the setting on nothing touches the GPU.
         assertFalse(GpuShapes.available())
