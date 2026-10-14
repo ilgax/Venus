@@ -2,6 +2,7 @@ package dev.ilgax.venus.client.ui.render
 
 import dev.ilgax.venus.client.ui.core.VenusTheme
 import dev.ilgax.venus.client.ui.render.gpu.GpuShapes
+import dev.ilgax.venus.client.ui.render.gpu.IconPipeline
 import dev.ilgax.venus.client.ui.render.gpu.PixelSprites
 import net.minecraft.client.gui.GuiGraphicsExtractor
 
@@ -13,6 +14,9 @@ import net.minecraft.client.gui.GuiGraphicsExtractor
  */
 object VenusIcons {
     const val SIZE = 9
+
+    /** Icons the GPU draws from a signed distance when it can. */
+    private val SHADED = mapOf("close" to IconPipeline.Kind.CLOSE, "gear" to IconPipeline.Kind.GEAR)
 
     private val glyphs: Map<String, List<IntArray>> =
         mapOf(
@@ -87,6 +91,18 @@ object VenusIcons {
                     "...#.....",
                     "#########",
                     "...#.....",
+                ),
+            "gear" to
+                compile(
+                    "....#....",
+                    ".#.###.#.",
+                    "..##.##..",
+                    ".##...##.",
+                    "###...###",
+                    ".##...##.",
+                    "..##.##..",
+                    ".#.###.#.",
+                    "....#....",
                 ),
             "edit" to
                 compile(
@@ -205,6 +221,12 @@ object VenusIcons {
         y: Int,
         color: Int,
     ) {
+        // Icons with a shader version are drawn smooth, as strokes, instead of from pixels.
+        val kind = SHADED[name]
+        if (kind != null && GpuShapes.iconsAvailable()) {
+            GpuShapes.icon(g, kind, x + SIZE / 2f, y + SIZE / 2f, SIZE.toFloat(), color)
+            return
+        }
         val atlas = if (GpuShapes.available()) atlas() else null
         if (atlas != null) {
             val index = glyphNames.indexOf(name).takeIf { it >= 0 } ?: glyphNames.indexOf("dot")

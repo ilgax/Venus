@@ -56,6 +56,7 @@ object GpuShapes {
     private val shapes = Gate("shapes") { ShapePipeline.PIPELINE }
     private val graphs = Gate("graphs") { GraphPipeline.PIPELINE }
     private val logos = Gate("logo") { LogoPipeline.PIPELINE }
+    private val icons = Gate("icons") { IconPipeline.PIPELINE }
 
     /** Called once from client init, before the first resource load compiles pipelines. */
     fun register() {
@@ -63,12 +64,14 @@ object GpuShapes {
         RenderPipelines.registerOptional(ShapePipeline.PIPELINE)
         RenderPipelines.registerOptional(GraphPipeline.PIPELINE)
         RenderPipelines.registerOptional(LogoPipeline.PIPELINE)
+        RenderPipelines.registerOptional(IconPipeline.PIPELINE)
         ResourceLoader.get(PackType.CLIENT_RESOURCES).registerReloadListener(
             Identifier.fromNamespaceAndPath("venus", "gpu_shapes"),
             ResourceManagerReloadListener {
                 shapes.failed = false
                 graphs.failed = false
                 logos.failed = false
+                icons.failed = false
             },
         )
         registered = true
@@ -82,6 +85,24 @@ object GpuShapes {
 
     /** True when the logo should be drawn by its shader this frame. */
     fun logoAvailable(): Boolean = VenusEffects.gpuShapes && logos.ready()
+
+    /** True when icons with a shader version ([IconPipeline.Kind]) should be drawn by it this frame. */
+    fun iconsAvailable(): Boolean = VenusEffects.gpuShapes && icons.ready()
+
+    /** The [kind] icon, [size] GUI units square, centred on ([cx], [cy]), stroked [stroke] GUI units wide. */
+    internal fun icon(
+        g: GuiGraphicsExtractor,
+        kind: IconPipeline.Kind,
+        cx: Float,
+        cy: Float,
+        size: Float,
+        color: Int,
+        stroke: Float = 1.15f,
+    ) {
+        if (size <= 0f || color ushr 24 == 0) return
+        val pose = Matrix3x2f(UiRuntime.pose(g))
+        g.guiRenderState.addGuiElement(IconRenderState(pose, kind, cx, cy, size, color, stroke, g.scissorStack.peek()))
+    }
 
     /**
      * The Venus mark, [size] GUI units square, centred on ([cx], [cy]), shading from [gold] to
