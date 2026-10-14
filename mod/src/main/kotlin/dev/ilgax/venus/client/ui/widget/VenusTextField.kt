@@ -6,6 +6,7 @@ import dev.ilgax.venus.client.ui.core.VenusDimensions
 import dev.ilgax.venus.client.ui.core.VenusTheme
 import dev.ilgax.venus.client.ui.render.VenusDraw
 import dev.ilgax.venus.client.ui.render.VenusIcons
+import dev.ilgax.venus.client.ui.render.gpu.GpuShapes
 import net.minecraft.client.gui.Font
 import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.gui.components.EditBox
@@ -111,19 +112,43 @@ class VenusTextField(
         val h = hover.eased()
         val r = VenusTheme.RADIUS
         if (f > 0f) {
-            VenusDraw.roundOutline(
-                g,
-                bounds.x - 2,
-                bounds.y - 2,
-                bounds.width + 4,
-                bounds.height + 4,
-                VenusDraw.withAlpha(VenusTheme.ACCENT, 0.22f * f),
-                r + 2,
-            )
+            if (GpuShapes.available()) {
+                // A soft accent glow fades in around the field while it has focus.
+                val (x, y, w, fh) = bounds
+                GpuShapes.shadow(
+                    g,
+                    x.toFloat(),
+                    y.toFloat(),
+                    w.toFloat(),
+                    fh.toFloat(),
+                    r.toFloat(),
+                    VenusDraw.withAlpha(
+                        VenusTheme.ACCENT,
+                        0.3f * f,
+                    ),
+                    4f,
+                    cutout = true,
+                )
+            } else {
+                VenusDraw.roundOutline(
+                    g,
+                    bounds.x - 2,
+                    bounds.y - 2,
+                    bounds.width + 4,
+                    bounds.height + 4,
+                    VenusDraw.withAlpha(VenusTheme.ACCENT, 0.22f * f),
+                    r + 2,
+                )
+            }
         }
-        VenusDraw.roundRect(g, bounds, VenusDraw.blendColor(VenusTheme.SURFACE, VenusTheme.RAISED, 0.35f + 0.25f * h), r)
         val idle = VenusDraw.blendColor(VenusTheme.BORDER, VenusTheme.BORDER_BRIGHT, h)
-        VenusDraw.roundOutline(g, bounds, VenusDraw.blendColor(idle, VenusTheme.ACCENT, f * 0.85f), r)
+        VenusDraw.card(
+            g,
+            bounds,
+            VenusDraw.blendColor(VenusTheme.SURFACE, VenusTheme.RAISED, 0.35f + 0.25f * h),
+            VenusDraw.blendColor(idle, VenusTheme.ACCENT, f * 0.85f),
+            r,
+        )
         if (value.isEmpty() && !isFocused && placeholder.isNotEmpty()) {
             VenusDraw.textTruncated(
                 g,

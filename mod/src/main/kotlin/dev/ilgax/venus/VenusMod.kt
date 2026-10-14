@@ -6,6 +6,7 @@ import dev.ilgax.venus.channel.ChannelClient
 import dev.ilgax.venus.channel.PacketHandler
 import dev.ilgax.venus.client.ui.profile.UiProfileController
 import dev.ilgax.venus.client.ui.profile.UiProfileStore
+import dev.ilgax.venus.client.ui.render.gpu.GpuShapes
 import dev.ilgax.venus.gui.AuthToasts
 import dev.ilgax.venus.keybind.PanelKeybind
 import dev.ilgax.venus.state.SessionState
@@ -44,6 +45,7 @@ class VenusMod : ClientModInitializer {
             ).attachFileTransfers(channelClient.fileTransfers)
         channelClient.register(packetHandler)
         PanelKeybind.register(channelClient, profiles)
+        GpuShapes.register()
 
         ClientPlayConnectionEvents.JOIN.register { _, _, _ ->
             val server = Minecraft.getInstance().currentServer

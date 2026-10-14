@@ -134,3 +134,55 @@ class Smooth(
     val settled: Boolean
         get() = value == target
 }
+
+/**
+ * Damped spring: chases [target] with momentum, so a moving control settles with a small,
+ * quick overshoot instead of easing to a dead stop. [stiffness] sets the speed and [damping]
+ * how much it rings (about 2·√stiffness is critically damped, lower overshoots). Snaps when
+ * motion is reduced.
+ */
+class Spring(
+    initial: Float = 0f,
+    private val stiffness: Float = 320f,
+    private val damping: Float = 26f,
+) {
+    var value: Float = initial
+        private set
+    var target: Float = initial
+    private var velocity = 0f
+    private var initialized = false
+
+    fun snap(v: Float) {
+        value = v
+        target = v
+        velocity = 0f
+        initialized = true
+    }
+
+    fun tick(deltaMs: Float = Motion.deltaMs): Float {
+        if (!initialized || Motion.reduced) {
+            snap(target)
+            return value
+        }
+        // Fixed small steps keep the spring stable on long frames.
+        var remaining = deltaMs / 1000f / Motion.scale.coerceAtLeast(0.01f)
+        while (remaining > 0f) {
+            val dt = minOf(remaining, MAX_STEP_S)
+            velocity += ((target - value) * stiffness - velocity * damping) * dt
+            value += velocity * dt
+            remaining -= dt
+        }
+        if (kotlin.math.abs(target - value) < 0.01f && kotlin.math.abs(velocity) < 0.05f) {
+            value = target
+            velocity = 0f
+        }
+        return value
+    }
+
+    val settled: Boolean
+        get() = value == target && velocity == 0f
+
+    private companion object {
+        const val MAX_STEP_S = 1f / 240f
+    }
+}

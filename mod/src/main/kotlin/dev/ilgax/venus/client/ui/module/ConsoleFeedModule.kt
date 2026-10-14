@@ -5,6 +5,7 @@ import dev.ilgax.venus.client.ui.component.ConsoleLineParser
 import dev.ilgax.venus.client.ui.component.VenusConsoleLine
 import dev.ilgax.venus.client.ui.core.Bounds
 import dev.ilgax.venus.client.ui.core.Motion
+import dev.ilgax.venus.client.ui.core.UiRuntime
 import dev.ilgax.venus.client.ui.core.VenusTheme
 import dev.ilgax.venus.client.ui.profile.UiModuleInstance
 import dev.ilgax.venus.client.ui.render.ScissorStack
@@ -76,7 +77,7 @@ class ConsoleFeedModule(
                     text = parsed.text,
                     logger = parsed.logger,
                     message = parsed.message,
-                ).render(graphics, font)
+                ).render(graphics, UiRuntime.consoleFont())
             }
         }
     }

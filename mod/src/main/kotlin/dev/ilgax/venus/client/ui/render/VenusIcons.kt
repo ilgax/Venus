@@ -1,12 +1,10 @@
 package dev.ilgax.venus.client.ui.render
 
-import dev.ilgax.venus.client.ui.core.Motion
 import dev.ilgax.venus.client.ui.core.VenusTheme
+import dev.ilgax.venus.client.ui.render.gpu.GpuShapes
+import dev.ilgax.venus.client.ui.render.gpu.IconPipeline
+import dev.ilgax.venus.client.ui.render.gpu.PixelSprites
 import net.minecraft.client.gui.GuiGraphicsExtractor
-import kotlin.math.PI
-import kotlin.math.cos
-import kotlin.math.roundToInt
-import kotlin.math.sin
 
 /**
  * Hand-drawn 9px line icons rasterized from tiny bitmaps. Runs of set pixels are
@@ -16,6 +14,9 @@ import kotlin.math.sin
  */
 object VenusIcons {
     const val SIZE = 9
+
+    /** Icons the GPU draws from a signed distance when it can. */
+    private val SHADED = mapOf("close" to IconPipeline.Kind.CLOSE, "gear" to IconPipeline.Kind.GEAR)
 
     private val glyphs: Map<String, List<IntArray>> =
         mapOf(
@@ -90,6 +91,18 @@ object VenusIcons {
                     "...#.....",
                     "#########",
                     "...#.....",
+                ),
+            "gear" to
+                compile(
+                    "....#....",
+                    ".#.###.#.",
+                    "..##.##..",
+                    ".##...##.",
+                    "###...###",
+                    ".##...##.",
+                    "..##.##..",
+                    ".#.###.#.",
+                    "....#....",
                 ),
             "edit" to
                 compile(
@@ -191,6 +204,16 @@ object VenusIcons {
 
     fun has(name: String): Boolean = name in glyphs
 
+    private val glyphNames = glyphs.keys.toList()
+
+    /** Every glyph side by side in one texture, so all icons on screen draw as one batch. */
+    private fun atlas(): PixelSprites.Sprite? =
+        PixelSprites.sprite("icons", SIZE * glyphNames.size, SIZE) { x, y ->
+            val runs = glyphs.getValue(glyphNames[x / SIZE])[y]
+            val column = x % SIZE
+            (runs.indices step 2).any { column >= runs[it] && column < runs[it + 1] }
+        }
+
     fun draw(
         g: GuiGraphicsExtractor,
         name: String,
@@ -198,6 +221,18 @@ object VenusIcons {
         y: Int,
         color: Int,
     ) {
+        // Icons with a shader version are drawn smooth, as strokes, instead of from pixels.
+        val kind = SHADED[name]
+        if (kind != null && GpuShapes.iconsAvailable()) {
+            GpuShapes.icon(g, kind, x + SIZE / 2f, y + SIZE / 2f, SIZE.toFloat(), color)
+            return
+        }
+        val atlas = if (GpuShapes.available()) atlas() else null
+        if (atlas != null) {
+            val index = glyphNames.indexOf(name).takeIf { it >= 0 } ?: glyphNames.indexOf("dot")
+            PixelSprites.draw(g, atlas, x, y, color, u = index * SIZE, width = SIZE, height = SIZE)
+            return
+        }
         val rows = glyphs[name] ?: glyphs.getValue("dot")
         rows.forEachIndexed { row, runs ->
             var i = 0
@@ -209,8 +244,9 @@ object VenusIcons {
     }
 
     /**
-     * The Venus mark: a gold-to-rose planet with a tilted orbit ring and a tiny
-     * satellite that slowly circles it. [size] is the planet diameter.
+     * The Venus mark ([LogoMark], "dawn and dusk") in gold to rose, centred on ([cx], [cy]).
+     * [radius] sizes it like the old planet logo did: the mark is (radius + 5) × 2 GUI units
+     * square. [rise] (0..1) lifts the planets into place for an opening animation.
      */
     fun logo(
         g: GuiGraphicsExtractor,
@@ -218,85 +254,49 @@ object VenusIcons {
         cy: Int,
         radius: Int = 6,
         alpha: Float = 1f,
+        rise: Float = 1f,
     ) {
-        val ringA = radius + 5f
-        val ringB = (radius + 5f) * 0.32f
-        val tilt = -0.32f
-        val ringColor = VenusDraw.withAlpha(VenusTheme.ACCENT, 0.55f * alpha)
-        // Back half of the ring sits behind the planet.
-        drawRing(g, cx, cy, ringA, ringB, tilt, ringColor, back = true)
-        VenusDraw.disc(g, cx, cy, radius + 2, VenusDraw.withAlpha(VenusTheme.ACCENT, 0.10f * alpha))
-        VenusDraw.gradientDisc(
-            g,
-            cx,
-            cy,
-            radius,
-            VenusDraw.withAlpha(VenusTheme.ACCENT, alpha),
-            VenusDraw.withAlpha(VenusTheme.ACCENT_2, alpha),
-        )
-        // Soft specular highlight.
+        val size = (radius + 5) * 2
+        val gold = VenusDraw.withAlpha(VenusTheme.ACCENT, alpha)
+        val rose = VenusDraw.withAlpha(VenusTheme.ACCENT_2, alpha)
+        if (GpuShapes.logoAvailable()) {
+            GpuShapes.logo(g, cx.toFloat(), cy.toFloat(), size.toFloat(), gold, rose, rise)
+            return
+        }
+        // Fill path: the same mark rasterised once at this size, in the theme's colours.
+        val sprite =
+            PixelSprites.colorSprite("logo_${size}_${VenusTheme.ACCENT}_${VenusTheme.ACCENT_2}", size, size) { x, y ->
+                val unit = LogoMark.EXTENT * 2f / size
+                val mx = (x + 0.5f) * unit - LogoMark.EXTENT
+                val my = (y + 0.5f) * unit - LogoMark.EXTENT
+                // The big planet is gold with rose belts; the rest shades along the gradient.
+                val belts = LogoMark.planetBands(mx, my, unit)
+                val color = VenusDraw.blendArgb(VenusTheme.ACCENT, VenusTheme.ACCENT_2, belts ?: LogoMark.gradient(mx, my))
+                VenusDraw.withAlpha(color, LogoMark.coverage(mx, my, unit))
+            }
+        if (sprite != null) {
+            PixelSprites.draw(g, sprite, cx - size / 2, cy - size / 2, VenusDraw.withAlpha(0xFFFFFFFF.toInt(), alpha))
+            return
+        }
+        // No textures (tests): the horizon and the two planets.
+        val unit = size / (LogoMark.EXTENT * 2f)
+        VenusDraw.rect(g, cx - (LogoMark.BAR * unit).toInt(), cy, (LogoMark.BAR * 2 * unit).toInt(), 1, gold)
         VenusDraw.disc(
             g,
-            cx - radius / 3,
-            cy - radius / 3,
-            (radius / 3).coerceAtLeast(1),
-            VenusDraw.withAlpha(
-                0xFFFFFFFF.toInt(),
-                0.22f * alpha,
-            ),
+            cx + (LogoMark.PLANET_X * unit).toInt(),
+            cy + (LogoMark.PLANET_Y * unit).toInt(),
+            (LogoMark.PLANET_R * unit).toInt().coerceAtLeast(1),
+            gold,
         )
-        drawRing(g, cx, cy, ringA, ringB, tilt, ringColor, back = false)
-        // Satellite
-        val angle = Motion.phase(9000f) * 2f * PI.toFloat() + 0.6f
-        val (sx, sy) = ringPoint(cx, cy, ringA, ringB, tilt, angle)
-        if (sin(angle) > 0f || distanceSq(sx, sy, cx, cy) > radius * radius) {
-            VenusDraw.disc(g, sx, sy, 1, VenusDraw.withAlpha(VenusTheme.TEXT, alpha))
-        }
+        VenusDraw.disc(
+            g,
+            cx + (LogoMark.MOON_X * unit).toInt(),
+            cy + (LogoMark.MOON_Y * unit).toInt(),
+            (LogoMark.MOON_R * unit).toInt().coerceAtLeast(1),
+            rose,
+        )
     }
 
-    private fun drawRing(
-        g: GuiGraphicsExtractor,
-        cx: Int,
-        cy: Int,
-        a: Float,
-        b: Float,
-        tilt: Float,
-        color: Int,
-        back: Boolean,
-    ) {
-        val steps = 72
-        for (i in 0 until steps) {
-            val angle = i * 2f * PI.toFloat() / steps
-            val isBack = sin(angle) < 0f
-            if (isBack != back) continue
-            val (px, py) = ringPoint(cx, cy, a, b, tilt, angle)
-            g.fill(px, py, px + 1, py + 1, color)
-        }
-    }
-
-    private fun ringPoint(
-        cx: Int,
-        cy: Int,
-        a: Float,
-        b: Float,
-        tilt: Float,
-        angle: Float,
-    ): Pair<Int, Int> {
-        val ex = a * cos(angle)
-        val ey = b * sin(angle)
-        val rx = ex * cos(tilt) - ey * sin(tilt)
-        val ry = ex * sin(tilt) + ey * cos(tilt)
-        return (cx + rx).roundToInt() to (cy + ry).roundToInt()
-    }
-
-    private fun distanceSq(
-        x: Int,
-        y: Int,
-        cx: Int,
-        cy: Int,
-    ): Int = (x - cx) * (x - cx) + (y - cy) * (y - cy)
-
-    /** Encode each row as [start, end) pairs of set-pixel runs. */
     private fun compile(vararg rows: String): List<IntArray> =
         rows.map { row ->
             val runs = mutableListOf<Int>()

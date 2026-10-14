@@ -3,10 +3,11 @@ package dev.ilgax.venus.client.ui.editor
 import com.mojang.blaze3d.platform.InputConstants
 import dev.ilgax.venus.client.ui.ModularVenusScreen
 import dev.ilgax.venus.client.ui.component.HoverSet
+import dev.ilgax.venus.client.ui.component.SegmentThumb
 import dev.ilgax.venus.client.ui.component.VenusControls
 import dev.ilgax.venus.client.ui.core.Bounds
 import dev.ilgax.venus.client.ui.core.Motion
-import dev.ilgax.venus.client.ui.core.Smooth
+import dev.ilgax.venus.client.ui.core.UiRuntime
 import dev.ilgax.venus.client.ui.core.UiThemeRuntime
 import dev.ilgax.venus.client.ui.core.VenusTheme
 import dev.ilgax.venus.client.ui.module.UiModuleRegistry
@@ -25,6 +26,7 @@ import dev.ilgax.venus.client.ui.render.TextRenderUtil
 import dev.ilgax.venus.client.ui.render.VenusDraw
 import dev.ilgax.venus.client.ui.widget.VenusTextField
 import dev.ilgax.venus.keybind.PanelKeybind
+import net.minecraft.client.gui.Font
 import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.gui.components.EditBox
 import net.minecraft.client.gui.screens.Screen
@@ -47,6 +49,8 @@ class UiEditorScreen(
     source: UiProfile,
     private val serverAddress: String?,
 ) : Screen(Component.literal("Venus UI Editor")) {
+    private val uiFont: Font get() = UiRuntime.font()
+
     private enum class Tab(
         val label: String,
     ) {
@@ -72,9 +76,9 @@ class UiEditorScreen(
     private var dragging = false
     private var resizing = false
     private val hovers = HoverSet()
-    private val tabThumb = Smooth(speed = 20f)
-    private val layoutThumb = Smooth(speed = 20f)
-    private val segmentThumbs = mutableMapOf<String, Smooth>()
+    private val tabThumb = SegmentThumb()
+    private val layoutThumb = SegmentThumb()
+    private val segmentThumbs = mutableMapOf<String, SegmentThumb>()
 
     /** Click targets registered while drawing the right panel, checked in [mouseClicked]. */
     private val panelActions = mutableListOf<Pair<Bounds, () -> Unit>>()
@@ -92,9 +96,9 @@ class UiEditorScreen(
             mode = if (ModularVenusScreen.isCompact(width, height)) UiLayoutMode.COMPACT else UiLayoutMode.NORMAL
             modeChosen = true
         }
-        profileName = VenusTextField(font, width = 140, placeholder = "Profile name")
-        nameField = VenusTextField(font, width = 140, placeholder = "Name")
-        hexField = VenusTextField(font, width = 140, placeholder = "RRGGBB")
+        profileName = VenusTextField(uiFont, width = 140, placeholder = "Profile name")
+        nameField = VenusTextField(uiFont, width = 140, placeholder = "Name")
+        hexField = VenusTextField(uiFont, width = 140, placeholder = "RRGGBB")
         profileName.layout(profileNameBounds())
         profileName.setValue(session.draft.name)
         syncFields()
@@ -136,7 +140,7 @@ class UiEditorScreen(
         profileName.setVisible(showName)
         if (showName) {
             profileName.layout(nameBounds)
-            VenusDraw.eyebrow(g, font, "Customize", 10, TOP_HEIGHT / 2 - font.lineHeight / 2 + 1, VenusTheme.TEXT_MUTED)
+            VenusDraw.eyebrow(g, uiFont, "Customize", 10, TOP_HEIGHT / 2 - uiFont.lineHeight / 2 + 1, VenusTheme.TEXT_MUTED)
             profileName.renderBackground(g, mouseX, mouseY)
         }
 
@@ -145,7 +149,7 @@ class UiEditorScreen(
         layoutSegments =
             VenusControls.segmented(
                 g,
-                font,
+                uiFont,
                 layoutBounds(),
                 listOf("Normal", "Compact"),
                 if (mode == UiLayoutMode.NORMAL) 0 else 1,
@@ -168,7 +172,7 @@ class UiEditorScreen(
         mouseY: Int,
     ) {
         VenusDraw.rect(g, Bounds(0, TOP_HEIGHT, leftWidth, height - TOP_HEIGHT), VenusTheme.SIDEBAR)
-        VenusDraw.eyebrow(g, font, "Pages", 10, TOP_HEIGHT + 8, VenusTheme.TEXT_MUTED)
+        VenusDraw.eyebrow(g, uiFont, "Pages", 10, TOP_HEIGHT + 8, VenusTheme.TEXT_MUTED)
         val pages = session.draft.pages.sortedBy { it.order }
         pages.forEachIndexed { index, page ->
             val b = pageBounds(index)
@@ -180,7 +184,16 @@ class UiEditorScreen(
                 }
                 b.contains(mouseX, mouseY) -> VenusDraw.roundRect(g, b, VenusTheme.HOVER)
             }
-            VenusDraw.textTruncated(g, font, page.title, b.x + 6, b.centerY - font.lineHeight / 2 + 1, b.width - 12, VenusTheme.TEXT, false)
+            VenusDraw.textTruncated(
+                g,
+                uiFont,
+                page.title,
+                b.x + 6,
+                b.centerY - uiFont.lineHeight / 2 + 1,
+                b.width - 12,
+                VenusTheme.TEXT,
+                false,
+            )
             panelActions += b to { selectPage(page.id) }
         }
         val add = Bounds(8, pageBounds(pages.size).y + 4, leftWidth - 16, 20)
@@ -232,9 +245,9 @@ class UiEditorScreen(
                 },
             )
             // Short cards (small windows squeeze the rows) get their name centered instead of top-aligned.
-            val nameY = if (b.height < font.lineHeight + 12) b.centerY - font.lineHeight / 2 + 1 else b.y + 6
+            val nameY = if (b.height < uiFont.lineHeight + 12) b.centerY - uiFont.lineHeight / 2 + 1 else b.y + 6
             ScissorStack.with(g, b) {
-                VenusDraw.textTruncated(g, font, moduleName(placement.moduleId), b.x + 6, nameY, b.width - 12, VenusTheme.TEXT, false)
+                VenusDraw.textTruncated(g, uiFont, moduleName(placement.moduleId), b.x + 6, nameY, b.width - 12, VenusTheme.TEXT, false)
             }
             if (selected) {
                 // Resize grip in the bottom-right corner.
@@ -243,10 +256,10 @@ class UiEditorScreen(
             }
         }
         if (placements.isEmpty()) {
-            VenusDraw.textCentered(g, font, "Empty page — add something from the Edit tab", canvas, VenusTheme.TEXT_MUTED, false)
+            VenusDraw.textCentered(g, uiFont, "Empty page — add something from the Edit tab", canvas, VenusTheme.TEXT_MUTED, false)
         }
         val hint = "Drag to move · corner to resize · Del removes"
-        VenusDraw.textTruncated(g, font, status.ifEmpty { hint }, canvas.x, height - 14, canvas.width, VenusTheme.TEXT_DISABLED, false)
+        VenusDraw.textTruncated(g, uiFont, status.ifEmpty { hint }, canvas.x, height - 14, canvas.width, VenusTheme.TEXT_DISABLED, false)
     }
 
     // ------------------------------------------------------------------
@@ -263,7 +276,7 @@ class UiEditorScreen(
         tabSegments =
             VenusControls.segmented(
                 g,
-                font,
+                uiFont,
                 Bounds(panel.x + 8, panel.y + 8, panel.width - 16, 20),
                 Tab.entries.map { it.label },
                 tab.ordinal,
@@ -423,7 +436,7 @@ class UiEditorScreen(
         val toggle = Bounds(area.x, y + 2, area.width, 14)
         VenusDraw.text(
             g,
-            font,
+            uiFont,
             if (advancedColors) "- Hide all colors" else "+ All colors",
             toggle.x,
             toggle.y + 3,
@@ -532,8 +545,8 @@ class UiEditorScreen(
         x: Int,
         y: Int,
     ): Int {
-        VenusDraw.eyebrow(g, font, title, x, y, VenusTheme.TEXT_MUTED)
-        return y + font.lineHeight + 6
+        VenusDraw.eyebrow(g, uiFont, title, x, y, VenusTheme.TEXT_MUTED)
+        return y + uiFont.lineHeight + 6
     }
 
     private fun label(
@@ -542,8 +555,8 @@ class UiEditorScreen(
         x: Int,
         y: Int,
     ): Int {
-        VenusDraw.text(g, font, text, x, y, VenusTheme.TEXT_DISABLED, false)
-        return y + font.lineHeight + 3
+        VenusDraw.text(g, uiFont, text, x, y, VenusTheme.TEXT_DISABLED, false)
+        return y + uiFont.lineHeight + 3
     }
 
     private fun button(
@@ -556,7 +569,7 @@ class UiEditorScreen(
         style: VenusControls.Style = VenusControls.Style.SECONDARY,
         action: () -> Unit,
     ) {
-        VenusControls.button(g, font, bounds, label, hovers.value("btn:$key", bounds.contains(mouseX, mouseY)), style)
+        VenusControls.button(g, uiFont, bounds, label, hovers.value("btn:$key", bounds.contains(mouseX, mouseY)), style)
         panelActions += bounds to {
             action()
             UiThemeRuntime.activate(session.draft.theme)
@@ -594,7 +607,7 @@ class UiEditorScreen(
         button(g, "$key+", "›", plus, mouseX, mouseY) { step(1) }
         val middle = Bounds(minus.right + 4, y, plus.x - minus.right - 8, 20)
         VenusDraw.roundRect(g, middle, VenusDraw.withAlpha(VenusTheme.BACKGROUND, 0.55f))
-        VenusDraw.textCentered(g, font, TextRenderUtil.truncate(font, value, middle.width - 8), middle, VenusTheme.TEXT, false)
+        VenusDraw.textCentered(g, uiFont, TextRenderUtil.truncate(uiFont, value, middle.width - 8), middle, VenusTheme.TEXT, false)
         return y + 26
     }
 
@@ -609,8 +622,19 @@ class UiEditorScreen(
         mouseY: Int,
         pick: (Int) -> Unit,
     ): Int {
-        val thumb = segmentThumbs.getOrPut(key) { Smooth(speed = 20f) }
-        val segments = VenusControls.segmented(g, font, Bounds(area.x, y, area.width, 20), options, selected, thumb, hovers, mouseX, mouseY)
+        val thumb = segmentThumbs.getOrPut(key) { SegmentThumb() }
+        val segments =
+            VenusControls.segmented(
+                g,
+                uiFont,
+                Bounds(area.x, y, area.width, 20),
+                options,
+                selected,
+                thumb,
+                hovers,
+                mouseX,
+                mouseY,
+            )
         segments.forEachIndexed { i, b -> panelActions += b to { pick(i) } }
         return y + 26
     }

@@ -13,6 +13,9 @@ import dev.ilgax.venus.client.ui.profile.UiTheme
  * and quiet motion. Sage/amber/coral are reserved for semantic states.
  */
 object VenusTheme {
+    /** How far greyed-out text is blended from muted text toward the card colour. */
+    internal const val DISABLED_MIX = 0.5f
+
     // ---- Backgrounds ----
     var BACKGROUND = 0xFF07060B.toInt()
         private set
@@ -95,7 +98,7 @@ object VenusTheme {
         ACCENT_2 = theme.accentSecondary
         TEXT = theme.text
         TEXT_MUTED = theme.textMuted
-        TEXT_DISABLED = mix(theme.textMuted, theme.surface, 0.55f)
+        TEXT_DISABLED = mix(theme.textMuted, theme.surface, DISABLED_MIX)
         SUCCESS = theme.success
         WARNING = theme.warning
         DANGER = theme.danger
@@ -110,7 +113,7 @@ object VenusTheme {
     }
 
     /** Opaque RGB mix of [from] toward [to] by [t]. */
-    private fun mix(
+    internal fun mix(
         from: Int,
         to: Int,
         t: Float,

@@ -71,4 +71,18 @@ class VenusEffectsTest : UiTestFixture() {
         VenusEffects.setPalette(VenusPalette.DUSK)
         UiThemeRuntime.reset()
     }
+
+    @Test
+    fun `the font choice is remembered`() {
+        val dir = createTempDirectory("venus-fonts")
+        UiRuntime.gameDirectoryProvider = { dir }
+        VenusEffects.resetForTest()
+        VenusEffects.ensureLoaded()
+        assertTrue(VenusEffects.fonts, "Venus fonts are on by default")
+
+        VenusEffects.setFonts(false)
+        VenusEffects.resetForTest()
+        VenusEffects.ensureLoaded()
+        assertFalse(VenusEffects.fonts)
+    }
 }

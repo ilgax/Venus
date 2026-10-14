@@ -26,6 +26,9 @@ dependencies {
     compileOnly("org.apache.logging.log4j:log4j-core:2.25.2")
     implementation(project(":common"))
     implementation(project(":backend"))
+    // Java bindings only: HarfBuzz itself ships inside the FreeType library Minecraft already loads.
+    implementation("org.lwjgl:lwjgl-harfbuzz:3.4.3")
+    include("org.lwjgl:lwjgl-harfbuzz:3.4.3")
     testImplementation(kotlin("test"))
     testImplementation("io.mockk:mockk:1.13.10")
 }

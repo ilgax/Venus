@@ -1,5 +1,7 @@
 package dev.ilgax.venus.client.ui.core
 
+import dev.ilgax.venus.client.ui.render.font.ConsoleFace
+import dev.ilgax.venus.client.ui.render.font.UiFace
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.nio.file.Files
@@ -55,6 +57,8 @@ data class EffectsConfig(
     val shadows: ShadowLevel = ShadowLevel.FULL,
     /** Ambient glows and color washes. */
     val glow: Boolean = true,
+    /** Rounded shapes and shadows drawn by a GPU shader: one quad each, smooth at any scale. */
+    val gpuShapes: Boolean = true,
 ) {
     /** The preset these switches match, or null when they've been customized. */
     val preset: EffectsLevel? get() = EffectsLevel.entries.firstOrNull { of(it) == this }
@@ -85,6 +89,12 @@ internal object VenusEffects {
     private data class Settings(
         val effects: EffectsConfig = EffectsConfig(),
         val palette: VenusPalette = VenusPalette.DUSK,
+        /** Mona Sans and Monaspace Neon instead of the Minecraft font. */
+        val fonts: Boolean = true,
+        /** The interface typeface. */
+        val uiFont: UiFace = UiFace.MONA_SANS,
+        /** The console typeface. */
+        val consoleFont: ConsoleFace = ConsoleFace.NEON,
     )
 
     private val json =
@@ -102,10 +112,23 @@ internal object VenusEffects {
     var palette: VenusPalette = VenusPalette.DUSK
         private set
 
+    /** Venus' own typefaces, or the Minecraft font when off. Saved for this PC. */
+    var fonts: Boolean = true
+        private set
+
+    /** The interface typeface used while Venus fonts are on. Saved for this PC. */
+    var uiFont: UiFace = UiFace.MONA_SANS
+        private set
+
+    /** The console's Monaspace family, or Minecraft's font. Saved for this PC. */
+    var consoleFont: ConsoleFace = ConsoleFace.NEON
+        private set
+
     val corners: CornerQuality get() = config.corners
     val smoothGraphs: Boolean get() = config.smoothGraphs
     val shadowLayers: Int get() = config.shadows.layers
     val glow: Boolean get() = config.glow
+    val gpuShapes: Boolean get() = config.gpuShapes
 
     fun ensureLoaded() {
         if (loaded) return
@@ -113,6 +136,9 @@ internal object VenusEffects {
         val saved = runCatching { json.decodeFromString(Settings.serializer(), Files.readString(file())) }.getOrDefault(Settings())
         config = saved.effects
         palette = saved.palette
+        fonts = saved.fonts
+        consoleFont = saved.consoleFont
+        uiFont = saved.uiFont
     }
 
     fun applyPreset(level: EffectsLevel) = set(EffectsConfig.of(level))
@@ -131,11 +157,32 @@ internal object VenusEffects {
         save()
     }
 
+    fun setFonts(next: Boolean) {
+        loaded = true
+        if (next == fonts) return
+        fonts = next
+        save()
+    }
+
+    fun setUiFont(next: UiFace) {
+        loaded = true
+        if (next == uiFont) return
+        uiFont = next
+        save()
+    }
+
+    fun setConsoleFont(next: ConsoleFace) {
+        loaded = true
+        if (next == consoleFont) return
+        consoleFont = next
+        save()
+    }
+
     private fun save() {
         runCatching {
             val target = file()
             Files.createDirectories(target.parent)
-            Files.writeString(target, json.encodeToString(Settings.serializer(), Settings(config, palette)))
+            Files.writeString(target, json.encodeToString(Settings.serializer(), Settings(config, palette, fonts, uiFont, consoleFont)))
         }
     }
 
@@ -144,6 +191,9 @@ internal object VenusEffects {
         loaded = false
         config = EffectsConfig()
         palette = VenusPalette.DUSK
+        fonts = true
+        consoleFont = ConsoleFace.NEON
+        uiFont = UiFace.MONA_SANS
     }
 
     private fun file(): Path =

@@ -6,6 +6,8 @@ import dev.ilgax.venus.client.ui.core.VenusEffects
 import dev.ilgax.venus.client.ui.core.VenusSpacing
 import dev.ilgax.venus.client.ui.core.VenusTheme
 import dev.ilgax.venus.client.ui.core.lerp
+import dev.ilgax.venus.client.ui.render.font.VenusFonts
+import dev.ilgax.venus.client.ui.render.gpu.GpuShapes
 import net.minecraft.client.gui.Font
 import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.network.chat.Component
@@ -130,6 +132,10 @@ object VenusDraw {
             g.fill(x, y, x + width, y + height, color)
             return
         }
+        if (GpuShapes.available()) {
+            GpuShapes.rect(g, x.toFloat(), y.toFloat(), width.toFloat(), height.toFloat(), r.toFloat(), color)
+            return
+        }
         val s = VenusDraw.pixelScale()
         if (s > 1) {
             inScreenPixels(g, s) {
@@ -193,6 +199,10 @@ object VenusDraw {
         val (x, y, width, height) = bounds
         if (width <= 0 || height <= 0) return
         val r = effectiveRadius(width, height, radius)
+        if (r > 0 && GpuShapes.available()) {
+            GpuShapes.rect(g, x.toFloat(), y.toFloat(), width.toFloat(), height.toFloat(), r.toFloat(), top, bottom)
+            return
+        }
         val s = VenusDraw.pixelScale()
         if (s > 1 && r > 0) {
             inScreenPixels(g, s) {
@@ -258,6 +268,10 @@ object VenusDraw {
         val r = effectiveRadius(width, height, radius)
         if (r == 0) {
             g.outline(x, y, width, height, color)
+            return
+        }
+        if (GpuShapes.available()) {
+            GpuShapes.rect(g, x.toFloat(), y.toFloat(), width.toFloat(), height.toFloat(), r.toFloat(), 0, border = color, borderWidth = 1f)
             return
         }
         val s = VenusDraw.pixelScale()
@@ -335,16 +349,81 @@ object VenusDraw {
         g.fill(right - thickness, y + radius, right, bottom - radius, color)
     }
 
-    /** Rounded card: fill plus a hairline border. */
+    /** Rounded card: fill (optionally a top-to-bottom gradient into [fillBottom]) plus a hairline border. */
     fun card(
         g: GuiGraphicsExtractor,
         bounds: Bounds,
         fill: Int = VenusTheme.SURFACE,
         border: Int = VenusTheme.BORDER,
         radius: Int = VenusTheme.RADIUS,
+        fillBottom: Int = fill,
     ) {
-        roundRect(g, bounds, fill, radius)
-        roundOutline(g, bounds, border, radius)
+        val (x, y, width, height) = bounds
+        if (width <= 0 || height <= 0) return
+        val r = effectiveRadius(width, height, radius)
+        box(g, x.toFloat(), y.toFloat(), width.toFloat(), height.toFloat(), r.toFloat(), fill, fillBottom, border)
+    }
+
+    /**
+     * Rounded box at fractional GUI coordinates: a fill from [fill] to [fillEnd] (top to bottom,
+     * or left to right when [horizontal]) with a [borderWidth] border painted over it. On the GPU
+     * path it is one smooth shape, so it can glide between pixels while it animates; the fill path
+     * snaps it to whole GUI pixels.
+     */
+    fun box(
+        g: GuiGraphicsExtractor,
+        x: Float,
+        y: Float,
+        width: Float,
+        height: Float,
+        radius: Float,
+        fill: Int,
+        fillEnd: Int = fill,
+        border: Int = 0,
+        borderWidth: Float = 1f,
+        horizontal: Boolean = false,
+        glass: Float = 0f,
+    ) {
+        if (width <= 0f || height <= 0f) return
+        if (GpuShapes.available()) {
+            GpuShapes.rect(
+                g,
+                x,
+                y,
+                width,
+                height,
+                radius,
+                fill,
+                fillEnd,
+                border,
+                if (border ushr 24 ==
+                    0
+                ) {
+                    0f
+                } else {
+                    borderWidth
+                },
+                glass,
+                horizontal,
+            )
+            return
+        }
+        val b =
+            Bounds(x.roundToInt(), y.roundToInt(), (x + width).roundToInt() - x.roundToInt(), (y + height).roundToInt() - y.roundToInt())
+        if (b.width <= 0 || b.height <= 0) return
+        val r = effectiveRadius(b.width, b.height, radius.roundToInt())
+        when {
+            fill == fillEnd -> roundRect(g, b, fill, r)
+            !horizontal -> roundGradient(g, b, fill, fillEnd, r)
+            else -> {
+                // Rounded caps in the end colours around a straight horizontal gradient.
+                val cap = r.coerceAtMost(b.width / 2)
+                roundRect(g, b.x, b.y, cap * 2, b.height, fill, r)
+                roundRect(g, b.right - cap * 2, b.y, cap * 2, b.height, fillEnd, r)
+                hGradient(g, Bounds(b.x + cap, b.y, b.width - cap * 2, b.height), fill, fillEnd)
+            }
+        }
+        if (border ushr 24 != 0 && borderWidth > 0f) roundOutline(g, b, border, r)
     }
 
     /**
@@ -390,6 +469,20 @@ object VenusDraw {
         // the draw calls (each fill is a GUI element, and they add up fast).
         val layers = VenusEffects.shadowLayers.coerceAtMost(spread)
         if (layers <= 0) return
+        if (GpuShapes.available()) {
+            // One quad with a smooth falloff; peak strength matches the stacked layers.
+            GpuShapes.shadow(
+                g,
+                bounds.x.toFloat(),
+                (bounds.y + offsetY).toFloat(),
+                bounds.width.toFloat(),
+                bounds.height.toFloat(),
+                radius.toFloat(),
+                withAlpha(color, strength * 0.55f),
+                spread.toFloat(),
+            )
+            return
+        }
         val alpha = (strength * 0.55f / layers).coerceIn(0f, 1f)
         for (k in layers downTo 1) {
             val grow = spread * k / layers
@@ -428,6 +521,11 @@ object VenusDraw {
     ) {
         if (radius <= 0) return
         val size = radius * 2
+        if (GpuShapes.available()) {
+            val d = size.toFloat()
+            GpuShapes.rect(g, (cx - radius).toFloat(), (cy - radius).toFloat(), d, d, radius.toFloat(), top, bottom)
+            return
+        }
         for (row in 0 until size) {
             val fromEdge = if (row < radius) row else size - row - 1
             val inset = cornerInset(radius, fromEdge)
@@ -564,6 +662,14 @@ object VenusDraw {
         pulse: Float,
         radius: Int = 3,
     ) {
+        if (GpuShapes.available()) {
+            // The halo grows smoothly instead of a whole pixel at a time.
+            val halo = radius + 1 + pulse * 4f
+            box(g, cx - halo, cy - halo, halo * 2, halo * 2, halo, withAlpha(color, 0.28f * (1f - pulse)))
+            box(g, cx - radius - 1f, cy - radius - 1f, radius * 2 + 2f, radius * 2 + 2f, radius + 1f, withAlpha(color, 0.25f))
+            box(g, cx - radius.toFloat(), cy - radius.toFloat(), radius * 2f, radius * 2f, radius.toFloat(), color)
+            return
+        }
         val haloRadius = radius + 1 + (pulse * 4).roundToInt()
         disc(g, cx, cy, haloRadius, withAlpha(color, 0.28f * (1f - pulse)))
         disc(g, cx, cy, radius + 1, withAlpha(color, 0.25f))
@@ -598,6 +704,24 @@ object VenusDraw {
     ) {
         roundRect(g, bounds, track, bounds.height / 2)
         val p = progress.coerceIn(0f, 1f)
+        if (GpuShapes.available()) {
+            // One shape with a left-to-right gradient, sized to the exact fraction.
+            if (p <= 0f) return
+            val w = (bounds.width * p).coerceAtLeast(minOf(bounds.height, bounds.width).toFloat())
+            val h = bounds.height.toFloat()
+            box(
+                g,
+                bounds.x.toFloat(),
+                bounds.y.toFloat(),
+                w,
+                h,
+                h / 2f,
+                VenusTheme.ACCENT,
+                blendArgb(VenusTheme.ACCENT, VenusTheme.ACCENT_2, p),
+                horizontal = true,
+            )
+            return
+        }
         val fillW = (bounds.width * p).roundToInt()
         if (fillW <= 0) return
         val fillBounds = Bounds(bounds.x, bounds.y, fillW.coerceAtLeast(bounds.height), bounds.height)
@@ -652,6 +776,14 @@ object VenusDraw {
         bounds: Bounds,
         color: Int = VenusTheme.ACCENT,
     ) {
+        if (GpuShapes.available()) {
+            // A crisp ring with a soft glow around it, instead of two stacked hairlines.
+            val (x, y, w, h) = bounds
+            val r = VenusTheme.RADIUS + 1f
+            GpuShapes.shadow(g, x - 1f, y - 1f, w + 2f, h + 2f, r, withAlpha(color, 0.35f), 3f, cutout = true)
+            box(g, x - 1f, y - 1f, w + 2f, h + 2f, r, 0, border = color)
+            return
+        }
         roundOutline(g, bounds.x - 2, bounds.y - 2, bounds.width + 4, bounds.height + 4, withAlpha(color, 0.35f), VenusTheme.RADIUS + 2)
         roundOutline(g, bounds.x - 1, bounds.y - 1, bounds.width + 2, bounds.height + 2, color, VenusTheme.RADIUS + 1)
     }
@@ -719,7 +851,8 @@ object VenusDraw {
         pose.pushMatrix()
         pose.translate(x.toFloat(), y.toFloat())
         pose.scale(scale, scale)
-        g.text(font, text, 0, 0, color, shadow)
+        // A Venus font rasterised for the larger size, so the glyphs aren't just magnified.
+        g.text(VenusFonts.scaled(font, scale), text, 0, 0, color, shadow)
         pose.popMatrix()
     }
 
@@ -835,8 +968,7 @@ object VenusDraw {
     ): Int {
         val w = font.width(label) + 12
         val b = Bounds(x, y, w, height)
-        roundRect(g, b, withAlpha(color, 0.16f), height / 2)
-        roundOutline(g, b, withAlpha(color, 0.38f), height / 2)
+        card(g, b, withAlpha(color, 0.16f), withAlpha(color, 0.38f), height / 2)
         g.text(font, label, x + 6, y + (height - font.lineHeight) / 2 + 1, color, false)
         return w
     }

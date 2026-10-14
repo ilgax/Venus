@@ -2,12 +2,13 @@ package dev.ilgax.venus.client.ui.component
 
 import dev.ilgax.venus.client.ui.core.Animation
 import dev.ilgax.venus.client.ui.core.Bounds
-import dev.ilgax.venus.client.ui.core.Smooth
+import dev.ilgax.venus.client.ui.core.Spring
 import dev.ilgax.venus.client.ui.core.VenusDimensions
 import dev.ilgax.venus.client.ui.core.VenusTheme
 import dev.ilgax.venus.client.ui.render.TextRenderUtil
 import dev.ilgax.venus.client.ui.render.VenusDraw
 import dev.ilgax.venus.client.ui.render.VenusIcons
+import dev.ilgax.venus.client.ui.render.gpu.GpuShapes
 import net.minecraft.client.gui.Font
 import net.minecraft.client.gui.GuiGraphicsExtractor
 
@@ -28,6 +29,16 @@ class HoverSet {
         anim.tickFrame()
         return anim.eased()
     }
+}
+
+/**
+ * Slide state of a [VenusControls.segmented] thumb: its left edge and width spring toward the
+ * selected segment, so it glides (and stretches between segments of different widths) instead
+ * of jumping. Keep one per control.
+ */
+class SegmentThumb {
+    internal val x = Spring(stiffness = 380f, damping = 30f)
+    internal val width = Spring(stiffness = 380f, damping = 30f)
 }
 
 /**
@@ -58,9 +69,12 @@ object VenusControls {
         style: Style = Style.SECONDARY,
         enabled: Boolean = true,
         icon: String? = null,
+        /** 0..1 while the button is held down: it darkens and its label sinks a pixel. */
+        press: Float = 0f,
     ) {
         val r = VenusTheme.RADIUS
         val h = if (enabled) hover else 0f
+        val p = if (enabled) press.coerceIn(0f, 1f) else 0f
         val (fill, border, text) =
             when {
                 !enabled ->
@@ -94,23 +108,37 @@ object VenusControls {
                         VenusTheme.TEXT,
                     )
             }
-        VenusDraw.roundRect(g, bounds, fill, r)
-        VenusDraw.roundOutline(g, bounds, border, r)
-        if (style == Style.PRIMARY && enabled) {
-            // Lit top edge for a subtle bevel.
+        if (style == Style.PRIMARY && h > 0f) {
+            // The call to action glows softly in its own colour on hover.
+            VenusDraw.shadow(g, bounds, spread = 6, strength = 0.55f * h, color = VenusTheme.ACCENT, radius = r, offsetY = 0)
+        }
+        // Lit from above: the top is a touch lighter than the bottom, and pressing darkens both.
+        val pressed = shade(fill, 0x000000, 0.18f * p)
+        val top = shade(pressed, 0xFFFFFF, if (style == Style.PRIMARY) 0.10f * (1f - p) else 0.03f * (1f - p))
+        VenusDraw.card(g, bounds, top, border, r, fillBottom = pressed)
+        if (style == Style.PRIMARY && enabled && !GpuShapes.available()) {
+            // Lit top edge for a subtle bevel (the GPU gradient already carries it).
             VenusDraw.rect(g, bounds.x + r, bounds.y + 1, bounds.width - r * 2, 1, VenusDraw.withAlpha(0xFFFFFFFF.toInt(), 0.25f))
         }
+        val sink = if (p > 0.5f) 1 else 0
         val iconW = if (icon != null) VenusIcons.SIZE + 5 else 0
         val labelW = font.width(label)
         val total = iconW + labelW
         if (total > bounds.width - 6) {
-            VenusDraw.textCentered(g, font, TextRenderUtil.truncate(font, label, bounds.width - 6), bounds, text, false)
+            VenusDraw.textCentered(g, font, TextRenderUtil.truncate(font, label, bounds.width - 6), bounds.translate(0, sink), text, false)
             return
         }
         val sx = bounds.centerX - total / 2
-        if (icon != null) VenusIcons.draw(g, icon, sx, bounds.centerY - VenusIcons.SIZE / 2, text)
-        VenusDraw.text(g, font, label, sx + iconW, bounds.centerY - font.lineHeight / 2 + 1, text)
+        if (icon != null) VenusIcons.draw(g, icon, sx, bounds.centerY - VenusIcons.SIZE / 2 + sink, text)
+        VenusDraw.text(g, font, label, sx + iconW, bounds.centerY - font.lineHeight / 2 + 1 + sink, text)
     }
+
+    /** [color] moved toward the RGB [toward] by [t], keeping its own alpha. */
+    private fun shade(
+        color: Int,
+        toward: Int,
+        t: Float,
+    ): Int = VenusDraw.blendArgb(color, (color and 0xFF000000.toInt()) or (toward and 0xFFFFFF), t)
 
     /**
      * Segmented control with a sliding thumb. Returns the bounds of each
@@ -122,21 +150,32 @@ object VenusControls {
         bounds: Bounds,
         labels: List<String>,
         selected: Int,
-        thumb: Smooth,
+        thumb: SegmentThumb,
         hovers: HoverSet,
         mouseX: Int,
         mouseY: Int,
     ): List<Bounds> {
         val segments = segmentBounds(font, bounds, labels)
-        VenusDraw.roundRect(g, bounds, VenusDraw.withAlpha(VenusTheme.BACKGROUND, 0.55f))
-        VenusDraw.roundOutline(g, bounds, VenusTheme.BORDER)
+        VenusDraw.card(g, bounds, VenusDraw.withAlpha(VenusTheme.BACKGROUND, 0.55f), VenusTheme.BORDER)
         val target = segments.getOrNull(selected)
         if (target != null) {
-            thumb.target = target.x.toFloat()
-            thumb.tick()
-            val tb = Bounds(thumb.value.toInt(), target.y, target.width, target.height)
-            VenusDraw.roundRect(g, tb, VenusDraw.withAlpha(VenusTheme.ACCENT, 0.16f), VenusTheme.RADIUS - 1)
-            VenusDraw.roundOutline(g, tb, VenusDraw.withAlpha(VenusTheme.ACCENT, 0.45f), VenusTheme.RADIUS - 1)
+            thumb.x.target = target.x.toFloat()
+            thumb.width.target = target.width.toFloat()
+            val x = thumb.x.tick()
+            val w = thumb.width.tick()
+            // Kept inside the track while the spring overshoots.
+            val left = x.coerceIn(bounds.x + 2f, bounds.right - 2f - w)
+            VenusDraw.box(
+                g,
+                left,
+                target.y.toFloat(),
+                w,
+                target.height.toFloat(),
+                VenusTheme.RADIUS - 1f,
+                VenusDraw.withAlpha(VenusTheme.ACCENT, 0.22f),
+                VenusDraw.withAlpha(VenusTheme.ACCENT, 0.12f),
+                VenusDraw.withAlpha(VenusTheme.ACCENT, 0.45f),
+            )
         }
         labels.forEachIndexed { i, label ->
             val sb = segments[i]

@@ -10,12 +10,19 @@ import dev.ilgax.venus.client.ui.profile.UiTheme
 import dev.ilgax.venus.client.ui.profile.WindowAnchor
 
 object UiLayoutEngine {
+    /**
+     * Window, top bar, navigation and content for [shell]. [chromeWidth] and [chromeHeight] are the room the
+     * window's own buttons (close, and Use Default in safe mode) need at the top-right corner: inside the top
+     * bar when it shows, otherwise taken from whichever area reaches that corner so pages never cover them.
+     */
     fun shell(
         screenWidth: Int,
         screenHeight: Int,
         shell: UiShell,
         theme: UiTheme,
         compact: Boolean,
+        chromeWidth: Int = DEFAULT_CHROME_WIDTH,
+        chromeHeight: Int = DEFAULT_CHROME_HEIGHT,
     ): UiShellGeometry {
         val margin = if (compact) minOf(shell.margin, 8) else shell.margin
         val availableWidth = (screenWidth - margin * 2).coerceAtLeast(MIN_WINDOW_WIDTH)
@@ -25,11 +32,33 @@ object UiLayoutEngine {
         val window = anchoredBounds(screenWidth, screenHeight, width, height, margin, shell.anchor)
         val topHeight = if (shell.showTopBar) minOf(theme.topBarHeight, window.height / 4) else 0
         val body = Bounds(window.x, window.y + topHeight, window.width, window.height - topHeight)
-        val navigationSize = minOf(theme.navigationSize, if (shell.navigationPlacement.vertical) body.width / 3 else body.height / 3)
-        val navigation = navigationBounds(body, shell.navigationPlacement, navigationSize)
-        val content = contentBounds(body, shell.navigationPlacement, navigationSize)
+        val placement = shell.navigationPlacement
+        val navigationSize = minOf(theme.navigationSize, if (placement.vertical) body.width / 3 else body.height / 3)
+        var navigation = navigationBounds(body, placement, navigationSize)
+        var content = contentBounds(body, placement, navigationSize)
         val topBar = Bounds(window.x, window.y, window.width, topHeight)
-        return UiShellGeometry(window, topBar, navigation, content)
+        val chromeW = chromeWidth.coerceAtMost(window.width / 2)
+        var navigationLead = 0
+        val chrome =
+            when {
+                shell.showTopBar -> Bounds(window.right - chromeW, window.y, chromeW, topHeight)
+                // Top navigation: the buttons end the navigation row.
+                placement == NavigationPlacement.TOP -> {
+                    navigation = Bounds(navigation.x, navigation.y, navigation.width - chromeW, navigation.height)
+                    Bounds(window.right - chromeW, navigation.y, chromeW, navigation.height)
+                }
+                // Right navigation: the buttons head the navigation column, its items start below them.
+                placement == NavigationPlacement.RIGHT -> {
+                    navigationLead = chromeHeight
+                    Bounds(navigation.x, navigation.y, navigation.width, chromeHeight)
+                }
+                // Otherwise the content reaches the corner: it gives up a strip at its top.
+                else -> {
+                    content = Bounds(content.x, content.y + chromeHeight, content.width, content.height - chromeHeight)
+                    Bounds(window.right - chromeW, body.y, chromeW, chromeHeight)
+                }
+            }
+        return UiShellGeometry(window, topBar, navigation, content, chrome, navigationLead)
     }
 
     fun modules(
@@ -118,6 +147,8 @@ object UiLayoutEngine {
 
     private const val MIN_WINDOW_WIDTH = 320
     private const val MIN_WINDOW_HEIGHT = 220
+    private const val DEFAULT_CHROME_WIDTH = 40
+    private const val DEFAULT_CHROME_HEIGHT = 33
 }
 
 data class UiShellGeometry(
@@ -125,6 +156,10 @@ data class UiShellGeometry(
     val topBar: Bounds,
     val navigation: Bounds,
     val content: Bounds,
+    /** Where the window's own buttons sit: right-aligned and vertically centred in here. */
+    val chrome: Bounds,
+    /** Room at the start of a vertical navigation column kept free for [chrome]. */
+    val navigationLead: Int = 0,
 )
 
 data class UiPageGeometry(

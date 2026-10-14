@@ -41,6 +41,29 @@ class MotionTest {
     }
 
     @Test
+    fun `spring overshoots a little, settles, and is frame-rate independent`() {
+        fun run(frameMs: Float): Pair<Float, Spring> {
+            val spring = Spring(stiffness = 380f, damping = 30f)
+            spring.snap(0f)
+            spring.target = 100f
+            var peak = 0f
+            repeat((1000 / frameMs).toInt()) { peak = maxOf(peak, spring.tick(frameMs)) }
+            return peak to spring
+        }
+        val (peak60, spring60) = run(16.667f)
+        val (peak144, _) = run(6.944f)
+        // A small, quick overshoot, not a wobble.
+        assertTrue(peak60 > 100f && peak60 < 106f, "peak $peak60")
+        assertEquals(peak60, peak144, 0.5f)
+        assertEquals(100f, spring60.value)
+        assertTrue(spring60.settled)
+
+        Motion.configure(animationsEnabled = false, animationScale = 1f)
+        spring60.target = 10f
+        assertEquals(10f, spring60.tick(16f))
+    }
+
+    @Test
     fun `reduced motion zeroes durations and freezes ambient loops`() {
         Motion.configure(animationsEnabled = true, animationScale = 2f)
         assertEquals(200f, Motion.duration(100f))

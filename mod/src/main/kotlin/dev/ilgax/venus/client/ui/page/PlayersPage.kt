@@ -2,12 +2,12 @@ package dev.ilgax.venus.client.ui.page
 
 import com.mojang.blaze3d.platform.InputConstants
 import dev.ilgax.venus.client.ui.component.HoverSet
+import dev.ilgax.venus.client.ui.component.SegmentThumb
 import dev.ilgax.venus.client.ui.component.VenusControls
 import dev.ilgax.venus.client.ui.component.VenusEmptyState
 import dev.ilgax.venus.client.ui.component.VenusPlayerHead
 import dev.ilgax.venus.client.ui.component.VenusPlayerRow
 import dev.ilgax.venus.client.ui.core.Bounds
-import dev.ilgax.venus.client.ui.core.Smooth
 import dev.ilgax.venus.client.ui.core.UiRuntime
 import dev.ilgax.venus.client.ui.core.VenusDimensions
 import dev.ilgax.venus.client.ui.core.VenusEffects
@@ -62,7 +62,7 @@ class PlayersPage(
     private var detailScroll = 0
     private var detailContentHeight = 0
     private val hovers = HoverSet()
-    private val filterThumb = Smooth(speed = 20f)
+    private val filterThumb = SegmentThumb()
 
     internal fun currentUiState(): PlayersUiState =
         PlayersUiState(

@@ -13,9 +13,11 @@ import dev.ilgax.venus.client.ui.core.VenusEffects
 import dev.ilgax.venus.client.ui.core.VenusTheme
 import dev.ilgax.venus.client.ui.page.VenusPageContract
 import dev.ilgax.venus.client.ui.profile.UiModuleInstance
+import dev.ilgax.venus.client.ui.render.ChartMath
 import dev.ilgax.venus.client.ui.render.ScissorStack
 import dev.ilgax.venus.client.ui.render.VenusDraw
 import dev.ilgax.venus.client.ui.render.VenusIcons
+import dev.ilgax.venus.client.ui.render.gpu.GpuShapes
 import dev.ilgax.venus.protocol.StatsPacket
 import dev.ilgax.venus.state.SessionState
 import net.minecraft.client.gui.Font
@@ -310,16 +312,19 @@ class StatGraphModule(
         }
         VenusDraw.textRight(graphics, font, "${samples.size} samples", inner.right, footerY, VenusTheme.TEXT_DISABLED)
 
-        // Y-axis labels in a left gutter sized to the widest label.
-        val ticks = listOf(hi, (hi + lo) / 2, lo).map { formatValue(primary, it) }
-        val gutter = ticks.maxOf { font.width(it) } + 6
+        // Y-axis gridlines on round values, labelled in a left gutter sized to the widest label.
+        val ticks = axisTicks(primary, lo, hi)
+        val gutter = ticks.maxOf { font.width(it.second) } + 6
         val chart = Bounds(inner.x + gutter, inner.y + 4, inner.width - gutter, inner.height - 4 - footerH - 2)
 
         fun yFor(v: Double): Float = chart.bottom - 1 - (((v - lo) / span) * (chart.height - 1)).toFloat()
 
-        ticks.forEachIndexed { i, label ->
-            val gy = (chart.y + (chart.height - 1) * i / 2).coerceAtMost(chart.bottom - 1)
-            VenusDraw.hSeparator(graphics, chart.x, gy, chart.width, VenusDraw.withAlpha(VenusTheme.BORDER, if (i == 2) 1f else 0.6f))
+        VenusDraw.hSeparator(graphics, chart.x, chart.bottom - 1, chart.width, VenusTheme.BORDER)
+        for ((value, label) in ticks) {
+            val gy = yFor(value).roundToInt().coerceIn(chart.y, chart.bottom - 1)
+            if (gy < chart.bottom - 1) {
+                VenusDraw.hSeparator(graphics, chart.x, gy, chart.width, VenusDraw.withAlpha(VenusTheme.BORDER, 0.6f))
+            }
             VenusDraw.textRight(graphics, font, label, chart.x - 6, gy - font.lineHeight / 2 + 1, VenusTheme.TEXT_DISABLED)
         }
 
@@ -335,7 +340,21 @@ class StatGraphModule(
         val visibleW = (chart.width * reveal.eased(Ease::inOutCubic)).roundToInt().coerceAtLeast(1)
         // Draw in screen pixels so the line is a smooth curve rather than GUI-pixel stairs.
         val s = if (VenusEffects.smoothGraphs) UiRuntime.guiScale() else 1
+        val last = samples.size - 1
+        val ys = FloatArray(samples.size) { yFor(samples[it]).coerceIn(chart.y.toFloat(), chart.bottom - 1f) }
         ScissorStack.with(graphics, Bounds(chart.x, chart.y - 2, visibleW, chart.height + 4)) {
+            if (GpuShapes.graphsAvailable()) {
+                // One shader quad per sample segment instead of two fills per pixel column.
+                val xs = FloatArray(samples.size) { chart.x + chart.width * it / last.toFloat() }
+                GpuShapes.graph(graphics, xs, ys, chart.y, chart.bottom, {
+                    VenusDraw.blendColor(
+                        accent,
+                        VenusTheme.ACCENT_2,
+                        it / last.toFloat(),
+                    )
+                })
+                return@with
+            }
             VenusDraw.inScreenPixels(graphics, s) {
                 val left = chart.x * s
                 val ceilY = chart.y * s
@@ -345,11 +364,13 @@ class StatGraphModule(
                 // One column per GUI pixel: smooth enough at screen-pixel height, and a fraction of the fills.
                 val step = s
                 val half = s / 2
-                var prevY = yAt(samples, 0f, ::yFor) * s
+                // Slopes per sample step, so the curve matches the GPU path.
+                val slopes = ChartMath.tangents(FloatArray(samples.size) { it.toFloat() }, ys)
+                var prevY = yAt(ys, slopes, 0f) * s
                 var dx = 0
                 while (dx < width) {
                     val t = dx / (width - 1f).coerceAtLeast(1f)
-                    val y = yAt(samples, t, ::yFor) * s
+                    val y = yAt(ys, slopes, t) * s
                     val top = y.roundToInt().coerceIn(ceilY, floorY - 1)
                     val lineColor = VenusDraw.blendColor(accent, VenusTheme.ACCENT_2, t)
                     // Area: the fade is anchored to the chart, not the column, so neighbouring columns match.
@@ -408,17 +429,47 @@ class StatGraphModule(
         VenusDraw.textCenteredX(graphics, font, "Collecting history...", inner.centerX, y - font.lineHeight - 6, VenusTheme.TEXT_MUTED)
     }
 
+    /** Curve height at [t] (0..1 across the chart) through [ys], one sample step apart. */
     private fun yAt(
-        samples: List<Double>,
+        ys: FloatArray,
+        slopes: FloatArray,
         t: Float,
-        yFor: (Double) -> Float,
     ): Float {
-        val pos = t * (samples.size - 1)
-        val i = pos.toInt().coerceIn(0, samples.size - 2)
-        val f = pos - i
-        // Smoothstep between samples gives a softer curve than straight segments.
-        val s = f * f * (3f - 2f * f)
-        return yFor(samples[i]) + (yFor(samples[i + 1]) - yFor(samples[i])) * s
+        val pos = t * (ys.size - 1)
+        val i = pos.toInt().coerceIn(0, ys.size - 2)
+        return ChartMath.hermite(ys[i], ys[i + 1], slopes[i], slopes[i + 1], pos - i)
+    }
+
+    /** Gridline values inside [lo]..[hi] with their labels, on round numbers in the metric's display unit. */
+    private fun axisTicks(
+        metric: String?,
+        lo: Double,
+        hi: Double,
+    ): List<Pair<Double, String>> {
+        val unit =
+            when (metric) {
+                "ram_used", "ram_max" -> 1 / 1024.0
+                "cpu_load" -> 100.0
+                else -> 1.0
+            }
+        val (values, step) = ChartMath.ticks(lo * unit, hi * unit, minStep = if (metric in WHOLE_METRICS) 1.0 else 0.0)
+        val decimals = maxOf(ChartMath.decimals(step), if (metric in ONE_DECIMAL_METRICS) 1 else 0)
+        return values.map { display ->
+            val number = String.format("%.${decimals}f", display)
+            val label =
+                when (metric) {
+                    "ram_used", "ram_max" -> "$number GB"
+                    "cpu_load" -> "$number%"
+                    in ONE_DECIMAL_METRICS, in WHOLE_METRICS -> number
+                    else -> formatValue(metric, display)
+                }
+            display / unit to label
+        }
+    }
+
+    private companion object {
+        val ONE_DECIMAL_METRICS = setOf("ram_used", "ram_max", "tps", "mspt")
+        val WHOLE_METRICS = setOf("online_players", "max_players")
     }
 
     /** Fit the axis to the data (with breathing room) instead of anchoring at zero. */

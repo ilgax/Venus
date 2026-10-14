@@ -1,5 +1,6 @@
 package dev.ilgax.venus.client.ui.core
 
+import dev.ilgax.venus.client.ui.render.font.VenusFonts
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.Font
 import net.minecraft.client.gui.GuiGraphicsExtractor
@@ -12,19 +13,24 @@ import java.nio.file.Path
  * behavior; JVM tests can replace and restore individual providers.
  */
 internal object UiRuntime {
-    private val defaultFontProvider: () -> Font = { Minecraft.getInstance().font }
+    private val defaultFontProvider: () -> Font = { VenusFonts.ui() }
+    private val defaultConsoleFontProvider: () -> Font = { VenusFonts.console() }
     private val defaultClipboardWriter: (String) -> Unit = { Minecraft.getInstance().keyboardHandler.setClipboard(it) }
     private val defaultGameDirectoryProvider: () -> Path = { Minecraft.getInstance().gameDirectory.toPath() }
     private val defaultPoseProvider: (GuiGraphicsExtractor) -> Matrix3x2fStack = { it.pose() }
     private val defaultGuiScaleProvider: () -> Int = { Minecraft.getInstance().window.guiScale }
 
     var fontProvider: () -> Font = defaultFontProvider
+    var consoleFontProvider: () -> Font = defaultConsoleFontProvider
     var clipboardWriter: (String) -> Unit = defaultClipboardWriter
     var gameDirectoryProvider: () -> Path = defaultGameDirectoryProvider
     var poseProvider: (GuiGraphicsExtractor) -> Matrix3x2fStack = defaultPoseProvider
     var guiScaleProvider: () -> Int = defaultGuiScaleProvider
 
     fun font(): Font = fontProvider()
+
+    /** The monospaced console font. */
+    fun consoleFont(): Font = consoleFontProvider()
 
     fun copyToClipboard(text: String) = clipboardWriter(text)
 
@@ -38,6 +44,7 @@ internal object UiRuntime {
 
     fun reset() {
         fontProvider = defaultFontProvider
+        consoleFontProvider = defaultConsoleFontProvider
         clipboardWriter = defaultClipboardWriter
         gameDirectoryProvider = defaultGameDirectoryProvider
         poseProvider = defaultPoseProvider

@@ -5,6 +5,8 @@ import dev.ilgax.venus.client.ui.core.VenusDimensions
 import dev.ilgax.venus.client.ui.core.VenusSpacing
 import dev.ilgax.venus.client.ui.core.VenusTheme
 import dev.ilgax.venus.client.ui.render.VenusDraw
+import dev.ilgax.venus.client.ui.render.font.ConsoleShaper
+import dev.ilgax.venus.client.ui.render.font.VenusFonts
 import net.minecraft.client.gui.Font
 import net.minecraft.client.gui.GuiGraphicsExtractor
 
@@ -115,26 +117,32 @@ class VenusConsoleLine(
             )
         }
 
+        // In the console font each piece is shaped first, so Monaspace's texture healing shows.
+        val face = VenusFonts.consoleFace(font)
+        val shape: (String) -> String = if (face != null) { s -> ConsoleShaper.heal(s, face) } else { s -> s }
         var x = bounds.x + 6
         val textY = bounds.y + 1
         if (timestamp.isNotEmpty()) {
-            VenusDraw.text(g, font, timestamp, x, textY, VenusTheme.CONSOLE_TIMESTAMP, false)
-            x += font.width(timestamp) + VenusSpacing.MD
+            val stamp = shape(timestamp)
+            VenusDraw.text(g, font, stamp, x, textY, VenusTheme.CONSOLE_TIMESTAMP, false)
+            x += font.width(stamp) + VenusSpacing.MD
         }
         if (logger.isNotEmpty()) {
             val simplified = ConsoleLineParser.simplifyLoggerName(logger)
             val sourceLabel =
-                if (level.isNotEmpty()) {
-                    "[$simplified/$level]"
-                } else {
-                    "[$simplified]"
-                }
+                shape(
+                    if (level.isNotEmpty()) {
+                        "[$simplified/$level]"
+                    } else {
+                        "[$simplified]"
+                    },
+                )
             VenusDraw.text(g, font, sourceLabel, x, textY, VenusTheme.TEXT_DISABLED, false)
             x += font.width(sourceLabel) + VenusSpacing.SM
-            val body = message.removePrefix(":").trimStart()
+            val body = shape(message.removePrefix(":").trimStart())
             VenusDraw.textTruncated(g, font, body, x, textY, bounds.right - x, textColor, false)
         } else {
-            VenusDraw.textTruncated(g, font, text, x, textY, bounds.right - x, textColor, false)
+            VenusDraw.textTruncated(g, font, shape(text), x, textY, bounds.right - x, textColor, false)
         }
     }
 

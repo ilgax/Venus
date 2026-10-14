@@ -12,6 +12,7 @@
     "issues": "https://github.com/ilgax/venus/issues"
   },
   "license": "AGPL-3.0-or-later",
+  "icon": "assets/venus/icon.png",
   "environment": "*",
   "entrypoints": {
     "server": [
