@@ -24,6 +24,19 @@ class UiThemeRuntimeTest {
     }
 
     @Test
+    fun `both built-in palettes pass every readability check`() {
+        assertEquals(emptyList(), UiThemeRuntime.contrastWarnings(VenusPalette.DUSK.resolve(UiTheme())))
+        assertEquals(emptyList(), UiThemeRuntime.contrastWarnings(VenusPalette.DAWN.resolve(UiTheme())))
+    }
+
+    @Test
+    fun `a failing pair is named with its ratio`() {
+        val warnings = UiThemeRuntime.contrastWarnings(UiTheme(danger = UiTheme().surface))
+        assertEquals(1, warnings.size)
+        assertTrue(warnings.first().startsWith("Danger on cards is hard to read (1.0:1"), warnings.first())
+    }
+
+    @Test
     fun `low contrast themes warn without rejection`() {
         val theme = UiTheme(text = 0xFF111111.toInt(), window = 0xFF111111.toInt())
 
