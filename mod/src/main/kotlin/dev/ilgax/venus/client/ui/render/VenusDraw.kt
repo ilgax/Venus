@@ -6,6 +6,7 @@ import dev.ilgax.venus.client.ui.core.VenusEffects
 import dev.ilgax.venus.client.ui.core.VenusSpacing
 import dev.ilgax.venus.client.ui.core.VenusTheme
 import dev.ilgax.venus.client.ui.core.lerp
+import dev.ilgax.venus.client.ui.render.font.VenusFonts
 import dev.ilgax.venus.client.ui.render.gpu.GpuShapes
 import net.minecraft.client.gui.Font
 import net.minecraft.client.gui.GuiGraphicsExtractor
@@ -850,7 +851,8 @@ object VenusDraw {
         pose.pushMatrix()
         pose.translate(x.toFloat(), y.toFloat())
         pose.scale(scale, scale)
-        g.text(font, text, 0, 0, color, shadow)
+        // A Venus font rasterised for the larger size, so the glyphs aren't just magnified.
+        g.text(VenusFonts.scaled(font, scale), text, 0, 0, color, shadow)
         pose.popMatrix()
     }
 

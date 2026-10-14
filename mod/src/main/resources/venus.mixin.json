@@ -3,7 +3,9 @@
   "package": "dev.ilgax.venus.mixin",
   "compatibilityLevel": "JAVA_25",
   "client": [
-    "CustomPayloadMixin"
+    "CustomPayloadMixin",
+    "FontAccessor",
+    "TrueTypeGlyphProviderMixin"
   ],
   "injectors": {
     "defaultRequire": 1

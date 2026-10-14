@@ -117,7 +117,7 @@ class ConsolePage(
         if (inputField == null) {
             inputField =
                 VenusTextField(
-                    font ?: UiRuntime.font(),
+                    UiRuntime.consoleFont(),
                     0,
                     0,
                     100,
@@ -289,7 +289,7 @@ class ConsolePage(
                     message = parsed.message,
                 ).render(
                     g,
-                    font,
+                    UiRuntime.consoleFont(),
                     selected,
                 )
             }

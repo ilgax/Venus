@@ -22,7 +22,7 @@ import net.minecraft.client.gui.Font
 import net.minecraft.client.gui.GuiGraphicsExtractor
 
 /**
- * Settings overview: the active UI profile at a glance — a palette preview,
+ * Settings overview: the active UI profile at a glance — theme and font pickers,
  * readability check, motion state — the entry point to the editor, and the
  * machine-wide Effects card (presets plus an Advanced section of individual switches).
  */
@@ -33,6 +33,8 @@ class SettingsOverviewPage(
     private val parts: SettingsParts = SettingsParts.FULL,
     /** Re-applies the theme after the Dusk/Dawn choice changes. */
     private val onThemeChange: () -> Unit = {},
+    /** Opens the font settings popup (the gear beside the Font picker). */
+    private val onFontSettings: () -> Unit = {},
 ) : VenusPageContract {
     /** One Advanced switch: its label, choices, current choice, and how a choice updates the config. */
     private class Switch(
@@ -95,10 +97,14 @@ class SettingsOverviewPage(
     private var presetSegments: List<Bounds> = emptyList()
     private var themeSegments: List<Bounds> = emptyList()
     private val themeThumb = SegmentThumb()
+    private var fontSegments: List<Bounds> = emptyList()
+    private val fontThumb = SegmentThumb()
+    private var fontGearBounds = Bounds(0, 0, 0, 0)
     private val presetThumb = SegmentThumb()
     private val hovers = HoverSet()
     private var advancedOpen = false
     private var laidOutSwitches = 0
+    private var compactCard = false
 
     override fun layout(contentBounds: Bounds) {
         viewport = contentBounds
@@ -109,16 +115,39 @@ class SettingsOverviewPage(
     private fun relayout() {
         // As a module the grid cell is the card; as a whole page the cards sit inside a margin.
         bounds = viewport.inset(if (parts == SettingsParts.FULL) 12 else 0).translate(0, -scroll)
+        val width = if (parts == SettingsParts.FULL) minOf(bounds.width, 420) else bounds.width
+        // A short grid cell drops the status lines and moves the button into the header.
+        compactCard = bounds.height < cardHeight(width, compact = false)
+        val height = cardHeight(width, compactCard)
         card =
             when (parts) {
-                SettingsParts.FULL -> Bounds(bounds.x, bounds.y, minOf(bounds.width, 420), minOf(bounds.height, CARD_HEIGHT))
-                SettingsParts.PROFILE -> Bounds(bounds.x, bounds.y, bounds.width, maxOf(bounds.height, CARD_HEIGHT))
+                SettingsParts.FULL -> Bounds(bounds.x, bounds.y, width, minOf(bounds.height, height))
+                SettingsParts.PROFILE -> Bounds(bounds.x, bounds.y, width, maxOf(bounds.height, height))
                 SettingsParts.EFFECTS -> Bounds(bounds.x, bounds.y, 0, 0)
             }
         customizeBounds =
-            if (card.width == 0) Bounds(0, 0, 0, 0) else Bounds(card.x + 14, card.bottom - 14 - 22, minOf(150, card.width - 28), 22)
+            if (card.width == 0) {
+                Bounds(0, 0, 0, 0)
+            } else if (compactCard) {
+                val w = minOf(COMPACT_BUTTON_WIDTH, card.width / 3)
+                Bounds(card.right - 14 - w, card.y + 12, w, 22)
+            } else {
+                Bounds(card.x + 14, card.y + height - 14 - 22, minOf(150, card.width - 28), 22)
+            }
         layoutEffects()
     }
+
+    /** Width of the Theme and Font pickers: up to 140, leaving room for the gear beside the Font picker. */
+    private fun pickerWidth(width: Int): Int = minOf(140, width - 28 - 48 - GEAR_GAP - GEAR_SIZE)
+
+    /** The profile card's height: its content, the pickers, then the Customize button unless it sits in the header. */
+    private fun cardHeight(
+        width: Int,
+        compact: Boolean,
+    ): Int = pickersTop(compact) + (20 + ROW_STEP) + (if (compact) 0 else 10 + 22) + 14
+
+    /** Top of the Theme row: below the header, plus the status lines unless [compact]. */
+    private fun pickersTop(compact: Boolean): Int = if (compact) HEADER_HEIGHT else HEADER_HEIGHT + DETAILS_HEIGHT
 
     /** The Effects card sits beside the profile card when there's room, otherwise below it. */
     private fun layoutEffects() {
@@ -191,39 +220,11 @@ class SettingsOverviewPage(
         var y = card.y + 14
         VenusIcons.logo(g, x + 9, y + 9, 6)
         VenusDraw.eyebrow(g, font, "UI Profile", x + 26, y, VenusTheme.TEXT_MUTED)
-        VenusDraw.textTruncated(g, font, profileName(), x + 26, y + font.lineHeight + 3, card.width - 54, VenusTheme.TEXT, false)
-        y += 32
-
-        // Palette preview: the live theme as a row of swatches.
-        val swatches =
-            intArrayOf(
-                VenusTheme.WINDOW,
-                VenusTheme.SURFACE,
-                VenusTheme.RAISED,
-                VenusTheme.ACCENT,
-                VenusTheme.ACCENT_2,
-                VenusTheme.SUCCESS,
-                VenusTheme.WARNING,
-                VenusTheme.DANGER,
-            )
-        val size = 16
-        swatches.forEachIndexed { i, color ->
-            val sb = Bounds(x + i * (size + 6), y, size, size)
-            VenusDraw.roundRect(g, sb, color, size / 2)
-            VenusDraw.roundOutline(g, sb, VenusDraw.withAlpha(VenusTheme.TEXT, 0.14f), size / 2)
-        }
-        y += size + 12
-
-        val warnings = UiThemeRuntime.contrastWarnings(UiThemeRuntime.current)
-        val readability = if (warnings.isEmpty()) "Theme readability looks good" else warnings.first()
-        val readColor = if (warnings.isEmpty()) VenusTheme.SUCCESS else VenusTheme.WARNING
-        VenusDraw.statusDot(g, x, y + 1, readColor, 6)
-        VenusDraw.textTruncated(g, font, readability, x + 12, y, card.width - 40, readColor, false)
-        y += font.lineHeight + 6
-        val motion = if (Motion.reduced) "Animations off" else "Animations on · ${"%.1f".format(Motion.scale)}x"
-        VenusDraw.statusDot(g, x, y + 1, if (Motion.reduced) VenusTheme.TEXT_DISABLED else VenusTheme.ACCENT, 6)
-        VenusDraw.text(g, font, motion, x + 12, y, VenusTheme.TEXT_MUTED, false)
-        y += font.lineHeight + 10
+        // In a compact card the Customize button shares the header row with the name.
+        val nameWidth = if (compactCard) customizeBounds.x - 8 - (x + 26) else card.width - 54
+        VenusDraw.textTruncated(g, font, profileName(), x + 26, y + font.lineHeight + 3, nameWidth, VenusTheme.TEXT, false)
+        if (!compactCard) renderDetails(g, font, x, y + 32)
+        y = card.y + pickersTop(compactCard)
 
         // Theme: Venus at dusk (dark, default) or Venus at dawn (light). Saved for this PC.
         VenusDraw.text(g, font, "Theme", x, y + 6, VenusTheme.TEXT_MUTED, false)
@@ -231,7 +232,7 @@ class SettingsOverviewPage(
             VenusControls.segmented(
                 g,
                 font,
-                Bounds(x + 48, y, minOf(140, card.right - 14 - (x + 48)), 20),
+                Bounds(x + 48, y, pickerWidth(card.width), 20),
                 VenusPalette.entries.map { it.label },
                 VenusEffects.palette.ordinal,
                 themeThumb,
@@ -239,6 +240,25 @@ class SettingsOverviewPage(
                 mouseX,
                 mouseY,
             )
+
+        // Font, on its own row: Venus' typefaces or Minecraft's, lined up with the Theme picker.
+        y += ROW_STEP
+        VenusDraw.text(g, font, "Font", x, y + 6, VenusTheme.TEXT_MUTED, false)
+        fontSegments =
+            VenusControls.segmented(
+                g,
+                font,
+                Bounds(x + 48, y, pickerWidth(card.width), 20),
+                FONT_CHOICES,
+                if (VenusEffects.fonts) 0 else 1,
+                fontThumb,
+                hovers,
+                mouseX,
+                mouseY,
+            )
+        // The gear opens the font settings popup, where the console's typeface is picked.
+        fontGearBounds = Bounds(x + 48 + pickerWidth(card.width) + GEAR_GAP, y, GEAR_SIZE, 20)
+        renderGear(g, fontGearBounds, hovers.value("font_gear", fontGearBounds.contains(mouseX, mouseY)))
 
         VenusControls.button(
             g,
@@ -249,6 +269,47 @@ class SettingsOverviewPage(
             VenusControls.Style.PRIMARY,
             icon = "edit",
         )
+    }
+
+    /** A square button with the gear icon, styled like the segmented picker beside it. */
+    private fun renderGear(
+        g: GuiGraphicsExtractor,
+        bounds: Bounds,
+        hover: Float,
+    ) {
+        VenusDraw.card(
+            g,
+            bounds,
+            VenusDraw.blendArgb(VenusTheme.WINDOW, VenusTheme.HOVER, hover),
+            VenusDraw.blendColor(VenusTheme.BORDER, VenusTheme.BORDER_BRIGHT, hover),
+            VenusTheme.RADIUS,
+        )
+        val color = VenusDraw.blendColor(VenusTheme.TEXT_MUTED, VenusTheme.TEXT, hover)
+        VenusIcons.draw(g, "gear", bounds.centerX - VenusIcons.SIZE / 2, bounds.centerY - VenusIcons.SIZE / 2, color)
+    }
+
+    /** The readability check and the motion state, under the header. */
+    private fun renderDetails(
+        g: GuiGraphicsExtractor,
+        font: Font,
+        x: Int,
+        top: Int,
+    ) {
+        var y = top
+        val warnings = UiThemeRuntime.contrastWarnings(UiThemeRuntime.current)
+        val readability =
+            when (warnings.size) {
+                0 -> "Theme readability looks good"
+                1 -> warnings.first()
+                else -> "${warnings.first()} · ${warnings.size - 1} more"
+            }
+        val readColor = if (warnings.isEmpty()) VenusTheme.SUCCESS else VenusTheme.WARNING
+        VenusDraw.statusDot(g, x, y + 1, readColor, 6)
+        VenusDraw.textTruncated(g, font, readability, x + 12, y, card.width - 40, readColor, false)
+        y += font.lineHeight + 6
+        val motion = if (Motion.reduced) "Animations off" else "Animations on · ${"%.1f".format(Motion.scale)}x"
+        VenusDraw.statusDot(g, x, y + 1, if (Motion.reduced) VenusTheme.TEXT_DISABLED else VenusTheme.ACCENT, 6)
+        VenusDraw.text(g, font, motion, x + 12, y, VenusTheme.TEXT_MUTED, false)
     }
 
     /**
@@ -327,6 +388,16 @@ class SettingsOverviewPage(
                 return true
             }
         }
+        fontSegments.forEachIndexed { i, b ->
+            if (card.width > 0 && b.contains(mouseX, mouseY)) {
+                VenusEffects.setFonts(i == 0)
+                return true
+            }
+        }
+        if (card.width > 0 && fontGearBounds.contains(mouseX, mouseY)) {
+            onFontSettings()
+            return true
+        }
         presetSegments.forEachIndexed { i, b ->
             if (b.contains(mouseX, mouseY)) {
                 VenusEffects.applyPreset(EffectsLevel.entries[i])
@@ -359,9 +430,24 @@ class SettingsOverviewPage(
 
     internal fun advancedToggleForTest(): Bounds = advancedBounds
 
+    internal fun fontChoicesForTest(): List<Bounds> = fontSegments
+
+    internal fun customizeForTest(): Bounds = customizeBounds
+
+    internal fun fontGearForTest(): Bounds = fontGearBounds
+
     private companion object {
         val OFF_ON = listOf("Off", "On")
-        const val CARD_HEIGHT = 200
+        val FONT_CHOICES = listOf("Venus", "Minecraft")
+
+        // The card header (padding, logo and profile name), then the two status lines.
+        const val HEADER_HEIGHT = 46
+        const val DETAILS_HEIGHT = 34
+        const val COMPACT_BUTTON_WIDTH = 110
+
+        const val GEAR_SIZE = 20
+        const val GEAR_GAP = 4
+        const val ROW_STEP = 26
         const val EFFECTS_HEIGHT = 92
         const val SWITCH_STEP = 26
         const val EFFECTS_MIN_WIDTH = 240

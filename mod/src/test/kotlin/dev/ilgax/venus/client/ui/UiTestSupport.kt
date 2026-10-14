@@ -91,6 +91,7 @@ abstract class UiTestFixture {
         copiedText.clear()
         SessionState.reset()
         UiRuntime.fontProvider = { font }
+        UiRuntime.consoleFontProvider = { font }
         UiRuntime.clipboardWriter = copiedText::add
         UiRuntime.gameDirectoryProvider = { Path.of(".").toAbsolutePath().normalize() }
         // JOML's stack cannot be mock-instrumented; transforms run against a real one.

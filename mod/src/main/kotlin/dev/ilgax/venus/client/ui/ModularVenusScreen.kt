@@ -2,6 +2,7 @@ package dev.ilgax.venus.client.ui
 
 import com.mojang.blaze3d.platform.InputConstants
 import dev.ilgax.venus.client.ui.component.VenusModal
+import dev.ilgax.venus.client.ui.component.VenusPopup
 import dev.ilgax.venus.client.ui.core.Animation
 import dev.ilgax.venus.client.ui.core.Bounds
 import dev.ilgax.venus.client.ui.core.Ease
@@ -34,6 +35,7 @@ import dev.ilgax.venus.client.ui.page.AuthPage
 import dev.ilgax.venus.client.ui.page.ConsolePage
 import dev.ilgax.venus.client.ui.page.ConsoleParts
 import dev.ilgax.venus.client.ui.page.FilesPage
+import dev.ilgax.venus.client.ui.page.FontSettingsPopup
 import dev.ilgax.venus.client.ui.page.PlayersPage
 import dev.ilgax.venus.client.ui.page.SettingsOverviewPage
 import dev.ilgax.venus.client.ui.page.SettingsParts
@@ -50,6 +52,7 @@ import dev.ilgax.venus.client.ui.render.VenusDraw
 import dev.ilgax.venus.client.ui.render.VenusIcons
 import dev.ilgax.venus.keybind.PanelKeybind
 import dev.ilgax.venus.state.SessionState
+import net.minecraft.client.gui.Font
 import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.gui.screens.Screen
 import net.minecraft.client.input.KeyEvent
@@ -61,6 +64,9 @@ class ModularVenusScreen(
     val profile: UiProfile,
     private val safeMode: Boolean = false,
 ) : Screen(Component.translatable("screen.venus.panel")) {
+    /** Venus draws with its own typeface; Minecraft's font is the fallback when Venus fonts are off. */
+    private val uiFont: Font get() = UiRuntime.font()
+
     private val modules = linkedMapOf<String, UiModule>()
     private val pageScroll = mutableMapOf<String, Int>()
     private val dataRuntime =
@@ -85,7 +91,9 @@ class ModularVenusScreen(
     private var compact = false
     private var pageContentHeight = 0
     private var modal: VenusModalRequest? = null
-    private var historyPopup: MetricHistoryPopup? = null
+
+    /** The floating popup over the panel: a metric's history or the font settings. */
+    private var popup: VenusPopup? = null
     private var hiddenModuleIds: Set<String> = emptySet()
     private var playersPage: PlayersPage? = null
     private var toast: ToastState? = null
@@ -152,7 +160,7 @@ class ModularVenusScreen(
             }
             activated = true
         }
-        historyPopup?.layout(historyPopupBounds())
+        popup?.let { it.layout(popupBounds(it)) }
         navHighlight.snap(navigationTargetPosition())
     }
 
@@ -177,14 +185,19 @@ class ModularVenusScreen(
             UiModuleType.SETTINGS_WORKFLOW ->
                 PageWorkflowModule(
                     instance,
-                    SettingsOverviewPage({ profile.name }, ::openEditor, onThemeChange = ::reapplyTheme),
+                    SettingsOverviewPage(
+                        { profile.name },
+                        ::openEditor,
+                        onThemeChange = ::reapplyTheme,
+                        onFontSettings = ::openFontSettings,
+                    ),
                 )
             UiModuleType.CONSOLE_LOG -> consoleModule(instance, ConsoleParts.LOG)
             UiModuleType.CONSOLE_INPUT -> consoleModule(instance, ConsoleParts.INPUT)
             UiModuleType.SETTINGS_PROFILE ->
                 PageWorkflowModule(
                     instance,
-                    SettingsOverviewPage({ profile.name }, ::openEditor, SettingsParts.PROFILE, ::reapplyTheme),
+                    SettingsOverviewPage({ profile.name }, ::openEditor, SettingsParts.PROFILE, ::reapplyTheme, ::openFontSettings),
                 )
             UiModuleType.SETTINGS_EFFECTS ->
                 PageWorkflowModule(
@@ -346,9 +359,9 @@ class ModularVenusScreen(
         pageAnim.tickFrame()
         modalAnim.tickFrame()
         popupAnim.tickFrame()
-        // While the history popup floats above the panel, the panel underneath shows no hover states.
-        val panelX = if (historyPopup != null) -1 else mouseX
-        val panelY = if (historyPopup != null) -1 else mouseY
+        // While a popup floats above the panel, the panel underneath shows no hover states.
+        val panelX = if (popup != null) -1 else mouseX
+        val panelY = if (popup != null) -1 else mouseY
         val open = openAnim.eased(Ease::outQuint)
         val window = geometry.window
         val radius = VenusTheme.RADIUS + 3
@@ -376,7 +389,7 @@ class ModularVenusScreen(
         val page = pageAnim.eased(Ease::outCubic)
         pose.pushMatrix()
         pose.translate(0f, (1f - page) * 8f)
-        visibleModules().forEach { it.render(graphics, font, panelX, panelY, partialTick) }
+        visibleModules().forEach { it.render(graphics, uiFont, panelX, panelY, partialTick) }
         super.extractRenderState(graphics, panelX, panelY, partialTick)
         pose.popMatrix()
         val reveal = ((openAnim.value - 0.3f) / 0.7f).coerceIn(0f, 1f)
@@ -385,7 +398,7 @@ class ModularVenusScreen(
         graphics.disableScissor()
         pose.popMatrix()
 
-        renderHistoryPopup(graphics, mouseX, mouseY, partialTick)
+        renderPopup(graphics, mouseX, mouseY, partialTick)
         renderModal(graphics, mouseX, mouseY)
         renderToast(graphics)
     }
@@ -456,23 +469,23 @@ class ModularVenusScreen(
     ) {
         val bar = geometry.topBar
         if (bar.height > 0) {
-            val textY = bar.centerY - font.lineHeight / 2 + 1
+            val textY = bar.centerY - uiFont.lineHeight / 2 + 1
             var x = bar.x + 14
             if (profile.shell.showLogo) {
                 VenusIcons.logo(graphics, x + 7, bar.centerY, 5, rise = openAnim.eased(Ease::outCubic))
                 x += 24
             }
             if (profile.shell.showTitle) {
-                x += VenusDraw.eyebrow(graphics, font, "Venus", x, textY, VenusTheme.TEXT)
+                x += VenusDraw.eyebrow(graphics, uiFont, "Venus", x, textY, VenusTheme.TEXT)
                 val page = visiblePages().firstOrNull { it.id == activePageId }
                 if (page != null) {
-                    VenusDraw.text(graphics, font, "/", x + 6, textY, VenusTheme.TEXT_DISABLED)
-                    VenusDraw.text(graphics, font, page.title, x + 16, textY, VenusTheme.TEXT_MUTED)
-                    x += 16 + font.width(page.title)
+                    VenusDraw.text(graphics, uiFont, "/", x + 6, textY, VenusTheme.TEXT_DISABLED)
+                    VenusDraw.text(graphics, uiFont, page.title, x + 16, textY, VenusTheme.TEXT_MUTED)
+                    x += 16 + uiFont.width(page.title)
                 }
             }
             if (safeMode) {
-                VenusDraw.chip(graphics, font, "SAFE MODE", x + 10, bar.centerY - (font.lineHeight + 5) / 2, VenusTheme.WARNING)
+                VenusDraw.chip(graphics, uiFont, "SAFE MODE", x + 10, bar.centerY - (uiFont.lineHeight + 5) / 2, VenusTheme.WARNING)
             }
             if (profile.shell.showServerName || profile.shell.showConnectionState) {
                 renderConnection(graphics, (if (safeMode) resetBounds() else closeBounds()).x - 10, bar.centerY)
@@ -510,9 +523,9 @@ class ModularVenusScreen(
             } else {
                 if (active) "Connected" else "Offline"
             }
-        val label = font.plainSubstrByWidth(server, 160)
-        val h = font.lineHeight + 7
-        val w = font.width(label) + (if (profile.shell.showConnectionState) 24 else 14)
+        val label = uiFont.plainSubstrByWidth(server, 160)
+        val h = uiFont.lineHeight + 7
+        val w = uiFont.width(label) + (if (profile.shell.showConnectionState) 24 else 14)
         val b = Bounds(right - w, centerY - h / 2, w, h)
         VenusDraw.card(graphics, b, VenusDraw.withAlpha(VenusTheme.RAISED, 0.8f), VenusTheme.BORDER, h / 2)
         var tx = b.x + 7
@@ -522,10 +535,10 @@ class ModularVenusScreen(
         }
         VenusDraw.text(
             graphics,
-            font,
+            uiFont,
             label,
             tx,
-            b.centerY - font.lineHeight / 2 + 1,
+            b.centerY - uiFont.lineHeight / 2 + 1,
             if (active) VenusTheme.TEXT else VenusTheme.TEXT_MUTED,
         )
     }
@@ -560,10 +573,10 @@ class ModularVenusScreen(
         }
         val text = label ?: return
         val iconW = if (icon != null) VenusIcons.SIZE + 4 else 0
-        val total = iconW + font.width(text)
+        val total = iconW + uiFont.width(text)
         val startX = bounds.centerX - total / 2
         if (icon != null) VenusIcons.draw(graphics, icon, startX, bounds.centerY - VenusIcons.SIZE / 2, color)
-        VenusDraw.text(graphics, font, text, startX + iconW, bounds.centerY - font.lineHeight / 2 + 1, color)
+        VenusDraw.text(graphics, uiFont, text, startX + iconW, bounds.centerY - uiFont.lineHeight / 2 + 1, color)
     }
 
     private fun renderNavigation(
@@ -643,18 +656,18 @@ class ModularVenusScreen(
             val iconColor = if (active) VenusTheme.ACCENT else VenusDraw.blendColor(VenusTheme.TEXT_MUTED, VenusTheme.TEXT, h)
             val textColor = if (active) VenusTheme.TEXT else VenusDraw.blendColor(VenusTheme.TEXT_MUTED, VenusTheme.TEXT, h)
             val iconY = bounds.centerY - VenusIcons.SIZE / 2
-            val textY = bounds.centerY - font.lineHeight / 2 + 1
+            val textY = bounds.centerY - uiFont.lineHeight / 2 + 1
             if (profile.shell.showNavigationLabels) {
                 val nudge = (h * 2).toInt()
                 if (vertical) {
                     VenusIcons.draw(graphics, page.icon, bounds.x + 10 + nudge, iconY, iconColor)
-                    VenusDraw.textTruncated(graphics, font, page.title, bounds.x + 25 + nudge, textY, bounds.width - 32, textColor)
+                    VenusDraw.textTruncated(graphics, uiFont, page.title, bounds.x + 25 + nudge, textY, bounds.width - 32, textColor)
                 } else {
-                    val total = VenusIcons.SIZE + 5 + font.width(page.title)
+                    val total = VenusIcons.SIZE + 5 + uiFont.width(page.title)
                     if (total + 8 <= bounds.width) {
                         val sx = bounds.centerX - total / 2
                         VenusIcons.draw(graphics, page.icon, sx, iconY, iconColor)
-                        VenusDraw.text(graphics, font, page.title, sx + VenusIcons.SIZE + 5, textY, textColor)
+                        VenusDraw.text(graphics, uiFont, page.title, sx + VenusIcons.SIZE + 5, textY, textColor)
                     } else {
                         VenusIcons.draw(graphics, page.icon, bounds.centerX - VenusIcons.SIZE / 2, iconY, iconColor)
                     }
@@ -721,7 +734,7 @@ class ModularVenusScreen(
         val mouseY = event.y().toInt()
         val button = event.button()
         if (modal != null) return if (button == InputConstants.MOUSE_BUTTON_LEFT) handleModalClick(mouseX, mouseY) else true
-        if (historyPopup != null) return if (button == InputConstants.MOUSE_BUTTON_LEFT) handleHistoryClick(mouseX, mouseY) else true
+        if (popup != null) return if (button == InputConstants.MOUSE_BUTTON_LEFT) handlePopupClick(mouseX, mouseY) else true
         if (button == InputConstants.MOUSE_BUTTON_LEFT) {
             if (toastBounds()?.contains(mouseX, mouseY) == true) {
                 toast = null
@@ -754,7 +767,7 @@ class ModularVenusScreen(
         horizontalAmount: Double,
         verticalAmount: Double,
     ): Boolean {
-        if (historyPopup != null) return true
+        if (popup != null) return true
         if (visibleModules().any { it.mouseScrolled(mouseX, mouseY, horizontalAmount, verticalAmount) }) return true
         if (!geometry.content.contains(mouseX, mouseY)) return super.mouseScrolled(mouseX, mouseY, horizontalAmount, verticalAmount)
         val maxScroll = (pageContentHeight - geometry.content.height + profile.theme.contentPadding * 2).coerceAtLeast(0)
@@ -778,14 +791,14 @@ class ModularVenusScreen(
             if (modal != null) {
                 modal?.onCancel?.invoke()
                 modal = null
-            } else if (historyPopup != null) {
-                closeHistory()
+            } else if (popup != null) {
+                closePopup()
             } else {
                 onClose()
             }
             return true
         }
-        if (modal != null || historyPopup != null) return true
+        if (modal != null || popup != null) return true
         activeModules().filterIsInstance<PageWorkflowModule>().forEach {
             if (it.keyPressed(event.key(), 0, event.modifiers())) return true
         }
@@ -840,7 +853,7 @@ class ModularVenusScreen(
         pose.translate(bounds.centerX.toFloat(), bounds.centerY.toFloat() + (1f - fade) * 6f)
         pose.scale(pop, pop)
         pose.translate(-bounds.centerX.toFloat(), -bounds.centerY.toFloat())
-        VenusModal(bounds, request).render(graphics, font, mouseX, mouseY)
+        VenusModal(bounds, request).render(graphics, uiFont, mouseX, mouseY)
         pose.popMatrix()
     }
 
@@ -851,8 +864,8 @@ class ModularVenusScreen(
         val request = modal ?: return false
         val component = VenusModal(modalBounds(), request)
         when {
-            component.confirmBounds(font).contains(mouseX, mouseY) -> request.onConfirm()
-            component.cancelBounds(font).contains(mouseX, mouseY) -> request.onCancel()
+            component.confirmBounds(uiFont).contains(mouseX, mouseY) -> request.onConfirm()
+            component.cancelBounds(uiFont).contains(mouseX, mouseY) -> request.onCancel()
             !modalBounds().contains(mouseX, mouseY) && request.dismissOnOutsideClick -> request.onCancel()
             else -> return true
         }
@@ -863,7 +876,7 @@ class ModularVenusScreen(
     private fun modalBounds(): Bounds = Bounds(width / 2 - 140, height / 2 - 64, 280, 128)
 
     // ------------------------------------------------------------------
-    // Metric history popup
+    // Popups: metric history and font settings
     // ------------------------------------------------------------------
 
     /** A clickable metric card: history cards open their popup, the Players card opens the Players page. */
@@ -897,33 +910,37 @@ class ModularVenusScreen(
 
     private fun openHistory(card: UiModuleInstance) {
         val view = MetricCardModule.historyView(card) ?: return
-        val popup = MetricHistoryPopup(view.title, view.primary, view.secondary)
-        popup.layout(historyPopupBounds())
-        popup.open()
-        historyPopup = popup
+        showPopup(MetricHistoryPopup(view.title, view.primary, view.secondary))
+    }
+
+    private fun openFontSettings() = showPopup(FontSettingsPopup())
+
+    private fun showPopup(next: VenusPopup) {
+        next.layout(popupBounds(next))
+        next.open()
+        popup = next
         popupAnim.setImmediate(0f)
         popupAnim.target = 1f
     }
 
-    private fun closeHistory() {
-        historyPopup = null
+    private fun closePopup() {
+        popup = null
     }
 
     /** Centered over the window, leaving a margin so the panel still frames it. */
-    private fun historyPopupBounds(): Bounds {
+    private fun popupBounds(popup: VenusPopup): Bounds {
         val window = geometry.window
-        val w = minOf(HISTORY_MAX_WIDTH, window.width - 40)
-        val h = minOf(HISTORY_MAX_HEIGHT, window.height - 40)
+        val (w, h) = popup.size(window.width - 40, window.height - 40)
         return Bounds(window.centerX - w / 2, window.centerY - h / 2, w, h)
     }
 
-    private fun renderHistoryPopup(
+    private fun renderPopup(
         graphics: GuiGraphicsExtractor,
         mouseX: Int,
         mouseY: Int,
         partialTick: Float,
     ) {
-        val popup = historyPopup ?: return
+        val popup = popup ?: return
         val fade = popupAnim.eased(Ease::outCubic)
         VenusDraw.rect(graphics, 0, 0, width, height, VenusDraw.withAlpha(VenusTheme.MODAL_SCRIM, 0.55f * fade))
         val bounds = popup.bounds
@@ -933,16 +950,20 @@ class ModularVenusScreen(
         pose.translate(bounds.centerX.toFloat(), bounds.centerY.toFloat() + (1f - fade) * 8f)
         pose.scale(pop, pop)
         pose.translate(-bounds.centerX.toFloat(), -bounds.centerY.toFloat())
-        popup.render(graphics, font, mouseX, mouseY, partialTick)
+        popup.render(graphics, uiFont, mouseX, mouseY, partialTick)
         pose.popMatrix()
     }
 
-    private fun handleHistoryClick(
+    private fun handlePopupClick(
         mouseX: Int,
         mouseY: Int,
     ): Boolean {
-        val popup = historyPopup ?: return false
-        if (popup.closeBounds().contains(mouseX, mouseY) || !popup.bounds.contains(mouseX, mouseY)) closeHistory()
+        val popup = popup ?: return false
+        if (popup.closeBounds().contains(mouseX, mouseY) || !popup.bounds.contains(mouseX, mouseY)) {
+            closePopup()
+        } else {
+            popup.mouseClicked(mouseX, mouseY)
+        }
         return true
     }
 
@@ -987,10 +1008,26 @@ class ModularVenusScreen(
         val textX = bounds.x + 16
         val maxW = bounds.width - 26
         if (current.title != null) {
-            VenusDraw.textTruncated(graphics, font, current.title, textX, bounds.y + 9, maxW, VenusTheme.TEXT)
-            VenusDraw.textTruncated(graphics, font, current.message, textX, bounds.y + 11 + font.lineHeight, maxW, VenusTheme.TEXT_MUTED)
+            VenusDraw.textTruncated(graphics, uiFont, current.title, textX, bounds.y + 9, maxW, VenusTheme.TEXT)
+            VenusDraw.textTruncated(
+                graphics,
+                uiFont,
+                current.message,
+                textX,
+                bounds.y + 11 + uiFont.lineHeight,
+                maxW,
+                VenusTheme.TEXT_MUTED,
+            )
         } else {
-            VenusDraw.textTruncated(graphics, font, current.message, textX, bounds.centerY - font.lineHeight / 2 + 1, maxW, VenusTheme.TEXT)
+            VenusDraw.textTruncated(
+                graphics,
+                uiFont,
+                current.message,
+                textX,
+                bounds.centerY - uiFont.lineHeight / 2 + 1,
+                maxW,
+                VenusTheme.TEXT,
+            )
         }
         val life = (remaining.toFloat() / current.durationMs).coerceIn(0f, 1f)
         val barW = ((bounds.width - 16) * life).toInt()
@@ -1011,7 +1048,9 @@ class ModularVenusScreen(
 
     internal fun isSafeModeForTest(): Boolean = safeMode
 
-    internal fun historyPopupForTest(): MetricHistoryPopup? = historyPopup
+    internal fun historyPopupForTest(): MetricHistoryPopup? = popup as? MetricHistoryPopup
+
+    internal fun popupForTest(): VenusPopup? = popup
 
     internal fun selectedPlayerForTest(): String? = playersPage?.currentUiState()?.selectedUuid
 
@@ -1038,9 +1077,7 @@ class ModularVenusScreen(
         /** How far the close and Use Default buttons start from the window's right edge. */
         const val CLOSE_OFFSET = 34
         const val RESET_OFFSET = 120
-        const val HISTORY_MAX_WIDTH = 560
         const val MIN_FITTED_ROW = 8
-        const val HISTORY_MAX_HEIGHT = 280
         const val TOAST_WIDTH = 236
         const val TOAST_MS = 4200L
     }
