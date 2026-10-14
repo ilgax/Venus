@@ -269,7 +269,9 @@ object VenusIcons {
                 val unit = LogoMark.EXTENT * 2f / size
                 val mx = (x + 0.5f) * unit - LogoMark.EXTENT
                 val my = (y + 0.5f) * unit - LogoMark.EXTENT
-                val color = VenusDraw.blendArgb(VenusTheme.ACCENT, VenusTheme.ACCENT_2, LogoMark.gradient(mx, my))
+                // The big planet is gold with rose belts; the rest shades along the gradient.
+                val belts = LogoMark.planetBands(mx, my, unit)
+                val color = VenusDraw.blendArgb(VenusTheme.ACCENT, VenusTheme.ACCENT_2, belts ?: LogoMark.gradient(mx, my))
                 VenusDraw.withAlpha(color, LogoMark.coverage(mx, my, unit))
             }
         if (sprite != null) {
