@@ -459,7 +459,7 @@ class ModularVenusScreen(
             val textY = bar.centerY - font.lineHeight / 2 + 1
             var x = bar.x + 14
             if (profile.shell.showLogo) {
-                VenusIcons.logo(graphics, x + 7, bar.centerY, 5)
+                VenusIcons.logo(graphics, x + 7, bar.centerY, 5, rise = openAnim.eased(Ease::outCubic))
                 x += 24
             }
             if (profile.shell.showTitle) {
