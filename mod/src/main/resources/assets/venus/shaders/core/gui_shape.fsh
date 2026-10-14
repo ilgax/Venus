@@ -52,8 +52,9 @@ void main() {
         color = vec4(fillTop.rgb, fillTop.a * falloff * cutout);
     } else {
         float glass = effect.x;
+        float u = clamp((localPos.x + halfSize.x) / max(2.0 * halfSize.x, 1e-4), 0.0, 1.0);
         float v = clamp((localPos.y + halfSize.y) / max(2.0 * halfSize.y, 1e-4), 0.0, 1.0);
-        vec4 fill = mix(fillTop, fillBottom, v);
+        vec4 fill = mix(fillTop, fillBottom, softness < -0.5 ? u : v);
         if (glass > 0.0) {
             // Light from above: a sheen that fades out by 55% of the height.
             fill = over(vec4(1.0, 1.0, 1.0, 0.17 * glass * clamp(1.0 - v / 0.55, 0.0, 1.0)), fill);
@@ -62,15 +63,12 @@ void main() {
         vec4 border = borderColor;
         if (glass > 0.0) {
             // The rim catches the light at the top-left and fades towards the bottom-right.
-            float u = clamp((localPos.x + halfSize.x) / max(2.0 * halfSize.x, 1e-4), 0.0, 1.0);
             border.a *= mix(1.0, mix(1.0, 0.16, (u + v) * 0.5), glass);
         }
 
+        // The border is painted over the fill, as an outline drawn after a fill would be.
         float inner = borderWidth > 0.0 ? clamp(0.5 - (d + borderWidth) / aa, 0.0, 1.0) : coverage;
-        float fillAlpha = fill.a * inner;
-        float borderAlpha = border.a * (coverage - inner);
-        float alpha = fillAlpha + borderAlpha;
-        color = alpha > 0.0 ? vec4((fill.rgb * fillAlpha + border.rgb * borderAlpha) / alpha, alpha) : vec4(0.0);
+        color = over(vec4(border.rgb, border.a * (coverage - inner)), vec4(fill.rgb, fill.a * coverage));
     }
 
     if (color.a <= 0.0) {

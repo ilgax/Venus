@@ -128,8 +128,9 @@ object GpuShapes {
 
     /**
      * Rounded rectangle at ([x], [y]) sized [width] × [height] GUI units. The fill blends from
-     * [fillTop] to [fillBottom]; a [borderWidth] > 0 draws [border] inside the edge. [glass]
-     * (0..1) adds a top sheen and a rim lit from the top-left.
+     * [fillTop] to [fillBottom] (left to right when [horizontal]); a [borderWidth] > 0 draws
+     * [border] inside the edge, over the fill. [glass] (0..1) adds a top sheen and a rim lit from
+     * the top-left.
      */
     fun rect(
         g: GuiGraphicsExtractor,
@@ -143,6 +144,7 @@ object GpuShapes {
         border: Int = 0,
         borderWidth: Float = 0f,
         glass: Float = 0f,
+        horizontal: Boolean = false,
     ) {
         if (width <= 0f || height <= 0f) return
         if (fillTop ushr 24 == 0 && fillBottom ushr 24 == 0 && (border ushr 24 == 0 || borderWidth <= 0f)) return
@@ -162,9 +164,10 @@ object GpuShapes {
             border,
             bw,
             light,
-            softness = 0f,
-            // The glass sheen isn't a straight gradient, so glass shapes stay one quad.
-            middleInset = if (light > 0f) null else maxOf(r, bw) + 1f,
+            // A negative softness tells the shader the gradient runs left to right.
+            softness = if (horizontal && fillTop != fillBottom) -ShapeRenderState.MAX_SOFTNESS else 0f,
+            // The plain middle is a vertical gradient, so glass and horizontal shapes stay one quad.
+            middleInset = if (light > 0f || (horizontal && fillTop != fillBottom)) null else maxOf(r, bw) + 1f,
             middleFill = fillTop ushr 24 != 0 || fillBottom ushr 24 != 0,
         )
     }

@@ -2,8 +2,11 @@ package dev.ilgax.venus.client.ui.render
 
 import dev.ilgax.venus.client.ui.core.Motion
 import dev.ilgax.venus.client.ui.core.VenusTheme
+import dev.ilgax.venus.client.ui.render.gpu.GpuShapes
+import dev.ilgax.venus.client.ui.render.gpu.PixelSprites
 import net.minecraft.client.gui.GuiGraphicsExtractor
 import kotlin.math.PI
+import kotlin.math.ceil
 import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
@@ -191,6 +194,16 @@ object VenusIcons {
 
     fun has(name: String): Boolean = name in glyphs
 
+    private val glyphNames = glyphs.keys.toList()
+
+    /** Every glyph side by side in one texture, so all icons on screen draw as one batch. */
+    private fun atlas(): PixelSprites.Sprite? =
+        PixelSprites.sprite("icons", SIZE * glyphNames.size, SIZE) { x, y ->
+            val runs = glyphs.getValue(glyphNames[x / SIZE])[y]
+            val column = x % SIZE
+            (runs.indices step 2).any { column >= runs[it] && column < runs[it + 1] }
+        }
+
     fun draw(
         g: GuiGraphicsExtractor,
         name: String,
@@ -198,6 +211,12 @@ object VenusIcons {
         y: Int,
         color: Int,
     ) {
+        val atlas = if (GpuShapes.available()) atlas() else null
+        if (atlas != null) {
+            val index = glyphNames.indexOf(name).takeIf { it >= 0 } ?: glyphNames.indexOf("dot")
+            PixelSprites.draw(g, atlas, x, y, color, u = index * SIZE, width = SIZE, height = SIZE)
+            return
+        }
         val rows = glyphs[name] ?: glyphs.getValue("dot")
         rows.forEachIndexed { row, runs ->
             var i = 0
@@ -264,14 +283,41 @@ object VenusIcons {
         color: Int,
         back: Boolean,
     ) {
+        if (GpuShapes.available()) {
+            // The ring's pixels only depend on its size, so they bake into a sprite once.
+            val half = ceil(maxOf(a, b)).toInt() + 1
+            val side = half * 2 + 1
+            // Only computed if the sprite is baked this frame.
+            val points by lazy { ringPixels(half, half, a, b, tilt, back) }
+            val sprite =
+                PixelSprites.sprite("logo_ring_${if (back) "back" else "front"}_${a}_${b}_$tilt", side, side) { x, y ->
+                    (x to y) in points
+                }
+            if (sprite != null) {
+                PixelSprites.draw(g, sprite, cx - half, cy - half, color)
+                return
+            }
+        }
+        for ((px, py) in ringPixels(cx, cy, a, b, tilt, back)) g.fill(px, py, px + 1, py + 1, color)
+    }
+
+    private fun ringPixels(
+        cx: Int,
+        cy: Int,
+        a: Float,
+        b: Float,
+        tilt: Float,
+        back: Boolean,
+    ): Set<Pair<Int, Int>> {
+        val points = LinkedHashSet<Pair<Int, Int>>()
         val steps = 72
         for (i in 0 until steps) {
             val angle = i * 2f * PI.toFloat() / steps
             val isBack = sin(angle) < 0f
             if (isBack != back) continue
-            val (px, py) = ringPoint(cx, cy, a, b, tilt, angle)
-            g.fill(px, py, px + 1, py + 1, color)
+            points += ringPoint(cx, cy, a, b, tilt, angle)
         }
+        return points
     }
 
     private fun ringPoint(

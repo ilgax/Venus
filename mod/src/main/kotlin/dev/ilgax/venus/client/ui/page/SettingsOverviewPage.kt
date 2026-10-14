@@ -2,6 +2,7 @@ package dev.ilgax.venus.client.ui.page
 
 import com.mojang.blaze3d.platform.InputConstants
 import dev.ilgax.venus.client.ui.component.HoverSet
+import dev.ilgax.venus.client.ui.component.SegmentThumb
 import dev.ilgax.venus.client.ui.component.VenusControls
 import dev.ilgax.venus.client.ui.core.Bounds
 import dev.ilgax.venus.client.ui.core.CornerQuality
@@ -9,7 +10,6 @@ import dev.ilgax.venus.client.ui.core.EffectsConfig
 import dev.ilgax.venus.client.ui.core.EffectsLevel
 import dev.ilgax.venus.client.ui.core.Motion
 import dev.ilgax.venus.client.ui.core.ShadowLevel
-import dev.ilgax.venus.client.ui.core.Smooth
 import dev.ilgax.venus.client.ui.core.UiThemeRuntime
 import dev.ilgax.venus.client.ui.core.VenusEffects
 import dev.ilgax.venus.client.ui.core.VenusPalette
@@ -37,43 +37,52 @@ class SettingsOverviewPage(
     /** One Advanced switch: its label, choices, current choice, and how a choice updates the config. */
     private class Switch(
         val label: String,
-        val options: List<String>,
+        val options: () -> List<String>,
         val selected: (EffectsConfig) -> Int,
         val apply: (EffectsConfig, Int) -> EffectsConfig,
-        /** Why the switch has no effect right now (shown greyed out), or null when it applies. */
-        val inactiveReason: () -> String? = { null },
+        /** False while the switch would do nothing, e.g. a fill-drawing setting while GPU shapes draw everything. */
+        val shown: () -> Boolean = { true },
     ) {
-        val thumb = Smooth(speed = 20f)
+        val thumb = SegmentThumb()
         var segments: List<Bounds> = emptyList()
     }
 
     private val switches =
         listOf(
+            Switch("GPU shapes", { OFF_ON }, { if (it.gpuShapes) 1 else 0 }, { c, i -> c.copy(gpuShapes = i == 1) }),
             Switch(
                 "Smooth corners",
-                CornerQuality.entries.map {
-                    it.label
-                },
+                { CornerQuality.entries.map { it.label } },
                 { it.corners.ordinal },
                 { c, i -> c.copy(corners = CornerQuality.entries[i]) },
-                { if (GpuShapes.available()) "GPU shapes draw every corner smooth" else null },
+                { !GpuShapes.available() },
             ),
             Switch(
                 "Smooth graphs",
-                OFF_ON,
+                { OFF_ON },
                 { if (it.smoothGraphs) 1 else 0 },
                 { c, i -> c.copy(smoothGraphs = i == 1) },
-                { if (GpuShapes.graphsAvailable()) "GPU shapes draw every graph smooth" else null },
+                { !GpuShapes.graphsAvailable() },
             ),
+            // GPU shadows are one smooth falloff whatever the level, so only on and off remain.
             Switch(
                 "Shadows",
-                ShadowLevel.entries.map { it.label },
-                { it.shadows.ordinal },
-                { c, i -> c.copy(shadows = ShadowLevel.entries[i]) },
+                { if (GpuShapes.available()) OFF_ON else ShadowLevel.entries.map { it.label } },
+                { if (GpuShapes.available()) (if (it.shadows == ShadowLevel.OFF) 0 else 1) else it.shadows.ordinal },
+                { c, i ->
+                    val level =
+                        when {
+                            !GpuShapes.available() -> ShadowLevel.entries[i]
+                            i == 0 -> ShadowLevel.OFF
+                            else -> c.shadows.takeIf { it != ShadowLevel.OFF } ?: ShadowLevel.FULL
+                        }
+                    c.copy(shadows = level)
+                },
             ),
-            Switch("Glows", OFF_ON, { if (it.glow) 1 else 0 }, { c, i -> c.copy(glow = i == 1) }),
-            Switch("GPU shapes", OFF_ON, { if (it.gpuShapes) 1 else 0 }, { c, i -> c.copy(gpuShapes = i == 1) }),
+            Switch("Glows", { OFF_ON }, { if (it.glow) 1 else 0 }, { c, i -> c.copy(glow = i == 1) }),
         )
+
+    private fun shownSwitches(): List<Switch> = switches.filter { it.shown() }
 
     private var viewport = Bounds(0, 0, 0, 0)
     private var bounds = Bounds(0, 0, 0, 0)
@@ -85,10 +94,11 @@ class SettingsOverviewPage(
     private var advancedBounds = Bounds(0, 0, 0, 0)
     private var presetSegments: List<Bounds> = emptyList()
     private var themeSegments: List<Bounds> = emptyList()
-    private val themeThumb = Smooth(speed = 20f)
-    private val presetThumb = Smooth(speed = 20f)
+    private val themeThumb = SegmentThumb()
+    private val presetThumb = SegmentThumb()
     private val hovers = HoverSet()
     private var advancedOpen = false
+    private var laidOutSwitches = 0
 
     override fun layout(contentBounds: Bounds) {
         viewport = contentBounds
@@ -112,7 +122,8 @@ class SettingsOverviewPage(
 
     /** The Effects card sits beside the profile card when there's room, otherwise below it. */
     private fun layoutEffects() {
-        val height = if (advancedOpen) EFFECTS_OPEN_HEIGHT else EFFECTS_HEIGHT
+        laidOutSwitches = shownSwitches().size
+        val height = if (advancedOpen) effectsOpenHeight() else EFFECTS_HEIGHT
         val besideX = card.right + 12
         effectsCard =
             if (parts == SettingsParts.PROFILE) {
@@ -152,6 +163,8 @@ class SettingsOverviewPage(
         mouseY: Int,
         partialTick: Float,
     ) {
+        // The Effects card is sized for the switches shown; GPU shapes turning on or off changes how many.
+        if (advancedOpen && shownSwitches().size != laidOutSwitches) relayout()
         ScissorStack.with(g, viewport) {
             if (card.width > 0) renderProfileCard(g, font, mouseX, mouseY)
             if (effectsCard.width > 0) renderEffectsCard(g, font, mouseX, mouseY)
@@ -280,10 +293,9 @@ class SettingsOverviewPage(
 
         var y = advancedBounds.bottom + 8
         val controlW = minOf(SWITCH_WIDTH, effectsCard.width / 2)
-        var tooltip: Pair<String, Bounds>? = null
-        switches.forEach { switch ->
+        switches.forEach { switch -> if (!switch.shown()) switch.segments = emptyList() }
+        shownSwitches().forEach { switch ->
             val row = Bounds(effectsCard.x + 14, y, effectsCard.width - 28, 20)
-            val inactive = switch.inactiveReason()
             VenusDraw.textTruncated(
                 g,
                 font,
@@ -291,33 +303,16 @@ class SettingsOverviewPage(
                 row.x,
                 row.centerY - font.lineHeight / 2 + 1,
                 row.width - controlW - 8,
-                if (inactive == null) VenusTheme.TEXT else VenusTheme.TEXT_DISABLED,
+                VenusTheme.TEXT,
             )
             val control = Bounds(row.right - controlW, row.y, controlW, row.height)
-            val segments =
-                VenusControls.segmented(
-                    g,
-                    font,
-                    control,
-                    switch.options,
-                    switch.selected(config),
-                    switch.thumb,
-                    hovers,
-                    if (inactive == null) mouseX else -1,
-                    if (inactive == null) mouseY else -1,
-                )
-            if (inactive == null) {
-                switch.segments = segments
-            } else {
-                // Greyed out: veil the control in the card colour and stop it taking clicks.
-                switch.segments = emptyList()
-                VenusDraw.roundRect(g, control, VenusDraw.withAlpha(VenusTheme.SURFACE, 0.6f))
-                if (row.contains(mouseX, mouseY)) tooltip = inactive to row
-            }
+            switch.segments =
+                VenusControls.segmented(g, font, control, switch.options(), switch.selected(config), switch.thumb, hovers, mouseX, mouseY)
             y += row.height + 6
         }
-        tooltip?.let { (text, row) -> VenusDraw.tooltip(g, font, text, row.x, row.bottom + 4) }
     }
+
+    private fun effectsOpenHeight(): Int = EFFECTS_HEIGHT + shownSwitches().size * SWITCH_STEP + 4
 
     override fun mouseClicked(
         mouseX: Double,
@@ -368,7 +363,7 @@ class SettingsOverviewPage(
         val OFF_ON = listOf("Off", "On")
         const val CARD_HEIGHT = 200
         const val EFFECTS_HEIGHT = 92
-        const val EFFECTS_OPEN_HEIGHT = 92 + 5 * 26 + 4
+        const val SWITCH_STEP = 26
         const val EFFECTS_MIN_WIDTH = 240
         const val SWITCH_WIDTH = 150
         const val SCROLL_STEP = 20

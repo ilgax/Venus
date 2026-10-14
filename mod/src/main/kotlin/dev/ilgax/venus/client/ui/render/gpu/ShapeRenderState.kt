@@ -31,7 +31,7 @@ internal class ShapeRenderState(
     private val borderWidth: Float,
     /** Glass light amount for shapes; 1 to cut the shape out of its own shadow for shadows. */
     private val effect: Float,
-    /** Shadow falloff distance in GUI units; 0 for a plain shape. */
+    /** Shadow falloff distance in GUI units; 0 for a plain shape, negative for a left-to-right fill. */
     private val softness: Float,
     private val scissor: ScreenRectangle?,
 ) : GuiElementRenderState {

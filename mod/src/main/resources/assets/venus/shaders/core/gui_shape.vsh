@@ -26,7 +26,8 @@ layout(location = 3) in ivec2 UV1;
 layout(location = 4) in ivec2 UV2;
 // Half width and half height of the shape, in GUI units.
 layout(location = 5) in vec2 UV3;
-// x: border width / 4, y: glass light (or shadow cut-out), z: shadow softness / 64 (0 for a plain shape).
+// x: border width / 4, y: glass light (or shadow cut-out), z: shadow softness / 64 for a shadow; for a plain shape
+// 0, or -1 when the fill gradient runs left to right instead of top to bottom.
 layout(location = 6) in vec4 Normal;
 // Corner radius, in GUI units.
 layout(location = 7) in float LineWidth;
@@ -37,7 +38,7 @@ layout(location = 2) out vec4 fillBottom;
 layout(location = 3) out vec4 borderColor;
 // x, y: half size, z: radius, w: border width.
 layout(location = 4) out vec4 shape;
-// x: glass light or shadow cut-out, y: shadow softness.
+// x: glass light or shadow cut-out, y: shadow softness (negative: horizontal gradient).
 layout(location = 5) out vec2 effect;
 
 vec4 unpackArgb(ivec2 halves) {

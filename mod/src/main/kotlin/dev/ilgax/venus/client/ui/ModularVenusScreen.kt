@@ -7,7 +7,7 @@ import dev.ilgax.venus.client.ui.core.Bounds
 import dev.ilgax.venus.client.ui.core.Ease
 import dev.ilgax.venus.client.ui.core.ModalKind
 import dev.ilgax.venus.client.ui.core.Motion
-import dev.ilgax.venus.client.ui.core.Smooth
+import dev.ilgax.venus.client.ui.core.Spring
 import dev.ilgax.venus.client.ui.core.ToastKind
 import dev.ilgax.venus.client.ui.core.UiRuntime
 import dev.ilgax.venus.client.ui.core.UiThemeRuntime
@@ -96,7 +96,7 @@ class ModularVenusScreen(
     private val pageAnim = Animation(VenusDimensions.ANIM_PAGE_MS).apply { setImmediate(1f) }
     private val modalAnim = Animation(VenusDimensions.ANIM_MODAL_MS)
     private val popupAnim = Animation(VenusDimensions.ANIM_MODAL_MS)
-    private val navHighlight = Smooth(speed = 18f)
+    private val navHighlight = Spring(stiffness = 300f, damping = 27f)
     private val navHover = mutableMapOf<String, Animation>()
     private val chromeHover = mutableMapOf<String, Animation>()
 
@@ -514,8 +514,7 @@ class ModularVenusScreen(
         val h = font.lineHeight + 7
         val w = font.width(label) + (if (profile.shell.showConnectionState) 24 else 14)
         val b = Bounds(right - w, centerY - h / 2, w, h)
-        VenusDraw.roundRect(graphics, b, VenusDraw.withAlpha(VenusTheme.RAISED, 0.8f), h / 2)
-        VenusDraw.roundOutline(graphics, b, VenusTheme.BORDER, h / 2)
+        VenusDraw.card(graphics, b, VenusDraw.withAlpha(VenusTheme.RAISED, 0.8f), VenusTheme.BORDER, h / 2)
         var tx = b.x + 7
         if (profile.shell.showConnectionState) {
             VenusDraw.pulseDot(graphics, b.x + 10, b.centerY, color, if (active) Motion.phase(1800f) else 0f, 2)
@@ -547,13 +546,13 @@ class ModularVenusScreen(
         val t = hover.eased()
         val tint = if (danger) VenusTheme.DANGER else VenusTheme.ACCENT
         val radius = if (label == null) bounds.height / 2 else VenusTheme.RADIUS
-        VenusDraw.roundRect(
+        VenusDraw.card(
             graphics,
             bounds,
             VenusDraw.blendArgb(VenusDraw.withAlpha(VenusTheme.RAISED, 0.7f), VenusDraw.withAlpha(tint, 0.16f), t),
+            VenusDraw.blendColor(VenusTheme.BORDER, VenusDraw.withAlpha(tint, 1f), t * 0.6f),
             radius,
         )
-        VenusDraw.roundOutline(graphics, bounds, VenusDraw.blendColor(VenusTheme.BORDER, VenusDraw.withAlpha(tint, 1f), t * 0.6f), radius)
         val color = VenusDraw.blendColor(VenusTheme.TEXT_MUTED, if (danger) VenusTheme.DANGER else VenusTheme.TEXT, t)
         if (label == null && icon != null) {
             VenusIcons.draw(graphics, icon, bounds.centerX - VenusIcons.SIZE / 2, bounds.centerY - VenusIcons.SIZE / 2, color)
@@ -596,21 +595,38 @@ class ModularVenusScreen(
         navHighlight.tick()
         if (activeIndex >= 0) {
             val anchor = navigationItemBounds(activeIndex)
-            val pos = navHighlight.value.toInt()
-            val hb = if (vertical) anchor.moveTo(anchor.x, pos) else anchor.moveTo(pos, anchor.y)
-            VenusDraw.roundRect(graphics, hb, VenusDraw.withAlpha(VenusTheme.ACTIVE, 0.8f))
-            VenusDraw.roundOutline(graphics, hb, VenusDraw.withAlpha(VenusTheme.ACCENT, 0.22f))
+            // The highlight springs between items at sub-pixel positions.
+            val pos = navHighlight.value
+            val hx = if (vertical) anchor.x.toFloat() else pos
+            val hy = if (vertical) pos else anchor.y.toFloat()
+            val hw = anchor.width.toFloat()
+            val hh = anchor.height.toFloat()
+            VenusDraw.box(
+                graphics,
+                hx,
+                hy,
+                hw,
+                hh,
+                VenusTheme.RADIUS.toFloat(),
+                VenusDraw.withAlpha(VenusTheme.ACTIVE, 0.9f),
+                VenusDraw.withAlpha(VenusTheme.ACTIVE, 0.7f),
+                VenusDraw.withAlpha(VenusTheme.ACCENT, 0.22f),
+            )
             if (vertical) {
-                val barH = (hb.height - 10).coerceAtLeast(4)
-                VenusDraw.vGradient(graphics, Bounds(hb.x + 1, hb.y + 5, 2, barH), VenusTheme.ACCENT, VenusTheme.ACCENT_2)
+                val barH = (hh - 10f).coerceAtLeast(4f)
+                VenusDraw.box(graphics, hx + 1f, hy + 5f, 2f, barH, 1f, VenusTheme.ACCENT, VenusTheme.ACCENT_2)
             } else {
-                val barW = (hb.width / 3).coerceAtLeast(8)
-                VenusDraw.hGradient(
+                val barW = (hw / 3f).coerceAtLeast(8f)
+                VenusDraw.box(
                     graphics,
-                    Bounds(hb.centerX - barW / 2, hb.bottom - 2, barW, 2),
+                    hx + (hw - barW) / 2f,
+                    hy + hh - 2f,
+                    barW,
+                    2f,
+                    1f,
                     VenusTheme.ACCENT,
                     VenusTheme.ACCENT_2,
-                    1,
+                    horizontal = true,
                 )
             }
         }

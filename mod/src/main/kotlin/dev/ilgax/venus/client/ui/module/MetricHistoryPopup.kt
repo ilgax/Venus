@@ -59,8 +59,7 @@ class MetricHistoryPopup(
     ) {
         val radius = VenusTheme.RADIUS + 2
         VenusDraw.shadow(g, bounds, spread = 14, strength = 0.7f, radius = radius, offsetY = 5)
-        VenusDraw.roundRect(g, bounds, VenusTheme.WINDOW, radius)
-        VenusDraw.roundOutline(g, bounds, VenusTheme.BORDER_BRIGHT, radius)
+        VenusDraw.card(g, bounds, VenusTheme.WINDOW, VenusTheme.BORDER_BRIGHT, radius)
         if (VenusEffects.glow) {
             VenusDraw.hGradient3(
                 g,
@@ -99,13 +98,13 @@ class MetricHistoryPopup(
         val h = closeHover.eased()
         // Same look as the main window's close button: quiet round chip that turns red on hover.
         val radius = close.height / 2
-        VenusDraw.roundRect(
+        VenusDraw.card(
             g,
             close,
             VenusDraw.blendArgb(VenusDraw.withAlpha(VenusTheme.RAISED, 0.7f), VenusDraw.withAlpha(VenusTheme.DANGER, 0.16f), h),
+            VenusDraw.blendColor(VenusTheme.BORDER, VenusTheme.DANGER, h * 0.6f),
             radius,
         )
-        VenusDraw.roundOutline(g, close, VenusDraw.blendColor(VenusTheme.BORDER, VenusTheme.DANGER, h * 0.6f), radius)
         val color = VenusDraw.blendColor(VenusTheme.TEXT_MUTED, VenusTheme.DANGER, h)
         VenusIcons.draw(g, "close", close.centerX - VenusIcons.SIZE / 2, close.centerY - VenusIcons.SIZE / 2, color)
     }

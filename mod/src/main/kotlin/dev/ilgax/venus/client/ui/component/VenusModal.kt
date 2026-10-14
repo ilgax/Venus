@@ -105,8 +105,7 @@ class VenusModal(
         )
         VenusDraw.textCentered(g, font, request.confirmLabel, confirm, VenusTheme.WINDOW, false)
 
-        VenusDraw.roundRect(g, cancel, if (cancelHover) VenusTheme.HOVER else VenusTheme.RAISED, cancel.height / 2)
-        VenusDraw.roundOutline(g, cancel, VenusTheme.BORDER_BRIGHT, cancel.height / 2)
+        VenusDraw.card(g, cancel, if (cancelHover) VenusTheme.HOVER else VenusTheme.RAISED, VenusTheme.BORDER_BRIGHT, cancel.height / 2)
         VenusDraw.textCentered(g, font, request.cancelLabel, cancel, if (cancelHover) VenusTheme.TEXT else VenusTheme.TEXT_MUTED, false)
     }
 

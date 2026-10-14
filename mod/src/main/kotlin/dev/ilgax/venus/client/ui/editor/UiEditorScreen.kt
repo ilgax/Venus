@@ -3,10 +3,10 @@ package dev.ilgax.venus.client.ui.editor
 import com.mojang.blaze3d.platform.InputConstants
 import dev.ilgax.venus.client.ui.ModularVenusScreen
 import dev.ilgax.venus.client.ui.component.HoverSet
+import dev.ilgax.venus.client.ui.component.SegmentThumb
 import dev.ilgax.venus.client.ui.component.VenusControls
 import dev.ilgax.venus.client.ui.core.Bounds
 import dev.ilgax.venus.client.ui.core.Motion
-import dev.ilgax.venus.client.ui.core.Smooth
 import dev.ilgax.venus.client.ui.core.UiThemeRuntime
 import dev.ilgax.venus.client.ui.core.VenusTheme
 import dev.ilgax.venus.client.ui.module.UiModuleRegistry
@@ -72,9 +72,9 @@ class UiEditorScreen(
     private var dragging = false
     private var resizing = false
     private val hovers = HoverSet()
-    private val tabThumb = Smooth(speed = 20f)
-    private val layoutThumb = Smooth(speed = 20f)
-    private val segmentThumbs = mutableMapOf<String, Smooth>()
+    private val tabThumb = SegmentThumb()
+    private val layoutThumb = SegmentThumb()
+    private val segmentThumbs = mutableMapOf<String, SegmentThumb>()
 
     /** Click targets registered while drawing the right panel, checked in [mouseClicked]. */
     private val panelActions = mutableListOf<Pair<Bounds, () -> Unit>>()
@@ -609,7 +609,7 @@ class UiEditorScreen(
         mouseY: Int,
         pick: (Int) -> Unit,
     ): Int {
-        val thumb = segmentThumbs.getOrPut(key) { Smooth(speed = 20f) }
+        val thumb = segmentThumbs.getOrPut(key) { SegmentThumb() }
         val segments = VenusControls.segmented(g, font, Bounds(area.x, y, area.width, 20), options, selected, thumb, hovers, mouseX, mouseY)
         segments.forEachIndexed { i, b -> panelActions += b to { pick(i) } }
         return y + 26

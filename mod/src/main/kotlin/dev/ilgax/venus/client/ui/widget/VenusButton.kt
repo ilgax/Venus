@@ -45,6 +45,7 @@ class VenusButton(
     var disabledReason: String? = null
 
     private val hover = Animation(VenusDimensions.ANIM_HOVER_MS)
+    private val press = Animation(PRESS_MS)
     private var pressed = false
 
     fun text(value: String) {
@@ -60,6 +61,8 @@ class VenusButton(
         hover.target = if (isHovered && enabled) 1f else 0f
         hover.tickFrame()
         val h = if (pressed && enabled) 1f else hover.eased()
+        press.target = if (pressed && enabled && isHovered) 1f else 0f
+        press.tickFrame()
         val style =
             when (variant) {
                 Variant.ACTIVE, Variant.SUCCESS -> VenusControls.Style.PRIMARY
@@ -67,7 +70,7 @@ class VenusButton(
                 Variant.NORMAL -> VenusControls.Style.SECONDARY
             }
         val icon = leadingIcon?.takeIf { VenusIcons.has(it) }
-        VenusControls.button(g, UiRuntime.font(), bounds, message.string, h, style, enabled, icon)
+        VenusControls.button(g, UiRuntime.font(), bounds, message.string, h, style, enabled, icon, press.eased())
         if (isFocused && enabled) VenusDraw.focusOutline(g, bounds)
     }
 
@@ -126,5 +129,9 @@ class VenusButton(
     fun disabledTooltip(reason: String) {
         disabledReason = reason
         if (!enabled) tooltipText = reason
+    }
+
+    private companion object {
+        const val PRESS_MS = 70f
     }
 }
