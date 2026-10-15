@@ -342,7 +342,15 @@ class FilesPage(
         scrollY: Double,
     ): Boolean {
         if (setupVisible()) {
-            return setup.mouseScrolled(mouseX.toInt(), mouseY.toInt(), scrollY, SessionState.latestFileRoots?.roots.orEmpty().size)
+            return setup.mouseScrolled(
+                mouseX.toInt(),
+                mouseY.toInt(),
+                scrollY,
+                SessionState.latestFileRoots
+                    ?.roots
+                    .orEmpty()
+                    .size,
+            )
         }
         val entries = currentEntries()
         val list = list ?: return false

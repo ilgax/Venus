@@ -32,8 +32,16 @@ object BackendFileRootSetup {
                 current.filterNot { it.id == id }
             }
             "save" -> {
-                val existing = request.id?.let { id -> current.firstOrNull { it.id == id } ?: fail("root_not_found", "File root was not found.") }
-                if (existing == null && current.size >= MAX_FILE_ROOTS) fail("invalid_root", "A server can have at most $MAX_FILE_ROOTS roots.")
+                val existing =
+                    request.id?.let { id ->
+                        current.firstOrNull { it.id == id }
+                            ?: fail("root_not_found", "File root was not found.")
+                    }
+                if (existing == null &&
+                    current.size >= MAX_FILE_ROOTS
+                ) {
+                    fail("invalid_root", "A server can have at most $MAX_FILE_ROOTS roots.")
+                }
                 val label = request.label.trim()
                 if (label.isEmpty() || label.length > MAX_FILE_ROOT_LABEL_LENGTH || FORBIDDEN_CHARS.containsMatchIn(label)) {
                     fail("invalid_root", "Give the root a name of up to $MAX_FILE_ROOT_LABEL_LENGTH characters, without #.")

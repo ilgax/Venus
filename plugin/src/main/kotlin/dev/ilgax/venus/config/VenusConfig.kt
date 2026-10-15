@@ -14,6 +14,7 @@ object VenusConfig {
         private set
     var authTimeoutSeconds: Int = DEFAULT_AUTH_TIMEOUT
         private set
+
     @Volatile
     var files: BackendFileConfig = BackendFileConfig()
         private set

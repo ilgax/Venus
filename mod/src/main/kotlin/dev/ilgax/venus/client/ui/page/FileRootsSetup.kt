@@ -114,7 +114,18 @@ internal class FileRootsSetup(
             VenusIcons.draw(g, "folder", rb.x + 8, rb.centerY - VenusIcons.SIZE / 2, VenusTheme.ACCENT)
             val mode = if (root.writable) "Writable" else "Read-only"
             val modeW = font.width(mode)
-            val labelW = VenusDraw.textTruncated(g, font, root.label, rb.x + 22, textY, rb.width / 3, VenusTheme.TEXT, false).let(font::width)
+            val labelW =
+                VenusDraw
+                    .textTruncated(
+                        g,
+                        font,
+                        root.label,
+                        rb.x + 22,
+                        textY,
+                        rb.width / 3,
+                        VenusTheme.TEXT,
+                        false,
+                    ).let(font::width)
             VenusDraw.textTruncated(
                 g,
                 font,
@@ -125,7 +136,15 @@ internal class FileRootsSetup(
                 VenusTheme.TEXT_DISABLED,
                 false,
             )
-            VenusDraw.textRight(g, font, mode, rb.right - 8, textY, if (root.writable) VenusTheme.ACCENT_2 else VenusTheme.TEXT_MUTED, false)
+            VenusDraw.textRight(
+                g,
+                font,
+                mode,
+                rb.right - 8,
+                textY,
+                if (root.writable) VenusTheme.ACCENT_2 else VenusTheme.TEXT_MUTED,
+                false,
+            )
         }
 
         val labelY = nameField.bounds.y - 11
@@ -133,7 +152,8 @@ internal class FileRootsSetup(
         VenusDraw.text(g, font, "Folder", pathField.bounds.x, labelY, VenusTheme.TEXT_MUTED, false)
         nameField.renderBackground(g, mouseX, mouseY)
         pathField.renderBackground(g, mouseX, mouseY)
-        val modeArea = Bounds(pathField.bounds.right + 6, pathField.bounds.y, bounds.right - pathField.bounds.right - 6, pathField.bounds.height)
+        val modeArea =
+            Bounds(pathField.bounds.right + 6, pathField.bounds.y, bounds.right - pathField.bounds.right - 6, pathField.bounds.height)
         modeBounds = VenusControls.segmented(g, font, modeArea, MODES, if (writable) 1 else 0, modeThumb, hovers, mouseX, mouseY)
 
         val y = bounds.bottom - 24
