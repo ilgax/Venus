@@ -9,6 +9,8 @@ import dev.ilgax.venus.protocol.FileDownloadStartPacket
 import dev.ilgax.venus.protocol.FileFinishPacket
 import dev.ilgax.venus.protocol.FileListGetPacket
 import dev.ilgax.venus.protocol.FileListPacket
+import dev.ilgax.venus.protocol.FileActionResultPacket
+import dev.ilgax.venus.protocol.FileRootSavePacket
 import dev.ilgax.venus.protocol.FileRootsGetPacket
 import dev.ilgax.venus.protocol.FileRootsPacket
 import dev.ilgax.venus.protocol.FileTransferReadyPacket
@@ -105,6 +107,46 @@ class BackendFilesHandlerTest {
         assertEquals("request", packet.requestId)
         assertEquals(listOf("files"), packet.roots.map { it.id })
         assertTrue(packet.roots.single().writable)
+        assertTrue(packet.canManage)
+        assertEquals("root", packet.roots.single().path)
+    }
+
+    @Test
+    fun `root save persists the updated roots through the platform`() {
+        val saved = slot<List<BackendFileRoot>>()
+        every { platform.saveFileRoots(capture(saved)) } answers {}
+        tempDir.resolve("logs").mkdir()
+
+        handler.handleRootSave(
+            player,
+            json.encodeToString(
+                FileRootSavePacket.serializer(),
+                FileRootSavePacket("file_root_save", "save", "save", label = "Logs", path = "logs"),
+            ),
+        )
+
+        val result = json.decodeFromString(FileActionResultPacket.serializer(), await(dataPackets))
+        assertTrue(result.success)
+        assertEquals(listOf("files", "logs"), saved.captured.map { it.id })
+        assertEquals(BackendFileRootMode.READ_ONLY, saved.captured.last().mode)
+    }
+
+    @Test
+    fun `root save is refused when client setup is off`() {
+        every { platform.config } returns BackendConfig(files = BackendFileConfig(clientSetup = false))
+
+        handler.handleRootSave(
+            player,
+            json.encodeToString(
+                FileRootSavePacket.serializer(),
+                FileRootSavePacket("file_root_save", "save", "save", label = "Server", path = ""),
+            ),
+        )
+
+        val result = json.decodeFromString(FileActionResultPacket.serializer(), await(dataPackets))
+        assertFalse(result.success)
+        assertEquals("setup_disabled", result.code)
+        io.mockk.verify(exactly = 0) { platform.saveFileRoots(any()) }
     }
 
     @Test

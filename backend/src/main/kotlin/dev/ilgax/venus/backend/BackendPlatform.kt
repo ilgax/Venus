@@ -101,6 +101,9 @@ interface BackendPlatform {
         output: (String) -> Unit,
     ): Boolean
 
+    /** Writes [roots] to the config file as the file roots and makes them the live ones. */
+    fun saveFileRoots(roots: List<BackendFileRoot>)
+
     fun buildStatsJson(requestedStats: List<String>): String
 
     fun players(): BackendPlayers

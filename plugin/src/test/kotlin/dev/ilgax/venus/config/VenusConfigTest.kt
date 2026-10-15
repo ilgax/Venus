@@ -1,12 +1,14 @@
 package dev.ilgax.venus.config
 
 import dev.ilgax.venus.backend.BackendConfig
+import dev.ilgax.venus.backend.BackendFileRoot
 import dev.ilgax.venus.backend.BackendFileRootMode
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
 import org.bukkit.configuration.ConfigurationSection
 import org.bukkit.configuration.file.FileConfiguration
+import org.bukkit.configuration.file.YamlConfiguration
 import org.bukkit.plugin.java.JavaPlugin
 import java.util.logging.Logger
 import kotlin.test.Test
@@ -100,6 +102,7 @@ class VenusConfigTest {
         every { files.getLong("reserved_free_bytes", any()) } returns 1234
         every { files.getInt("max_concurrent_transfers", any()) } returns 3
         every { files.getInt("idle_timeout_seconds", any()) } returns 45
+        every { files.getBoolean("client_setup", any()) } returns false
 
         VenusConfig.load(plugin)
 
@@ -113,5 +116,29 @@ class VenusConfigTest {
         assertEquals(1234, VenusConfig.files.reservedFreeBytes)
         assertEquals(3, VenusConfig.files.maxConcurrentTransfers)
         assertEquals(45, VenusConfig.files.idleTimeoutSeconds)
+        assertEquals(false, VenusConfig.files.clientSetup)
+    }
+
+    @Test
+    fun `saveRoots replaces the roots section and saves the config`() {
+        val plugin = mockk<JavaPlugin>(relaxed = true)
+        val config = YamlConfiguration()
+        config.set("files.roots.old.path", "old")
+        config.set("files.idle_timeout_seconds", 45)
+        every { plugin.config } returns config
+        val roots =
+            listOf(
+                BackendFileRoot("server", "Server", ".", BackendFileRootMode.READ_ONLY),
+                BackendFileRoot("cfg", "Config", "config", BackendFileRootMode.READ_WRITE),
+            )
+
+        VenusConfig.saveRoots(plugin, roots)
+
+        assertEquals(setOf("server", "cfg"), config.getConfigurationSection("files.roots")!!.getKeys(false))
+        assertEquals("read_write", config.getString("files.roots.cfg.mode"))
+        assertEquals(".", config.getString("files.roots.server.path"))
+        assertEquals(45, config.getInt("files.idle_timeout_seconds"))
+        assertEquals(roots, VenusConfig.files.roots)
+        verify { plugin.saveConfig() }
     }
 }

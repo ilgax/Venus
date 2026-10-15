@@ -1,6 +1,7 @@
 package dev.ilgax.venus.platform
 
 import dev.ilgax.venus.backend.BackendConfig
+import dev.ilgax.venus.backend.BackendFileRoot
 import dev.ilgax.venus.backend.BackendLogger
 import dev.ilgax.venus.backend.BackendPlatform
 import dev.ilgax.venus.backend.BackendPlayer
@@ -46,6 +47,7 @@ class FabricBackendPlatform(
     private val serverProvider: () -> MinecraftServer?,
     private val loggerDelegate: Logger,
     private val configProvider: () -> BackendConfig,
+    private val rootSaver: (List<BackendFileRoot>) -> Unit,
 ) : BackendPlatform {
     override val serverDirectory: Path =
         FabricLoader
@@ -115,6 +117,8 @@ class FabricBackendPlatform(
         serverProvider()?.let {
             FabricCommandExecutor.execute(it, command, output)
         } ?: false
+
+    override fun saveFileRoots(roots: List<BackendFileRoot>) = rootSaver(roots)
 
     override fun buildStatsJson(requestedStats: List<String>): String =
         FabricStatsCollector.buildStatsJson(serverProvider(), requestedStats)

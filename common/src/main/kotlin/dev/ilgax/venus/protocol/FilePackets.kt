@@ -14,6 +14,8 @@ data class FileRootPacket(
     val id: String,
     val label: String,
     val writable: Boolean,
+    /** The configured path, relative to the server folder unless set by hand. Sent only when [FileRootsPacket.canManage]. */
+    val path: String? = null,
 )
 
 @Serializable
@@ -21,7 +23,29 @@ data class FileRootsPacket(
     val type: String,
     @SerialName("request_id") val requestId: String,
     val roots: List<FileRootPacket>,
+    /** Whether this client may add, edit and remove roots with [FileRootSavePacket]. */
+    @SerialName("can_manage") val canManage: Boolean = false,
 )
+
+/**
+ * Adds, edits ([action] "save") or removes ([action] "remove") a file root. A save without an
+ * existing [id] adds a new root. Answered with a [FileActionResultPacket].
+ */
+@Serializable
+data class FileRootSavePacket(
+    val type: String,
+    @SerialName("request_id") val requestId: String,
+    val action: String,
+    val id: String? = null,
+    val label: String = "",
+    val path: String = "",
+    val writable: Boolean = false,
+) {
+    init {
+        require(label.length <= MAX_FILE_ROOT_LABEL_LENGTH) { "label is too long" }
+        require(path.length <= MAX_FILE_PATH_LENGTH) { "path is too long" }
+    }
+}
 
 @Serializable
 data class FileListGetPacket(
@@ -174,6 +198,8 @@ data class FileCancelPacket(
 )
 
 const val MAX_FILE_PATH_LENGTH = 1024
+const val MAX_FILE_ROOT_LABEL_LENGTH = 64
+const val MAX_FILE_ROOTS = 32
 const val MAX_FILE_LIST_ENTRIES = 50
 const val FILE_CHUNK_BYTES = 8192
 const val FILE_WINDOW_CHUNKS = 16

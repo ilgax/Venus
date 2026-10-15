@@ -11,6 +11,7 @@ data class UiScreenServices(
     val sendPlayerAction: (String, String, Any?) -> String,
     val subscribeStats: () -> Unit,
     val requestFileRoots: () -> String,
+    val saveFileRoot: (String, String?, String, String, Boolean) -> String = { _, _, _, _, _ -> error("Root setup is unavailable") },
     val requestFileList: (String, String, Int) -> String,
     val sendFileAction: (String, String, String, String?, Boolean) -> String,
     val uploadFile: (String, String, String, Boolean) -> String,

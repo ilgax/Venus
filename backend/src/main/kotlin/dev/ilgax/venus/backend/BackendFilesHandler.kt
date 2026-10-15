@@ -13,6 +13,7 @@ import dev.ilgax.venus.protocol.FileFinishPacket
 import dev.ilgax.venus.protocol.FileListGetPacket
 import dev.ilgax.venus.protocol.FileListPacket
 import dev.ilgax.venus.protocol.FileRootPacket
+import dev.ilgax.venus.protocol.FileRootSavePacket
 import dev.ilgax.venus.protocol.FileRootsGetPacket
 import dev.ilgax.venus.protocol.FileRootsPacket
 import dev.ilgax.venus.protocol.FileTransferReadyPacket
@@ -51,6 +52,7 @@ class BackendFilesHandler(
 ) {
     private val transfers = ConcurrentHashMap<String, ServerTransfer>()
     private val stateLock = Any()
+    private val rootSaveLock = Any()
     private val sessionWork = HashMap<UUID, SessionWork>()
     private var reservedUploadBytes = 0L
     private val timeoutTask =
@@ -66,13 +68,50 @@ class BackendFilesHandler(
         data: String,
     ) {
         val packet = decode(FileRootsGetPacket.serializer(), data, player) ?: return
+        val files = platform.config.files
         val roots =
-            platform.config.files.roots.mapNotNull { configured ->
+            files.roots.mapNotNull { configured ->
                 runCatching { resolveRoot(configured) }.getOrNull()?.let {
-                    FileRootPacket(configured.id, configured.label, configured.mode == BackendFileRootMode.READ_WRITE)
+                    FileRootPacket(
+                        configured.id,
+                        configured.label,
+                        configured.mode == BackendFileRootMode.READ_WRITE,
+                        configured.path.takeIf { files.clientSetup },
+                    )
                 }
             }
-        sendData(player, FileRootsPacket("file_roots", packet.requestId, roots), FileRootsPacket.serializer())
+        sendData(player, FileRootsPacket("file_roots", packet.requestId, roots, files.clientSetup), FileRootsPacket.serializer())
+    }
+
+    fun handleRootSave(
+        player: BackendPlayer,
+        data: String,
+    ) {
+        val packet = decode(FileRootSavePacket.serializer(), data, player) ?: return
+        executeForSession(player) {
+            try {
+                if (!platform.config.files.clientSetup) {
+                    fail("setup_disabled", "File root setup from the panel is turned off in this server's config.")
+                }
+                synchronized(rootSaveLock) {
+                    val roots = BackendFileRootSetup.apply(platform.config.files.roots, packet, platform.serverDirectory)
+                    platform.saveFileRoots(roots)
+                }
+                platform.logger.info("${player.name} ${if (packet.action == "remove") "removed" else "saved"} a Venus file root.")
+                sendData(
+                    player,
+                    FileActionResultPacket("file_action_result", packet.requestId, true, "ok", "File roots saved."),
+                    FileActionResultPacket.serializer(),
+                )
+            } catch (e: FileRootSetupException) {
+                sendFailure(player, packet.requestId, FileFailure(e.code, e.message ?: "File root could not be saved."))
+            } catch (e: FileFailure) {
+                sendFailure(player, packet.requestId, e)
+            } catch (e: Exception) {
+                platform.logger.warning("File root save failed for ${player.name}: ${e.message}")
+                sendFailure(player, packet.requestId, FileFailure("io_error", "Could not save the server config."))
+            }
+        }
     }
 
     fun handleList(

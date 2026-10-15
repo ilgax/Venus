@@ -1,6 +1,7 @@
 package dev.ilgax.venus.platform
 
 import dev.ilgax.venus.backend.BackendConfig
+import dev.ilgax.venus.backend.BackendFileRoot
 import dev.ilgax.venus.backend.BackendLogger
 import dev.ilgax.venus.backend.BackendPlatform
 import dev.ilgax.venus.backend.BackendPlayer
@@ -86,6 +87,8 @@ class PaperBackendPlatform(
             )
 
     private val players = PaperBackendPlayers(plugin)
+
+    override fun saveFileRoots(roots: List<BackendFileRoot>) = VenusConfig.saveRoots(plugin, roots)
 
     override fun player(uuid: UUID): BackendPlayer? = plugin.server.getPlayer(uuid)?.toBackendPlayer()
 

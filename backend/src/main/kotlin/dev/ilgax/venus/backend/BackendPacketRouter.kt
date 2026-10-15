@@ -16,6 +16,7 @@ enum class BackendCommandRoute(
     PLAYER_DETAIL_GET("player_detail_get"),
     PLAYER_ACTION("player_action"),
     FILE_ROOTS_GET("file_roots_get"),
+    FILE_ROOT_SAVE("file_root_save"),
     FILE_LIST_GET("file_list_get"),
     FILE_ACTION("file_action"),
     FILE_UPLOAD_START("file_upload_start"),
@@ -74,6 +75,7 @@ class BackendPacketRouter(
                 BackendCommandRoute.PLAYER_DETAIL_GET -> playersHandler.handleDetailGet(player, data)
                 BackendCommandRoute.PLAYER_ACTION -> playersHandler.handleAction(player, data)
                 BackendCommandRoute.FILE_ROOTS_GET -> filesHandler.handleRoots(player, data)
+                BackendCommandRoute.FILE_ROOT_SAVE -> filesHandler.handleRootSave(player, data)
                 BackendCommandRoute.FILE_LIST_GET -> filesHandler.handleList(player, data)
                 BackendCommandRoute.FILE_ACTION -> filesHandler.handleAction(player, data)
                 BackendCommandRoute.FILE_UPLOAD_START -> filesHandler.handleUploadStart(player, data)

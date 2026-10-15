@@ -14,9 +14,11 @@ object VenusConfig {
         private set
     var authTimeoutSeconds: Int = DEFAULT_AUTH_TIMEOUT
         private set
+    @Volatile
     var files: BackendFileConfig = BackendFileConfig()
         private set
 
+    @Synchronized
     fun load(plugin: JavaPlugin) {
         plugin.saveDefaultConfig()
         plugin.reloadConfig()
@@ -88,7 +90,26 @@ object VenusConfig {
                 section
                     ?.getInt("idle_timeout_seconds", BackendFileConfig.DEFAULT_IDLE_TIMEOUT_SECONDS)
                     ?.coerceIn(5, 600) ?: BackendFileConfig.DEFAULT_IDLE_TIMEOUT_SECONDS,
+            clientSetup = section?.getBoolean("client_setup", true) ?: true,
         )
+    }
+
+    /** Replaces `files.roots` in config.yml with [roots] and makes them live. */
+    @Synchronized
+    fun saveRoots(
+        plugin: JavaPlugin,
+        roots: List<BackendFileRoot>,
+    ) {
+        val config = plugin.config
+        config.set("files.roots", null)
+        val section = config.createSection("files.roots")
+        roots.forEach { root ->
+            section.set("${root.id}.label", root.label)
+            section.set("${root.id}.path", root.path)
+            section.set("${root.id}.mode", root.mode.name.lowercase())
+        }
+        plugin.saveConfig()
+        files = files.copy(roots = roots)
     }
 
     private fun boundedOrDefault(

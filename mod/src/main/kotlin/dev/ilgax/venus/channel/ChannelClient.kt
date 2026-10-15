@@ -23,6 +23,7 @@ import dev.ilgax.venus.protocol.ErrorPacket
 import dev.ilgax.venus.protocol.FileActionPacket
 import dev.ilgax.venus.protocol.FileDownloadStartPacket
 import dev.ilgax.venus.protocol.FileListGetPacket
+import dev.ilgax.venus.protocol.FileRootSavePacket
 import dev.ilgax.venus.protocol.FileRootsGetPacket
 import dev.ilgax.venus.protocol.FileUploadStartPacket
 import dev.ilgax.venus.protocol.PlayerActionPacket
@@ -90,6 +91,23 @@ class ChannelClient(
     fun requestFileRoots(): String {
         val requestId = UUID.randomUUID().toString()
         sendCommand(json.encodeToString(FileRootsGetPacket.serializer(), FileRootsGetPacket("file_roots_get", requestId)))
+        return requestId
+    }
+
+    fun saveFileRoot(
+        action: String,
+        id: String?,
+        label: String,
+        path: String,
+        writable: Boolean,
+    ): String {
+        val requestId = UUID.randomUUID().toString()
+        sendCommand(
+            json.encodeToString(
+                FileRootSavePacket.serializer(),
+                FileRootSavePacket("file_root_save", requestId, action, id, label, path, writable),
+            ),
+        )
         return requestId
     }
 

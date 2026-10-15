@@ -38,6 +38,7 @@ class FilesPage(
     private val cancelTransfer: (String) -> Unit,
     private val confirm: (String, String, () -> Unit, ModalKind) -> Unit,
     private val toast: (ToastKind, String, String) -> Unit,
+    saveRoot: (String, String?, String, String, Boolean) -> String = { _, _, _, _, _ -> error("Root setup is unavailable") },
 ) : VenusPageContract {
     private var bounds = Bounds(0, 0, 0, 0)
     private val pathField = VenusTextField(UiRuntime.font(), width = 200, placeholder = "Server directory")
@@ -70,6 +71,8 @@ class FilesPage(
     private var loadedEditorHash: String? = null
     private var buttonBounds: Map<String, Bounds> = emptyMap()
     private val hovers = HoverSet()
+    private var setupOpen = false
+    private val setup = FileRootsSetup(saveRoot, { requestRoots() }, confirm, toast) { setupOpen = false }
 
     internal fun currentUiState(): FilesUiState =
         FilesUiState(
@@ -91,12 +94,12 @@ class FilesPage(
         localField.editBox.setMaxLength(4096)
     }
 
-    fun widgets(): List<AbstractWidget> = listOf(pathField.editBox, destinationField.editBox, localField.editBox, editor)
+    fun widgets(): List<AbstractWidget> = listOf(pathField.editBox, destinationField.editBox, localField.editBox, editor) + setup.widgets()
 
     override fun layout(contentBounds: Bounds) {
         bounds = contentBounds.inset(VenusDimensions.CONTENT_PADDING)
         val topY = bounds.y + 24
-        pathField.layout(Bounds(bounds.x + 96, topY, bounds.width - 96 - 120, VenusDimensions.INPUT_HEIGHT))
+        pathField.layout(Bounds(bounds.x + 96, topY, bounds.width - 96 - 178, VenusDimensions.INPUT_HEIGHT))
         val listTop = topY + VenusDimensions.INPUT_HEIGHT + VenusSpacing.SM
         val listHeight = (bounds.height - 132).coerceAtLeast(60)
         list = VenusList(Bounds(bounds.x, listTop, bounds.width, listHeight))
@@ -116,6 +119,7 @@ class FilesPage(
         editor.setWidth(bounds.width)
         // Leave room under the editor for its character counter above the buttons.
         editor.setHeight((bounds.height - 68).coerceAtLeast(80))
+        setup.layout(bounds)
     }
 
     override fun onEnter() {
@@ -128,6 +132,7 @@ class FilesPage(
 
     override fun onLeave() {
         setFieldsVisible(false)
+        setup.setVisible(false)
         editor.visible = false
     }
 
@@ -144,6 +149,7 @@ class FilesPage(
             requestRoots()
             requestedRoots = true
         }
+        setup.setVisible(false)
         resolveActionResult()
         refreshAfterUploads()
         val editState = SessionState.fileEditor
@@ -164,14 +170,23 @@ class FilesPage(
                 }.render(g, font)
             return
         }
-        val roots = SessionState.latestFileRoots?.roots.orEmpty()
+        val rootsPacket = SessionState.latestFileRoots
+        val roots = rootsPacket?.roots.orEmpty()
+        val canManage = rootsPacket?.canManage == true
+        if (canManage && (setupOpen || roots.isEmpty())) {
+            setFieldsVisible(false)
+            buttonBounds = emptyMap()
+            setup.render(g, font, mouseX, mouseY, roots)
+            return
+        }
+        setupOpen = false
         if (roots.isEmpty()) {
             setFieldsVisible(false)
             VenusEmptyState(bounds)
                 .apply {
                     icon = "folder"
-                    message = "File access is disabled"
-                    subtext = "Configure at least one server file root"
+                    message = if (rootsPacket == null) "Loading file roots" else "File access is disabled"
+                    subtext = if (rootsPacket == null) null else "Add a root under files.roots in the server's config.yml"
                 }.render(g, font)
             return
         }
@@ -195,8 +210,10 @@ class FilesPage(
         val root = roots.first { it.id == selectedRootId }
         val rootBounds = Bounds(bounds.x, bounds.y + 24, 90, VenusDimensions.INPUT_HEIGHT)
         drawButton(g, font, rootBounds, root.label, mouseX, mouseY, icon = "folder")
+        val rootsBounds = Bounds(bounds.right - 170, bounds.y + 24, 54, VenusDimensions.INPUT_HEIGHT)
         val refreshBounds = Bounds(bounds.right - 112, bounds.y + 24, 54, VenusDimensions.INPUT_HEIGHT)
         val upBounds = Bounds(bounds.right - 54, bounds.y + 24, 54, VenusDimensions.INPUT_HEIGHT)
+        drawButton(g, font, rootsBounds, "Roots", mouseX, mouseY, enabled = canManage, ghost = true)
         drawButton(g, font, refreshBounds, "Refresh", mouseX, mouseY, ghost = true)
         drawButton(g, font, upBounds, "Up", mouseX, mouseY, ghost = true)
 
@@ -255,7 +272,7 @@ class FilesPage(
                     label == "Open",
             )
         }
-        buttonBounds = buttons + mapOf("Root" to rootBounds, "Refresh" to refreshBounds, "Up" to upBounds)
+        buttonBounds = buttons + mapOf("Root" to rootBounds, "Roots" to rootsBounds, "Refresh" to refreshBounds, "Up" to upBounds)
         renderTransfer(g, font)
     }
 
@@ -300,6 +317,7 @@ class FilesPage(
         if (button != InputConstants.MOUSE_BUTTON_LEFT) return false
         val x = mouseX.toInt()
         val y = mouseY.toInt()
+        if (setupVisible()) return setup.mouseClicked(x, y, SessionState.latestFileRoots?.roots.orEmpty())
         buttonBounds.entries.firstOrNull { it.value.contains(x, y) }?.let {
             handleButton(it.key)
             return true
@@ -323,6 +341,9 @@ class FilesPage(
         scrollX: Double,
         scrollY: Double,
     ): Boolean {
+        if (setupVisible()) {
+            return setup.mouseScrolled(mouseX.toInt(), mouseY.toInt(), scrollY, SessionState.latestFileRoots?.roots.orEmpty().size)
+        }
         val entries = currentEntries()
         val list = list ?: return false
         if (!list.bounds.contains(mouseX.toInt(), mouseY.toInt())) return false
@@ -348,6 +369,12 @@ class FilesPage(
         val root = selectedRootId ?: return
         when (name) {
             "Root" -> cycleRoot()
+            "Roots" ->
+                if (SessionState.latestFileRoots?.canManage == true) {
+                    setupOpen = true
+                } else {
+                    toast(ToastKind.WARN, "Root setup is off", "This server only allows file roots set in its config.yml.")
+                }
             "Refresh" -> navigate(pathField.value)
             "Up" -> navigate(currentPath.substringBeforeLast('/', ""))
             "Open" -> {
@@ -476,6 +503,11 @@ class FilesPage(
         if (finished.isEmpty()) return
         finished.forEach { refreshedUploads += it.transferId }
         if (SessionState.fileEditor == null) navigate(currentPath)
+    }
+
+    private fun setupVisible(): Boolean {
+        val packet = SessionState.latestFileRoots ?: return false
+        return SessionState.sessionActive && SessionState.fileEditor == null && packet.canManage && (setupOpen || packet.roots.isEmpty())
     }
 
     private fun setFieldsVisible(visible: Boolean) {
