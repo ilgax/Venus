@@ -172,6 +172,26 @@ class FilesPageBehaviorTest : UiTestFixture() {
         assertNull(SessionState.fileEditor)
     }
 
+    @Test
+    fun `a server without roots opens root setup and adds the suggested root`() {
+        val harness = Harness()
+        val page = harness.page()
+        page.layout(Bounds(0, 0, 800, 500))
+        SessionState.markActive()
+        page.onEnter()
+        SessionState.updateFileRoots(FileRootsPacket("file_roots", "roots-1", emptyList(), canManage = true))
+        page.render(graphics, font, 0, 0, 0f)
+
+        assertTrue(page.mouseClicked(750.0, 470.0, InputConstants.MOUSE_BUTTON_LEFT))
+        assertEquals(RootSave("save", null, "Server", "", false), harness.rootSaves.single())
+
+        val requestsBefore = harness.rootRequests
+        SessionState.updateFileActionResult(FileActionResultPacket("file_action_result", "root-1", true, "ok", "File roots saved."))
+        page.render(graphics, font, 0, 0, 0f)
+        assertEquals(ToastKind.SUCCESS, harness.toasts.last().kind)
+        assertEquals(requestsBefore + 1, harness.rootRequests)
+    }
+
     private fun readyPage(harness: Harness): FilesPage {
         val page = harness.page()
         page.layout(Bounds(0, 0, 800, 500))
@@ -228,6 +248,14 @@ class FilesPageBehaviorTest : UiTestFixture() {
         val overwrite: Boolean,
     )
 
+    private data class RootSave(
+        val action: String,
+        val id: String?,
+        val label: String,
+        val path: String,
+        val writable: Boolean,
+    )
+
     private data class EditorSave(
         val root: String,
         val path: String,
@@ -248,6 +276,7 @@ class FilesPageBehaviorTest : UiTestFixture() {
         val cancelledTransfers = mutableListOf<String>()
         val confirmations = mutableListOf<Confirmation>()
         val toasts = mutableListOf<Toast>()
+        val rootSaves = mutableListOf<RootSave>()
 
         fun page(): FilesPage =
             FilesPage(
@@ -284,6 +313,10 @@ class FilesPageBehaviorTest : UiTestFixture() {
                 cancelTransfer = cancelledTransfers::add,
                 confirm = { title, _, action, kind -> confirmations += Confirmation(title, action, kind) },
                 toast = { kind, title, message -> toasts += Toast(kind, title, message) },
+                saveRoot = { action, id, label, path, writable ->
+                    rootSaves += RootSave(action, id, label, path, writable)
+                    "root-${rootSaves.size}"
+                },
             )
     }
 }

@@ -94,7 +94,7 @@ class FilesPage(
         localField.editBox.setMaxLength(4096)
     }
 
-    fun widgets(): List<AbstractWidget> = listOf(pathField.editBox, destinationField.editBox, localField.editBox, editor) + setup.widgets()
+    fun widgets(): List<AbstractWidget> = listOf(pathField.editBox, destinationField.editBox, localField.editBox) + setup.widgets() + editor
 
     override fun layout(contentBounds: Bounds) {
         bounds = contentBounds.inset(VenusDimensions.CONTENT_PADDING)
