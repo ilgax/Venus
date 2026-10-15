@@ -198,6 +198,7 @@ class FabricVenusConfig(
             if (filesIndex < 0) return lines + "files:" + block
             var filesEnd = filesIndex + 1
             while (filesEnd < lines.size && (content(lines[filesEnd]).isEmpty() || indentOf(lines[filesEnd]) > 0)) filesEnd++
+
             // Keep trailing blank lines and comments with the next section.
             fun blankOrTopComment(line: String) = content(line).isEmpty() && indentOf(line) !in 1 until Int.MAX_VALUE
             while (filesEnd > filesIndex + 1 && blankOrTopComment(lines[filesEnd - 1])) filesEnd--
