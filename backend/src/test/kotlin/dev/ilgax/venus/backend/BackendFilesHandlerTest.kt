@@ -174,6 +174,68 @@ class BackendFilesHandlerTest {
     }
 
     @Test
+    fun `listing pages by cursor so entries added between pages are not repeated`() {
+        listOf("b", "c", "d", "e").forEach { root.resolve("$it.txt").writeText(it) }
+        val list = { after: String? ->
+            handler.handleList(
+                player,
+                json.encodeToString(
+                    FileListGetPacket.serializer(),
+                    FileListGetPacket("file_list_get", "request", "files", limit = 2, after = after),
+                ),
+            )
+            json.decodeFromString(FileListPacket.serializer(), await(dataPackets))
+        }
+
+        val first = list(null)
+        root.resolve("a.txt").writeText("a")
+        val second = list(first.nextAfter)
+
+        assertEquals(listOf("b.txt", "c.txt"), first.entries.map { it.name })
+        assertEquals(listOf("d.txt", "e.txt"), second.entries.map { it.name })
+        assertEquals(null, second.nextAfter)
+        assertEquals(null, second.nextOffset)
+    }
+
+    @Test
+    fun `move refuses an existing destination and a folder into itself`() {
+        root.resolve("a.txt").writeText("a")
+        root.resolve("b.txt").writeText("b")
+        root.resolve("folder").mkdir()
+
+        action("move", "a.txt", "b.txt", expectedSuccess = false)
+        action("move", "folder", "folder/inner", expectedSuccess = false)
+
+        assertEquals("b", root.resolve("b.txt").readText())
+        assertTrue(root.resolve("a.txt").exists())
+    }
+
+    @Test
+    fun `removing a root from the panel stops a download from it`() {
+        sessions.activate(player.uuid, KeyPairGenerator.getInstance("Ed25519").generateKeyPair().public)
+        root.resolve("download.txt").writeText("content")
+        every { platform.saveFileRoots(any()) } returns emptyList()
+        handler.handleDownloadStart(
+            player,
+            json.encodeToString(
+                FileDownloadStartPacket.serializer(),
+                FileDownloadStartPacket("file_download_start", "request", "files", "download.txt"),
+            ),
+        )
+        val ready = json.decodeFromString(FileTransferReadyPacket.serializer(), await(dataPackets))
+
+        handler.handleRootSave(
+            player,
+            json.encodeToString(FileRootSavePacket.serializer(), FileRootSavePacket("file_root_save", "remove", "remove", id = "files")),
+        )
+
+        val result = json.decodeFromString(FileTransferResultPacket.serializer(), await(transferPackets))
+        assertEquals(ready.transferId, result.transferId)
+        assertEquals("root_not_found", result.code)
+        assertTrue(json.decodeFromString(FileActionResultPacket.serializer(), await(dataPackets)).success)
+    }
+
+    @Test
     fun `file actions create move and recursively delete content`() {
         action("create_directory", "folder")
         action("create_file", "folder/file.txt")

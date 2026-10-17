@@ -115,12 +115,13 @@ class ChannelClient(
         rootId: String,
         path: String,
         offset: Int = 0,
+        after: String? = null,
     ): String {
         val requestId = UUID.randomUUID().toString()
         sendCommand(
             json.encodeToString(
                 FileListGetPacket.serializer(),
-                FileListGetPacket("file_list_get", requestId, rootId, path, offset),
+                FileListGetPacket("file_list_get", requestId, rootId, path, offset, after = after),
             ),
         )
         return requestId

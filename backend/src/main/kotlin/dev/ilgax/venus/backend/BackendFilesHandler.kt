@@ -1,6 +1,7 @@
 package dev.ilgax.venus.backend
 
 import dev.ilgax.venus.auth.SessionManager
+import dev.ilgax.venus.files.FileMoves
 import dev.ilgax.venus.protocol.FILE_CHUNK_BYTES
 import dev.ilgax.venus.protocol.FILE_WINDOW_CHUNKS
 import dev.ilgax.venus.protocol.FileAckPacket
@@ -22,17 +23,19 @@ import dev.ilgax.venus.protocol.FileTransferResultPacket
 import dev.ilgax.venus.protocol.FileUploadStartPacket
 import dev.ilgax.venus.protocol.MAX_EDITABLE_FILE_BYTES
 import dev.ilgax.venus.protocol.MAX_PACKET_SIZE
+import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
+import java.nio.file.DirectoryNotEmptyException
+import java.nio.file.FileAlreadyExistsException
 import java.nio.file.FileVisitResult
 import java.nio.file.Files
 import java.nio.file.LinkOption
 import java.nio.file.Path
 import java.nio.file.SimpleFileVisitor
-import java.nio.file.StandardCopyOption
 import java.nio.file.attribute.BasicFileAttributes
 import java.security.MessageDigest
 import java.util.Base64
@@ -94,9 +97,11 @@ class BackendFilesHandler(
                 if (!platform.config.files.clientSetup) {
                     fail("setup_disabled", "File root setup from the panel is turned off in this server's config.")
                 }
-                synchronized(rootSaveLock) {
-                    platform.saveFileRoots { onDisk -> BackendFileRootSetup.apply(onDisk, packet, platform.serverDirectory) }
-                }
+                val saved =
+                    synchronized(rootSaveLock) {
+                        platform.saveFileRoots { onDisk -> BackendFileRootSetup.apply(onDisk, packet, platform.serverDirectory) }
+                    }
+                cancelTransfersOutside(saved)
                 platform.logger.info("${player.name} ${if (packet.action == "remove") "removed" else "saved"} a Venus file root.")
                 sendData(
                     player,
@@ -126,25 +131,48 @@ class BackendFilesHandler(
                 if (!Files.isDirectory(directory, LinkOption.NOFOLLOW_LINKS)) fail("not_directory", "Path is not a directory.")
                 val entries =
                     Files.newDirectoryStream(directory).use { stream ->
-                        stream
-                            .map { entry -> toEntry(root, entry) }
-                            .sortedWith(compareBy<FileEntryPacket>({ it.kind != "directory" }, { it.name.lowercase() }, { it.name }))
+                        stream.map { entry -> listEntry(root, entry) }.sortedWith(ENTRY_ORDER)
                     }
+                // Clients that send a cursor page by the last name they saw, so files added or removed between pages
+                // don't shift entries. Offsets are still answered for older clients.
+                val after = packet.after?.let(::parseCursor)
+                val start =
+                    if (after != null) {
+                        entries.indexOfFirst { ENTRY_ORDER.compare(it, after) > 0 }.let { if (it < 0) entries.size else it }
+                    } else {
+                        packet.offset.coerceAtMost(entries.size)
+                    }
+                val path = cleanRelative(packet.path)
+                // Sized from each entry's own encoding instead of re-encoding the whole page per entry.
+                val baseBytes =
+                    encodedSize(
+                        FileListPacket("file_list", packet.requestId, root.id, path, emptyList(), Int.MAX_VALUE),
+                        FileListPacket.serializer(),
+                    )
                 val page = mutableListOf<FileEntryPacket>()
-                var cursor = packet.offset.coerceAtMost(entries.size)
+                var bytes = baseBytes
+                var cursor = start
                 while (cursor < entries.size && page.size < packet.limit) {
-                    page += entries[cursor]
-                    val candidate = FileListPacket("file_list", packet.requestId, root.id, cleanRelative(packet.path), page, cursor + 1)
-                    if (json.encodeToString(FileListPacket.serializer(), candidate).toByteArray(Charsets.UTF_8).size > MAX_PACKET_SIZE) {
-                        page.removeLast()
-                        break
-                    }
+                    val entry = entries[cursor]
+                    val entryBytes = encodedSize(entry, FileEntryPacket.serializer()) + 1
+                    val cursorBytes = encodedSize(cursorOf(entry), String.serializer()) + CURSOR_FIELD_BYTES
+                    if (page.isNotEmpty() && bytes + entryBytes + cursorBytes > MAX_PACKET_SIZE) break
+                    page += entry
+                    bytes += entryBytes
                     cursor += 1
                 }
-                val next = if (cursor < entries.size) cursor else null
+                val more = cursor < entries.size
                 sendData(
                     player,
-                    FileListPacket("file_list", packet.requestId, root.id, cleanRelative(packet.path), page, next),
+                    FileListPacket(
+                        "file_list",
+                        packet.requestId,
+                        root.id,
+                        path,
+                        page,
+                        if (more) cursor else null,
+                        if (more) page.lastOrNull()?.let(::cursorOf) else null,
+                    ),
                     FileListPacket.serializer(),
                 )
             } catch (e: FileFailure) {
@@ -267,6 +295,7 @@ class BackendFilesHandler(
                         UUID.randomUUID().toString(),
                         packet.requestId,
                         player,
+                        root,
                         source,
                         attrs.size(),
                         attrs.lastModifiedTime().toMillis(),
@@ -320,6 +349,15 @@ class BackendFilesHandler(
 
     fun reload() {
         transfers.values.forEach { cancelTransfer(it, "cancelled", notify = true) }
+    }
+
+    /** Stops transfers whose root was removed, moved to another folder, or (for uploads) made read-only. */
+    private fun cancelTransfersOutside(roots: List<BackendFileRoot>) {
+        transfers.values
+            .filter { transfer ->
+                val root = roots.firstOrNull { it.id == transfer.root.id && it.path == transfer.root.path }
+                root == null || (transfer is UploadTransfer && root.mode != BackendFileRootMode.READ_WRITE)
+            }.forEach { cancelTransfer(it, "root_not_found", notify = true, message = "The file root was changed or removed.") }
     }
 
     fun shutdown() {
@@ -406,9 +444,11 @@ class BackendFilesHandler(
                     fail("conflict", "The file changed since it was opened.")
                 }
                 requireActive(transfer)
-                val options = mutableListOf(StandardCopyOption.ATOMIC_MOVE)
-                if (transfer.overwrite) options += StandardCopyOption.REPLACE_EXISTING
-                Files.move(transfer.temp, transfer.target, *options.toTypedArray())
+                try {
+                    FileMoves.commit(transfer.temp, transfer.target, transfer.overwrite)
+                } catch (_: FileAlreadyExistsException) {
+                    fail("already_exists", "Destination already exists.")
+                }
                 completeTransfer(transfer)
                 sendTransfer(
                     player,
@@ -649,10 +689,14 @@ class BackendFilesHandler(
             fail("invalid_path", "The root cannot be moved.")
         }
         ensureExistingDirectory(root, destination.parent)
-        if (Files.exists(destination, LinkOption.NOFOLLOW_LINKS) && !overwrite) fail("already_exists", "Destination already exists.")
-        val options = mutableListOf(StandardCopyOption.ATOMIC_MOVE)
-        if (overwrite) options += StandardCopyOption.REPLACE_EXISTING
-        Files.move(source, destination, *options.toTypedArray())
+        if (destination != source && destination.startsWith(source)) fail("invalid_path", "A folder cannot be moved into itself.")
+        try {
+            FileMoves.move(source, destination, overwrite)
+        } catch (_: FileAlreadyExistsException) {
+            fail("already_exists", "Destination already exists.")
+        } catch (_: DirectoryNotEmptyException) {
+            fail("already_exists", "Destination is a folder that is not empty.")
+        }
     }
 
     private fun delete(
@@ -687,6 +731,34 @@ class BackendFilesHandler(
             },
         )
     }
+
+    /** [toEntry], or a bare "other" entry when its details can't be read, so one bad entry doesn't fail the listing. */
+    private fun listEntry(
+        root: BackendFileRoot,
+        entry: Path,
+    ): FileEntryPacket =
+        try {
+            toEntry(root, entry)
+        } catch (e: Exception) {
+            FileEntryPacket(entry.fileName.toString(), relative(root, entry), "other", 0, 0, editable = false)
+        }
+
+    private fun cursorOf(entry: FileEntryPacket): String = (if (entry.kind == "directory") "d:" else "f:") + entry.name
+
+    private fun parseCursor(cursor: String): FileEntryPacket? {
+        val kind =
+            when (cursor.take(2)) {
+                "d:" -> "directory"
+                "f:" -> "file"
+                else -> return null
+            }
+        return FileEntryPacket(cursor.drop(2), "", kind, 0, 0, editable = false)
+    }
+
+    private fun <T> encodedSize(
+        value: T,
+        serializer: kotlinx.serialization.KSerializer<T>,
+    ): Int = json.encodeToString(serializer, value).toByteArray(Charsets.UTF_8).size
 
     private fun toEntry(
         root: BackendFileRoot,
@@ -798,6 +870,7 @@ class BackendFilesHandler(
         val id: String,
         val requestId: String,
         val player: BackendPlayer,
+        val root: BackendFileRoot,
     ) {
         val executor: ExecutorService =
             Executors.newSingleThreadExecutor { runnable ->
@@ -819,14 +892,14 @@ class BackendFilesHandler(
         id: String,
         requestId: String,
         player: BackendPlayer,
-        val root: BackendFileRoot,
+        root: BackendFileRoot,
         val target: Path,
         val temp: Path,
         val size: Long,
         val overwrite: Boolean,
         val expectedSha256: String?,
         val output: BufferedOutputStream,
-    ) : ServerTransfer(id, requestId, player) {
+    ) : ServerTransfer(id, requestId, player, root) {
         val digest: MessageDigest = MessageDigest.getInstance("SHA-256")
         var offset: Long = 0
 
@@ -837,11 +910,12 @@ class BackendFilesHandler(
         id: String,
         requestId: String,
         player: BackendPlayer,
+        root: BackendFileRoot,
         val source: Path,
         val size: Long,
         val modifiedAt: Long,
         val input: BufferedInputStream,
-    ) : ServerTransfer(id, requestId, player) {
+    ) : ServerTransfer(id, requestId, player, root) {
         val digest: MessageDigest = MessageDigest.getInstance("SHA-256")
         var offset: Long = 0
         var acked: Long = 0
@@ -853,6 +927,11 @@ class BackendFilesHandler(
         override fun close() = input.close()
     }
 }
+
+private val ENTRY_ORDER = compareBy<FileEntryPacket>({ it.kind != "directory" }, { it.name.lowercase() }, { it.name })
+
+/** Room for `,"next_after":` around the cursor string. */
+private const val CURSOR_FIELD_BYTES = 16
 
 private class FileFailure(
     val code: String,

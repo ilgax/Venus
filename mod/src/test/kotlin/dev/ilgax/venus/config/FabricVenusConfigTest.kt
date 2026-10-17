@@ -185,5 +185,27 @@ class FabricVenusConfigTest {
         )
     }
 
+    @Test
+    fun `comments are cut only at a hash outside quotes`() {
+        assertEquals("path: 'a#b'", FabricVenusConfig.stripComment("path: 'a#b' # note").trimEnd())
+        assertEquals("label: Room#2", FabricVenusConfig.stripComment("label: Room#2"))
+        assertEquals("label: \"it's #1\"", FabricVenusConfig.stripComment("label: \"it's #1\"   # quoted").trimEnd())
+        assertEquals("label: 'it''s #1'", FabricVenusConfig.stripComment("label: 'it''s #1'"))
+        assertEquals("", FabricVenusConfig.stripComment("# whole line"))
+    }
+
+    @Test
+    fun `labels and paths with a hash survive a save and reload`() {
+        val dataFolder = createTempDirectory("venus-fabric-config").toFile()
+        dataFolder.resolve("config.yml").writeText("max_users: 1\nfiles:\n  roots: {}\n")
+        val config = FabricVenusConfig(dataFolder, logger())
+        config.load()
+        val root = BackendFileRoot("maps", "Maps #1", "maps#old", BackendFileRootMode.READ_ONLY)
+
+        config.saveRoots { listOf(root) }
+
+        assertEquals(listOf(root), FabricVenusConfig(dataFolder, logger()).load().files.roots)
+    }
+
     private fun logger(): Logger = org.slf4j.helpers.NOPLogger.NOP_LOGGER
 }

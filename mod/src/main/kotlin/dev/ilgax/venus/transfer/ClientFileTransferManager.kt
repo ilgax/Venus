@@ -1,5 +1,6 @@
 package dev.ilgax.venus.transfer
 
+import dev.ilgax.venus.files.FileMoves
 import dev.ilgax.venus.protocol.FILE_CHUNK_BYTES
 import dev.ilgax.venus.protocol.FileAckPacket
 import dev.ilgax.venus.protocol.FileCancelPacket
@@ -23,7 +24,6 @@ import java.nio.charset.CodingErrorAction
 import java.nio.file.Files
 import java.nio.file.LinkOption
 import java.nio.file.Path
-import java.nio.file.StandardCopyOption
 import java.nio.file.StandardOpenOption
 import java.security.MessageDigest
 import java.util.Base64
@@ -304,10 +304,7 @@ class ClientFileTransferManager(
                 } else {
                     val target = transfer.target ?: error("missing destination")
                     val temp = transfer.temp ?: error("missing partial file")
-                    if (Files.exists(target, LinkOption.NOFOLLOW_LINKS) && !transfer.overwrite) error("destination exists")
-                    val options = mutableListOf(StandardCopyOption.ATOMIC_MOVE)
-                    if (transfer.overwrite) options += StandardCopyOption.REPLACE_EXISTING
-                    Files.move(temp, target, *options.toTypedArray())
+                    FileMoves.commit(temp, target, transfer.overwrite)
                 }
                 send(
                     FileTransferResultPacket("file_transfer_result", transfer.id, true, "ok", "Download completed.", hash),

@@ -84,8 +84,8 @@ class BackendFileRootSetupTest {
         assertCode("not_directory") { apply(emptyList(), save(label = "Gone", path = "missing")) }
         assertCode("not_directory") { apply(emptyList(), save(label = "File", path = "server.properties")) }
         assertCode("invalid_root") { apply(emptyList(), save(label = "  ", path = "logs")) }
-        assertCode("invalid_root") { apply(emptyList(), save(label = "a#b", path = "logs")) }
-        assertCode("invalid_path") { apply(emptyList(), save(label = "Logs", path = "logs#x")) }
+        assertCode("invalid_root") { apply(emptyList(), save(label = "a\u0007b", path = "logs")) }
+        assertCode("invalid_path") { apply(emptyList(), save(label = "Logs", path = "logs\u0000x")) }
     }
 
     private fun apply(

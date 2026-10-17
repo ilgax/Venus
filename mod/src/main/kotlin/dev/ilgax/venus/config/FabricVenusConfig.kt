@@ -61,7 +61,7 @@ class FabricVenusConfig(
         var inRoots = false
         var currentRoot: String? = null
         lines.forEach { raw ->
-            val line = raw.substringBefore('#').trimEnd()
+            val line = stripComment(raw).trimEnd()
             if (line.isBlank()) return@forEach
             val indent = line.indexOfFirst { !it.isWhitespace() }.coerceAtLeast(0)
             val trimmed = line.trim()
@@ -143,7 +143,7 @@ class FabricVenusConfig(
     private fun parse(lines: List<String>): Map<String, String> =
         lines
             .asSequence()
-            .map { it.substringBefore('#').trim() }
+            .map { stripComment(it).trim() }
             .filter { it.isNotEmpty() && ':' in it }
             .associate { line ->
                 val key = line.substringBefore(':').trim()
@@ -185,7 +185,7 @@ class FabricVenusConfig(
         ): List<String> {
             fun indentOf(line: String) = line.indexOfFirst { !it.isWhitespace() }.let { if (it < 0) Int.MAX_VALUE else it }
 
-            fun content(line: String) = line.substringBefore('#').trim()
+            fun content(line: String) = stripComment(line).trim()
             val block =
                 if (roots.isEmpty()) {
                     listOf("  roots: {}")
@@ -220,5 +220,26 @@ class FabricVenusConfig(
         }
 
         private fun quote(value: String): String = "'" + value.replace("'", "''") + "'"
+
+        /**
+         * [line] without its YAML comment: a `#` at the start or after whitespace, outside quotes. A `#` inside a
+         * value such as `path: 'a#b'` or `label: Room#2` is kept.
+         */
+        internal fun stripComment(line: String): String {
+            var quote: Char? = null
+            var index = 0
+            while (index < line.length) {
+                val char = line[index]
+                when {
+                    quote == '\'' && char == '\'' && line.getOrNull(index + 1) == '\'' -> index++
+                    quote == '"' && char == '\\' -> index++
+                    quote != null && char == quote -> quote = null
+                    quote == null && (char == '\'' || char == '"') && (index == 0 || line[index - 1].isWhitespace()) -> quote = char
+                    quote == null && char == '#' && (index == 0 || line[index - 1].isWhitespace()) -> return line.substring(0, index)
+                }
+                index++
+            }
+            return line
+        }
     }
 }

@@ -38,28 +38,31 @@ class FilesPageBehaviorTest : UiTestFixture() {
         page.render(graphics, font, 0, 0, 0f)
         val firstRequest = page.currentUiState().lastListRequest!!
         assertEquals("r1", page.currentUiState().selectedRootId)
-        assertEquals(Triple("r1", "", 0), harness.listRequests.single().second)
+        assertEquals(ListRequest("r1", "", 0, null), harness.listRequests.single().second)
 
         SessionState.updateFileList(fileList("stale", nextOffset = 25))
         page.render(graphics, font, 0, 0, 0f)
         assertNull(page.currentUiState().nextOffset)
 
-        SessionState.updateFileList(fileList(firstRequest, nextOffset = 50))
+        SessionState.updateFileList(fileList(firstRequest, nextOffset = 50, nextAfter = "f:notes.txt"))
         page.render(graphics, font, 0, 0, 0f)
         assertEquals(50, page.currentUiState().nextOffset)
+        assertEquals(1, page.currentUiState().page)
         assertTrue(page.mouseScrolled(20.0, 80.0, 0.0, -1.0))
         assertFalse(page.mouseScrolled(0.0, 0.0, 0.0, -1.0))
 
         assertTrue(page.mouseClicked(20.0, 70.0, InputConstants.MOUSE_BUTTON_LEFT))
         assertEquals("notes.txt", page.currentUiState().selectedPath)
         assertTrue(page.currentUiState().selectedEditable)
+        // The previous-page half of the last button slot does nothing on the first page.
         assertTrue(page.mouseClicked(700.0, 465.0, InputConstants.MOUSE_BUTTON_LEFT))
-        assertEquals(
-            50,
-            harness.listRequests
-                .last()
-                .second.third,
-        )
+        assertEquals(1, harness.listRequests.size)
+        assertTrue(page.mouseClicked(760.0, 465.0, InputConstants.MOUSE_BUTTON_LEFT))
+        assertEquals(ListRequest("r1", "", 50, "f:notes.txt"), harness.listRequests.last().second)
+        assertEquals(2, page.currentUiState().page)
+        assertTrue(page.mouseClicked(700.0, 465.0, InputConstants.MOUSE_BUTTON_LEFT))
+        assertEquals(ListRequest("r1", "", 0, null), harness.listRequests.last().second)
+        assertEquals(1, page.currentUiState().page)
 
         SessionState.updateFileList(
             fileList(
@@ -71,7 +74,7 @@ class FilesPageBehaviorTest : UiTestFixture() {
         assertTrue(page.mouseClicked(20.0, 70.0, InputConstants.MOUSE_BUTTON_LEFT))
         assertTrue(page.mouseClicked(20.0, 465.0, InputConstants.MOUSE_BUTTON_LEFT))
         assertEquals("world", page.currentUiState().currentPath)
-        assertEquals(Triple("r1", "world", 0), harness.listRequests.last().second)
+        assertEquals(ListRequest("r1", "world", 0, null), harness.listRequests.last().second)
 
         page.render(graphics, font, 0, 0, 0f)
         assertTrue(page.mouseClicked(20.0, 38.0, InputConstants.MOUSE_BUTTON_LEFT))
@@ -215,7 +218,8 @@ class FilesPageBehaviorTest : UiTestFixture() {
         requestId: String,
         entries: List<FileEntryPacket> = listOf(file()),
         nextOffset: Int? = null,
-    ): FileListPacket = FileListPacket("file_list", requestId, "r1", "", entries, nextOffset)
+        nextAfter: String? = null,
+    ): FileListPacket = FileListPacket("file_list", requestId, "r1", "", entries, nextOffset, nextAfter)
 
     private fun file(): FileEntryPacket = FileEntryPacket("notes.txt", "notes.txt", "file", 2_048, 1, true)
 
@@ -268,7 +272,7 @@ class FilesPageBehaviorTest : UiTestFixture() {
         var rootRequests = 0
         var sequence = 0
         var failNextAction = false
-        val listRequests = mutableListOf<Pair<String, Triple<String, String, Int>>>()
+        val listRequests = mutableListOf<Pair<String, ListRequest>>()
         val actions = mutableListOf<FileAction>()
         val uploads = mutableListOf<List<Any>>()
         val downloads = mutableListOf<Download>()
@@ -284,9 +288,9 @@ class FilesPageBehaviorTest : UiTestFixture() {
                     rootRequests++
                     "roots-$rootRequests"
                 },
-                requestList = { root, path, offset ->
+                requestList = { root, path, offset, after ->
                     val id = "list-${++sequence}"
-                    listRequests += id to Triple(root, path, offset)
+                    listRequests += id to ListRequest(root, path, offset, after)
                     id
                 },
                 action = { root, action, path, destination, overwrite ->
@@ -320,3 +324,10 @@ class FilesPageBehaviorTest : UiTestFixture() {
             )
     }
 }
+
+private data class ListRequest(
+    val root: String,
+    val path: String,
+    val offset: Int,
+    val after: String?,
+)

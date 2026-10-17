@@ -29,7 +29,7 @@ import java.nio.file.Path
 
 class FilesPage(
     private val requestRoots: () -> String,
-    private val requestList: (String, String, Int) -> String,
+    private val requestList: (root: String, path: String, offset: Int, after: String?) -> String,
     private val action: (String, String, String, String?, Boolean) -> String,
     private val upload: (String, String, String, Boolean) -> String,
     private val download: (String, String, String, Boolean) -> String,
@@ -63,6 +63,10 @@ class FilesPage(
     private var selectedKind: String? = null
     private var selectedEditable = false
     private var nextOffset: Int? = null
+    private var nextAfter: String? = null
+
+    // Where each page seen so far in this folder started, so Previous can go back. The last one is the current page.
+    private val pageStarts = mutableListOf(PageStart(0, null))
     private var requestedRoots = false
     private var lastListRequest: String? = null
     private var lastActionRequest: String? = null
@@ -82,6 +86,7 @@ class FilesPage(
             selectedKind = selectedKind,
             selectedEditable = selectedEditable,
             nextOffset = nextOffset,
+            page = pageStarts.size,
             requestedRoots = requestedRoots,
             lastListRequest = lastListRequest,
             lastActionRequest = lastActionRequest,
@@ -252,12 +257,23 @@ class FilesPage(
         }
 
         val y = bounds.bottom - 28
-        val labels = listOf("Open", "Upload", "Download", "New File", "New Folder", "Move", "Delete", "Next")
+        // The last slot holds the two page buttons side by side.
+        val labels = listOf("Open", "Upload", "Download", "New File", "New Folder", "Move", "Delete", "Page")
         val gap = 3
         val width = ((bounds.width - gap * (labels.size - 1)) / labels.size).coerceAtLeast(42)
         val buttons = linkedMapOf<String, Bounds>()
         labels.forEachIndexed { index, label ->
             val b = Bounds(bounds.x + index * (width + gap), y, width, 22)
+            if (label == "Page") {
+                val half = (width - gap) / 2
+                val previous = Bounds(b.x, y, half, 22)
+                val next = Bounds(b.right - half, y, half, 22)
+                buttons["Previous"] = previous
+                buttons["Next"] = next
+                drawButton(g, font, previous, "<", mouseX, mouseY, pageStarts.size > 1)
+                drawButton(g, font, next, ">", mouseX, mouseY, nextOffset != null)
+                return@forEachIndexed
+            }
             buttons[label] = b
             drawButton(
                 g,
@@ -266,7 +282,7 @@ class FilesPage(
                 label,
                 mouseX,
                 mouseY,
-                label != "Next" || nextOffset != null,
+                true,
                 label == "Delete",
                 primary =
                     label == "Open",
@@ -426,8 +442,13 @@ class FilesPage(
             }
             "Next" ->
                 nextOffset?.let {
-                    lastListRequest = requestList(root, currentPath, it)
-                    lastActionRequest = lastListRequest
+                    pageStarts += PageStart(it, nextAfter)
+                    requestPage(root)
+                }
+            "Previous" ->
+                if (pageStarts.size > 1) {
+                    pageStarts.removeLast()
+                    requestPage(root)
                 }
             "CancelTransfer" ->
                 SessionState.activeFileTransfers.lastOrNull { it.status == "running" }?.let {
@@ -472,14 +493,29 @@ class FilesPage(
         navigate("")
     }
 
-    private fun navigate(path: String) {
+    /** Lists [path] from its first page, or reloads the current page when [keepPage] (after a change in this folder). */
+    private fun navigate(
+        path: String,
+        keepPage: Boolean = false,
+    ) {
         val root = selectedRootId ?: return
         currentPath = path.replace('\\', '/').trim('/')
         pathField.setValue(currentPath)
+        if (!keepPage) {
+            pageStarts.clear()
+            pageStarts += PageStart(0, null)
+        }
+        requestPage(root)
+    }
+
+    private fun requestPage(root: String) {
+        val start = pageStarts.last()
         selectedPath = null
         selectedKind = null
         selectedEditable = false
-        lastListRequest = requestList(root, currentPath, 0)
+        nextOffset = null
+        nextAfter = null
+        lastListRequest = requestList(root, currentPath, start.offset, start.after)
         lastActionRequest = lastListRequest
     }
 
@@ -487,6 +523,7 @@ class FilesPage(
         val packet = SessionState.latestFileList ?: return emptyList()
         if (!isCurrentFileList(packet, selectedRootId, currentPath, lastListRequest)) return emptyList()
         nextOffset = packet.nextOffset
+        nextAfter = packet.nextAfter
         return packet.entries
     }
 
@@ -499,7 +536,7 @@ class FilesPage(
             if (result.success) "File action complete" else "File action failed",
             result.message,
         )
-        if (result.success) navigate(currentPath)
+        if (result.success) navigate(currentPath, keepPage = true)
     }
 
     // An upload (including an editor save) changes the listing, e.g. the file size, so
@@ -510,7 +547,7 @@ class FilesPage(
                 .filter { it.direction == "upload" && it.status == "completed" && it.transferId !in refreshedUploads }
         if (finished.isEmpty()) return
         finished.forEach { refreshedUploads += it.transferId }
-        if (SessionState.fileEditor == null) navigate(currentPath)
+        if (SessionState.fileEditor == null) navigate(currentPath, keepPage = true)
     }
 
     private fun setupVisible(): Boolean {
@@ -651,10 +688,17 @@ internal data class FilesUiState(
     val selectedKind: String?,
     val selectedEditable: Boolean,
     val nextOffset: Int?,
+    val page: Int,
     val requestedRoots: Boolean,
     val lastListRequest: String?,
     val lastActionRequest: String?,
     val loadedEditorHash: String?,
+)
+
+/** Where a page of a folder listing starts: [after] from newer servers, else the [offset] older ones use. */
+private data class PageStart(
+    val offset: Int,
+    val after: String?,
 )
 
 internal fun isCurrentFileList(

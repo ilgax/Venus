@@ -139,6 +139,9 @@ fun ServerPlayer.toBackendPlayer(): BackendPlayer = BackendPlayer(uuid, name.str
 
 private class FabricBackendScheduler : BackendScheduler {
     private val tasks = CopyOnWriteArrayList<ScheduledTask>()
+
+    // Read from the file I/O threads when they schedule work.
+    @Volatile
     private var tick = 0L
 
     override fun runLater(

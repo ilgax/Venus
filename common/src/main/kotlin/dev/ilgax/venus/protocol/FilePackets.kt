@@ -55,9 +55,12 @@ data class FileListGetPacket(
     val path: String = "",
     val offset: Int = 0,
     val limit: Int = MAX_FILE_LIST_ENTRIES,
+    /** The previous page's [FileListPacket.nextAfter]. When set, the page starts after that entry and [offset] is ignored. */
+    val after: String? = null,
 ) {
     init {
         require(path.length <= MAX_FILE_PATH_LENGTH) { "path is too long" }
+        require(after == null || after.length <= MAX_FILE_PATH_LENGTH) { "after is too long" }
         require(offset >= 0) { "offset must be non-negative" }
         require(limit in 1..MAX_FILE_LIST_ENTRIES) { "limit must be in 1..$MAX_FILE_LIST_ENTRIES" }
     }
@@ -81,6 +84,8 @@ data class FileListPacket(
     val path: String,
     val entries: List<FileEntryPacket>,
     @SerialName("next_offset") val nextOffset: Int? = null,
+    /** Cursor for the next page, sent back as [FileListGetPacket.after]. Older servers leave it out. */
+    @SerialName("next_after") val nextAfter: String? = null,
 ) {
     init {
         require(entries.size <= MAX_FILE_LIST_ENTRIES) { "entries must have at most $MAX_FILE_LIST_ENTRIES items" }

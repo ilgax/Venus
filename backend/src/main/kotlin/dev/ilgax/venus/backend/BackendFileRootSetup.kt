@@ -18,7 +18,7 @@ class FileRootSetupException(
  * existing folders inside the server folder; anything outside it stays a config.yml-only setting.
  */
 object BackendFileRootSetup {
-    private val FORBIDDEN_CHARS = Regex("[#\\p{Cntrl}]")
+    private val FORBIDDEN_CHARS = Regex("\\p{Cntrl}")
 
     fun apply(
         current: List<BackendFileRoot>,
@@ -44,7 +44,7 @@ object BackendFileRootSetup {
                 }
                 val label = request.label.trim()
                 if (label.isEmpty() || label.length > MAX_FILE_ROOT_LABEL_LENGTH || FORBIDDEN_CHARS.containsMatchIn(label)) {
-                    fail("invalid_root", "Give the root a name of up to $MAX_FILE_ROOT_LABEL_LENGTH characters, without #.")
+                    fail("invalid_root", "Give the root a name of up to $MAX_FILE_ROOT_LABEL_LENGTH characters.")
                 }
                 val root =
                     BackendFileRoot(
@@ -65,7 +65,7 @@ object BackendFileRootSetup {
     ): String {
         // Backslashes are separators too, so Windows-style paths work on any server.
         val typed = raw.trim().replace('\\', '/').ifEmpty { "." }
-        if (FORBIDDEN_CHARS.containsMatchIn(typed)) fail("invalid_path", "Folder paths cannot contain #.")
+        if (FORBIDDEN_CHARS.containsMatchIn(typed)) fail("invalid_path", "Folder paths cannot contain control characters.")
         val base = serverDirectory.toAbsolutePath().normalize()
         val resolved =
             try {
