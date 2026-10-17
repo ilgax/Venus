@@ -117,14 +117,20 @@ class FabricVenusConfig(
         return BackendFileConfig(roots, reserved, concurrent, timeout, clientSetup)
     }
 
-    /** Replaces `files.roots` in config.yml with [roots], keeping the rest of the file, and makes them live. */
+    /**
+     * Re-reads config.yml, replaces its `files.roots` block with [update] applied to the roots on disk, keeping
+     * the rest of the file, and makes the file settings live. Re-reading first keeps hand edits since the last load.
+     */
     @Synchronized
-    fun saveRoots(roots: List<BackendFileRoot>) {
+    fun saveRoots(update: (List<BackendFileRoot>) -> List<BackendFileRoot>): List<BackendFileRoot> {
         val configFile = File(dataFolder, CONFIG_FILE_NAME)
         val lines = if (configFile.exists()) configFile.readLines() else defaultConfigContents().lines()
+        val onDisk = parseFileConfig(lines)
+        val roots = update(onDisk.roots)
         dataFolder.mkdirs()
         configFile.writeText(replaceRoots(lines, roots).joinToString("\n", postfix = "\n"))
-        current = current.copy(files = current.files.copy(roots = roots))
+        current = current.copy(files = onDisk.copy(roots = roots))
+        return roots
     }
 
     private fun unquote(value: String): String =

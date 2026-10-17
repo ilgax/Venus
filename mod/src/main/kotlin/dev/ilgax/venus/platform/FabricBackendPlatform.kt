@@ -47,7 +47,7 @@ class FabricBackendPlatform(
     private val serverProvider: () -> MinecraftServer?,
     private val loggerDelegate: Logger,
     private val configProvider: () -> BackendConfig,
-    private val rootSaver: (List<BackendFileRoot>) -> Unit,
+    private val rootSaver: ((List<BackendFileRoot>) -> List<BackendFileRoot>) -> List<BackendFileRoot>,
 ) : BackendPlatform {
     override val serverDirectory: Path =
         FabricLoader
@@ -118,7 +118,7 @@ class FabricBackendPlatform(
             FabricCommandExecutor.execute(it, command, output)
         } ?: false
 
-    override fun saveFileRoots(roots: List<BackendFileRoot>) = rootSaver(roots)
+    override fun saveFileRoots(update: (List<BackendFileRoot>) -> List<BackendFileRoot>) = rootSaver(update)
 
     override fun buildStatsJson(requestedStats: List<String>): String =
         FabricStatsCollector.buildStatsJson(serverProvider(), requestedStats)

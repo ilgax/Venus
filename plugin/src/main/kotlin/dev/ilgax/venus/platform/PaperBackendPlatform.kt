@@ -88,7 +88,7 @@ class PaperBackendPlatform(
 
     private val players = PaperBackendPlayers(plugin)
 
-    override fun saveFileRoots(roots: List<BackendFileRoot>) = VenusConfig.saveRoots(plugin, roots)
+    override fun saveFileRoots(update: (List<BackendFileRoot>) -> List<BackendFileRoot>) = VenusConfig.saveRoots(plugin, update)
 
     override fun player(uuid: UUID): BackendPlayer? = plugin.server.getPlayer(uuid)?.toBackendPlayer()
 

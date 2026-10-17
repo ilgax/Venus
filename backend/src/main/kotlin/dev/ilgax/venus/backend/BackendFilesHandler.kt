@@ -94,8 +94,7 @@ class BackendFilesHandler(
                     fail("setup_disabled", "File root setup from the panel is turned off in this server's config.")
                 }
                 synchronized(rootSaveLock) {
-                    val roots = BackendFileRootSetup.apply(platform.config.files.roots, packet, platform.serverDirectory)
-                    platform.saveFileRoots(roots)
+                    platform.saveFileRoots { onDisk -> BackendFileRootSetup.apply(onDisk, packet, platform.serverDirectory) }
                 }
                 platform.logger.info("${player.name} ${if (packet.action == "remove") "removed" else "saved"} a Venus file root.")
                 sendData(

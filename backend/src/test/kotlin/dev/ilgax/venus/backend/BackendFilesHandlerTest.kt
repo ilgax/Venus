@@ -113,8 +113,11 @@ class BackendFilesHandlerTest {
 
     @Test
     fun `root save persists the updated roots through the platform`() {
-        val saved = slot<List<BackendFileRoot>>()
-        every { platform.saveFileRoots(capture(saved)) } answers {}
+        val update = slot<(List<BackendFileRoot>) -> List<BackendFileRoot>>()
+        var saved = emptyList<BackendFileRoot>()
+        // The platform hands the update the roots currently on disk, which may differ from the loaded config.
+        val handAdded = BackendFileRoot("hand", "Hand", ".", BackendFileRootMode.READ_ONLY)
+        every { platform.saveFileRoots(capture(update)) } answers { update.captured(listOf(handAdded)).also { saved = it } }
         tempDir.resolve("logs").mkdir()
 
         handler.handleRootSave(
@@ -127,8 +130,8 @@ class BackendFilesHandlerTest {
 
         val result = json.decodeFromString(FileActionResultPacket.serializer(), await(dataPackets))
         assertTrue(result.success)
-        assertEquals(listOf("files", "logs"), saved.captured.map { it.id })
-        assertEquals(BackendFileRootMode.READ_ONLY, saved.captured.last().mode)
+        assertEquals(listOf("hand", "logs"), saved.map { it.id })
+        assertEquals(BackendFileRootMode.READ_ONLY, saved.last().mode)
     }
 
     @Test

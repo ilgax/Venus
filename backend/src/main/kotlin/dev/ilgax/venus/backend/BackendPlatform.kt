@@ -101,8 +101,11 @@ interface BackendPlatform {
         output: (String) -> Unit,
     ): Boolean
 
-    /** Writes [roots] to the config file as the file roots and makes them the live ones. */
-    fun saveFileRoots(roots: List<BackendFileRoot>)
+    /**
+     * Re-reads the file roots from the config file, applies [update] to them, writes the result back and
+     * makes it live, so hand edits made since the last load are kept. Returns the saved roots.
+     */
+    fun saveFileRoots(update: (List<BackendFileRoot>) -> List<BackendFileRoot>): List<BackendFileRoot>
 
     fun buildStatsJson(requestedStats: List<String>): String
 

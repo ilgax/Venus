@@ -132,7 +132,7 @@ class FabricVenusConfigTest {
                 BackendFileRoot("cfg", "Config", "C:\\mc\\config", BackendFileRootMode.READ_WRITE),
             )
 
-        config.saveRoots(roots)
+        config.saveRoots { roots }
         val reloaded = FabricVenusConfig(dataFolder, logger()).load()
 
         assertEquals(roots, config.backendConfig.files.roots)
@@ -152,13 +152,37 @@ class FabricVenusConfigTest {
         assertFalse(config.load().files.clientSetup)
         val root = BackendFileRoot("logs", "Logs", "logs", BackendFileRootMode.READ_ONLY)
 
-        config.saveRoots(listOf(root))
+        config.saveRoots { listOf(root) }
         assertEquals(listOf(root), FabricVenusConfig(dataFolder, logger()).load().files.roots)
 
-        config.saveRoots(emptyList())
+        config.saveRoots { emptyList() }
         val cleared = FabricVenusConfig(dataFolder, logger()).load().files
         assertEquals(emptyList(), cleared.roots)
         assertFalse(cleared.clientSetup)
+    }
+
+    @Test
+    fun `saving roots keeps roots added by hand since the last load`() {
+        val dataFolder = createTempDirectory("venus-fabric-config").toFile()
+        val file = dataFolder.resolve("config.yml")
+        file.writeText("max_users: 1\nfiles:\n  roots:\n    logs:\n      label: Logs\n      path: logs\n")
+        val config = FabricVenusConfig(dataFolder, logger())
+        config.load()
+        file.writeText(file.readText() + "    cfg:\n      label: Config\n      path: config\n      mode: read_write\nmax_users: 2\n")
+        val added = BackendFileRoot("world", "World", "world", BackendFileRootMode.READ_ONLY)
+
+        var seen = emptyList<BackendFileRoot>()
+        config.saveRoots { onDisk -> (onDisk + added).also { seen = onDisk } }
+        val reloaded = FabricVenusConfig(dataFolder, logger()).load()
+
+        assertEquals(listOf("logs", "cfg"), seen.map { it.id })
+        assertEquals(listOf("logs", "cfg", "world"), reloaded.files.roots.map { it.id })
+        assertEquals(BackendFileRootMode.READ_WRITE, reloaded.files.roots[1].mode)
+        assertEquals(
+            listOf("logs", "cfg", "world"),
+            config.backendConfig.files.roots
+                .map { it.id },
+        )
     }
 
     private fun logger(): Logger = org.slf4j.helpers.NOPLogger.NOP_LOGGER

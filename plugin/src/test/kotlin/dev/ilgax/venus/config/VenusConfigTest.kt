@@ -10,9 +10,12 @@ import org.bukkit.configuration.ConfigurationSection
 import org.bukkit.configuration.file.FileConfiguration
 import org.bukkit.configuration.file.YamlConfiguration
 import org.bukkit.plugin.java.JavaPlugin
+import java.io.File
 import java.util.logging.Logger
+import kotlin.io.path.createTempDirectory
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 
 class VenusConfigTest {
     @Test
@@ -120,25 +123,53 @@ class VenusConfigTest {
     }
 
     @Test
-    fun `saveRoots replaces the roots section and saves the config`() {
+    fun `saveRoots rewrites only the roots and keeps hand edits made since the last load`() {
+        val dataFolder = createTempDirectory("venus-paper-config").toFile()
+        val file = File(dataFolder, "config.yml")
+        file.writeText(
+            """
+            # Venus settings
+            max_users: 4
+            files:
+              idle_timeout_seconds: 45
+              roots:
+                old:
+                  label: Old
+                  path: old
+                hand:
+                  label: Hand
+                  path: logs
+                  mode: read_write
+            """.trimIndent() + "\n",
+        )
         val plugin = mockk<JavaPlugin>(relaxed = true)
-        val config = YamlConfiguration()
-        config.set("files.roots.old.path", "old")
-        config.set("files.idle_timeout_seconds", 45)
-        every { plugin.config } returns config
-        val roots =
-            listOf(
-                BackendFileRoot("server", "Server", ".", BackendFileRootMode.READ_ONLY),
-                BackendFileRoot("cfg", "Config", "config", BackendFileRootMode.READ_WRITE),
-            )
+        every { plugin.dataFolder } returns dataFolder
+        every { plugin.logger } returns Logger.getAnonymousLogger()
+        val added = BackendFileRoot("cfg", "Config", "config", BackendFileRootMode.READ_ONLY)
 
-        VenusConfig.saveRoots(plugin, roots)
+        var seen = emptyList<BackendFileRoot>()
+        val saved = VenusConfig.saveRoots(plugin) { onDisk -> (onDisk.filter { it.id != "old" } + added).also { seen = onDisk } }
+        val reloaded = YamlConfiguration.loadConfiguration(file)
 
-        assertEquals(setOf("server", "cfg"), config.getConfigurationSection("files.roots")!!.getKeys(false))
-        assertEquals("read_write", config.getString("files.roots.cfg.mode"))
-        assertEquals(".", config.getString("files.roots.server.path"))
-        assertEquals(45, config.getInt("files.idle_timeout_seconds"))
-        assertEquals(roots, VenusConfig.files.roots)
-        verify { plugin.saveConfig() }
+        assertEquals(listOf("old", "hand"), seen.map { it.id })
+        assertEquals(listOf("hand", "cfg"), saved.map { it.id })
+        assertEquals(setOf("hand", "cfg"), reloaded.getConfigurationSection("files.roots")!!.getKeys(false))
+        assertEquals("read_write", reloaded.getString("files.roots.hand.mode"))
+        assertEquals("config", reloaded.getString("files.roots.cfg.path"))
+        assertEquals(4, reloaded.getInt("max_users"))
+        assertEquals(45, reloaded.getInt("files.idle_timeout_seconds"))
+        assertEquals(saved, VenusConfig.files.roots)
+    }
+
+    @Test
+    fun `saveRoots fails and leaves the file alone when it is not valid YAML`() {
+        val dataFolder = createTempDirectory("venus-paper-config").toFile()
+        val file = File(dataFolder, "config.yml")
+        file.writeText("files:\n  roots: [unclosed\n")
+        val plugin = mockk<JavaPlugin>(relaxed = true)
+        every { plugin.dataFolder } returns dataFolder
+
+        assertFailsWith<Exception> { VenusConfig.saveRoots(plugin) { it } }
+        assertEquals("files:\n  roots: [unclosed\n", file.readText())
     }
 }

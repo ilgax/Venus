@@ -4,7 +4,9 @@ import dev.ilgax.venus.backend.BackendConfig
 import dev.ilgax.venus.backend.BackendFileConfig
 import dev.ilgax.venus.backend.BackendFileRoot
 import dev.ilgax.venus.backend.BackendFileRootMode
+import org.bukkit.configuration.file.YamlConfiguration
 import org.bukkit.plugin.java.JavaPlugin
+import java.io.File
 
 object VenusConfig {
     private const val DEFAULT_MAX_USERS = BackendConfig.DEFAULT_MAX_USERS
@@ -95,13 +97,22 @@ object VenusConfig {
         )
     }
 
-    /** Replaces `files.roots` in config.yml with [roots] and makes them live. */
+    /**
+     * Re-reads config.yml, replaces its `files.roots` with [update] applied to the roots on disk, saves it and
+     * makes the file settings live. Re-reading first keeps hand edits made since the last load.
+     */
     @Synchronized
     fun saveRoots(
         plugin: JavaPlugin,
-        roots: List<BackendFileRoot>,
-    ) {
-        val config = plugin.config
+        update: (List<BackendFileRoot>) -> List<BackendFileRoot>,
+    ): List<BackendFileRoot> {
+        // Loaded directly rather than with reloadConfig(): that swallows YAML errors and returns an empty
+        // config, and saving it would wipe the file. Here a broken file fails the save instead.
+        val file = File(plugin.dataFolder, "config.yml")
+        if (!file.exists()) plugin.saveDefaultConfig()
+        val config = YamlConfiguration().apply { load(file) }
+        val onDisk = loadFiles(config, plugin)
+        val roots = update(onDisk.roots)
         config.set("files.roots", null)
         val section = config.createSection("files.roots")
         roots.forEach { root ->
@@ -109,8 +120,9 @@ object VenusConfig {
             section.set("${root.id}.path", root.path)
             section.set("${root.id}.mode", root.mode.name.lowercase())
         }
-        plugin.saveConfig()
-        files = files.copy(roots = roots)
+        config.save(file)
+        files = onDisk.copy(roots = roots)
+        return roots
     }
 
     private fun boundedOrDefault(
