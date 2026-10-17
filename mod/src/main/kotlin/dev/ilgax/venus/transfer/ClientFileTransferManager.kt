@@ -155,6 +155,7 @@ class ClientFileTransferManager(
                     pending.modifiedAt,
                     pending.deleteSource,
                     BufferedInputStream(Files.newInputStream(pending.source)),
+                    packet.windowChunks.coerceIn(1, MAX_WINDOW_CHUNKS),
                 )
             transfers[transfer.id] = transfer
             update(transfer, "running")
@@ -208,45 +209,55 @@ class ClientFileTransferManager(
     private fun handleAck(packet: FileAckPacket) {
         val transfer = transfers[packet.transferId] as? UploadTransfer ?: return
         transfer.executor.execute {
-            if (packet.nextOffset != transfer.offset) {
+            // Acks are cumulative and may trail the chunks in flight, but never go back or past what was sent.
+            if (packet.nextOffset < transfer.acked || packet.nextOffset > transfer.offset) {
                 failLocal(transfer, "invalid_request", "Unexpected upload acknowledgement.")
             } else {
-                sendNextUpload(transfer)
+                transfer.acked = packet.nextOffset
+                fillUploadWindow(transfer)
             }
         }
     }
 
     private fun sendNextUpload(transfer: UploadTransfer) {
-        transfer.executor.execute {
-            try {
+        transfer.executor.execute { fillUploadWindow(transfer) }
+    }
+
+    /** Keeps up to the server's window of chunks unacknowledged, then finishes once every byte is acked. */
+    private fun fillUploadWindow(transfer: UploadTransfer) {
+        try {
+            while (!transfer.endOfFile && transfer.offset - transfer.acked < transfer.windowChunks.toLong() * FILE_CHUNK_BYTES) {
                 val buffer = ByteArray(FILE_CHUNK_BYTES)
                 val read = transfer.input.read(buffer)
                 if (read < 0) {
-                    if (Files.size(transfer.source) != transfer.size ||
-                        Files.getLastModifiedTime(transfer.source).toMillis() != transfer.modifiedAt
-                    ) {
-                        failLocal(transfer, "conflict", "Local source changed during upload.")
-                        return@execute
-                    }
-                    transfer.input.close()
-                    send(
-                        FileFinishPacket("file_finish", transfer.id, transfer.size, transfer.digest.digest().toHex()),
-                        FileFinishPacket.serializer(),
-                    )
-                    return@execute
+                    transfer.endOfFile = true
+                    break
                 }
                 val bytes = buffer.copyOf(read)
                 val offset = transfer.offset
                 transfer.offset += read
                 transfer.digest.update(bytes)
-                update(transfer, "running")
                 send(
                     FileChunkPacket("file_chunk", transfer.id, offset, Base64.getEncoder().encodeToString(bytes)),
                     FileChunkPacket.serializer(),
                 )
-            } catch (e: Exception) {
-                failLocal(transfer, "io_error", "Could not read local upload source.")
             }
+            update(transfer, "running")
+            if (!transfer.endOfFile || transfer.acked != transfer.offset || transfer.finishSent) return
+            if (Files.size(transfer.source) != transfer.size ||
+                Files.getLastModifiedTime(transfer.source).toMillis() != transfer.modifiedAt
+            ) {
+                failLocal(transfer, "conflict", "Local source changed during upload.")
+                return
+            }
+            transfer.input.close()
+            transfer.finishSent = true
+            send(
+                FileFinishPacket("file_finish", transfer.id, transfer.size, transfer.digest.digest().toHex()),
+                FileFinishPacket.serializer(),
+            )
+        } catch (e: Exception) {
+            failLocal(transfer, "io_error", "Could not read local upload source.")
         }
     }
 
@@ -437,6 +448,8 @@ class ClientFileTransferManager(
         val digest: MessageDigest = MessageDigest.getInstance("SHA-256")
         val closed = AtomicBoolean(false)
         private val startedAt = System.currentTimeMillis()
+
+        @Volatile
         var offset: Long = 0
 
         fun bytesPerSecond(): Long {
@@ -455,7 +468,12 @@ class ClientFileTransferManager(
         val modifiedAt: Long,
         val deleteSource: Boolean,
         val input: BufferedInputStream,
+        val windowChunks: Int,
     ) : ClientTransfer(id, displayPath, size, "upload") {
+        var acked: Long = 0
+        var endOfFile = false
+        var finishSent = false
+
         override fun close() = input.close()
     }
 
@@ -492,5 +510,8 @@ internal fun openDownloadTemp(parent: Path): DownloadTemp {
         throw e
     }
 }
+
+/** Upper bound on the server's advertised window, so a bad value can't make the client read a whole file ahead. */
+private const val MAX_WINDOW_CHUNKS = 64
 
 private fun ByteArray.toHex(): String = joinToString("") { "%02x".format(it) }

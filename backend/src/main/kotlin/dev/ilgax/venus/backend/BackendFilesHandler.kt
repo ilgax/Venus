@@ -2,6 +2,7 @@ package dev.ilgax.venus.backend
 
 import dev.ilgax.venus.auth.SessionManager
 import dev.ilgax.venus.protocol.FILE_CHUNK_BYTES
+import dev.ilgax.venus.protocol.FILE_WINDOW_CHUNKS
 import dev.ilgax.venus.protocol.FileAckPacket
 import dev.ilgax.venus.protocol.FileActionPacket
 import dev.ilgax.venus.protocol.FileActionResultPacket
@@ -428,42 +429,57 @@ class BackendFilesHandler(
         val transfer = ownedTransfer(player, packet.transferId) as? DownloadTransfer ?: return
         transfer.executor.execute {
             try {
-                if (packet.nextOffset != transfer.offset ||
+                // Acks are cumulative and may trail the chunks in flight, but never go back or past what was sent.
+                if (packet.nextOffset < transfer.acked ||
+                    packet.nextOffset > transfer.offset ||
                     transfer.awaitingResult
                 ) {
                     fail("invalid_request", "Unexpected download acknowledgement.")
                 }
-                val buffer = ByteArray(FILE_CHUNK_BYTES)
-                val read = transfer.input.read(buffer)
-                if (read < 0) {
-                    val attrs = Files.readAttributes(transfer.source, BasicFileAttributes::class.java, LinkOption.NOFOLLOW_LINKS)
-                    if (attrs.size() != transfer.size || attrs.lastModifiedTime().toMillis() != transfer.modifiedAt) {
-                        fail("conflict", "Source changed during download.")
-                    }
-                    transfer.input.close()
-                    transfer.awaitingResult = true
-                    sendTransfer(
-                        player,
-                        FileFinishPacket("file_finish", transfer.id, transfer.size, transfer.digest.digest().toHex()),
-                        FileFinishPacket.serializer(),
-                    )
-                    return@execute
-                }
-                val bytes = buffer.copyOf(read)
-                transfer.digest.update(bytes)
-                val offset = transfer.offset
-                transfer.offset += read
+                transfer.acked = packet.nextOffset
                 transfer.touch()
-                sendTransfer(
-                    player,
-                    FileChunkPacket("file_chunk", transfer.id, offset, Base64.getEncoder().encodeToString(bytes)),
-                    FileChunkPacket.serializer(),
-                )
+                fillDownloadWindow(player, transfer)
             } catch (e: Exception) {
                 val failure = if (e is FileFailure) e else FileFailure("io_error", "Download failed.")
                 cancelTransfer(transfer, failure.code, notify = true, message = failure.message ?: "Download failed.")
             }
         }
+    }
+
+    /** Keeps up to [FILE_WINDOW_CHUNKS] chunks unacknowledged, then finishes once the client has acked every byte. */
+    private fun fillDownloadWindow(
+        player: BackendPlayer,
+        transfer: DownloadTransfer,
+    ) {
+        while (!transfer.endOfFile && transfer.offset - transfer.acked < FILE_WINDOW_CHUNKS.toLong() * FILE_CHUNK_BYTES) {
+            val buffer = ByteArray(FILE_CHUNK_BYTES)
+            val read = transfer.input.read(buffer)
+            if (read < 0) {
+                transfer.endOfFile = true
+                break
+            }
+            val bytes = buffer.copyOf(read)
+            transfer.digest.update(bytes)
+            val offset = transfer.offset
+            transfer.offset += read
+            sendTransfer(
+                player,
+                FileChunkPacket("file_chunk", transfer.id, offset, Base64.getEncoder().encodeToString(bytes)),
+                FileChunkPacket.serializer(),
+            )
+        }
+        if (!transfer.endOfFile || transfer.acked != transfer.offset) return
+        val attrs = Files.readAttributes(transfer.source, BasicFileAttributes::class.java, LinkOption.NOFOLLOW_LINKS)
+        if (attrs.size() != transfer.size || attrs.lastModifiedTime().toMillis() != transfer.modifiedAt) {
+            fail("conflict", "Source changed during download.")
+        }
+        transfer.input.close()
+        transfer.awaitingResult = true
+        sendTransfer(
+            player,
+            FileFinishPacket("file_finish", transfer.id, transfer.size, transfer.digest.digest().toHex()),
+            FileFinishPacket.serializer(),
+        )
     }
 
     private fun handleDownloadResult(
@@ -755,8 +771,9 @@ class BackendFilesHandler(
         packet: T,
         serializer: kotlinx.serialization.KSerializer<T>,
     ) {
-        val data = json.encodeToString(serializer, packet)
-        platform.scheduler.runLater(0) { platform.sendTransfer(player, data) }
+        // Sent straight from the calling thread instead of waiting for the next tick: both platforms hand the
+        // packet to the connection, which is thread-safe, and waiting a tick per chunk capped transfer speed.
+        platform.sendTransfer(player, json.encodeToString(serializer, packet))
     }
 
     private fun <T> decode(
@@ -827,6 +844,10 @@ class BackendFilesHandler(
     ) : ServerTransfer(id, requestId, player) {
         val digest: MessageDigest = MessageDigest.getInstance("SHA-256")
         var offset: Long = 0
+        var acked: Long = 0
+        var endOfFile = false
+
+        @Volatile
         var awaitingResult: Boolean = false
 
         override fun close() = input.close()

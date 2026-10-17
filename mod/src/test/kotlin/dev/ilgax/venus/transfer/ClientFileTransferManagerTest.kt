@@ -1,5 +1,6 @@
 package dev.ilgax.venus.transfer
 
+import dev.ilgax.venus.protocol.FILE_CHUNK_BYTES
 import dev.ilgax.venus.protocol.FileAckPacket
 import dev.ilgax.venus.protocol.FileCancelPacket
 import dev.ilgax.venus.protocol.FileChunkPacket
@@ -83,6 +84,39 @@ class ClientFileTransferManagerTest {
 
             assertEquals("completed", SessionState.activeFileTransfers.last().status)
             assertEquals("Uploaded.", SessionState.activeFileTransfers.last().message)
+        }
+    }
+
+    @Test
+    fun `upload keeps the server's window of chunks in flight`() {
+        withFixture { fixture, directory ->
+            val source = directory.resolve("big.bin")
+            val bytes = ByteArray(FILE_CHUNK_BYTES * 6) { it.toByte() }
+            Files.write(source, bytes)
+            fixture.manager.prepareUpload("request", source.toString(), "big.bin")
+
+            fixture.manager.handleReady(ready("request", "transfer", "upload", bytes.size.toLong()).copy(windowChunks = 4))
+            val offsets = List(4) { fixture.await(FileChunkPacket.serializer()).offset }
+            Thread.sleep(100)
+            assertTrue(fixture.sent.isEmpty(), "no more than the window is sent before an ack")
+            fixture.manager.handle(
+                json.encodeToString(
+                    FileAckPacket.serializer(),
+                    FileAckPacket(
+                        "file_ack",
+                        "transfer",
+                        FILE_CHUNK_BYTES * 2L,
+                    ),
+                ),
+            )
+            val more = List(2) { fixture.await(FileChunkPacket.serializer()).offset }
+            fixture.manager.handle(
+                json.encodeToString(FileAckPacket.serializer(), FileAckPacket("file_ack", "transfer", bytes.size.toLong())),
+            )
+            val finish = fixture.await(FileFinishPacket.serializer())
+
+            assertEquals((0 until 6).map { it * FILE_CHUNK_BYTES.toLong() }, offsets + more)
+            assertEquals(bytes.sha256(), finish.sha256)
         }
     }
 

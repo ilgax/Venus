@@ -1,6 +1,8 @@
 package dev.ilgax.venus.backend
 
 import dev.ilgax.venus.auth.SessionManager
+import dev.ilgax.venus.protocol.FILE_CHUNK_BYTES
+import dev.ilgax.venus.protocol.FILE_WINDOW_CHUNKS
 import dev.ilgax.venus.protocol.FileAckPacket
 import dev.ilgax.venus.protocol.FileActionPacket
 import dev.ilgax.venus.protocol.FileActionResultPacket
@@ -365,6 +367,67 @@ class BackendFilesHandlerTest {
         )
 
         assertTrue(transferPackets.isEmpty())
+    }
+
+    @Test
+    fun `download keeps a window of chunks in flight and finishes after the last ack`() {
+        sessions.activate(player.uuid, KeyPairGenerator.getInstance("Ed25519").generateKeyPair().public)
+        val bytes = ByteArray(FILE_CHUNK_BYTES * (FILE_WINDOW_CHUNKS + 4)) { it.toByte() }
+        root.resolve("big.bin").writeBytes(bytes)
+        handler.handleDownloadStart(
+            player,
+            json.encodeToString(
+                FileDownloadStartPacket.serializer(),
+                FileDownloadStartPacket("file_download_start", "request", "files", "big.bin"),
+            ),
+        )
+        val ready = json.decodeFromString(FileTransferReadyPacket.serializer(), await(dataPackets))
+        val ack = { offset: Long ->
+            handler.handleTransfer(
+                player,
+                json.encodeToString(FileAckPacket.serializer(), FileAckPacket("file_ack", ready.transferId, offset)),
+            )
+        }
+        val received = java.io.ByteArrayOutputStream()
+        val nextChunk = {
+            json.decodeFromString(FileChunkPacket.serializer(), await(transferPackets)).also {
+                assertEquals(received.size().toLong(), it.offset)
+                received.write(Base64.getDecoder().decode(it.data))
+            }
+        }
+
+        ack(0)
+        repeat(FILE_WINDOW_CHUNKS) { nextChunk() }
+        Thread.sleep(100)
+        assertTrue(transferPackets.isEmpty(), "no more than the window is sent before an ack")
+        ack(FILE_CHUNK_BYTES * 4L)
+        repeat(4) { nextChunk() }
+        ack(bytes.size.toLong() - 1)
+        Thread.sleep(100)
+        assertTrue(transferPackets.isEmpty(), "finish waits until every byte is acked")
+        ack(bytes.size.toLong())
+        val finish = json.decodeFromString(FileFinishPacket.serializer(), await(transferPackets))
+
+        assertTrue(received.toByteArray().contentEquals(bytes))
+        assertEquals(MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }, finish.sha256)
+    }
+
+    @Test
+    fun `download rejects an ack past the bytes sent`() {
+        sessions.activate(player.uuid, KeyPairGenerator.getInstance("Ed25519").generateKeyPair().public)
+        root.resolve("download.txt").writeText("content")
+        handler.handleDownloadStart(
+            player,
+            json.encodeToString(
+                FileDownloadStartPacket.serializer(),
+                FileDownloadStartPacket("file_download_start", "request", "files", "download.txt"),
+            ),
+        )
+        val ready = json.decodeFromString(FileTransferReadyPacket.serializer(), await(dataPackets))
+
+        handler.handleTransfer(player, json.encodeToString(FileAckPacket.serializer(), FileAckPacket("file_ack", ready.transferId, 99)))
+
+        assertTrue(await(transferPackets).contains("invalid_request"))
     }
 
     @Test
