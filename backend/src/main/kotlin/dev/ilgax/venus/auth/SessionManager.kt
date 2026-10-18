@@ -77,8 +77,12 @@ class SessionManager {
         uuid: UUID,
         approval: PendingApproval,
     ) {
-        pendingApprovals[uuid] = approval
-        pendingApprovalOrder.add(uuid)
+        // A player who asks again keeps their place; one whose earlier request was dropped joins at the back
+        // instead of reusing the stale spot it left in the queue.
+        if (pendingApprovals.put(uuid, approval) == null) {
+            pendingApprovalOrder.remove(uuid)
+            pendingApprovalOrder.add(uuid)
+        }
     }
 
     fun getPendingApproval(uuid: UUID): PendingApproval? = pendingApprovals[uuid]
