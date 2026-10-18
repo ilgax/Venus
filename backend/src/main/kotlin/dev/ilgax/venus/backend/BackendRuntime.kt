@@ -3,6 +3,7 @@ package dev.ilgax.venus.backend
 import dev.ilgax.venus.auth.KeyManager
 import dev.ilgax.venus.auth.SessionManager
 import kotlinx.serialization.json.Json
+import java.util.UUID
 
 class BackendRuntime private constructor(
     val authHandler: BackendAuthHandler,
@@ -11,15 +12,13 @@ class BackendRuntime private constructor(
     val statSubscriptions: BackendStatSubscriptionManager,
     val approvals: BackendApprovalService,
     val files: BackendFilesHandler,
-    private val players: BackendPlayersHandler,
     private val sessionManager: SessionManager,
+    private val endSession: (UUID) -> Unit,
 ) {
     fun onPlayerQuit(player: BackendPlayer) {
         authHandler.onPlayerQuit(player)
-        logHandler.unsubscribe(player.uuid)
         channelHandler.cleanupPlayer(player.uuid)
-        files.cleanupPlayer(player.uuid)
-        players.cleanupPlayer(player.uuid)
+        endSession(player.uuid)
     }
 
     fun shutdown() {
@@ -48,6 +47,14 @@ class BackendRuntime private constructor(
                 )
             val filesHandler = BackendFilesHandler(platform, json, sessionManager)
             val playersHandler = BackendPlayersHandler(platform, json)
+            // Frees what a Venus session holds. Quitting and key revocation both end here, so a new per-player
+            // resource only needs adding once.
+            val endSession = { uuid: UUID ->
+                statSubscriptions.cancel(uuid)
+                logHandler.unsubscribe(uuid)
+                filesHandler.cleanupPlayer(uuid)
+                playersHandler.cleanupPlayer(uuid)
+            }
             val packetRouter =
                 BackendPacketRouter(
                     platform,
@@ -66,16 +73,10 @@ class BackendRuntime private constructor(
                 channelHandler = BackendChannelHandler(authHandler, packetRouter, filesHandler, sessionManager, platform.logger),
                 logHandler = logHandler,
                 statSubscriptions = statSubscriptions,
-                approvals =
-                    BackendApprovalService(platform, authHandler, sessionManager) { uuid ->
-                        statSubscriptions.cancel(uuid)
-                        logHandler.unsubscribe(uuid)
-                        filesHandler.cleanupPlayer(uuid)
-                        playersHandler.cleanupPlayer(uuid)
-                    },
+                approvals = BackendApprovalService(platform, authHandler, sessionManager, endSession),
                 files = filesHandler,
-                players = playersHandler,
                 sessionManager = sessionManager,
+                endSession = endSession,
             )
         }
     }
