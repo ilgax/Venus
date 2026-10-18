@@ -290,8 +290,14 @@ private fun requireEncodedPacketSize(
     require(size <= MAX_PACKET_SIZE) { "$packetType packet must be at most $MAX_PACKET_SIZE bytes when encoded" }
 }
 
+/** Encoded size of a console_log packet with no lines. */
+val CONSOLE_LOG_EMPTY_BYTES: Int = """{"type":"console_log","lines":[]}""".toByteArray(Charsets.UTF_8).size
+
+/** Bytes [line] adds to a console_log packet, not counting the comma before every line but the first. */
+fun consoleLogLineBytes(line: String): Int = jsonStringSize(line)
+
 private fun consoleLogPacketSize(lines: List<String>): Int =
-    """{"type":"console_log","lines":[]}""".toByteArray(Charsets.UTF_8).size +
+    CONSOLE_LOG_EMPTY_BYTES +
         lines.sumOf(::jsonStringSize) +
         (lines.size - 1).coerceAtLeast(0)
 
@@ -304,15 +310,27 @@ private fun cmdResponsePacketSize(
         lines.sumOf(::jsonStringSize) +
         (lines.size - 1).coerceAtLeast(0)
 
+/** UTF-8 size of [value] as a JSON string, counting an emoji or other surrogate pair as its real 4 bytes. */
 private fun jsonStringSize(value: String): Int {
     var size = 2
-    value.forEach { char ->
+    var index = 0
+    while (index < value.length) {
+        val char = value[index]
         size +=
-            when (char) {
-                '\\', '"', '\n', '\r', '\t', '\b', '\u000C' -> 2
-                in '\u0000'..'\u001F' -> 6
-                else -> char.toString().toByteArray(Charsets.UTF_8).size
+            when {
+                char == '\\' || char == '"' || char == '\n' || char == '\r' || char == '\t' || char == '\b' || char == '\u000C' -> 2
+                char < ' ' -> 6
+                char.code < 0x80 -> 1
+                char.code < 0x800 -> 2
+                char.isHighSurrogate() && index + 1 < value.length && value[index + 1].isLowSurrogate() -> {
+                    index += 1
+                    4
+                }
+                // An unpaired surrogate is encoded as '?'.
+                char.isSurrogate() -> 1
+                else -> 3
             }
+        index += 1
     }
     return size
 }

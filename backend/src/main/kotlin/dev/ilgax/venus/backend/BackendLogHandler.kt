@@ -1,9 +1,12 @@
 package dev.ilgax.venus.backend
 
 import dev.ilgax.venus.auth.SessionManager
+import dev.ilgax.venus.protocol.CONSOLE_LOG_EMPTY_BYTES
 import dev.ilgax.venus.protocol.ConsoleLogPacket
 import dev.ilgax.venus.protocol.ConsoleLogSubscribePacket
 import dev.ilgax.venus.protocol.LogSanitizer
+import dev.ilgax.venus.protocol.MAX_PACKET_SIZE
+import dev.ilgax.venus.protocol.consoleLogLineBytes
 import kotlinx.serialization.json.Json
 import java.time.Instant
 import java.time.ZoneId
@@ -73,13 +76,17 @@ class BackendLogHandler(
     fun flush() {
         if (subscribers.isEmpty() || (carryOver == null && queue.isEmpty())) return
         val lines = mutableListOf<LogLine>()
+        // A running total instead of re-measuring the whole packet for every line added.
+        var bytes = CONSOLE_LOG_EMPTY_BYTES
         while (lines.size < MAX_LINES_PER_PACKET) {
             val line = carryOver?.also { carryOver = null } ?: pollQueued() ?: break
-            if (lines.isNotEmpty() && !fitsPacket(lines + line)) {
+            val lineBytes = consoleLogLineBytes(line.text) + if (lines.isEmpty()) 0 else 1
+            if (lines.isNotEmpty() && bytes + lineBytes > MAX_PACKET_SIZE) {
                 carryOver = line
                 break
             }
             lines += line
+            bytes += lineBytes
         }
         if (lines.isEmpty()) return
         subscribers.keys.forEach { uuid ->
@@ -96,9 +103,6 @@ class BackendLogHandler(
     }
 
     private fun pollQueued(): LogLine? = queue.poll()?.also { queueSize.decrementAndGet() }
-
-    private fun fitsPacket(lines: List<LogLine>): Boolean =
-        runCatching { ConsoleLogPacket(type = "console_log", lines = lines.map { it.text }) }.isSuccess
 
     private fun encode(lines: List<String>): String =
         json.encodeToString(
