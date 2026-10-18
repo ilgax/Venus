@@ -9,8 +9,8 @@ import kotlinx.serialization.json.Json
 class BackendConsoleHandler(
     private val platform: BackendPlatform,
     private val json: Json,
-    private val suppressOwnExecutionLog: (BackendPlayer, String) -> Unit = { _, _ -> },
     private val errors: BackendRequestErrors = BackendRequestErrors(platform, json),
+    private val suppressOwnExecutionLog: (BackendPlayer, String) -> Unit = { _, _ -> },
 ) {
     fun handle(
         player: BackendPlayer,
