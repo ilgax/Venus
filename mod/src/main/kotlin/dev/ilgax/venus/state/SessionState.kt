@@ -4,6 +4,7 @@ import dev.ilgax.venus.protocol.CmdResponsePacket
 import dev.ilgax.venus.protocol.FileActionResultPacket
 import dev.ilgax.venus.protocol.FileListPacket
 import dev.ilgax.venus.protocol.FileRootsPacket
+import dev.ilgax.venus.protocol.PeerProtocol
 import dev.ilgax.venus.protocol.PlayerActionResultPacket
 import dev.ilgax.venus.protocol.PlayerDetail
 import dev.ilgax.venus.protocol.PlayerListPacket
@@ -39,6 +40,11 @@ object SessionState {
 
     @Volatile
     var latestPlayerDetail: PlayerDetail? = null
+        private set
+
+    /** What the connected server announced; [PeerProtocol.LEGACY] until it says otherwise. */
+    @Volatile
+    var serverProtocol: PeerProtocol = PeerProtocol.LEGACY
         private set
 
     /** Why the last player detail request failed, until a detail arrives or another is requested. */
@@ -108,6 +114,10 @@ object SessionState {
     ) {
         serverAddress = address
         serverListName = name
+    }
+
+    fun setServerProtocol(protocol: PeerProtocol) {
+        serverProtocol = protocol
     }
 
     fun updateStats(stats: StatsPacket) {
@@ -244,6 +254,7 @@ object SessionState {
         latestStats = null
         serverAddress = null
         serverListName = null
+        serverProtocol = PeerProtocol.LEGACY
         latestPlayerList = null
         latestPlayerDetail = null
         playerDetailError = null

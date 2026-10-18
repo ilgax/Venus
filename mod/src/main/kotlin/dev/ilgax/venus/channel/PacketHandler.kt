@@ -255,6 +255,7 @@ class PacketHandler(
             "auth_timeout" -> "Server approval timed out."
             "auth_max_users" -> "Server reached max users."
             "auth_revoked" -> "Your access was revoked on the server."
+            "client_outdated" -> "This server needs a newer Venus. Update the mod."
             "auth_invalid_response" -> "Server rejected auth response."
             else -> reason.replace('_', ' ').replaceFirstChar { it.uppercase() }
         }

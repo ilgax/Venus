@@ -30,6 +30,7 @@ import dev.ilgax.venus.protocol.PlayerActionPacket
 import dev.ilgax.venus.protocol.PlayerDetailGetPacket
 import dev.ilgax.venus.protocol.PlayerListGetPacket
 import dev.ilgax.venus.protocol.ServerKeyPacket
+import dev.ilgax.venus.protocol.VenusProtocol
 import dev.ilgax.venus.state.SessionState
 import dev.ilgax.venus.transfer.ClientFileTransferManager
 import kotlinx.serialization.json.Json
@@ -126,7 +127,15 @@ class ChannelClient(
         sendCommand(
             json.encodeToString(
                 FileListGetPacket.serializer(),
-                FileListGetPacket("file_list_get", requestId, rootId, path, offset, after = after),
+                FileListGetPacket(
+                    "file_list_get",
+                    requestId,
+                    rootId,
+                    path,
+                    offset,
+                    // Older servers only page by offset.
+                    after = after.takeIf { SessionState.serverProtocol.supports(VenusProtocol.FILE_LIST_CURSOR) },
+                ),
             ),
         )
         return requestId
@@ -315,6 +324,24 @@ class ChannelClient(
             )
             return
         }
+        if (packet.minClientVersion > VenusProtocol.VERSION) {
+            failAuth(
+                "This server needs a newer Venus. Update the mod.",
+                "Venus: server needs protocol ${packet.minClientVersion}, this client speaks ${VenusProtocol.VERSION}",
+            )
+            sendError("client_outdated")
+            return
+        }
+        if (packet.protocolVersion < VenusProtocol.MIN_SUPPORTED_VERSION) {
+            failAuth(
+                "This server runs an older Venus. Update it on the server.",
+                "Venus: server speaks protocol ${packet.protocolVersion}, this client needs ${VenusProtocol.MIN_SUPPORTED_VERSION}",
+            )
+            sendError("server_outdated")
+            return
+        }
+        SessionState.setServerProtocol(packet.protocol)
+
         val serverKeyBase64 = packet.publicKey
 
         val identity =
@@ -340,7 +367,12 @@ class ChannelClient(
         val keyPacket =
             json.encodeToString(
                 ClientKeyPacket.serializer(),
-                ClientKeyPacket(type = "client_key", publicKey = keyManager.publicKeyBase64),
+                ClientKeyPacket(
+                    type = "client_key",
+                    publicKey = keyManager.publicKeyBase64,
+                    protocolVersion = VenusProtocol.VERSION,
+                    capabilities = VenusProtocol.CAPABILITIES,
+                ),
             )
         payloadSender(ClientKeyPayload(keyPacket))
     }

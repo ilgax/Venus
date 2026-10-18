@@ -8,20 +8,33 @@ import kotlinx.serialization.json.JsonElement
 data class ServerKeyPacket(
     val type: String,
     @SerialName("public_key") val publicKey: String,
+    @SerialName("protocol_version") val protocolVersion: Int = VenusProtocol.LEGACY_VERSION,
+    @SerialName("min_client_version") val minClientVersion: Int = VenusProtocol.LEGACY_VERSION,
+    val capabilities: List<String> = emptyList(),
 ) {
     init {
         require(publicKey.length <= MAX_KEY_FIELD_LENGTH) { "public_key must be at most $MAX_KEY_FIELD_LENGTH chars" }
+        requireValidCapabilities(capabilities)
     }
+
+    val protocol: PeerProtocol
+        get() = PeerProtocol(protocolVersion, capabilities.toSet())
 }
 
 @Serializable
 data class ClientKeyPacket(
     val type: String,
     @SerialName("public_key") val publicKey: String,
+    @SerialName("protocol_version") val protocolVersion: Int = VenusProtocol.LEGACY_VERSION,
+    val capabilities: List<String> = emptyList(),
 ) {
     init {
         require(publicKey.length <= MAX_KEY_FIELD_LENGTH) { "public_key must be at most $MAX_KEY_FIELD_LENGTH chars" }
+        requireValidCapabilities(capabilities)
     }
+
+    val protocol: PeerProtocol
+        get() = PeerProtocol(protocolVersion, capabilities.toSet())
 }
 
 @Serializable
