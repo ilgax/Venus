@@ -11,7 +11,6 @@ import java.time.Instant
 import java.util.UUID
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class BackendLogHandlerTest {
@@ -67,8 +66,21 @@ class BackendLogHandlerTest {
 
         val lines = fixture.packetsFor(fixture.first).single().lines
         assertEquals(50, lines.size)
-        assertEquals("line-5", lines.first())
-        assertEquals("line-54", lines.last())
+        assertEquals("[Venus] 5 console lines were skipped because they came in too fast.", lines.first())
+        assertEquals("line-5", lines[1])
+        assertEquals("line-53", lines.last())
+    }
+
+    @Test
+    fun `skipped lines are reported once`() {
+        val fixture = fixture()
+        fixture.subscribe(fixture.first)
+        repeat(1002) { fixture.handler.queueFormattedLine("line-$it") }
+
+        repeat(2) { fixture.handler.flush() }
+
+        val lines = fixture.packetsFor(fixture.first).flatMap { it.lines }
+        assertEquals(1, lines.count { it.contains("were skipped") })
     }
 
     @Test
@@ -90,14 +102,36 @@ class BackendLogHandlerTest {
     }
 
     @Test
-    fun `formatted line sanitizes control characters`() {
+    fun `multi-line messages become separate lines with the prefix on the first`() {
         val fixture = fixture()
 
-        val line = fixture.handler.formatLine("Server", "hello\nworld", Instant.EPOCH)
+        val lines = fixture.handler.formatLines("Server", "hello\nC:\\Users\tworld\u001B[0m\n", instant = Instant.EPOCH)
 
-        assertTrue(line.contains("[Server]"))
-        assertTrue(line.contains("hello\\nworld"))
-        assertFalse(line.contains('\n'))
+        assertEquals(2, lines.size)
+        assertTrue(lines[0].contains("[Server] hello"))
+        assertEquals("C:\\Users    world", lines[1])
+        assertTrue(lines.none { line -> line.any { it.code < 0x20 } })
+    }
+
+    @Test
+    fun `stack traces follow the message`() {
+        val fixture = fixture()
+
+        val lines = fixture.handler.formatLines("Server", "Could not pass event", IllegalStateException("boom"), Instant.EPOCH)
+
+        assertTrue(lines[0].endsWith("Could not pass event"))
+        assertEquals("java.lang.IllegalStateException: boom", lines[1])
+        assertTrue(lines[2].startsWith("    at "))
+    }
+
+    @Test
+    fun `very long events are capped`() {
+        val fixture = fixture()
+
+        val lines = fixture.handler.formatLines("Server", (1..500).joinToString("\n"), instant = Instant.EPOCH)
+
+        assertEquals(201, lines.size)
+        assertEquals("... 300 more lines", lines.last())
     }
 
     private fun fixture(

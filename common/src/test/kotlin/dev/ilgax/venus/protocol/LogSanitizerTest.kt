@@ -64,4 +64,9 @@ class LogSanitizerTest {
     fun `redactCommand trims leading whitespace and splits on any whitespace`() {
         assertEquals("say", LogSanitizer.redactCommand("  say\tsecret"))
     }
+
+    @Test
+    fun `sanitizeLine keeps backslashes and turns tabs into spaces`() {
+        assertEquals("C:\\Users    at x", LogSanitizer.sanitizeLine("C:\\Users\tat x\u001B[0m\u0007"))
+    }
 }
