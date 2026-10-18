@@ -608,8 +608,8 @@ class FilesPage(
 
     private fun setupVisible(): Boolean {
         val packet = SessionState.latestFileRoots ?: return false
-        return SessionState.sessionActive && SessionState.fileEditor == null && packet.canManage &&
-            (setupOpen || packet.roots.none { it.available })
+        val wanted = setupOpen || packet.roots.none { it.available }
+        return SessionState.sessionActive && SessionState.fileEditor == null && packet.canManage && wanted
     }
 
     private fun setFieldsVisible(visible: Boolean) {
