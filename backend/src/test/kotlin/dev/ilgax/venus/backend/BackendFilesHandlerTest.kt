@@ -85,13 +85,7 @@ class BackendFilesHandlerTest {
     @Test
     fun `listing rejects traversal outside configured root`() {
         tempDir.resolve("outside").mkdirs()
-        handler.handleList(
-            player,
-            json.encodeToString(
-                FileListGetPacket.serializer(),
-                FileListGetPacket("file_list_get", "request", "files", "../outside"),
-            ),
-        )
+        handler.handleList(player, FileListGetPacket("file_list_get", "request", "files", "../outside"))
 
         val response = await(dataPackets)
         assertTrue(response.contains("invalid_path"))
@@ -100,10 +94,7 @@ class BackendFilesHandlerTest {
 
     @Test
     fun `roots expose configured available directories`() {
-        handler.handleRoots(
-            player,
-            json.encodeToString(FileRootsGetPacket.serializer(), FileRootsGetPacket("file_roots_get", "request")),
-        )
+        handler.handleRoots(player, FileRootsGetPacket("file_roots_get", "request"))
 
         val packet = json.decodeFromString(FileRootsPacket.serializer(), await(dataPackets))
         assertEquals("request", packet.requestId)
@@ -122,13 +113,7 @@ class BackendFilesHandlerTest {
         every { platform.saveFileRoots(capture(update)) } answers { update.captured(listOf(handAdded)).also { saved = it } }
         tempDir.resolve("logs").mkdir()
 
-        handler.handleRootSave(
-            player,
-            json.encodeToString(
-                FileRootSavePacket.serializer(),
-                FileRootSavePacket("file_root_save", "save", "save", label = "Logs", path = "logs"),
-            ),
-        )
+        handler.handleRootSave(player, FileRootSavePacket("file_root_save", "save", "save", label = "Logs", path = "logs"))
 
         val result = json.decodeFromString(FileActionResultPacket.serializer(), await(dataPackets))
         assertTrue(result.success)
@@ -140,13 +125,7 @@ class BackendFilesHandlerTest {
     fun `root save is refused when client setup is off`() {
         every { platform.config } returns BackendConfig(files = BackendFileConfig(clientSetup = false))
 
-        handler.handleRootSave(
-            player,
-            json.encodeToString(
-                FileRootSavePacket.serializer(),
-                FileRootSavePacket("file_root_save", "save", "save", label = "Server", path = ""),
-            ),
-        )
+        handler.handleRootSave(player, FileRootSavePacket("file_root_save", "save", "save", label = "Server", path = ""))
 
         val result = json.decodeFromString(FileActionResultPacket.serializer(), await(dataPackets))
         assertFalse(result.success)
@@ -158,13 +137,7 @@ class BackendFilesHandlerTest {
     fun `listing returns directories first with file metadata`() {
         root.resolve("z-file.txt").writeText("content")
         root.resolve("a-directory").mkdir()
-        handler.handleList(
-            player,
-            json.encodeToString(
-                FileListGetPacket.serializer(),
-                FileListGetPacket("file_list_get", "request", "files"),
-            ),
-        )
+        handler.handleList(player, FileListGetPacket("file_list_get", "request", "files"))
 
         val packet = json.decodeFromString(FileListPacket.serializer(), await(dataPackets))
         assertEquals(listOf("a-directory", "z-file.txt"), packet.entries.map { it.name })
@@ -177,13 +150,7 @@ class BackendFilesHandlerTest {
     fun `listing pages by cursor so entries added between pages are not repeated`() {
         listOf("b", "c", "d", "e").forEach { root.resolve("$it.txt").writeText(it) }
         val list = { after: String? ->
-            handler.handleList(
-                player,
-                json.encodeToString(
-                    FileListGetPacket.serializer(),
-                    FileListGetPacket("file_list_get", "request", "files", limit = 2, after = after),
-                ),
-            )
+            handler.handleList(player, FileListGetPacket("file_list_get", "request", "files", limit = 2, after = after))
             json.decodeFromString(FileListPacket.serializer(), await(dataPackets))
         }
 
@@ -215,19 +182,10 @@ class BackendFilesHandlerTest {
         sessions.activate(player.uuid, KeyPairGenerator.getInstance("Ed25519").generateKeyPair().public)
         root.resolve("download.txt").writeText("content")
         every { platform.saveFileRoots(any()) } returns emptyList()
-        handler.handleDownloadStart(
-            player,
-            json.encodeToString(
-                FileDownloadStartPacket.serializer(),
-                FileDownloadStartPacket("file_download_start", "request", "files", "download.txt"),
-            ),
-        )
+        handler.handleDownloadStart(player, FileDownloadStartPacket("file_download_start", "request", "files", "download.txt"))
         val ready = json.decodeFromString(FileTransferReadyPacket.serializer(), await(dataPackets))
 
-        handler.handleRootSave(
-            player,
-            json.encodeToString(FileRootSavePacket.serializer(), FileRootSavePacket("file_root_save", "remove", "remove", id = "files")),
-        )
+        handler.handleRootSave(player, FileRootSavePacket("file_root_save", "remove", "remove", id = "files"))
 
         val result = json.decodeFromString(FileTransferResultPacket.serializer(), await(transferPackets))
         assertEquals(ready.transferId, result.transferId)
@@ -249,10 +207,7 @@ class BackendFilesHandlerTest {
                     ),
             )
         val roots = { includeUnavailable: Boolean ->
-            handler.handleRoots(
-                player,
-                json.encodeToString(FileRootsGetPacket.serializer(), FileRootsGetPacket("file_roots_get", "request", includeUnavailable)),
-            )
+            handler.handleRoots(player, FileRootsGetPacket("file_roots_get", "request", includeUnavailable))
             json.decodeFromString(FileRootsPacket.serializer(), await(dataPackets)).roots
         }
 
@@ -268,10 +223,7 @@ class BackendFilesHandlerTest {
         val stale = root.resolve(".venus-old.part").apply { writeText("x") }
         stale.setLastModified(System.currentTimeMillis() - 2 * 60 * 60 * 1000)
         val fresh = root.resolve(".venus-new.part").apply { writeText("x") }
-        handler.handleList(
-            player,
-            json.encodeToString(FileListGetPacket.serializer(), FileListGetPacket("file_list_get", "request", "files")),
-        )
+        handler.handleList(player, FileListGetPacket("file_list_get", "request", "files"))
 
         val entries = json.decodeFromString(FileListPacket.serializer(), await(dataPackets)).entries.associateBy { it.name }
 
@@ -291,7 +243,7 @@ class BackendFilesHandlerTest {
         val other = BackendPlayer(UUID.randomUUID(), "Other")
         val create = { who: BackendPlayer, name: String ->
             val packet = FileActionPacket("file_action", name, "files", "create_file", name)
-            handler.handleAction(who, json.encodeToString(FileActionPacket.serializer(), packet))
+            handler.handleAction(who, packet)
         }
 
         create(player, "first.txt")
@@ -323,13 +275,7 @@ class BackendFilesHandlerTest {
     fun `unsupported action and existing upload return typed failures`() {
         root.resolve("existing.txt").writeText("existing")
         action("unsupported", "existing.txt", expectedSuccess = false)
-        handler.handleUploadStart(
-            player,
-            json.encodeToString(
-                FileUploadStartPacket.serializer(),
-                FileUploadStartPacket("file_upload_start", "upload", "files", "existing.txt", 1),
-            ),
-        )
+        handler.handleUploadStart(player, FileUploadStartPacket("file_upload_start", "upload", "files", "existing.txt", 1))
 
         assertTrue(await(dataPackets).contains("already_exists"))
     }
@@ -345,10 +291,7 @@ class BackendFilesHandlerTest {
                     ),
             )
         val packet = FileActionPacket("file_action", "request", "files", "create_file", "blocked.txt")
-        handler.handleAction(
-            player,
-            json.encodeToString(FileActionPacket.serializer(), packet),
-        )
+        handler.handleAction(player, packet)
 
         assertTrue(await(dataPackets).contains("read_only"))
         assertTrue(!root.resolve("blocked.txt").exists())
@@ -358,13 +301,7 @@ class BackendFilesHandlerTest {
     fun `verified upload commits atomically`() {
         sessions.activate(player.uuid, KeyPairGenerator.getInstance("Ed25519").generateKeyPair().public)
         val bytes = "hello venus".toByteArray()
-        handler.handleUploadStart(
-            player,
-            json.encodeToString(
-                FileUploadStartPacket.serializer(),
-                FileUploadStartPacket("file_upload_start", "request", "files", "hello.txt", bytes.size.toLong()),
-            ),
-        )
+        handler.handleUploadStart(player, FileUploadStartPacket("file_upload_start", "request", "files", "hello.txt", bytes.size.toLong()))
         val readyJson = await(dataPackets)
         val ready = json.decodeFromString(FileTransferReadyPacket.serializer(), readyJson)
         handler.handleTransfer(
@@ -394,13 +331,7 @@ class BackendFilesHandlerTest {
     @Test
     fun `V27 player cleanup removes active upload partial file`() {
         sessions.activate(player.uuid, KeyPairGenerator.getInstance("Ed25519").generateKeyPair().public)
-        handler.handleUploadStart(
-            player,
-            json.encodeToString(
-                FileUploadStartPacket.serializer(),
-                FileUploadStartPacket("file_upload_start", "request", "files", "partial.txt", 10),
-            ),
-        )
+        handler.handleUploadStart(player, FileUploadStartPacket("file_upload_start", "request", "files", "partial.txt", 10))
         await(dataPackets)
 
         handler.cleanupPlayer(player.uuid)
@@ -414,7 +345,7 @@ class BackendFilesHandlerTest {
         handler.shutdown()
         handler = BackendFilesHandler(platform, json, sessions, executor)
         val packet = FileActionPacket("file_action", "request", "files", "create_file", "stale.txt")
-        handler.handleAction(player, json.encodeToString(FileActionPacket.serializer(), packet))
+        handler.handleAction(player, packet)
 
         handler.cleanupPlayer(player.uuid)
         executor.runNext()
@@ -429,7 +360,7 @@ class BackendFilesHandlerTest {
         handler.shutdown()
         handler = BackendFilesHandler(platform, json, sessions, executor)
         val packet = FileActionPacket("file_action", "request", "files", "create_file", "started.txt")
-        handler.handleAction(player, json.encodeToString(FileActionPacket.serializer(), packet))
+        handler.handleAction(player, packet)
 
         executor.runNext()
         handler.cleanupPlayer(player.uuid)
@@ -442,13 +373,7 @@ class BackendFilesHandlerTest {
     fun `V20 download success is rejected before server finishes streaming`() {
         sessions.activate(player.uuid, KeyPairGenerator.getInstance("Ed25519").generateKeyPair().public)
         root.resolve("download.txt").writeText("content")
-        handler.handleDownloadStart(
-            player,
-            json.encodeToString(
-                FileDownloadStartPacket.serializer(),
-                FileDownloadStartPacket("file_download_start", "request", "files", "download.txt"),
-            ),
-        )
+        handler.handleDownloadStart(player, FileDownloadStartPacket("file_download_start", "request", "files", "download.txt"))
         val ready = json.decodeFromString(FileTransferReadyPacket.serializer(), await(dataPackets))
 
         handler.handleTransfer(
@@ -467,13 +392,7 @@ class BackendFilesHandlerTest {
         sessions.activate(player.uuid, KeyPairGenerator.getInstance("Ed25519").generateKeyPair().public)
         val bytes = "download content".toByteArray()
         root.resolve("download.txt").writeBytes(bytes)
-        handler.handleDownloadStart(
-            player,
-            json.encodeToString(
-                FileDownloadStartPacket.serializer(),
-                FileDownloadStartPacket("file_download_start", "request", "files", "download.txt"),
-            ),
-        )
+        handler.handleDownloadStart(player, FileDownloadStartPacket("file_download_start", "request", "files", "download.txt"))
         val ready = json.decodeFromString(FileTransferReadyPacket.serializer(), await(dataPackets))
 
         handler.handleTransfer(
@@ -507,13 +426,7 @@ class BackendFilesHandlerTest {
         sessions.activate(player.uuid, KeyPairGenerator.getInstance("Ed25519").generateKeyPair().public)
         val bytes = ByteArray(FILE_CHUNK_BYTES * (FILE_WINDOW_CHUNKS + 4)) { it.toByte() }
         root.resolve("big.bin").writeBytes(bytes)
-        handler.handleDownloadStart(
-            player,
-            json.encodeToString(
-                FileDownloadStartPacket.serializer(),
-                FileDownloadStartPacket("file_download_start", "request", "files", "big.bin"),
-            ),
-        )
+        handler.handleDownloadStart(player, FileDownloadStartPacket("file_download_start", "request", "files", "big.bin"))
         val ready = json.decodeFromString(FileTransferReadyPacket.serializer(), await(dataPackets))
         val ack = { offset: Long ->
             handler.handleTransfer(
@@ -549,13 +462,7 @@ class BackendFilesHandlerTest {
     fun `download rejects an ack past the bytes sent`() {
         sessions.activate(player.uuid, KeyPairGenerator.getInstance("Ed25519").generateKeyPair().public)
         root.resolve("download.txt").writeText("content")
-        handler.handleDownloadStart(
-            player,
-            json.encodeToString(
-                FileDownloadStartPacket.serializer(),
-                FileDownloadStartPacket("file_download_start", "request", "files", "download.txt"),
-            ),
-        )
+        handler.handleDownloadStart(player, FileDownloadStartPacket("file_download_start", "request", "files", "download.txt"))
         val ready = json.decodeFromString(FileTransferReadyPacket.serializer(), await(dataPackets))
 
         handler.handleTransfer(player, json.encodeToString(FileAckPacket.serializer(), FileAckPacket("file_ack", ready.transferId, 99)))
@@ -580,7 +487,7 @@ class BackendFilesHandlerTest {
         expectedSuccess: Boolean = true,
     ) {
         val packet = FileActionPacket("file_action", UUID.randomUUID().toString(), "files", action, path, destination)
-        handler.handleAction(player, json.encodeToString(FileActionPacket.serializer(), packet))
+        handler.handleAction(player, packet)
         assertEquals(expectedSuccess, await(dataPackets).contains("\"success\":true"))
     }
 

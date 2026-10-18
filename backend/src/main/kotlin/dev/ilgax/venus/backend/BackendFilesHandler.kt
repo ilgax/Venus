@@ -73,9 +73,8 @@ class BackendFilesHandler(
 
     fun handleRoots(
         player: BackendPlayer,
-        data: String,
+        packet: FileRootsGetPacket,
     ) {
-        val packet = decode(FileRootsGetPacket.serializer(), data, player) ?: return
         val files = platform.config.files
         // Roots whose folder is missing are hidden, except from clients that manage roots and asked for them,
         // so root setup can fix or remove them.
@@ -97,9 +96,8 @@ class BackendFilesHandler(
 
     fun handleRootSave(
         player: BackendPlayer,
-        data: String,
+        packet: FileRootSavePacket,
     ) {
-        val packet = decode(FileRootSavePacket.serializer(), data, player) ?: return
         executeForSession(player) {
             try {
                 if (!platform.config.files.clientSetup) {
@@ -129,9 +127,8 @@ class BackendFilesHandler(
 
     fun handleList(
         player: BackendPlayer,
-        data: String,
+        packet: FileListGetPacket,
     ) {
-        val packet = decode(FileListGetPacket.serializer(), data, player) ?: return
         executeForSession(player) {
             try {
                 val root = configuredRoot(packet.rootId)
@@ -207,9 +204,8 @@ class BackendFilesHandler(
 
     fun handleAction(
         player: BackendPlayer,
-        data: String,
+        packet: FileActionPacket,
     ) {
-        val packet = decode(FileActionPacket.serializer(), data, player) ?: return
         executeForSession(player) {
             try {
                 val root = configuredRoot(packet.rootId)
@@ -243,9 +239,8 @@ class BackendFilesHandler(
 
     fun handleUploadStart(
         player: BackendPlayer,
-        data: String,
+        packet: FileUploadStartPacket,
     ) {
-        val packet = decode(FileUploadStartPacket.serializer(), data, player) ?: return
         executeForSession(player) {
             try {
                 val root = configuredRoot(packet.rootId)
@@ -302,9 +297,8 @@ class BackendFilesHandler(
 
     fun handleDownloadStart(
         player: BackendPlayer,
-        data: String,
+        packet: FileDownloadStartPacket,
     ) {
-        val packet = decode(FileDownloadStartPacket.serializer(), data, player) ?: return
         executeForSession(player) {
             try {
                 val root = configuredRoot(packet.rootId)

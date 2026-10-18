@@ -55,7 +55,7 @@ class BackendRuntime private constructor(
                     BackendConsoleHandler(platform, json) { player, marker ->
                         logHandler.suppressNextFor(player.uuid, marker)
                     },
-                    BackendStatsHandler(platform, json, statSubscriptions),
+                    BackendStatsHandler(platform, statSubscriptions),
                     logHandler,
                     playersHandler,
                     filesHandler,

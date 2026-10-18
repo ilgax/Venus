@@ -17,7 +17,6 @@ class BackendLogHandler(
     private val platform: BackendPlatform,
     private val json: Json,
     private val sessionManager: SessionManager,
-    private val errors: BackendRequestErrors = BackendRequestErrors(platform, json),
 ) {
     private val queue = ConcurrentLinkedQueue<LogLine>()
     private val queueSize = AtomicInteger(0)
@@ -27,23 +26,11 @@ class BackendLogHandler(
     // Only touched by flush(), which runs on a single thread.
     private var carryOver: LogLine? = null
 
+    @Suppress("UNUSED_PARAMETER")
     fun handleSubscribe(
         player: BackendPlayer,
-        data: String,
+        packet: ConsoleLogSubscribePacket,
     ) {
-        val packet =
-            try {
-                json.decodeFromString<ConsoleLogSubscribePacket>(data)
-            } catch (e: Exception) {
-                platform.logger.warning("${player.name} sent malformed log_subscribe packet: ${e.message}")
-                errors.send(player, data, "invalid_request", "The server could not read this request.")
-                return
-            }
-        if (packet.type != "log_subscribe") {
-            platform.logger.warning("${player.name} sent invalid log_subscribe packet type: ${packet.type}")
-            errors.send(player, data, "invalid_request", "The server could not read this request.")
-            return
-        }
         subscribers[player.uuid] = true
     }
 

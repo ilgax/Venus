@@ -59,23 +59,6 @@ class BackendLogHandlerTest {
     }
 
     @Test
-    fun `malformed and wrong type subscriptions are rejected`() {
-        val fixture = fixture()
-
-        fixture.handler.handleSubscribe(fixture.first, "bad-json")
-        fixture.handler.handleSubscribe(
-            fixture.first,
-            json.encodeToString(ConsoleLogSubscribePacket.serializer(), ConsoleLogSubscribePacket("wrong")),
-        )
-        fixture.handler.queueFormattedLine("hidden")
-        fixture.handler.flush()
-
-        assertTrue(fixture.sent.none { it.second.contains("console_log") })
-        assertEquals(2, fixture.sent.count { it.second.contains("request_error") })
-        verify(exactly = 2) { fixture.platform.logger.warning(any()) }
-    }
-
-    @Test
     fun `queue keeps latest thousand lines and flushes fifty at a time`() {
         val fixture = fixture()
         fixture.subscribe(fixture.first)
@@ -145,10 +128,7 @@ class BackendLogHandlerTest {
         val sent: MutableList<Pair<UUID, String>>,
     ) {
         fun subscribe(player: BackendPlayer) {
-            handler.handleSubscribe(
-                player,
-                json.encodeToString(ConsoleLogSubscribePacket.serializer(), ConsoleLogSubscribePacket("log_subscribe")),
-            )
+            handler.handleSubscribe(player, ConsoleLogSubscribePacket("log_subscribe"))
         }
 
         fun packetsFor(player: BackendPlayer): List<ConsoleLogPacket> =

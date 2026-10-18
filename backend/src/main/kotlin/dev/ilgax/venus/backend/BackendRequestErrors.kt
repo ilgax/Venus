@@ -20,7 +20,16 @@ class BackendRequestErrors(
         reason: String,
         message: String,
     ) {
-        val fields = runCatching { json.parseToJsonElement(data) as? JsonObject }.getOrNull()
+        send(player, runCatching { json.parseToJsonElement(data) as? JsonObject }.getOrNull(), reason, message)
+    }
+
+    /** Answers a command whose JSON is already parsed into [fields]. */
+    fun send(
+        player: BackendPlayer,
+        fields: JsonObject?,
+        reason: String,
+        message: String,
+    ) {
         val requestType = (fields?.get("type") as? JsonPrimitive)?.takeIf { it.isString }?.content ?: "unknown"
         val requestId = (fields?.get("request_id") as? JsonPrimitive)?.takeIf { it.isString }?.content
         send(player, requestType, requestId, reason, message)

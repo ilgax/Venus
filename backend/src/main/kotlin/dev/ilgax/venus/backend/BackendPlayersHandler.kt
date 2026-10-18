@@ -21,16 +21,8 @@ class BackendPlayersHandler(
 
     fun handleListGet(
         player: BackendPlayer,
-        data: String,
+        packet: PlayerListGetPacket,
     ) {
-        val packet =
-            try {
-                json.decodeFromString<PlayerListGetPacket>(data)
-            } catch (e: Exception) {
-                platform.logger.warning("${player.name} sent malformed player_list_get packet: ${e.message}")
-                errors.send(player, data, "invalid_request", "The server could not read this request.")
-                return
-            }
         val state =
             if (packet.cursor == null) {
                 createCursorState(packet.requestId, platform.players().list(player)).also { listSnapshots[player.uuid] = it }
@@ -57,16 +49,8 @@ class BackendPlayersHandler(
 
     fun handleDetailGet(
         player: BackendPlayer,
-        data: String,
+        packet: PlayerDetailGetPacket,
     ) {
-        val packet =
-            try {
-                json.decodeFromString<PlayerDetailGetPacket>(data)
-            } catch (e: Exception) {
-                platform.logger.warning("${player.name} sent malformed player_detail_get packet: ${e.message}")
-                errors.send(player, data, "invalid_request", "The server could not read this request.")
-                return
-            }
         val uuid =
             try {
                 UUID.fromString(packet.uuid)
@@ -82,16 +66,8 @@ class BackendPlayersHandler(
 
     fun handleAction(
         player: BackendPlayer,
-        data: String,
+        packet: PlayerActionPacket,
     ) {
-        val packet =
-            try {
-                json.decodeFromString<PlayerActionPacket>(data)
-            } catch (e: Exception) {
-                platform.logger.warning("${player.name} sent malformed player_action packet: ${e.message}")
-                errors.send(player, data, "invalid_request", "The server could not read this request.")
-                return
-            }
         try {
             UUID.fromString(packet.uuid)
         } catch (_: IllegalArgumentException) {
