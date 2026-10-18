@@ -90,7 +90,12 @@ class ChannelClient(
 
     fun requestFileRoots(): String {
         val requestId = UUID.randomUUID().toString()
-        sendCommand(json.encodeToString(FileRootsGetPacket.serializer(), FileRootsGetPacket("file_roots_get", requestId)))
+        sendCommand(
+            json.encodeToString(
+                FileRootsGetPacket.serializer(),
+                FileRootsGetPacket("file_roots_get", requestId, includeUnavailable = true),
+            ),
+        )
         return requestId
     }
 

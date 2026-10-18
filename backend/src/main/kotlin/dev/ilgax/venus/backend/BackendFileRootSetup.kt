@@ -50,7 +50,14 @@ object BackendFileRootSetup {
                     BackendFileRoot(
                         id = existing?.id ?: uniqueId(label, current),
                         label = label,
-                        path = serverRelativePath(request.path, serverDirectory),
+                        // An unchanged path is kept as is, so a root set by hand (even outside the server folder,
+                        // or whose folder is missing) can still be renamed or have its mode changed.
+                        path =
+                            if (existing != null && request.path.trim() == existing.path) {
+                                existing.path
+                            } else {
+                                serverRelativePath(request.path, serverDirectory)
+                            },
                         mode = if (request.writable) BackendFileRootMode.READ_WRITE else BackendFileRootMode.READ_ONLY,
                     )
                 if (existing == null) current + root else current.map { if (it.id == root.id) root else it }

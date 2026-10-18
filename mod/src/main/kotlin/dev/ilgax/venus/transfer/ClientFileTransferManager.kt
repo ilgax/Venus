@@ -63,6 +63,7 @@ class ClientFileTransferManager(
         val target = resolveLocalPath(localPath)
         val parent = target.parent ?: error("Local destination has no parent.")
         require(Files.isDirectory(parent)) { "Local destination directory does not exist." }
+        removeLeftoverParts(parent)
         require(overwrite || !Files.exists(target, LinkOption.NOFOLLOW_LINKS)) { "Local destination already exists." }
         pendingDownloads[requestId] = PendingDownload(target, displayPath, overwrite, null)
     }
@@ -292,14 +293,11 @@ class ClientFileTransferManager(
                 transfer.output.close()
                 if (transfer.editor != null) {
                     val bytes = (transfer.output as ByteArrayOutputStream).toByteArray()
-                    require(bytes.none { it == 0.toByte() }) { "File contains NUL bytes." }
-                    val content =
-                        Charsets.UTF_8
-                            .newDecoder()
-                            .onMalformedInput(CodingErrorAction.REPORT)
-                            .onUnmappableCharacter(CodingErrorAction.REPORT)
-                            .decode(java.nio.ByteBuffer.wrap(bytes))
-                            .toString()
+                    val content = decodeText(bytes)
+                    if (content == null) {
+                        failLocal(transfer, "not_text", "This file is not UTF-8 text, so it can't be opened in the editor.")
+                        return@execute
+                    }
                     SessionState.openFileEditor(FileEditorState(transfer.editor.rootId, transfer.editor.path, content, hash))
                 } else {
                     val target = transfer.target ?: error("missing destination")
@@ -391,6 +389,19 @@ class ClientFileTransferManager(
     ) {
         val data = json.encodeToString(serializer, packet)
         dispatch { sendRaw(data) }
+    }
+
+    /** Deletes download temp files a crash left in [directory]: idle for an hour and not part of a running download. */
+    private fun removeLeftoverParts(directory: Path) {
+        runCatching {
+            val active = transfers.values.mapNotNull { (it as? DownloadTransfer)?.temp }.toSet()
+            Files.newDirectoryStream(directory, ".venus-*.part").use { stream ->
+                stream
+                    .filter { it !in active && Files.isRegularFile(it, LinkOption.NOFOLLOW_LINKS) }
+                    .filter { System.currentTimeMillis() - Files.getLastModifiedTime(it).toMillis() > LEFTOVER_PART_AGE_MS }
+                    .forEach { runCatching { Files.deleteIfExists(it) } }
+            }
+        }
     }
 
     private fun resolveLocalPath(raw: String): Path {
@@ -507,6 +518,23 @@ internal fun openDownloadTemp(parent: Path): DownloadTemp {
         throw e
     }
 }
+
+/** The text of [bytes] if they are UTF-8 without NUL characters, else null. */
+internal fun decodeText(bytes: ByteArray): String? {
+    if (bytes.any { it == 0.toByte() }) return null
+    return try {
+        Charsets.UTF_8
+            .newDecoder()
+            .onMalformedInput(CodingErrorAction.REPORT)
+            .onUnmappableCharacter(CodingErrorAction.REPORT)
+            .decode(java.nio.ByteBuffer.wrap(bytes))
+            .toString()
+    } catch (_: java.nio.charset.CharacterCodingException) {
+        null
+    }
+}
+
+private const val LEFTOVER_PART_AGE_MS = 60 * 60 * 1000L
 
 /** Upper bound on the server's advertised window, so a bad value can't make the client read a whole file ahead. */
 private const val MAX_WINDOW_CHUNKS = 64

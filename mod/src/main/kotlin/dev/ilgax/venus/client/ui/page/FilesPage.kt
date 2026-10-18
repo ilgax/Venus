@@ -70,6 +70,7 @@ class FilesPage(
     private var requestedRoots = false
     private var lastListRequest: String? = null
     private var lastActionRequest: String? = null
+    private var pendingReplace: PendingReplace? = null
     private var handledActionRequest: String? = null
     private val refreshedUploads = mutableSetOf<String>()
     private var loadedEditorHash: String? = null
@@ -176,12 +177,14 @@ class FilesPage(
             return
         }
         val rootsPacket = SessionState.latestFileRoots
-        val roots = rootsPacket?.roots.orEmpty()
+        // Setup lists every root, including ones whose folder is missing; browsing only uses the working ones.
+        val allRoots = rootsPacket?.roots.orEmpty()
+        val roots = allRoots.filter { it.available }
         val canManage = rootsPacket?.canManage == true
         if (canManage && (setupOpen || roots.isEmpty())) {
             setFieldsVisible(false)
             buttonBounds = emptyMap()
-            setup.render(g, font, mouseX, mouseY, roots)
+            setup.render(g, font, mouseX, mouseY, allRoots)
             return
         }
         setupOpen = false
@@ -345,7 +348,8 @@ class FilesPage(
             selectedPath = entry.path
             selectedKind = entry.kind
             selectedEditable = entry.editable
-            destinationField.setValue(entry.path)
+            // The selected item's folder, so Upload goes next to it rather than over it; type a name to rename on Move.
+            destinationField.setValue(entry.path.substringBeforeLast('/', "").let { if (it.isEmpty()) "" else "$it/" })
             return true
         }
         return false
@@ -411,10 +415,16 @@ class FilesPage(
                     toast(ToastKind.WARN, "Cannot edit file", "Only UTF-8 files up to 1 MiB can be opened in the editor.")
                 }
             }
-            "Upload" ->
-                confirm("Upload file", "Upload and replace the server destination if it exists?", {
-                    runRequest { upload(localField.value, root, destinationField.value, true) }
-                }, ModalKind.WARN)
+            "Upload" -> {
+                val local = localField.value.trim()
+                val name = runCatching { Path.of(local).fileName?.toString() }.getOrNull()
+                if (local.isEmpty() || name.isNullOrBlank()) {
+                    toast(ToastKind.WARN, "Choose a local file", "Type the path of the file to upload in the local field.")
+                    return
+                }
+                val destination = destinationFor(name)
+                sendReplaceable(destination) { overwrite -> upload(local, root, destination, overwrite) }
+            }
             "Download" -> {
                 val path = selectedPath ?: return
                 val overwrite = localTargetExists(localField.value)
@@ -430,9 +440,12 @@ class FilesPage(
             "New Folder" -> runAction("create_directory", destinationField.value)
             "Move" -> {
                 val source = selectedPath ?: return
-                confirm("Move file", "Move and replace the destination if it exists?", {
-                    runRequest { action(root, "move", source, destinationField.value, true) }
-                }, ModalKind.WARN)
+                val destination = destinationFor(source.substringAfterLast('/'))
+                if (destination == source) {
+                    toast(ToastKind.WARN, "Pick a destination", "Type a new name or folder to move it to.")
+                    return
+                }
+                sendReplaceable(destination) { overwrite -> action(root, "move", source, destination, overwrite) }
             }
             "Delete" -> {
                 val path = selectedPath ?: return
@@ -457,6 +470,37 @@ class FilesPage(
                     )
                 }
         }
+    }
+
+    /**
+     * The server path the destination field points at for an item called [name]: the field itself, or [name]
+     * inside it when it names a folder (ends with `/`, is empty for the current folder, or is a listed folder).
+     */
+    private fun destinationFor(name: String): String {
+        val typed = destinationField.value.trim().replace('\\', '/')
+        val folder =
+            when {
+                typed.isEmpty() -> currentPath
+                typed.endsWith('/') -> typed.trimEnd('/')
+                currentEntries().any { it.path == typed && it.kind == "directory" } -> typed
+                else -> return typed
+            }
+        return if (folder.isEmpty()) name else "$folder/$name"
+    }
+
+    /**
+     * Sends a request without replacing anything. If the server says [path] already exists, a confirm naming it
+     * offers to send it again with replace on, so nothing is replaced without asking.
+     */
+    private fun sendReplaceable(
+        path: String,
+        send: (overwrite: Boolean) -> String,
+    ) {
+        runCatching { send(false) }
+            .onSuccess {
+                lastActionRequest = it
+                pendingReplace = PendingReplace(it, path) { send(true) }
+            }.onFailure { toast(ToastKind.DANGER, "File request failed", it.message ?: "Invalid path") }
     }
 
     private fun saveCurrentEditor(force: Boolean) {
@@ -486,7 +530,11 @@ class FilesPage(
     }
 
     private fun cycleRoot() {
-        val roots = SessionState.latestFileRoots?.roots.orEmpty()
+        val roots =
+            SessionState.latestFileRoots
+                ?.roots
+                .orEmpty()
+                .filter { it.available }
         if (roots.isEmpty()) return
         val index = roots.indexOfFirst { it.id == selectedRootId }.coerceAtLeast(0)
         selectedRootId = roots[(index + 1) % roots.size].id
@@ -531,6 +579,14 @@ class FilesPage(
         val result = SessionState.latestFileActionResult ?: return
         if (result.requestId != lastActionRequest || result.requestId == handledActionRequest) return
         handledActionRequest = result.requestId
+        val replace = pendingReplace?.takeIf { it.requestId == result.requestId }
+        pendingReplace = null
+        if (!result.success && result.code == "already_exists" && replace != null) {
+            confirm("Replace file", "${replace.path} already exists on the server. Replace it?", {
+                runRequest(replace.retry)
+            }, ModalKind.WARN)
+            return
+        }
         toast(
             if (result.success) ToastKind.SUCCESS else ToastKind.DANGER,
             if (result.success) "File action complete" else "File action failed",
@@ -552,7 +608,8 @@ class FilesPage(
 
     private fun setupVisible(): Boolean {
         val packet = SessionState.latestFileRoots ?: return false
-        return SessionState.sessionActive && SessionState.fileEditor == null && packet.canManage && (setupOpen || packet.roots.isEmpty())
+        return SessionState.sessionActive && SessionState.fileEditor == null && packet.canManage &&
+            (setupOpen || packet.roots.none { it.available })
     }
 
     private fun setFieldsVisible(visible: Boolean) {
@@ -693,6 +750,13 @@ internal data class FilesUiState(
     val lastListRequest: String?,
     val lastActionRequest: String?,
     val loadedEditorHash: String?,
+)
+
+/** A request that is resent with replace on if the server says [path] already exists. */
+private class PendingReplace(
+    val requestId: String,
+    val path: String,
+    val retry: () -> String,
 )
 
 /** Where a page of a folder listing starts: [after] from newer servers, else the [offset] older ones use. */

@@ -7,6 +7,8 @@ import kotlinx.serialization.Serializable
 data class FileRootsGetPacket(
     val type: String,
     @SerialName("request_id") val requestId: String,
+    /** Also list roots whose folder is missing, marked [FileRootPacket.available] false. Only honoured for root setup. */
+    @SerialName("include_unavailable") val includeUnavailable: Boolean = false,
 )
 
 @Serializable
@@ -16,6 +18,8 @@ data class FileRootPacket(
     val writable: Boolean,
     /** The configured path, relative to the server folder unless set by hand. Sent only when [FileRootsPacket.canManage]. */
     val path: String? = null,
+    /** False when the root's folder is missing; such roots are only sent when asked for, for root setup. */
+    val available: Boolean = true,
 )
 
 @Serializable

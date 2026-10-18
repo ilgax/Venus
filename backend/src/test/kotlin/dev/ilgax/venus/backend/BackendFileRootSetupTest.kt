@@ -93,6 +93,16 @@ class BackendFileRootSetupTest {
         request: FileRootSavePacket,
     ) = BackendFileRootSetup.apply(current, request, server.toPath())
 
+    @Test
+    fun `a hand-set root keeps its unchanged path when renamed`() {
+        val outside = BackendFileRoot("backups", "Backups", "/srv/backups", BackendFileRootMode.READ_ONLY)
+
+        val saved = apply(listOf(outside), save(id = "backups", label = "Old backups", path = "/srv/backups", writable = true))
+
+        assertEquals(listOf(BackendFileRoot("backups", "Old backups", "/srv/backups", BackendFileRootMode.READ_WRITE)), saved)
+        assertCode("outside_server") { apply(listOf(outside), save(id = "backups", label = "Old backups", path = "/srv/other")) }
+    }
+
     private fun save(
         id: String? = null,
         label: String,

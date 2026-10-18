@@ -121,6 +121,13 @@ class ClientFileTransferManagerTest {
     }
 
     @Test
+    fun `only NUL-free UTF-8 counts as editor text`() {
+        assertEquals("héllo\tworld\r\n§", decodeText("héllo\tworld\r\n§".toByteArray()))
+        assertEquals(null, decodeText(byteArrayOf('a'.code.toByte(), 0, 'b'.code.toByte())))
+        assertEquals(null, decodeText(byteArrayOf('a'.code.toByte(), 0xE9.toByte())))
+    }
+
+    @Test
     fun `upload rejects mismatched ready size and concurrent upload`() {
         withFixture { fixture, directory ->
             val first = directory.resolve("first.txt")

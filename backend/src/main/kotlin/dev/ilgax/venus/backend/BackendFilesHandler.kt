@@ -29,6 +29,9 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
+import java.nio.ByteBuffer
+import java.nio.CharBuffer
+import java.nio.charset.CodingErrorAction
 import java.nio.file.DirectoryNotEmptyException
 import java.nio.file.FileAlreadyExistsException
 import java.nio.file.FileVisitResult
@@ -50,7 +53,7 @@ class BackendFilesHandler(
     private val json: Json,
     private val sessionManager: SessionManager,
     private val ioExecutor: ExecutorService =
-        Executors.newFixedThreadPool(2) { runnable ->
+        Executors.newFixedThreadPool(4) { runnable ->
             Thread(runnable, "venus-files").apply { isDaemon = true }
         },
 ) {
@@ -73,16 +76,20 @@ class BackendFilesHandler(
     ) {
         val packet = decode(FileRootsGetPacket.serializer(), data, player) ?: return
         val files = platform.config.files
+        // Roots whose folder is missing are hidden, except from clients that manage roots and asked for them,
+        // so root setup can fix or remove them.
+        val includeUnavailable = files.clientSetup && packet.includeUnavailable
         val roots =
             files.roots.mapNotNull { configured ->
-                runCatching { resolveRoot(configured) }.getOrNull()?.let {
-                    FileRootPacket(
-                        configured.id,
-                        configured.label,
-                        configured.mode == BackendFileRootMode.READ_WRITE,
-                        configured.path.takeIf { files.clientSetup },
-                    )
-                }
+                val available = runCatching { resolveRoot(configured) }.isSuccess
+                if (!available && !includeUnavailable) return@mapNotNull null
+                FileRootPacket(
+                    configured.id,
+                    configured.label,
+                    configured.mode == BackendFileRootMode.READ_WRITE,
+                    configured.path.takeIf { files.clientSetup },
+                    available,
+                )
             }
         sendData(player, FileRootsPacket("file_roots", packet.requestId, roots, files.clientSetup), FileRootsPacket.serializer())
     }
@@ -131,7 +138,10 @@ class BackendFilesHandler(
                 if (!Files.isDirectory(directory, LinkOption.NOFOLLOW_LINKS)) fail("not_directory", "Path is not a directory.")
                 val entries =
                     Files.newDirectoryStream(directory).use { stream ->
-                        stream.map { entry -> listEntry(root, entry) }.sortedWith(ENTRY_ORDER)
+                        stream
+                            .filterNot { isLeftoverPart(root, it) }
+                            .map { entry -> listEntry(root, entry) }
+                            .sortedWith(ENTRY_ORDER)
                     }
                 // Clients that send a cursor page by the last name they saw, so files added or removed between pages
                 // don't shift entries. Offsets are still answered for older clients.
@@ -153,7 +163,17 @@ class BackendFilesHandler(
                 var bytes = baseBytes
                 var cursor = start
                 while (cursor < entries.size && page.size < packet.limit) {
-                    val entry = entries[cursor]
+                    // Only files on this page are sniffed for text, so big folders don't read every file.
+                    val entry =
+                        entries[cursor].let {
+                            if (it.editable &&
+                                !looksLikeText(directory.resolve(it.name))
+                            ) {
+                                it.copy(editable = false)
+                            } else {
+                                it
+                            }
+                        }
                     val entryBytes = encodedSize(entry, FileEntryPacket.serializer()) + 1
                     val cursorBytes = encodedSize(cursorOf(entry), String.serializer()) + CURSOR_FIELD_BYTES
                     if (page.isNotEmpty() && bytes + entryBytes + cursorBytes > MAX_PACKET_SIZE) break
@@ -366,25 +386,39 @@ class BackendFilesHandler(
         ioExecutor.shutdownNow()
     }
 
+    /**
+     * Runs [action] on the I/O pool after this player's earlier requests, so one player's slow delete or listing
+     * only delays their own requests. Work queued before the session ended is dropped.
+     */
     private fun executeForSession(
         player: BackendPlayer,
         action: () -> Unit,
     ) {
         val uuid = player.uuid
-        val generation =
+        val startDrain =
             synchronized(stateLock) {
-                sessionWork.getOrPut(uuid) { SessionWork() }.also { it.inFlight += 1 }.generation
-            }
-        ioExecutor.execute {
-            try {
-                val mayStart = synchronized(stateLock) { sessionWork[uuid]?.generation == generation }
-                if (mayStart) action()
-            } finally {
-                synchronized(stateLock) {
-                    val work = sessionWork[uuid]
-                    if (work != null && --work.inFlight == 0) sessionWork.remove(uuid)
+                val work = sessionWork.getOrPut(uuid) { SessionWork() }
+                val generation = work.generation
+                work.queue.addLast {
+                    val mayStart = synchronized(stateLock) { sessionWork[uuid]?.generation == generation }
+                    if (mayStart) action()
                 }
+                !work.draining.also { work.draining = true }
             }
+        if (startDrain) ioExecutor.execute { drain(uuid) }
+    }
+
+    private fun drain(uuid: UUID) {
+        while (true) {
+            val next =
+                synchronized(stateLock) {
+                    val work = sessionWork[uuid] ?: return
+                    work.queue.removeFirstOrNull() ?: run {
+                        sessionWork.remove(uuid)
+                        return
+                    }
+                }
+            runCatching(next).onFailure { platform.logger.warning("File work failed: ${it.message}") }
         }
     }
 
@@ -743,6 +777,39 @@ class BackendFilesHandler(
             FileEntryPacket(entry.fileName.toString(), relative(root, entry), "other", 0, 0, editable = false)
         }
 
+    /**
+     * Whether [entry] is a Venus temp file (an upload in progress, or one a crash left behind). These are hidden,
+     * and ones idle for an hour that no transfer owns are deleted from writable roots as their folder is listed.
+     */
+    private fun isLeftoverPart(
+        root: BackendFileRoot,
+        entry: Path,
+    ): Boolean {
+        if (!PART_FILE.matches(entry.fileName.toString())) return false
+        val abandoned =
+            root.mode == BackendFileRootMode.READ_WRITE &&
+                transfers.values.none { it is UploadTransfer && it.temp == entry } &&
+                runCatching {
+                    System.currentTimeMillis() - Files.getLastModifiedTime(entry, LinkOption.NOFOLLOW_LINKS).toMillis() > PART_MAX_AGE_MS
+                }.getOrDefault(false)
+        if (abandoned && Files.isRegularFile(entry, LinkOption.NOFOLLOW_LINKS)) runCatching { Files.deleteIfExists(entry) }
+        return true
+    }
+
+    /** True unless the first bytes of [path] contain a NUL or invalid UTF-8, so binary files aren't offered to the editor. */
+    private fun looksLikeText(path: Path): Boolean =
+        runCatching {
+            val head = Files.newInputStream(path, LinkOption.NOFOLLOW_LINKS).use { it.readNBytes(TEXT_SNIFF_BYTES) }
+            if (head.any { it == 0.toByte() }) return@runCatching false
+            val decoder =
+                Charsets.UTF_8
+                    .newDecoder()
+                    .onMalformedInput(CodingErrorAction.REPORT)
+                    .onUnmappableCharacter(CodingErrorAction.REPORT)
+            // endOfInput = false, so a character cut off at the end of the sample isn't counted as invalid.
+            !decoder.decode(ByteBuffer.wrap(head), CharBuffer.allocate(head.size), false).isError
+        }.getOrDefault(false)
+
     private fun cursorOf(entry: FileEntryPacket): String = (if (entry.kind == "directory") "d:" else "f:") + entry.name
 
     private fun parseCursor(cursor: String): FileEntryPacket? {
@@ -860,10 +927,11 @@ class BackendFilesHandler(
             null
         }
 
-    /** Tracks queued I/O per player so work queued before a session ended never runs afterwards. */
+    /** A player's queued file work, run one at a time; [generation] lets work queued before a session ended be dropped. */
     private class SessionWork {
         var generation = 0L
-        var inFlight = 0
+        var draining = false
+        val queue = ArrayDeque<() -> Unit>()
     }
 
     private sealed class ServerTransfer(
@@ -927,6 +995,11 @@ class BackendFilesHandler(
         override fun close() = input.close()
     }
 }
+
+/** Upload temp files, cross-disk move staging and client download temp files. */
+private val PART_FILE = Regex("""\.venus-.+\.part""")
+private const val PART_MAX_AGE_MS = 60 * 60 * 1000L
+private const val TEXT_SNIFF_BYTES = 8192
 
 private val ENTRY_ORDER = compareBy<FileEntryPacket>({ it.kind != "directory" }, { it.name.lowercase() }, { it.name })
 

@@ -95,14 +95,31 @@ class FilesPageBehaviorTest : UiTestFixture() {
         assertEquals(Download("r1", "notes.txt", "missing-local.txt", false), harness.downloads.single())
         assertFalse(harness.downloads.single().overwrite)
 
+        // Upload goes into the selected file's folder under the local name, and asks before replacing anything.
+        val confirmationsBefore = harness.confirmations.size
         assertTrue(page.mouseClicked(115.0, 465.0, InputConstants.MOUSE_BUTTON_LEFT))
-        assertEquals("Upload file", harness.confirmations.last().title)
+        assertEquals(confirmationsBefore, harness.confirmations.size)
+        assertEquals(listOf<Any>("missing-local.txt", "r1", "missing-local.txt", false), harness.uploads.single())
+        SessionState.updateFileActionResult(
+            FileActionResultPacket("file_action_result", page.currentUiState().lastActionRequest!!, false, "already_exists", "exists"),
+        )
+        page.render(graphics, font, 0, 0, 0f)
+        assertEquals("Replace file", harness.confirmations.last().title)
+        assertTrue(
+            harness.confirmations
+                .last()
+                .message
+                .contains("missing-local.txt"),
+        )
         harness.confirmations.last().action()
-        assertEquals(1, harness.uploads.size)
+        assertEquals(listOf<Any>("missing-local.txt", "r1", "missing-local.txt", true), harness.uploads.last())
 
+        // Moving onto itself is refused locally; a folder destination keeps the name.
         assertTrue(page.mouseClicked(500.0, 465.0, InputConstants.MOUSE_BUTTON_LEFT))
-        harness.confirmations.last().action()
-        assertEquals("move", harness.actions.last().action)
+        assertEquals("Pick a destination", harness.toasts.removeLast().title)
+        (widgets[1] as net.minecraft.client.gui.components.EditBox).setValue("archive/")
+        assertTrue(page.mouseClicked(500.0, 465.0, InputConstants.MOUSE_BUTTON_LEFT))
+        assertEquals(FileAction("r1", "move", "notes.txt", "archive/notes.txt", false), harness.actions.last())
 
         assertTrue(page.mouseClicked(600.0, 465.0, InputConstants.MOUSE_BUTTON_LEFT))
         assertEquals(ModalKind.DANGER, harness.confirmations.last().kind)
@@ -229,6 +246,7 @@ class FilesPageBehaviorTest : UiTestFixture() {
         val title: String,
         val action: () -> Unit,
         val kind: ModalKind,
+        val message: String = "",
     )
 
     private data class Toast(
@@ -315,7 +333,7 @@ class FilesPageBehaviorTest : UiTestFixture() {
                     "save-${++sequence}"
                 },
                 cancelTransfer = cancelledTransfers::add,
-                confirm = { title, _, action, kind -> confirmations += Confirmation(title, action, kind) },
+                confirm = { title, message, action, kind -> confirmations += Confirmation(title, action, kind, message) },
                 toast = { kind, title, message -> toasts += Toast(kind, title, message) },
                 saveRoot = { action, id, label, path, writable ->
                     rootSaves += RootSave(action, id, label, path, writable)

@@ -236,6 +236,77 @@ class BackendFilesHandlerTest {
     }
 
     @Test
+    fun `roots with a missing folder are sent only to root setup`() {
+        every { platform.config } returns
+            BackendConfig(
+                files =
+                    BackendFileConfig(
+                        roots =
+                            listOf(
+                                BackendFileRoot("files", "Files", "root", BackendFileRootMode.READ_WRITE),
+                                BackendFileRoot("gone", "Gone", "missing", BackendFileRootMode.READ_ONLY),
+                            ),
+                    ),
+            )
+        val roots = { includeUnavailable: Boolean ->
+            handler.handleRoots(
+                player,
+                json.encodeToString(FileRootsGetPacket.serializer(), FileRootsGetPacket("file_roots_get", "request", includeUnavailable)),
+            )
+            json.decodeFromString(FileRootsPacket.serializer(), await(dataPackets)).roots
+        }
+
+        assertEquals(listOf("files"), roots(false).map { it.id })
+        assertEquals(listOf(true, false), roots(true).map { it.available })
+    }
+
+    @Test
+    fun `listing hides venus temp files and marks binary files as not editable`() {
+        root.resolve("notes.txt").writeText("héllo")
+        root.resolve("image.png").writeBytes(byteArrayOf(0x89.toByte(), 'P'.code.toByte(), 0, 0, 1))
+        root.resolve("latin1.txt").writeBytes(byteArrayOf('a'.code.toByte(), 0xE9.toByte(), 'b'.code.toByte()))
+        val stale = root.resolve(".venus-old.part").apply { writeText("x") }
+        stale.setLastModified(System.currentTimeMillis() - 2 * 60 * 60 * 1000)
+        val fresh = root.resolve(".venus-new.part").apply { writeText("x") }
+        handler.handleList(
+            player,
+            json.encodeToString(FileListGetPacket.serializer(), FileListGetPacket("file_list_get", "request", "files")),
+        )
+
+        val entries = json.decodeFromString(FileListPacket.serializer(), await(dataPackets)).entries.associateBy { it.name }
+
+        assertEquals(setOf("image.png", "latin1.txt", "notes.txt"), entries.keys)
+        assertTrue(entries.getValue("notes.txt").editable)
+        assertFalse(entries.getValue("image.png").editable)
+        assertFalse(entries.getValue("latin1.txt").editable)
+        assertFalse(stale.exists(), "a temp file idle for an hour is cleaned up")
+        assertTrue(fresh.exists(), "a recent temp file may belong to a running upload")
+    }
+
+    @Test
+    fun `one player's queued file work does not wait on another player's`() {
+        val executor = QueuedExecutorService()
+        handler.shutdown()
+        handler = BackendFilesHandler(platform, json, sessions, executor)
+        val other = BackendPlayer(UUID.randomUUID(), "Other")
+        val create = { who: BackendPlayer, name: String ->
+            val packet = FileActionPacket("file_action", name, "files", "create_file", name)
+            handler.handleAction(who, json.encodeToString(FileActionPacket.serializer(), packet))
+        }
+
+        create(player, "first.txt")
+        create(player, "second.txt")
+        create(other, "other.txt")
+
+        // One pool task per player: this player's two requests run in order in the first, the other player's in its own.
+        executor.runNext()
+        assertTrue(root.resolve("first.txt").exists() && root.resolve("second.txt").exists())
+        assertFalse(root.resolve("other.txt").exists())
+        executor.runNext()
+        assertTrue(root.resolve("other.txt").exists())
+    }
+
+    @Test
     fun `file actions create move and recursively delete content`() {
         action("create_directory", "folder")
         action("create_file", "folder/file.txt")

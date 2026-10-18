@@ -111,8 +111,19 @@ internal class FileRootsSetup(
                 VenusDraw.roundRect(g, rb, VenusTheme.HOVER)
             }
             val textY = rb.y + (rb.height - font.lineHeight) / 2 + 1
-            VenusIcons.draw(g, "folder", rb.x + 8, rb.centerY - VenusIcons.SIZE / 2, VenusTheme.ACCENT)
-            val mode = if (root.writable) "Writable" else "Read-only"
+            VenusIcons.draw(
+                g,
+                "folder",
+                rb.x + 8,
+                rb.centerY - VenusIcons.SIZE / 2,
+                if (root.available) VenusTheme.ACCENT else VenusTheme.DANGER,
+            )
+            val mode =
+                when {
+                    !root.available -> "Folder missing"
+                    root.writable -> "Writable"
+                    else -> "Read-only"
+                }
             val modeW = font.width(mode)
             val labelW =
                 VenusDraw
@@ -142,7 +153,11 @@ internal class FileRootsSetup(
                 mode,
                 rb.right - 8,
                 textY,
-                if (root.writable) VenusTheme.ACCENT_2 else VenusTheme.TEXT_MUTED,
+                when {
+                    !root.available -> VenusTheme.DANGER
+                    root.writable -> VenusTheme.ACCENT_2
+                    else -> VenusTheme.TEXT_MUTED
+                },
                 false,
             )
         }
@@ -158,7 +173,7 @@ internal class FileRootsSetup(
 
         val y = bounds.bottom - 24
         val buttons = linkedMapOf<String, Bounds>()
-        if (roots.isNotEmpty()) buttons["Done"] = Bounds(bounds.x, y, 64, 22)
+        if (roots.any { it.available }) buttons["Done"] = Bounds(bounds.x, y, 64, 22)
         val save = Bounds(bounds.right - 76, y, 76, 22)
         val newRoot = Bounds(save.x - 64, y, 60, 22)
         val remove = Bounds(newRoot.x - 76, y, 72, 22)
