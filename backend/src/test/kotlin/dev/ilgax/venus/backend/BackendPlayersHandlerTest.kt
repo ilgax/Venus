@@ -147,7 +147,7 @@ class BackendPlayersHandlerTest {
     }
 
     @Test
-    fun `detail lookup sends known player and ignores invalid uuid`() {
+    fun `detail lookup sends known player and rejects invalid uuid`() {
         val player = BackendPlayer(UUID.randomUUID(), "Admin")
         val targetUuid = UUID.randomUUID()
         val sent = mutableListOf<String>()
@@ -171,7 +171,9 @@ class BackendPlayersHandlerTest {
             json.encodeToString(PlayerDetailGetPacket.serializer(), PlayerDetailGetPacket("player_detail_get", "bad")),
         )
 
-        assertEquals(detail, json.decodeFromString<PlayerDetailPacket>(sent.single()).player)
+        assertEquals(2, sent.size)
+        assertEquals(detail, json.decodeFromString<PlayerDetailPacket>(sent[0]).player)
+        assertTrue(sent[1].contains("request_error") && sent[1].contains("invalid_request"))
         io.mockk.verify { platform.logger.warning(match { it.contains("invalid player uuid") }) }
     }
 

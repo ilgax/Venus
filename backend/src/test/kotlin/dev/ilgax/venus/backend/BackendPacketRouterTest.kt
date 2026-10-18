@@ -11,6 +11,7 @@ import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class BackendPacketRouterTest {
     private val json = Json { ignoreUnknownKeys = true }
@@ -156,11 +157,26 @@ class BackendPacketRouterTest {
     fun `handleCommand answers a handler failure with a server error`() {
         val router = createRouter(activeSession = true)
         val failure = IllegalStateException("boom")
+        val logged = mutableListOf<Pair<String, Throwable>>()
+        every { router.platform.logger } returns
+            object : BackendLogger {
+                override fun info(message: String) = Unit
+
+                override fun warning(message: String) = Unit
+
+                override fun warning(
+                    message: String,
+                    error: Throwable,
+                ) {
+                    logged += message to error
+                }
+            }
         every { router.console.handle(any(), any()) } throws failure
 
         router.handleCommand(player, """{"type":"console_cmd","request_id":"r1"}""")
 
-        verify { router.platform.logger.warning(match { it.contains("console_cmd") }, failure) }
+        assertEquals(failure, logged.single().second)
+        assertTrue(logged.single().first.contains("console_cmd"))
         verify {
             router.platform.sendData(
                 player,
