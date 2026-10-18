@@ -6,7 +6,6 @@ import dev.ilgax.venus.protocol.ConsoleLogSubscribePacket
 import dev.ilgax.venus.protocol.MAX_PACKET_SIZE
 import io.mockk.every
 import io.mockk.mockk
-import io.mockk.verify
 import kotlinx.serialization.json.Json
 import java.time.Instant
 import java.util.UUID
