@@ -70,7 +70,8 @@ class BackendLogHandlerTest {
         fixture.handler.queueFormattedLine("hidden")
         fixture.handler.flush()
 
-        assertTrue(fixture.sent.isEmpty())
+        assertTrue(fixture.sent.none { it.second.contains("console_log") })
+        assertEquals(2, fixture.sent.count { it.second.contains("request_error") })
         verify(exactly = 2) { fixture.platform.logger.warning(any()) }
     }
 

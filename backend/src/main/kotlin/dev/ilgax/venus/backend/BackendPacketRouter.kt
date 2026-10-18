@@ -37,6 +37,7 @@ class BackendPacketRouter(
     private val playersHandler: BackendPlayersHandler,
     private val filesHandler: BackendFilesHandler,
     private val sessionManager: SessionManager,
+    private val errors: BackendRequestErrors = BackendRequestErrors(platform, json),
 ) {
     fun handleCommand(
         player: BackendPlayer,
@@ -62,6 +63,7 @@ class BackendPacketRouter(
                 return
             } ?: run {
                 platform.logger.warning("${player.name} sent cmd packet without type field")
+                errors.send(player, data, "invalid_request", "The server could not read this request.")
                 return
             }
 
@@ -80,10 +82,14 @@ class BackendPacketRouter(
                 BackendCommandRoute.FILE_ACTION -> filesHandler.handleAction(player, data)
                 BackendCommandRoute.FILE_UPLOAD_START -> filesHandler.handleUploadStart(player, data)
                 BackendCommandRoute.FILE_DOWNLOAD_START -> filesHandler.handleDownloadStart(player, data)
-                null -> platform.logger.warning("${player.name} sent unknown cmd packet type: $type")
+                null -> {
+                    platform.logger.warning("${player.name} sent unknown cmd packet type: $type")
+                    errors.send(player, data, "unsupported", "This server's Venus version doesn't support that request.")
+                }
             }
-        } catch (e: Throwable) {
-            platform.logger.warning("Unexpected error handling cmd packet ($type) from ${player.name}: ${e.message}")
+        } catch (e: Exception) {
+            platform.logger.warning("Unexpected error handling cmd packet ($type) from ${player.name}", e)
+            errors.send(player, data, "server_error", "The server hit an error handling this request.")
         }
     }
 }

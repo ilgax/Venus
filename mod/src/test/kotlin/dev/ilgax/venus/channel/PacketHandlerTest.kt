@@ -12,6 +12,7 @@ import dev.ilgax.venus.protocol.PlayerListGetPacket
 import dev.ilgax.venus.protocol.PlayerListPacket
 import dev.ilgax.venus.protocol.PlayerSummaryPacket
 import dev.ilgax.venus.protocol.ReadyPacket
+import dev.ilgax.venus.protocol.RequestErrorPacket
 import dev.ilgax.venus.protocol.StatSubscribePacket
 import dev.ilgax.venus.protocol.StatsPacket
 import dev.ilgax.venus.state.SessionState
@@ -312,7 +313,7 @@ class PacketHandlerTest {
         val failures = mutableListOf<String>()
         val handler = PacketHandler(json, {}, {}, {}, failures::add)
 
-        listOf("auth_timeout", "auth_max_users", "auth_invalid_response", "custom_error").forEach { reason ->
+        listOf("auth_timeout", "auth_max_users", "auth_invalid_response", "auth_revoked", "custom_error").forEach { reason ->
             handler.handleError(json.encodeToString(ErrorPacket.serializer(), ErrorPacket("error", reason)))
         }
 
@@ -321,9 +322,42 @@ class PacketHandlerTest {
                 "Server approval timed out.",
                 "Server reached max users.",
                 "Server rejected auth response.",
+                "Your access was revoked on the server.",
                 "Custom error",
             ),
             failures,
         )
+    }
+
+    @Test
+    fun `request errors release whatever is waiting on the request`() {
+        val handler = PacketHandler(json, {}) {}
+        SessionState.markActive()
+
+        fun sendError(
+            type: String,
+            id: String?,
+            reason: String = "server_error",
+        ) = handler.handleData(
+            json.encodeToString(RequestErrorPacket.serializer(), RequestErrorPacket("request_error", type, id, reason, "Nope.")),
+        )
+
+        SessionState.beginPlayerListRequest("list")
+        sendError("player_list_get", "list", "stale_cursor")
+        assertEquals("Nope.", SessionState.playerListError)
+
+        sendError("player_detail_get", null, "not_found")
+        assertEquals("Nope.", SessionState.playerDetailError)
+
+        sendError("player_action", "action")
+        assertEquals("action", SessionState.latestPlayerActionResult?.requestId)
+        assertFalse(SessionState.latestPlayerActionResult!!.success)
+
+        sendError("file_list_get", "files", "invalid_request")
+        assertEquals("files", SessionState.latestFileActionResult?.requestId)
+        assertEquals("invalid_request", SessionState.latestFileActionResult?.code)
+
+        sendError("console_cmd", null)
+        assertTrue(SessionState.consoleLines.last().contains("Nope."))
     }
 }

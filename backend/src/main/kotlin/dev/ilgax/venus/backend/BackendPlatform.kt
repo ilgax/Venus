@@ -33,6 +33,12 @@ interface BackendLogger {
     fun info(message: String)
 
     fun warning(message: String)
+
+    /** Logs an unexpected failure with its stack trace. */
+    fun warning(
+        message: String,
+        error: Throwable,
+    ) = warning("$message\n${error.stackTraceToString()}")
 }
 
 interface BackendPlayers {

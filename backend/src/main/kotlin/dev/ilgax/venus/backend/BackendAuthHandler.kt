@@ -226,6 +226,10 @@ class BackendAuthHandler(
         sendAuthError(player, "auth_denied")
     }
 
+    fun notifyRevoked(player: BackendPlayer) {
+        sendAuthError(player, "auth_revoked")
+    }
+
     fun notifyMaxUsers(player: BackendPlayer) {
         sendAuthError(player, "auth_max_users")
     }

@@ -31,6 +31,7 @@ import org.bukkit.plugin.java.JavaPlugin
 import java.nio.file.Path
 import java.util.Date
 import java.util.UUID
+import java.util.logging.Level
 
 class PaperBackendPlatform(
     private val plugin: JavaPlugin,
@@ -55,6 +56,13 @@ class PaperBackendPlatform(
 
             override fun warning(message: String) {
                 plugin.logger.warning(message)
+            }
+
+            override fun warning(
+                message: String,
+                error: Throwable,
+            ) {
+                plugin.logger.log(Level.WARNING, message, error)
             }
         }
 

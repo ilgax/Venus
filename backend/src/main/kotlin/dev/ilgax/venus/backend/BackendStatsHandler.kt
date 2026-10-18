@@ -8,6 +8,7 @@ class BackendStatsHandler(
     private val platform: BackendPlatform,
     private val json: Json,
     private val subscriptions: BackendStatSubscriptionManager,
+    private val errors: BackendRequestErrors = BackendRequestErrors(platform, json),
 ) {
     fun handleSubscribe(
         player: BackendPlayer,
@@ -18,6 +19,7 @@ class BackendStatsHandler(
                 json.decodeFromString<StatSubscribePacket>(data)
             } catch (e: Exception) {
                 platform.logger.warning("${player.name} sent malformed stat_subscribe packet: ${e.message}")
+                errors.send(player, data, "invalid_request", "The server could not read this request.")
                 return
             }
         subscriptions.subscribe(player.uuid, packet.stats, packet.intervalSeconds)
@@ -32,6 +34,7 @@ class BackendStatsHandler(
                 json.decodeFromString<StatGetPacket>(data)
             } catch (e: Exception) {
                 platform.logger.warning("${player.name} sent malformed stat_get packet: ${e.message}")
+                errors.send(player, data, "invalid_request", "The server could not read this request.")
                 return
             }
         platform.sendData(player, platform.buildStatsJson(packet.stats))

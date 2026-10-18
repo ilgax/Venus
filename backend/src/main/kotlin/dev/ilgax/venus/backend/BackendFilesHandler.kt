@@ -57,6 +57,7 @@ class BackendFilesHandler(
             Thread(runnable, "venus-files").apply { isDaemon = true }
         },
 ) {
+    private val errors = BackendRequestErrors(platform, json)
     private val transfers = ConcurrentHashMap<String, ServerTransfer>()
     private val stateLock = Any()
     private val rootSaveLock = Any()
@@ -120,7 +121,7 @@ class BackendFilesHandler(
             } catch (e: FileFailure) {
                 sendFailure(player, packet.requestId, e)
             } catch (e: Exception) {
-                platform.logger.warning("File root save failed for ${player.name}: ${e.message}")
+                platform.logger.warning("File root save failed for ${player.name}", e)
                 sendFailure(player, packet.requestId, FileFailure("io_error", "Could not save the server config."))
             }
         }
@@ -198,7 +199,7 @@ class BackendFilesHandler(
             } catch (e: FileFailure) {
                 sendFailure(player, packet.requestId, e)
             } catch (e: Exception) {
-                platform.logger.warning("File list failed for ${player.name}: ${e.message}")
+                platform.logger.warning("File list failed for ${player.name}", e)
                 sendFailure(player, packet.requestId, FileFailure("io_error", "Could not list directory."))
             }
         }
@@ -234,7 +235,7 @@ class BackendFilesHandler(
             } catch (e: FileFailure) {
                 sendFailure(player, packet.requestId, e)
             } catch (e: Exception) {
-                platform.logger.warning("File action failed for ${player.name}: ${e.message}")
+                platform.logger.warning("File action failed for ${player.name}", e)
                 sendFailure(player, packet.requestId, FileFailure("io_error", "File action failed."))
             }
         }
@@ -293,7 +294,7 @@ class BackendFilesHandler(
             } catch (e: FileFailure) {
                 sendFailure(player, packet.requestId, e)
             } catch (e: Exception) {
-                platform.logger.warning("Upload start failed for ${player.name}: ${e.message}")
+                platform.logger.warning("Upload start failed for ${player.name}", e)
                 sendFailure(player, packet.requestId, FileFailure("io_error", "Could not start upload."))
             }
         }
@@ -331,7 +332,7 @@ class BackendFilesHandler(
             } catch (e: FileFailure) {
                 sendFailure(player, packet.requestId, e)
             } catch (e: Exception) {
-                platform.logger.warning("Download start failed for ${player.name}: ${e.message}")
+                platform.logger.warning("Download start failed for ${player.name}", e)
                 sendFailure(player, packet.requestId, FileFailure("io_error", "Could not start download."))
             }
         }
@@ -418,7 +419,7 @@ class BackendFilesHandler(
                         return
                     }
                 }
-            runCatching(next).onFailure { platform.logger.warning("File work failed: ${it.message}") }
+            runCatching(next).onFailure { platform.logger.warning("File work failed", it) }
         }
     }
 
@@ -924,6 +925,7 @@ class BackendFilesHandler(
             json.decodeFromString(serializer, data)
         } catch (e: Exception) {
             platform.logger.warning("Invalid file packet from ${player.name}: ${e.message}")
+            errors.send(player, data, "invalid_request", "The server could not read this request.")
             null
         }
 

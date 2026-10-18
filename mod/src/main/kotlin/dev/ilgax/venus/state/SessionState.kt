@@ -41,6 +41,16 @@ object SessionState {
     var latestPlayerDetail: PlayerDetail? = null
         private set
 
+    /** Why the last player detail request failed, until a detail arrives or another is requested. */
+    @Volatile
+    var playerDetailError: String? = null
+        private set
+
+    /** Why the last player list request failed, until a list arrives or another is requested. */
+    @Volatile
+    var playerListError: String? = null
+        private set
+
     @Volatile
     var latestPlayerActionResult: PlayerActionResultPacket? = null
         private set
@@ -112,13 +122,28 @@ object SessionState {
 
     fun updatePlayerList(playerList: PlayerListPacket) {
         latestPlayerList = playerList
+        playerListError = null
         synchronized(playerListLock) { playerListRequest = null }
     }
 
     fun beginPlayerListRequest(requestId: String) {
+        playerListError = null
         synchronized(playerListLock) {
             playerListRequest = PlayerListRequest(requestId)
         }
+    }
+
+    /** Ends the player list request [requestId] (or the current one, when null) because the server refused it. */
+    fun failPlayerListRequest(
+        requestId: String?,
+        message: String,
+    ) {
+        synchronized(playerListLock) {
+            val request = playerListRequest ?: return
+            if (requestId != null && request.requestId != requestId) return
+            playerListRequest = null
+        }
+        playerListError = message
     }
 
     fun mergePlayerList(page: PlayerListPacket): String? =
@@ -140,12 +165,22 @@ object SessionState {
                     nextCursor = page.nextCursor,
                 )
             request.expectedCursor = page.nextCursor
+            playerListError = null
             if (page.nextCursor == null) playerListRequest = null
             page.nextCursor
         }
 
     fun updatePlayerDetail(playerDetail: PlayerDetail) {
         latestPlayerDetail = playerDetail
+        playerDetailError = null
+    }
+
+    fun failPlayerDetail(message: String) {
+        playerDetailError = message
+    }
+
+    fun clearPlayerDetailError() {
+        playerDetailError = null
     }
 
     fun updatePlayerActionResult(result: PlayerActionResultPacket) {
@@ -211,6 +246,8 @@ object SessionState {
         serverListName = null
         latestPlayerList = null
         latestPlayerDetail = null
+        playerDetailError = null
+        playerListError = null
         latestPlayerActionResult = null
         latestFileRoots = null
         latestFileList = null

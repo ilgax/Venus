@@ -136,6 +136,7 @@ class PlayersPage(
     fun selectAndNavigate(uuid: String) {
         selectedUuid = uuid
         detailScroll = 0
+        SessionState.clearPlayerDetailError()
         requestPlayerDetail(uuid)
     }
 
@@ -188,7 +189,13 @@ class PlayersPage(
         }
 
         val scrollbar = scrollbarForList(list) { players.size }
-        val emptyText = if (players.isEmpty()) (if (query.isBlank()) "No players here yet" else "No players match \"$query\"") else null
+        val emptyText =
+            when {
+                players.isNotEmpty() -> null
+                SessionState.playerListError != null -> SessionState.playerListError
+                query.isBlank() -> "No players here yet"
+                else -> "No players match \"$query\""
+            }
         list.render(g, mouseX, mouseY, players.size, scrollbar, emptyText) { index, rb, hovered ->
             val p = players[index]
             VenusPlayerRow(rb.inset(0, 1), p.displayName, p.uuid, p.online, p.operator)
@@ -297,7 +304,7 @@ class PlayersPage(
             VenusEmptyState(body)
                 .apply {
                     icon = "players"
-                    message = "Loading details..."
+                    message = SessionState.playerDetailError ?: "Loading details..."
                 }.render(g, font)
             actionButtonBounds = emptyList()
             return
@@ -508,6 +515,7 @@ class PlayersPage(
         if (idx >= 0) {
             selectedUuid = players[idx].uuid
             detailScroll = 0
+            SessionState.clearPlayerDetailError()
             requestPlayerDetail(players[idx].uuid)
             return true
         }

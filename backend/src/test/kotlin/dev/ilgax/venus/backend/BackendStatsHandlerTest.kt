@@ -48,7 +48,7 @@ class BackendStatsHandlerTest {
         handler.handleGet(player, """{"type":"stat_get","stats":"bad"}""")
 
         verify(exactly = 0) { platform.buildStatsJson(any()) }
-        verify(exactly = 0) { platform.sendData(any(), any()) }
+        verify(exactly = 1) { platform.sendData(player, match { it.contains("request_error") && it.contains("stat_get") }) }
         verify { platform.logger.warning(match { it.contains("malformed stat_get") }) }
     }
 }

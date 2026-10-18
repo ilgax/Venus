@@ -63,6 +63,23 @@ data class ErrorPacket(
     }
 }
 
+/** Sent instead of silence when the server can't answer a command, so the client can stop waiting on it. */
+@Serializable
+data class RequestErrorPacket(
+    val type: String,
+    @SerialName("request_type") val requestType: String,
+    @SerialName("request_id") val requestId: String? = null,
+    val reason: String,
+    val message: String,
+) {
+    init {
+        require(requestType.length <= MAX_REASON_LENGTH) { "request_type must be at most $MAX_REASON_LENGTH chars" }
+        require(requestId == null || requestId.length <= MAX_REQUEST_ID_LENGTH) { "request_id is invalid" }
+        require(reason.length <= MAX_REASON_LENGTH) { "reason must be at most $MAX_REASON_LENGTH chars" }
+        require(message.length <= MAX_ACTION_MESSAGE_LENGTH) { "message must be at most $MAX_ACTION_MESSAGE_LENGTH chars" }
+    }
+}
+
 @Serializable
 data class StatSubscribePacket(
     val type: String,

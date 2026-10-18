@@ -149,6 +149,24 @@ class BackendPacketRouterTest {
         router.handleCommand(player, """{"type":"file_get"}""")
 
         verify(exactly = 0) { router.console.handle(any(), any()) }
+        verify { router.platform.sendData(player, match { it.contains("request_error") && it.contains("unsupported") }) }
+    }
+
+    @Test
+    fun `handleCommand answers a handler failure with a server error`() {
+        val router = createRouter(activeSession = true)
+        val failure = IllegalStateException("boom")
+        every { router.console.handle(any(), any()) } throws failure
+
+        router.handleCommand(player, """{"type":"console_cmd","request_id":"r1"}""")
+
+        verify { router.platform.logger.warning(match { it.contains("console_cmd") }, failure) }
+        verify {
+            router.platform.sendData(
+                player,
+                match { it.contains("request_error") && it.contains("server_error") && it.contains("\"request_id\":\"r1\"") },
+            )
+        }
     }
 
     private fun createRouter(activeSession: Boolean): RouterFixture {
@@ -162,6 +180,7 @@ class BackendPacketRouterTest {
         val sessionManager = mockk<SessionManager>(relaxed = true)
         every { sessionManager.isActive(player.uuid) } returns activeSession
         return RouterFixture(
+            platform = platform,
             console = console,
             stats = stats,
             log = log,
@@ -171,6 +190,7 @@ class BackendPacketRouterTest {
     }
 
     private data class RouterFixture(
+        val platform: BackendPlatform,
         val console: BackendConsoleHandler,
         val stats: BackendStatsHandler,
         val log: BackendLogHandler,

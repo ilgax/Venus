@@ -100,7 +100,7 @@ class BackendPlayersHandlerTest {
     }
 
     @Test
-    fun `malformed list and stale cursor are ignored`() {
+    fun `malformed list and stale cursor are answered with request errors`() {
         val player = BackendPlayer(UUID.randomUUID(), "Admin")
         val platform = mockk<BackendPlatform>(relaxed = true)
         val handler = BackendPlayersHandler(platform, json)
@@ -114,8 +114,36 @@ class BackendPlayersHandlerTest {
             ),
         )
 
-        io.mockk.verify(exactly = 0) { platform.sendData(any(), any()) }
+        io.mockk.verify { platform.sendData(player, match { it.contains("request_error") && it.contains("invalid_request") }) }
+        io.mockk.verify {
+            platform.sendData(
+                player,
+                match { it.contains("request_error") && it.contains("stale_cursor") && it.contains("\"request_id\":\"request\"") },
+            )
+        }
+        io.mockk.verify(exactly = 2) { platform.sendData(any(), any()) }
         io.mockk.verify(exactly = 2) { platform.logger.warning(any()) }
+    }
+
+    @Test
+    fun `missing player detail is answered with not_found`() {
+        val player = BackendPlayer(UUID.randomUUID(), "Admin")
+        val platform = mockk<BackendPlatform>(relaxed = true)
+        val target = UUID.randomUUID()
+        every { platform.players().detail(player, target) } returns null
+        val handler = BackendPlayersHandler(platform, json)
+
+        handler.handleDetailGet(
+            player,
+            json.encodeToString(PlayerDetailGetPacket.serializer(), PlayerDetailGetPacket("player_detail_get", target.toString())),
+        )
+
+        io.mockk.verify {
+            platform.sendData(
+                player,
+                match { it.contains("request_error") && it.contains("player_detail_get") && it.contains("not_found") },
+            )
+        }
     }
 
     @Test

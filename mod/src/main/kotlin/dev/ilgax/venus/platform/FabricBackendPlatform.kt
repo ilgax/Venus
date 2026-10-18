@@ -64,6 +64,13 @@ class FabricBackendPlatform(
             override fun warning(message: String) {
                 loggerDelegate.warn(message)
             }
+
+            override fun warning(
+                message: String,
+                error: Throwable,
+            ) {
+                loggerDelegate.warn(message, error)
+            }
         }
 
     private val schedulerImpl = FabricBackendScheduler()

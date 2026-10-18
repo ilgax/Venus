@@ -17,7 +17,7 @@ class BackendConsoleHandlerTest {
     private val json = Json { ignoreUnknownKeys = true }
 
     @Test
-    fun `blank console command is ignored`() {
+    fun `blank console command is answered with a request error`() {
         val (platform, logger) = platformFixture()
         val handler = BackendConsoleHandler(platform, json)
         val player = BackendPlayer(UUID.randomUUID(), "TestPlayer")
@@ -26,7 +26,7 @@ class BackendConsoleHandlerTest {
 
         verify { logger.warning(match { it.contains("blank console command") }) }
         verify(exactly = 0) { platform.executeCommand(any(), any(), any()) }
-        verify(exactly = 0) { platform.sendData(any(), any()) }
+        verify(exactly = 1) { platform.sendData(player, match { it.contains("request_error") && it.contains("console_cmd") }) }
     }
 
     @Test

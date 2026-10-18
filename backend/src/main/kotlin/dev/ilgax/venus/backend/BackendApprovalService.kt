@@ -109,6 +109,8 @@ class BackendApprovalService(
         val revoked = sessionManager.revokeByPublicKey(publicKey)
         revoked.affected.forEach(authHandler::cancelPendingAuth)
         revoked.active.forEach(cleanupActiveSession)
+        // Without this the client still thinks it's connected and every request goes unanswered.
+        revoked.affected.forEach { uuid -> platform.player(uuid)?.let(authHandler::notifyRevoked) }
         return revoked.active.size
     }
 }
