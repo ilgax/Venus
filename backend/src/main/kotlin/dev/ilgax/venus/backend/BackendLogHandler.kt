@@ -112,7 +112,8 @@ class BackendLogHandler(
     )
 
     companion object {
-        const val FLUSH_INTERVAL_TICKS = 20L
+        /** Every tick, so console lines reach the panel as they are logged (at most one tick late) while bursts still share a packet. */
+        const val FLUSH_INTERVAL_TICKS = 1L
         private const val MAX_LINES_PER_PACKET = 50
         private const val MAX_QUEUE_LINES = 1000
 
