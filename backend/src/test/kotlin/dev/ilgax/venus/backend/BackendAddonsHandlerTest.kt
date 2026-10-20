@@ -3,6 +3,8 @@ package dev.ilgax.venus.backend
 import dev.ilgax.venus.auth.SessionManager
 import dev.ilgax.venus.protocol.AddonActionPacket
 import dev.ilgax.venus.protocol.AddonActionResultPacket
+import dev.ilgax.venus.protocol.AddonInfoGetPacket
+import dev.ilgax.venus.protocol.AddonInfoPacket
 import dev.ilgax.venus.protocol.AddonInstalledGetPacket
 import dev.ilgax.venus.protocol.AddonInstalledPacket
 import dev.ilgax.venus.protocol.AddonSearchPacket
@@ -39,6 +41,7 @@ class BackendAddonsHandlerTest {
     private lateinit var platform: BackendPlatform
     private lateinit var sessions: SessionManager
     private lateinit var api: FakeModrinth
+    private lateinit var hangar: FakeHangar
     private var install = true
     private var updateDirectory: Path? = null
 
@@ -47,6 +50,7 @@ class BackendAddonsHandlerTest {
         dir = createTempDirectory("venus-addons-test")
         plugins = Files.createDirectories(dir.resolve("plugins"))
         api = FakeModrinth()
+        hangar = FakeHangar()
         sessions = SessionManager().apply { activate(player.uuid, KeyPairGenerator.getInstance("Ed25519").generateKeyPair().public) }
         platform = mockk(relaxed = true)
         every { platform.config } answers {
@@ -72,7 +76,7 @@ class BackendAddonsHandlerTest {
         dir.toFile().deleteRecursively()
     }
 
-    private fun handler() = BackendAddonsHandler(platform, json, sessions, api, DirectExecutor())
+    private fun handler() = BackendAddonsHandler(platform, json, sessions, api, hangar, DirectExecutor())
 
     @Test
     fun `install checks the download and brings its required dependency`() {
@@ -269,6 +273,96 @@ class BackendAddonsHandlerTest {
     }
 
     @Test
+    fun `info offers Hangar on Paper`() {
+        handler().handleInfo(player, json.encodeToString(AddonInfoGetPacket.serializer(), AddonInfoGetPacket("addon_info_get", "n1")))
+
+        assertEquals(listOf("modrinth", "hangar"), json.decodeFromString<AddonInfoPacket>(sent.single()).sources)
+    }
+
+    @Test
+    fun `Hangar search asks for Paper and the server version and marks installed plugins`() {
+        val bytes = hangar.publish("Essentials", 1, "2.0", jar("Essentials", "2.0"))
+        Files.write(plugins.resolve("Essentials.jar"), bytes)
+        hangar.publish("Other", 2, "1.0", jar("Other", "1.0"))
+
+        handler().handleSearch(player, search("", sort = "downloads", source = "hangar"))
+
+        val packet = json.decodeFromString<AddonSearchResultPacket>(sent.single())
+        assertEquals(listOf("Essentials" to true, "Other" to false), packet.hits.map { it.projectId to it.installed })
+        assertTrue(packet.hits.all { it.source == "hangar" })
+        assertEquals(listOf("PAPER", "26.3", "-downloads"), hangar.lastSearch)
+    }
+
+    @Test
+    fun `Hangar install checks SHA-256 and brings a required Hangar dependency`() {
+        hangar.publish("Lib", 7, "1.0", jar("Lib", "1.0"))
+        hangar.publish("Main", 8, "3.0", jar("Main", "3.0"), dependencies = listOf(HangarDependency("Lib", projectId = 7, required = true)))
+
+        handler().handleAction(player, action("install", projectId = "Main", source = "hangar"))
+
+        val result = json.decodeFromString<AddonActionResultPacket>(sent.single())
+        assertTrue(result.success, result.message)
+        assertTrue(Files.exists(plugins.resolve("Main-3.0.jar")))
+        assertTrue(Files.exists(plugins.resolve("Lib-1.0.jar")))
+    }
+
+    @Test
+    fun `Hangar install refuses a file that doesn't match its checksum`() {
+        hangar.publish("Main", 8, "3.0", jar("Main", "3.0"))
+        hangar.corrupt = true
+
+        handler().handleAction(player, action("install", projectId = "Main", source = "hangar"))
+
+        assertFalse(json.decodeFromString<AddonActionResultPacket>(sent.single()).success)
+        assertFalse(Files.exists(plugins.resolve("Main-3.0.jar")))
+    }
+
+    @Test
+    fun `Hangar versions hosted elsewhere say where and can't be installed`() {
+        hangar.publish("Main", 8, "3.0", jar("Main", "3.0"), external = "https://github.com/someone/main/releases")
+
+        handler().handleVersions(
+            player,
+            json.encodeToString(
+                AddonVersionsGetPacket.serializer(),
+                AddonVersionsGetPacket("addon_versions_get", "v1", "Main", source = "hangar"),
+            ),
+        )
+        assertEquals(
+            "github.com",
+            json
+                .decodeFromString<AddonVersionsPacket>(sent.removeAt(0))
+                .versions
+                .single()
+                .externalHost,
+        )
+
+        handler().handleAction(player, action("install", projectId = "Main", versionId = "3.0", source = "hangar"))
+        val result = json.decodeFromString<AddonActionResultPacket>(sent.single())
+        assertFalse(result.success)
+        assertTrue("github.com" in result.message, result.message)
+    }
+
+    @Test
+    fun `installed list recognizes Hangar jars and updates them through the update folder`() {
+        updateDirectory = plugins.resolve("update")
+        val old = hangar.publish("Main", 8, "1.0", jar("Main", "1.0"))
+        Files.write(plugins.resolve("Main.jar"), old)
+        val new = hangar.publish("Main", 8, "2.0", jar("Main", "2.0"))
+
+        handler().handleInstalled(player, installed())
+        val entry = json.decodeFromString<AddonInstalledPacket>(sent.removeAt(0)).entries.single()
+        assertEquals("hangar", entry.source)
+        assertEquals("Main", entry.projectId)
+        assertEquals("2.0", entry.updateVersion)
+
+        handler().handleAction(player, action("update", file = "Main.jar"))
+        val result = json.decodeFromString<AddonActionResultPacket>(sent.single())
+        assertTrue(result.success, result.message)
+        assertTrue(Files.readAllBytes(plugins.resolve("update/Main.jar")).contentEquals(new))
+    }
+
+    @Test
     fun `nothing is sent once the session has ended`() {
         sessions.deactivate(player.uuid)
 
@@ -281,9 +375,20 @@ class BackendAddonsHandlerTest {
         action: String,
         projectId: String? = null,
         file: String? = null,
+        versionId: String? = null,
+        source: String = "modrinth",
     ) = json.encodeToString(
         AddonActionPacket.serializer(),
-        AddonActionPacket("addon_action", "a-${sent.size}", action, projectId, null, file),
+        AddonActionPacket("addon_action", "a-${sent.size}", action, projectId, versionId, file, source),
+    )
+
+    private fun search(
+        query: String,
+        sort: String = "relevance",
+        source: String = "modrinth",
+    ) = json.encodeToString(
+        AddonSearchPacket.serializer(),
+        AddonSearchPacket("addon_search", "s-${sent.size}", query, sort, source = source),
     )
 
     private fun installed() =
@@ -419,6 +524,88 @@ class BackendAddonsHandlerTest {
             check()
             val id = url.substringAfterLast('/').removeSuffix(".jar")
             return bytes.getValue(id)
+        }
+    }
+
+    /** Hangar in memory: projects by slug, versions newest first. */
+    private class FakeHangar : HangarApi {
+        val projects = linkedMapOf<String, HangarProject>()
+        val versions = mutableMapOf<String, MutableList<HangarVersion>>()
+        val bytes = mutableMapOf<String, ByteArray>()
+        var corrupt = false
+        var lastSearch: List<String?> = emptyList()
+
+        fun publish(
+            slug: String,
+            id: Long,
+            number: String,
+            content: ByteArray,
+            dependencies: List<HangarDependency> = emptyList(),
+            external: String? = null,
+        ): ByteArray {
+            projects.getOrPut(slug) { HangarProject(id, slug, HangarNamespace("someone", slug)) }
+            val url = "https://hangarcdn.papermc.io/plugins/someone/$slug/versions/$number/PAPER/$slug-$number.jar"
+            val download =
+                if (external != null) {
+                    HangarDownload(externalUrl = external)
+                } else {
+                    HangarDownload(
+                        HangarFileInfo("$slug-$number.jar", content.size.toLong(), AddonJars.hex("SHA-256", content)),
+                        downloadUrl = url,
+                    )
+                }
+            val version =
+                HangarVersion(
+                    name = number,
+                    channel = HangarChannel("Release"),
+                    downloads = mapOf("PAPER" to download),
+                    pluginDependencies = mapOf("PAPER" to dependencies),
+                    platformDependencies = mapOf("PAPER" to listOf("26.3")),
+                )
+            versions.getOrPut(slug) { mutableListOf() }.add(0, version)
+            bytes[url] = content
+            return content
+        }
+
+        override fun search(
+            query: String,
+            platform: String,
+            gameVersion: String?,
+            sort: String?,
+            offset: Int,
+            limit: Int,
+        ): HangarProjectPage {
+            lastSearch = listOf(platform, gameVersion, sort)
+            val hits = projects.values.filter { it.name.contains(query, ignoreCase = true) }
+            return HangarProjectPage(HangarPagination(limit, offset, hits.size), hits)
+        }
+
+        override fun project(slugOrId: String): HangarProject =
+            projects[slugOrId] ?: projects.values.firstOrNull { it.id.toString() == slugOrId } ?: throw HangarException("not found")
+
+        override fun versions(
+            slugOrId: String,
+            platform: String,
+            gameVersion: String?,
+            limit: Int,
+        ): List<HangarVersion> = versions[project(slugOrId).namespace.slug].orEmpty().take(limit)
+
+        override fun version(
+            slugOrId: String,
+            name: String,
+        ): HangarVersion = versions(slugOrId, "PAPER", null, 25).firstOrNull { it.name == name } ?: throw HangarException("not found")
+
+        override fun projectByHash(sha256: String): HangarProject? =
+            versions.entries
+                .firstOrNull { (_, list) -> list.any { it.downloads["PAPER"]?.fileInfo?.sha256Hash == sha256 } }
+                ?.let { projects[it.key] }
+
+        override fun download(
+            url: String,
+            maxBytes: Long,
+        ): ByteArray {
+            val content = bytes[url] ?: throw HangarException("not found")
+            return if (corrupt) content + 1 else content
         }
     }
 }

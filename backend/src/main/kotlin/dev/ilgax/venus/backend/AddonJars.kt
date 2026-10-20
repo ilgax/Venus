@@ -17,6 +17,8 @@ data class AddonJar(
     val size: Long,
     val modifiedAt: Long,
     val sha1: String,
+    /** Hangar identifies files by SHA-256. */
+    val sha256: String,
     val name: String,
     val version: String,
     /** The plugin name or mod id, used to protect Venus itself. */
@@ -39,12 +41,14 @@ object AddonJars {
 
     fun read(file: Path): AddonJar {
         val digest = MessageDigest.getInstance("SHA-1")
+        val digest256 = MessageDigest.getInstance("SHA-256")
         Files.newInputStream(file).use { input ->
             val buffer = ByteArray(64 * 1024)
             while (true) {
                 val read = input.read(buffer)
                 if (read < 0) break
                 digest.update(buffer, 0, read)
+                digest256.update(buffer, 0, read)
             }
         }
         val (id, name, version) = metadata(file)
@@ -55,6 +59,7 @@ object AddonJars {
             size = Files.size(file),
             modifiedAt = Files.getLastModifiedTime(file).toMillis(),
             sha1 = digest.digest().joinToString("") { "%02x".format(it) },
+            sha256 = digest256.digest().joinToString("") { "%02x".format(it) },
             name = name ?: fileName.removeSuffix(".jar"),
             version = version.orEmpty(),
             id = id ?: name ?: fileName,

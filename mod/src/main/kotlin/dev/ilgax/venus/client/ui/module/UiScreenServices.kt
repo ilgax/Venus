@@ -27,10 +27,10 @@ data class UiScreenServices(
 /** Requests for the Plugins / Mods page. Each returns the request id it sent. */
 data class AddonServices(
     val requestInfo: () -> String = { "" },
-    /** query, sort, allVersions, append */
-    val search: (String, String, Boolean, Boolean) -> String = { _, _, _, _ -> "" },
+    /** query, sort, allVersions, source, append */
+    val search: (String, String, Boolean, String, Boolean) -> String = { _, _, _, _, _ -> "" },
     val requestVersions: (AddonProjectPacket, Boolean) -> String = { _, _ -> "" },
     val requestInstalled: (Boolean) -> String = { "" },
-    /** action, projectId, versionId, file */
-    val action: (String, String?, String?, String?) -> String = { _, _, _, _ -> "" },
+    /** action, projectId, versionId, file, source */
+    val action: (String, String?, String?, String?, String) -> String = { _, _, _, _, _ -> "" },
 )

@@ -4,8 +4,9 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
 /*
- * The Plugins / Mods page: browse Modrinth through the server, install, update and remove jars.
- * The server talks to Modrinth itself, so the client never downloads or uploads a jar.
+ * The Plugins / Mods page: browse Modrinth (and Hangar, on Paper) through the server, install,
+ * update and remove jars. The server talks to them itself, so the client never downloads or
+ * uploads a jar; it only fetches icons and gallery images.
  */
 
 @Serializable
@@ -28,6 +29,8 @@ data class AddonInfoPacket(
     @SerialName("game_version") val gameVersion: String,
     @SerialName("can_install") val canInstall: Boolean,
     @SerialName("pending_changes") val pendingChanges: Int = 0,
+    /** Where Browse can search: always "modrinth", plus "hangar" on Paper. */
+    val sources: List<String> = listOf(ADDON_SOURCE_MODRINTH),
 )
 
 @Serializable
@@ -39,9 +42,11 @@ data class AddonSearchPacket(
     val offset: Int = 0,
     /** Include projects that don't list the server's Minecraft version. */
     @SerialName("all_versions") val allVersions: Boolean = false,
+    val source: String = ADDON_SOURCE_MODRINTH,
 ) {
     init {
         requireRequestId(requestId)
+        requireSource(source)
         require(query.length <= MAX_ADDON_QUERY_LENGTH) { "query is too long" }
         require(sort in ADDON_SORTS) { "sort is invalid" }
         require(offset in 0..MAX_ADDON_SEARCH_OFFSET) { "offset is out of range" }
@@ -59,8 +64,9 @@ data class AddonProjectPacket(
     val follows: Long = 0,
     val categories: List<String> = emptyList(),
     val installed: Boolean = false,
-    /** Modrinth's icon, a cdn.modrinth.com URL; the client fetches it itself. */
+    /** The project's icon on Modrinth's or Hangar's CDN; the client fetches it itself. */
     @SerialName("icon_url") val iconUrl: String? = null,
+    val source: String = ADDON_SOURCE_MODRINTH,
 )
 
 @Serializable
@@ -79,9 +85,11 @@ data class AddonVersionsGetPacket(
     @SerialName("request_id") val requestId: String,
     @SerialName("project_id") val projectId: String,
     @SerialName("all_versions") val allVersions: Boolean = false,
+    val source: String = ADDON_SOURCE_MODRINTH,
 ) {
     init {
         requireRequestId(requestId)
+        requireSource(source)
         requireProjectId(projectId)
     }
 }
@@ -100,6 +108,8 @@ data class AddonVersionPacket(
     @SerialName("size_bytes") val sizeBytes: Long,
     @SerialName("game_versions") val gameVersions: List<String> = emptyList(),
     @SerialName("required_dependencies") val requiredDependencies: Int = 0,
+    /** Hosted outside Hangar, so the panel can't download it; this names where. */
+    @SerialName("external_host") val externalHost: String? = null,
 )
 
 @Serializable
@@ -140,6 +150,8 @@ data class AddonInstalledEntryPacket(
     @SerialName("project_id") val projectId: String? = null,
     @SerialName("project_title") val projectTitle: String? = null,
     @SerialName("icon_url") val iconUrl: String? = null,
+    /** Where the jar was recognized: modrinth, hangar, or null for neither. */
+    val source: String? = null,
     @SerialName("update_version_id") val updateVersionId: String? = null,
     @SerialName("update_version") val updateVersion: String? = null,
     /** Installed, updated or removed since the server started; a restart applies it. */
@@ -157,7 +169,7 @@ data class AddonInstalledPacket(
     val entries: List<AddonInstalledEntryPacket>,
     @SerialName("next_offset") val nextOffset: Int? = null,
     @SerialName("pending_changes") val pendingChanges: Int = 0,
-    /** Set when Modrinth couldn't be asked about the jars, so update info is missing. */
+    /** Set when Modrinth or Hangar couldn't be asked about the jars, so update info is missing. */
     val notice: String? = null,
 )
 
@@ -170,12 +182,14 @@ data class AddonActionPacket(
     @SerialName("project_id") val projectId: String? = null,
     @SerialName("version_id") val versionId: String? = null,
     val file: String? = null,
+    val source: String = ADDON_SOURCE_MODRINTH,
 ) {
     init {
         requireRequestId(requestId)
+        requireSource(source)
         require(action in ADDON_ACTIONS) { "action is invalid" }
         projectId?.let(::requireProjectId)
-        versionId?.let(::requireProjectId)
+        versionId?.let(::requireVersionId)
         require(file == null || file.length <= MAX_ADDON_FILE_NAME_LENGTH) { "file is too long" }
     }
 }
@@ -208,6 +222,9 @@ data class AddonErrorPacket(
 
 val ADDON_SORTS: Set<String> = setOf("relevance", "downloads", "follows", "newest", "updated")
 val ADDON_ACTIONS: Set<String> = setOf("install", "update", "remove")
+const val ADDON_SOURCE_MODRINTH: String = "modrinth"
+const val ADDON_SOURCE_HANGAR: String = "hangar"
+val ADDON_SOURCES: Set<String> = setOf(ADDON_SOURCE_MODRINTH, ADDON_SOURCE_HANGAR)
 const val MAX_ADDON_QUERY_LENGTH: Int = 100
 const val MAX_ADDON_SEARCH_OFFSET: Int = 10_000
 const val MAX_ADDON_FILE_NAME_LENGTH: Int = 128
@@ -216,20 +233,39 @@ const val ADDON_SEARCH_PAGE_SIZE: Int = 20
 
 private val PROJECT_ID = Regex("[A-Za-z0-9_-]{1,64}")
 
+/** Modrinth version ids, or Hangar version names such as 2.11.6+build.4. */
+private val VERSION_ID = Regex("[A-Za-z0-9._+-]{1,64}")
+
 private fun requireRequestId(requestId: String) {
     require(requestId.isNotBlank() && requestId.length <= MAX_REQUEST_ID_LENGTH) { "request_id is invalid" }
 }
 
+/** Whether [id] can be sent back as a project id: Modrinth ids and slugs, and Hangar slugs. */
+fun isAddonProjectId(id: String): Boolean = PROJECT_ID.matches(id)
+
+/** Whether [id] can be sent back as a version id: Modrinth ids, and Hangar version names. */
+fun isAddonVersionId(id: String): Boolean = VERSION_ID.matches(id) && id != "." && id != ".."
+
 private fun requireProjectId(id: String) {
-    require(PROJECT_ID.matches(id)) { "project id is invalid" }
+    require(isAddonProjectId(id)) { "project id is invalid" }
+}
+
+private fun requireVersionId(id: String) {
+    require(isAddonVersionId(id)) { "version id is invalid" }
+}
+
+private fun requireSource(source: String) {
+    require(source in ADDON_SOURCES) { "source is invalid" }
 }
 
 const val MAX_ADDON_GALLERY_IMAGES: Int = 8
 private const val MAX_ADDON_IMAGE_URL_LENGTH = 300
 
-/** Whether [url] is an https image on Modrinth's CDN, the only host the panel loads images from. */
-fun isModrinthImageUrl(url: String?): Boolean =
+private val ADDON_IMAGE_HOSTS = listOf("https://cdn.modrinth.com/", "https://hangarcdn.papermc.io/")
+
+/** Whether [url] is an https image on Modrinth's or Hangar's CDN, the only hosts the panel loads images from. */
+fun isAddonImageUrl(url: String?): Boolean =
     url != null &&
         url.length <= MAX_ADDON_IMAGE_URL_LENGTH &&
-        url.startsWith("https://cdn.modrinth.com/") &&
+        ADDON_IMAGE_HOSTS.any { url.startsWith(it) } &&
         url.none { it.isWhitespace() || it == '\\' }

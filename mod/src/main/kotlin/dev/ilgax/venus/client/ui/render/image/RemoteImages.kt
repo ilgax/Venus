@@ -2,7 +2,7 @@ package dev.ilgax.venus.client.ui.render.image
 
 import com.mojang.blaze3d.platform.NativeImage
 import dev.ilgax.venus.client.ui.core.UiRuntime
-import dev.ilgax.venus.protocol.isModrinthImageUrl
+import dev.ilgax.venus.protocol.isAddonImageUrl
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.renderer.RenderPipelines
@@ -73,7 +73,7 @@ internal object RemoteImages {
         radius: Int,
         fit: ImageDecoding.Fit = ImageDecoding.Fit.COVER,
     ): Boolean {
-        if (url == null || width <= 0 || height <= 0 || !isModrinthImageUrl(url)) return false
+        if (url == null || width <= 0 || height <= 0 || !isAddonImageUrl(url)) return false
         val scale = UiRuntime.guiScale()
         val key = "$url|${width * scale}x${height * scale}|${radius * scale}|$fit"
         val entry = textures[key]

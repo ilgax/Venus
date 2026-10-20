@@ -8,14 +8,8 @@ import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
-import java.io.ByteArrayOutputStream
-import java.net.URI
 import java.net.URLEncoder
-import java.net.http.HttpClient
-import java.net.http.HttpRequest
-import java.net.http.HttpResponse
 import java.nio.charset.StandardCharsets
-import java.time.Duration
 
 /** The parts of the Modrinth v2 API the Plugins / Mods page uses. */
 interface ModrinthApi {
@@ -54,9 +48,14 @@ interface ModrinthApi {
     ): ByteArray
 }
 
-class ModrinthException(
+/** Modrinth or Hangar couldn't answer; the message is shown in the panel as is. */
+open class AddonSourceException(
     message: String,
 ) : RuntimeException(message)
+
+class ModrinthException(
+    message: String,
+) : AddonSourceException(message)
 
 @Serializable
 data class ModrinthSearchResult(
@@ -136,16 +135,11 @@ data class ModrinthDependency(
 )
 
 class HttpModrinthApi(
-    private val userAgent: String,
+    userAgent: String,
     private val baseUrl: String = "https://api.modrinth.com/v2",
-    private val client: HttpClient =
-        HttpClient
-            .newBuilder()
-            .connectTimeout(Duration.ofSeconds(10))
-            .followRedirects(HttpClient.Redirect.NORMAL)
-            .build(),
 ) : ModrinthApi {
     private val json = Json { ignoreUnknownKeys = true }
+    private val http = AddonHttp("Modrinth", userAgent, ::ModrinthException)
 
     override fun search(
         query: String,
@@ -158,7 +152,7 @@ class HttpModrinthApi(
         val url =
             "$baseUrl/search?query=${encode(query)}&facets=${encode(facetJson.toString())}" +
                 "&index=${encode(sort)}&offset=$offset&limit=$limit"
-        return json.decodeFromString(get(url))
+        return json.decodeFromString(http.get(url))
     }
 
     override fun projectVersions(
@@ -172,10 +166,10 @@ class HttpModrinthApi(
                 if (gameVersions.isNotEmpty()) add("game_versions=${encode(jsonList(gameVersions))}")
             }.joinToString("&")
         val suffix = if (params.isEmpty()) "" else "?$params"
-        return json.decodeFromString(get("$baseUrl/project/${encode(projectId)}/version$suffix"))
+        return json.decodeFromString(http.get("$baseUrl/project/${encode(projectId)}/version$suffix"))
     }
 
-    override fun version(versionId: String): ModrinthVersion = json.decodeFromString(get("$baseUrl/version/${encode(versionId)}"))
+    override fun version(versionId: String): ModrinthVersion = json.decodeFromString(http.get("$baseUrl/version/${encode(versionId)}"))
 
     override fun versionsByHash(sha1: List<String>): Map<String, ModrinthVersion> {
         if (sha1.isEmpty()) return emptyMap()
@@ -184,7 +178,7 @@ class HttpModrinthApi(
                 putJsonArray("hashes") { sha1.forEach { add(it) } }
                 put("algorithm", "sha1")
             }
-        return json.decodeFromString(post("$baseUrl/version_files", body.toString()))
+        return json.decodeFromString(http.post("$baseUrl/version_files", body.toString()))
     }
 
     override fun latestByHash(
@@ -200,75 +194,18 @@ class HttpModrinthApi(
                 putJsonArray("loaders") { loaders.forEach { add(it) } }
                 putJsonArray("game_versions") { gameVersions.forEach { add(it) } }
             }
-        return json.decodeFromString(post("$baseUrl/version_files/update", body.toString()))
+        return json.decodeFromString(http.post("$baseUrl/version_files/update", body.toString()))
     }
 
     override fun projects(ids: List<String>): List<ModrinthProject> {
         if (ids.isEmpty()) return emptyList()
-        return json.decodeFromString(get("$baseUrl/projects?ids=${encode(jsonList(ids))}"))
+        return json.decodeFromString(http.get("$baseUrl/projects?ids=${encode(jsonList(ids))}"))
     }
 
     override fun download(
         url: String,
         maxBytes: Long,
-    ): ByteArray {
-        val request = request(url).timeout(Duration.ofSeconds(120)).GET().build()
-        val response =
-            try {
-                client.send(request, HttpResponse.BodyHandlers.ofInputStream())
-            } catch (e: java.io.IOException) {
-                throw ModrinthException("Could not reach Modrinth: ${e.message ?: e.javaClass.simpleName}")
-            }
-        response.body().use { input ->
-            if (response.statusCode() != 200) throw ModrinthException("Modrinth download failed (HTTP ${response.statusCode()}).")
-            val output = ByteArrayOutputStream()
-            val buffer = ByteArray(64 * 1024)
-            while (true) {
-                val read = input.read(buffer)
-                if (read < 0) break
-                output.write(buffer, 0, read)
-                if (output.size() > maxBytes) {
-                    throw ModrinthException("The file is bigger than Venus allows (${maxBytes / (1024 * 1024)} MB).")
-                }
-            }
-            return output.toByteArray()
-        }
-    }
-
-    private fun get(url: String): String = send(request(url).GET().build())
-
-    private fun post(
-        url: String,
-        body: String,
-    ): String =
-        send(
-            request(url)
-                .header("Content-Type", "application/json")
-                .POST(HttpRequest.BodyPublishers.ofString(body))
-                .build(),
-        )
-
-    private fun request(url: String): HttpRequest.Builder =
-        HttpRequest
-            .newBuilder(URI.create(url))
-            .timeout(Duration.ofSeconds(20))
-            .header("User-Agent", userAgent)
-            .header("Accept", "application/json")
-
-    private fun send(request: HttpRequest): String {
-        val response =
-            try {
-                client.send(request, HttpResponse.BodyHandlers.ofString())
-            } catch (e: java.io.IOException) {
-                throw ModrinthException("Could not reach Modrinth: ${e.message ?: e.javaClass.simpleName}")
-            }
-        return when (response.statusCode()) {
-            200 -> response.body()
-            404 -> throw ModrinthException("Modrinth doesn't have that project or version.")
-            429 -> throw ModrinthException("Modrinth is rate limiting this server; try again in a minute.")
-            else -> throw ModrinthException("Modrinth answered HTTP ${response.statusCode()}.")
-        }
-    }
+    ): ByteArray = http.download(url, maxBytes)
 
     private fun jsonList(values: List<String>): String = buildJsonArray { values.forEach { add(it) } }.toString()
 

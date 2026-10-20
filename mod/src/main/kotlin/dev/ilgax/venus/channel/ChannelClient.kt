@@ -106,15 +106,18 @@ class ChannelClient(
         query: String,
         sort: String,
         allVersions: Boolean,
+        source: String,
         append: Boolean,
     ): String {
         val requestId = UUID.randomUUID().toString()
         val offset = if (append) AddonState.search.nextOffset ?: return requestId else 0
-        AddonState.beginSearch(requestId, query, sort, allVersions, append)
+        // The next page comes from wherever the current results did.
+        val from = if (append) AddonState.search.source else source
+        AddonState.beginSearch(requestId, query, sort, allVersions, from, append)
         sendCommand(
             json.encodeToString(
                 AddonSearchPacket.serializer(),
-                AddonSearchPacket("addon_search", requestId, query, sort, offset, allVersions),
+                AddonSearchPacket("addon_search", requestId, query, sort, offset, allVersions, from),
             ),
         )
         return requestId
@@ -129,7 +132,7 @@ class ChannelClient(
         sendCommand(
             json.encodeToString(
                 AddonVersionsGetPacket.serializer(),
-                AddonVersionsGetPacket("addon_versions_get", requestId, project.projectId, allVersions),
+                AddonVersionsGetPacket("addon_versions_get", requestId, project.projectId, allVersions, project.source),
             ),
         )
         return requestId
@@ -152,12 +155,13 @@ class ChannelClient(
         projectId: String?,
         versionId: String?,
         file: String?,
+        source: String,
     ): String {
         val requestId = UUID.randomUUID().toString()
         sendCommand(
             json.encodeToString(
                 AddonActionPacket.serializer(),
-                AddonActionPacket("addon_action", requestId, action, projectId, versionId, file),
+                AddonActionPacket("addon_action", requestId, action, projectId, versionId, file, source),
             ),
         )
         return requestId

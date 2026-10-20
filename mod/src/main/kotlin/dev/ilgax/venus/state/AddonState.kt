@@ -1,5 +1,6 @@
 package dev.ilgax.venus.state
 
+import dev.ilgax.venus.protocol.ADDON_SOURCE_MODRINTH
 import dev.ilgax.venus.protocol.AddonActionResultPacket
 import dev.ilgax.venus.protocol.AddonErrorPacket
 import dev.ilgax.venus.protocol.AddonGalleryImagePacket
@@ -65,6 +66,7 @@ object AddonState {
         query: String,
         sort: String,
         allVersions: Boolean,
+        source: String,
         append: Boolean,
     ) {
         synchronized(lock) {
@@ -72,7 +74,7 @@ object AddonState {
                 if (append) {
                     search.copy(requestId = requestId, loading = true, error = null)
                 } else {
-                    AddonSearchView(requestId, query, sort, allVersions, loading = true)
+                    AddonSearchView(requestId, query, sort, allVersions, source = source, loading = true)
                 }
         }
     }
@@ -183,6 +185,8 @@ data class AddonSearchView(
     val query: String = "",
     val sort: String = "relevance",
     val allVersions: Boolean = false,
+    /** modrinth or hangar. */
+    val source: String = ADDON_SOURCE_MODRINTH,
     val hits: List<AddonProjectPacket> = emptyList(),
     val total: Int = 0,
     val nextOffset: Int? = null,

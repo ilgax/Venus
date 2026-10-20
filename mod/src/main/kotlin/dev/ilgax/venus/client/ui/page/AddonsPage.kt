@@ -22,6 +22,8 @@ import dev.ilgax.venus.client.ui.widget.SearchFilter
 import dev.ilgax.venus.client.ui.widget.VenusList
 import dev.ilgax.venus.client.ui.widget.VenusSearchField
 import dev.ilgax.venus.client.ui.widget.scrollbarForList
+import dev.ilgax.venus.protocol.ADDON_SOURCE_HANGAR
+import dev.ilgax.venus.protocol.ADDON_SOURCE_MODRINTH
 import dev.ilgax.venus.protocol.AddonGalleryImagePacket
 import dev.ilgax.venus.protocol.AddonInstalledEntryPacket
 import dev.ilgax.venus.protocol.AddonProjectPacket
@@ -34,7 +36,7 @@ import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.gui.components.AbstractWidget
 
 /**
- * Plugins (Paper) or Mods (Fabric) page, in the spirit of Resourcify: browse Modrinth for the
+ * Plugins (Paper) or Mods (Fabric) page, in the spirit of Resourcify: browse Modrinth (or Hangar, on Paper) for the
  * server's loader and Minecraft version, open a project to pick a version, and manage the
  * installed jars. The server does the downloading; the page only sends requests and shows
  * what [AddonState] holds. Every change waits for a server restart, and the page says so.
@@ -63,6 +65,10 @@ class AddonsPage(
     private var queryChangedAt = 0L
     private var sort = "relevance"
     private var allVersions = false
+
+    /** Where Browse searches: Modrinth, or Hangar on Paper. */
+    private var source = ADDON_SOURCE_MODRINTH
+    private val sourceThumb = SegmentThumb()
     private var list: VenusList? = null
     private var versionList: VenusList? = null
     private val hovers = HoverSet()
@@ -160,6 +166,8 @@ class AddonsPage(
         }
 
         resolveActionResult()
+        if (source !in info.sources) source = ADDON_SOURCE_MODRINTH
+        searchField.placeholder = "Search ${sourceName()}..."
         if (AddonState.search.requestId == null) runSearch(append = false)
 
         val versions = AddonState.versions
@@ -198,6 +206,17 @@ class AddonsPage(
         val tabsBounds = Bounds(inner.x, inner.y, VenusControls.segmentedWidth(font, labels), HEADER_HEIGHT)
         val segments = VenusControls.segmented(g, font, tabsBounds, labels, tab.ordinal, tabThumb, hovers, mouseX, mouseY)
         segments.forEachIndexed { i, b -> buttons += b to { switchTab(Tab.entries[i]) } }
+        var left = tabsBounds.right
+
+        val sources = AddonState.info?.sources.orEmpty()
+        if (tab == Tab.BROWSE && sources.size > 1) {
+            val sourceLabels = sources.map(::sourceName)
+            val sourceBounds = Bounds(left + VenusSpacing.SM, inner.y, VenusControls.segmentedWidth(font, sourceLabels), HEADER_HEIGHT)
+            val picked = sources.indexOf(source).coerceAtLeast(0)
+            val sourceSegments = VenusControls.segmented(g, font, sourceBounds, sourceLabels, picked, sourceThumb, hovers, mouseX, mouseY)
+            sourceSegments.forEachIndexed { i, b -> buttons += b to { switchSource(sources[i]) } }
+            left = sourceBounds.right
+        }
 
         var right = inner.right
         if (tab == Tab.BROWSE) {
@@ -212,7 +231,7 @@ class AddonsPage(
             val sortLabel = "Sort: ${SORT_LABELS.getValue(sort)}"
             val sortW = font.width(sortLabel) + 18
             val sortBounds = Bounds(right - sortW, inner.y, sortW, HEADER_HEIGHT)
-            if (sortBounds.x > tabsBounds.right + VenusSpacing.SM) {
+            if (sortBounds.x > left + VenusSpacing.SM) {
                 button(g, font, sortBounds, sortLabel, "sort", mouseX, mouseY, VenusControls.Style.GHOST) {
                     sort = SORTS[(SORTS.indexOf(sort) + 1) % SORTS.size]
                     runSearch(append = false)
@@ -250,9 +269,9 @@ class AddonsPage(
         val what = "${info.loaders.firstOrNull()?.replaceFirstChar { it.uppercase() } ?: ""} ${noun(plural = true)}"
         val where = if (allVersions) "any version" else info.gameVersion
         return when {
-            search.loading && search.hits.isEmpty() -> "Searching Modrinth..."
+            search.loading && search.hits.isEmpty() -> "Searching ${sourceName()}..."
             search.error != null -> search.error
-            else -> "$what for $where on Modrinth - ${formatCount(search.total.toLong())} found"
+            else -> "$what for $where on ${sourceName()} - ${formatCount(search.total.toLong())} found"
         }
     }
 
@@ -266,6 +285,14 @@ class AddonsPage(
             else -> "${view.entries.size} installed"
         }
     }
+
+    private fun switchSource(next: String) {
+        if (source == next) return
+        source = next
+        runSearch(append = false)
+    }
+
+    private fun sourceName(id: String = source): String = if (id == ADDON_SOURCE_HANGAR) "Hangar" else "Modrinth"
 
     private fun switchTab(next: Tab) {
         if (tab == next) return
@@ -285,7 +312,7 @@ class AddonsPage(
 
     private fun runSearch(append: Boolean) {
         if (!append) list?.scrollOffset = 0
-        services.search(query.trim(), sort, allVersions, append)
+        services.search(query.trim(), sort, allVersions, source, append)
     }
 
     private fun renderBrowse(
@@ -303,7 +330,7 @@ class AddonsPage(
             when {
                 search.loading -> "Searching..."
                 search.error != null -> search.error
-                query.isNotBlank() -> "Nothing on Modrinth matches \"${query.trim()}\""
+                query.isNotBlank() -> "Nothing on ${sourceName()} matches \"${query.trim()}\""
                 else -> "Nothing found"
             }
         list.render(g, mouseX, mouseY, count, scrollbarForList(list) { count }, empty) { index, row, hovered ->
@@ -364,7 +391,7 @@ class AddonsPage(
                     mouseY,
                     VenusControls.Style.PRIMARY,
                 ) {
-                    sendAction("install:${project.projectId}", "install", project.projectId, null, null)
+                    sendAction("install:${project.projectId}", "install", project.projectId, null, null, project.source)
                 }
         }
         // The rest of the row opens the project.
@@ -446,7 +473,7 @@ class AddonsPage(
             when {
                 view.loading -> "Loading versions..."
                 view.error != null -> view.error
-                view.allVersions -> "No ${info?.loaders?.firstOrNull() ?: ""} versions on Modrinth"
+                view.allVersions -> "No ${info?.loaders?.firstOrNull() ?: ""} versions on ${sourceName(project.source)}"
                 else -> "Nothing for ${info?.gameVersion ?: "this version"} yet; try Show all"
             }
         val saveArea = listArea
@@ -580,6 +607,14 @@ class AddonsPage(
         VenusDraw.textTruncated(g, font, details, x, textY, buttonBounds.x - x - 8, VenusTheme.TEXT_DISABLED)
 
         if (!listArea.contains(buttonBounds.centerX, buttonBounds.centerY)) return
+        val externalHost = version.externalHost
+        if (externalHost != null) {
+            // Hangar only links to it, so there is nothing for the server to download.
+            val label = TextRenderUtil.truncate(font, "On $externalHost", 120)
+            val w = font.width(label)
+            VenusDraw.text(g, font, label, buttonBounds.right - w, textY, VenusTheme.TEXT_MUTED)
+            return
+        }
         val canInstall = AddonState.info?.canInstall == true && !project.installed
         actionButton(
             g,
@@ -592,7 +627,7 @@ class AddonsPage(
             VenusControls.Style.PRIMARY,
             enabled = canInstall,
         ) {
-            sendAction("install:${version.id}", "install", project.projectId, version.id, null)
+            sendAction("install:${version.id}", "install", project.projectId, version.id, null, project.source)
         }
     }
 
@@ -661,7 +696,17 @@ class AddonsPage(
         pendingLabel(entry.pending)?.let { label ->
             if (x + VenusDraw.chipWidth(font, label) < textRight) VenusDraw.chip(g, font, label, x, top - 3, VenusTheme.WARNING)
         }
-        val source = entry.projectTitle?.let { "Modrinth: $it" } ?: "Not from Modrinth"
+        val source =
+            entry.projectTitle?.let { "${sourceName(entry.source ?: ADDON_SOURCE_MODRINTH)}: $it" }
+                ?: if (AddonState.info
+                        ?.sources
+                        .orEmpty()
+                        .size > 1
+                ) {
+                    "Not on Modrinth or Hangar"
+                } else {
+                    "Not from Modrinth"
+                }
         VenusDraw.textTruncated(
             g,
             font,
@@ -725,11 +770,12 @@ class AddonsPage(
         projectId: String?,
         versionId: String?,
         file: String?,
+        source: String = ADDON_SOURCE_MODRINTH,
     ) {
         if (pendingRequestId != null) return
         pendingKey = key
         pendingProjectId = projectId
-        pendingRequestId = services.action(action, projectId, versionId, file)
+        pendingRequestId = services.action(action, projectId, versionId, file, source)
     }
 
     private fun resolveActionResult() {
