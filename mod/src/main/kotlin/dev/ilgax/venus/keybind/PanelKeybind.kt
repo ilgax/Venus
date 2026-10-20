@@ -4,6 +4,7 @@ import com.mojang.blaze3d.platform.InputConstants
 import dev.ilgax.venus.channel.ChannelClient
 import dev.ilgax.venus.client.ui.ModularVenusScreen
 import dev.ilgax.venus.client.ui.editor.UiEditorScreen
+import dev.ilgax.venus.client.ui.module.AddonServices
 import dev.ilgax.venus.client.ui.module.UiScreenServices
 import dev.ilgax.venus.client.ui.profile.FactoryUiProfile
 import dev.ilgax.venus.client.ui.profile.UiProfileController
@@ -105,6 +106,14 @@ object PanelKeybind {
                 saveEditedFile = channelClient::saveEditedFile,
                 cancelFileTransfer = channelClient.fileTransfers::cancel,
                 profiles = profiles,
+                addons =
+                    AddonServices(
+                        requestInfo = channelClient::requestAddonInfo,
+                        search = channelClient::searchAddons,
+                        requestVersions = channelClient::requestAddonVersions,
+                        requestInstalled = channelClient::requestInstalledAddons,
+                        action = channelClient::sendAddonAction,
+                    ),
                 openEditor = { profile ->
                     client.gui.setScreen(UiEditorScreen(services, profile, SessionState.serverAddress))
                 },

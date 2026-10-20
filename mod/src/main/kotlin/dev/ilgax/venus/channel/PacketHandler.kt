@@ -1,5 +1,12 @@
 package dev.ilgax.venus.channel
 
+import dev.ilgax.venus.protocol.AddonActionResultPacket
+import dev.ilgax.venus.protocol.AddonErrorPacket
+import dev.ilgax.venus.protocol.AddonInfoPacket
+import dev.ilgax.venus.protocol.AddonInstalledGetPacket
+import dev.ilgax.venus.protocol.AddonInstalledPacket
+import dev.ilgax.venus.protocol.AddonSearchResultPacket
+import dev.ilgax.venus.protocol.AddonVersionsPacket
 import dev.ilgax.venus.protocol.CmdResponsePacket
 import dev.ilgax.venus.protocol.ConsoleLogPacket
 import dev.ilgax.venus.protocol.ErrorPacket
@@ -15,6 +22,7 @@ import dev.ilgax.venus.protocol.PlayerListPacket
 import dev.ilgax.venus.protocol.ReadyPacket
 import dev.ilgax.venus.protocol.StatSubscribePacket
 import dev.ilgax.venus.protocol.StatsPacket
+import dev.ilgax.venus.state.AddonState
 import dev.ilgax.venus.state.SessionState
 import dev.ilgax.venus.state.SessionState.HandshakeState
 import dev.ilgax.venus.transfer.ClientFileTransferManager
@@ -84,6 +92,12 @@ class PacketHandler(
             "file_list" -> handleFileList(data)
             "file_action_result" -> handleFileActionResult(data)
             "file_transfer_ready" -> handleFileTransferReady(data)
+            "addon_info" -> decodeInto(data, AddonInfoPacket.serializer(), AddonState::updateInfo)
+            "addon_search_result" -> decodeInto(data, AddonSearchResultPacket.serializer(), AddonState::updateSearch)
+            "addon_versions" -> decodeInto(data, AddonVersionsPacket.serializer(), AddonState::updateVersions)
+            "addon_installed" -> decodeInto(data, AddonInstalledPacket.serializer(), ::handleAddonInstalled)
+            "addon_action_result" -> decodeInto(data, AddonActionResultPacket.serializer(), AddonState::updateActionResult)
+            "addon_error" -> decodeInto(data, AddonErrorPacket.serializer(), AddonState::updateError)
             else -> log("Venus: unexpected data packet type: $type")
         }
     }
@@ -215,6 +229,28 @@ class PacketHandler(
         runCatching { json.decodeFromString(FileTransferReadyPacket.serializer(), data) }
             .onSuccess { fileTransfers?.handleReady(it) }
             .onFailure { log("Venus: invalid file_transfer_ready packet - ${it.message}") }
+    }
+
+    /** The installed list arrives in pages; ask for the next one until it's complete. */
+    private fun handleAddonInstalled(packet: AddonInstalledPacket) {
+        AddonState.updateInstalled(packet)?.let { next ->
+            sendCommand(
+                json.encodeToString(
+                    AddonInstalledGetPacket.serializer(),
+                    AddonInstalledGetPacket("addon_installed_get", packet.requestId, next),
+                ),
+            )
+        }
+    }
+
+    private fun <T> decodeInto(
+        data: String,
+        serializer: kotlinx.serialization.KSerializer<T>,
+        handle: (T) -> Unit,
+    ) {
+        runCatching { json.decodeFromString(serializer, data) }
+            .onSuccess(handle)
+            .onFailure { log("Venus: invalid ${serializer.descriptor.serialName} packet - ${it.message}") }
     }
 
     private fun authFailureMessage(reason: String): String =

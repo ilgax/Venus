@@ -31,6 +31,7 @@ import dev.ilgax.venus.client.ui.module.UiDataActions
 import dev.ilgax.venus.client.ui.module.UiModule
 import dev.ilgax.venus.client.ui.module.UiModuleRuntime
 import dev.ilgax.venus.client.ui.module.UiScreenServices
+import dev.ilgax.venus.client.ui.page.AddonsPage
 import dev.ilgax.venus.client.ui.page.AuthPage
 import dev.ilgax.venus.client.ui.page.ConsolePage
 import dev.ilgax.venus.client.ui.page.ConsoleParts
@@ -51,6 +52,7 @@ import dev.ilgax.venus.client.ui.profile.UiProfilesFile
 import dev.ilgax.venus.client.ui.render.VenusDraw
 import dev.ilgax.venus.client.ui.render.VenusIcons
 import dev.ilgax.venus.keybind.PanelKeybind
+import dev.ilgax.venus.state.AddonState
 import dev.ilgax.venus.state.SessionState
 import net.minecraft.client.gui.Font
 import net.minecraft.client.gui.GuiGraphicsExtractor
@@ -204,7 +206,18 @@ class ModularVenusScreen(
                     instance,
                     SettingsOverviewPage({ profile.name }, ::openEditor, SettingsParts.EFFECTS),
                 )
+            UiModuleType.ADDONS_WORKFLOW -> addonsModule(instance)
         }
+
+    private fun addonsModule(instance: UiModuleInstance): UiModule {
+        val page =
+            AddonsPage(
+                services.addons,
+                { title, message, action, kind -> showConfirm(title, message, action, kind) },
+                { kind, title, message -> showToast(message, kind, title) },
+            )
+        return PageWorkflowModule(instance, page, page::widgets)
+    }
 
     private fun playersModule(instance: UiModuleInstance): UiModule {
         val page =
@@ -694,7 +707,19 @@ class ModularVenusScreen(
         VenusDraw.pulseDot(graphics, nav.x + 18, cy, color, if (active) Motion.phase(2000f) else 0f, 3)
     }
 
-    private fun visiblePages(): List<UiPageDefinition> = profile.pages.filter { it.visible }.sortedBy { it.order }
+    private fun visiblePages(): List<UiPageDefinition> =
+        profile.pages
+            .filter { it.visible }
+            .sortedBy { it.order }
+            .map(::liveTitle)
+
+    /** The factory Plugins page reads "Mods" while connected to a Fabric server. */
+    private fun liveTitle(page: UiPageDefinition): UiPageDefinition =
+        if (page.id == FactoryUiProfile.ADDONS_PAGE_ID && page.title == "Plugins" && AddonState.info?.kind == "mod") {
+            page.copy(title = "Mods")
+        } else {
+            page
+        }
 
     private fun NavigationPlacement.isVertical(): Boolean = this == NavigationPlacement.LEFT || this == NavigationPlacement.RIGHT
 

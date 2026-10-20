@@ -1,5 +1,6 @@
 package dev.ilgax.venus.config
 
+import dev.ilgax.venus.backend.BackendAddonConfig
 import dev.ilgax.venus.backend.BackendConfig
 import dev.ilgax.venus.backend.BackendFileConfig
 import dev.ilgax.venus.backend.BackendFileRoot
@@ -43,6 +44,7 @@ class FabricVenusConfig(
                         key = "auth_timeout_seconds",
                     ),
                 files = parseFileConfig(lines),
+                addons = parseAddonConfig(lines),
             )
         logger.info(
             "Fabric config loaded - max_users: ${current.maxUsers}, auth_timeout: ${current.authTimeoutSeconds}s",
@@ -114,6 +116,24 @@ class FabricVenusConfig(
         return BackendFileConfig(roots, reserved, concurrent, timeout)
     }
 
+    /** The `addons:` block: `install: true|false`. */
+    private fun parseAddonConfig(lines: List<String>): BackendAddonConfig {
+        var inAddons = false
+        var install = true
+        lines.forEach { raw ->
+            val line = raw.substringBefore('#').trimEnd()
+            if (line.isBlank()) return@forEach
+            val indent = line.indexOfFirst { !it.isWhitespace() }.coerceAtLeast(0)
+            val trimmed = line.trim()
+            when {
+                indent == 0 -> inAddons = trimmed == "addons:"
+                inAddons && indent == 2 && trimmed.substringBefore(':') == "install" ->
+                    install = trimmed.substringAfter(':').trim().toBooleanStrictOrNull() ?: install
+            }
+        }
+        return BackendAddonConfig(install)
+    }
+
     private fun parse(lines: List<String>): Map<String, String> =
         lines
             .asSequence()
@@ -146,6 +166,10 @@ class FabricVenusConfig(
           max_concurrent_transfers: ${BackendFileConfig.DEFAULT_MAX_CONCURRENT_TRANSFERS}
           idle_timeout_seconds: ${BackendFileConfig.DEFAULT_IDLE_TIMEOUT_SECONDS}
           roots:
+        # The Mods page: approved clients can search Modrinth and install, update or remove mods.
+        # Changes take effect after a restart. Set install to false to allow browsing only.
+        addons:
+          install: true
         """.trimIndent() + "\n"
 
     companion object {

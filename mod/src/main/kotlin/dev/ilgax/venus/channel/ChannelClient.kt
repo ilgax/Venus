@@ -14,6 +14,12 @@ import dev.ilgax.venus.network.VenusRawAuthPayload
 import dev.ilgax.venus.network.VenusRawDataPayload
 import dev.ilgax.venus.network.VenusRawPayload
 import dev.ilgax.venus.network.VenusRawReadyPayload
+import dev.ilgax.venus.protocol.AddonActionPacket
+import dev.ilgax.venus.protocol.AddonInfoGetPacket
+import dev.ilgax.venus.protocol.AddonInstalledGetPacket
+import dev.ilgax.venus.protocol.AddonProjectPacket
+import dev.ilgax.venus.protocol.AddonSearchPacket
+import dev.ilgax.venus.protocol.AddonVersionsGetPacket
 import dev.ilgax.venus.protocol.AuthChallengePacket
 import dev.ilgax.venus.protocol.AuthResponsePacket
 import dev.ilgax.venus.protocol.ClientKeyPacket
@@ -29,6 +35,7 @@ import dev.ilgax.venus.protocol.PlayerActionPacket
 import dev.ilgax.venus.protocol.PlayerDetailGetPacket
 import dev.ilgax.venus.protocol.PlayerListGetPacket
 import dev.ilgax.venus.protocol.ServerKeyPacket
+import dev.ilgax.venus.state.AddonState
 import dev.ilgax.venus.state.SessionState
 import dev.ilgax.venus.transfer.ClientFileTransferManager
 import kotlinx.serialization.json.Json
@@ -85,6 +92,75 @@ class ChannelClient(
 
     private fun sendTransfer(data: String) {
         payloadSender(TransferPayload(data))
+    }
+
+    fun requestAddonInfo(): String {
+        val requestId = UUID.randomUUID().toString()
+        AddonState.beginInfo(requestId)
+        sendCommand(json.encodeToString(AddonInfoGetPacket.serializer(), AddonInfoGetPacket("addon_info_get", requestId)))
+        return requestId
+    }
+
+    /** Starts a new search, or with [append] asks for the next page of the current one. */
+    fun searchAddons(
+        query: String,
+        sort: String,
+        allVersions: Boolean,
+        append: Boolean,
+    ): String {
+        val requestId = UUID.randomUUID().toString()
+        val offset = if (append) AddonState.search.nextOffset ?: return requestId else 0
+        AddonState.beginSearch(requestId, query, sort, allVersions, append)
+        sendCommand(
+            json.encodeToString(
+                AddonSearchPacket.serializer(),
+                AddonSearchPacket("addon_search", requestId, query, sort, offset, allVersions),
+            ),
+        )
+        return requestId
+    }
+
+    fun requestAddonVersions(
+        project: AddonProjectPacket,
+        allVersions: Boolean,
+    ): String {
+        val requestId = UUID.randomUUID().toString()
+        AddonState.beginVersions(requestId, project, allVersions)
+        sendCommand(
+            json.encodeToString(
+                AddonVersionsGetPacket.serializer(),
+                AddonVersionsGetPacket("addon_versions_get", requestId, project.projectId, allVersions),
+            ),
+        )
+        return requestId
+    }
+
+    fun requestInstalledAddons(refresh: Boolean): String {
+        val requestId = UUID.randomUUID().toString()
+        AddonState.beginInstalled(requestId)
+        sendCommand(
+            json.encodeToString(
+                AddonInstalledGetPacket.serializer(),
+                AddonInstalledGetPacket("addon_installed_get", requestId, 0, refresh),
+            ),
+        )
+        return requestId
+    }
+
+    fun sendAddonAction(
+        action: String,
+        projectId: String?,
+        versionId: String?,
+        file: String?,
+    ): String {
+        val requestId = UUID.randomUUID().toString()
+        sendCommand(
+            json.encodeToString(
+                AddonActionPacket.serializer(),
+                AddonActionPacket("addon_action", requestId, action, projectId, versionId, file),
+            ),
+        )
+        return requestId
     }
 
     fun requestFileRoots(): String {

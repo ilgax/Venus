@@ -47,6 +47,7 @@ class VenusPlugin :
                 sendErrorPacket = { player, data -> sendPayloadToPlayer(player, VenusChannels.ERROR, data) },
                 sendDataPacket = sendData,
                 sendTransferPacket = { player, data -> sendPayloadToPlayer(player, VenusChannels.TRANSFER, data) },
+                selfFile = { file },
             )
         runtime = BackendRuntime.create(platform, json, keyManager)
         val rt = runtime!!

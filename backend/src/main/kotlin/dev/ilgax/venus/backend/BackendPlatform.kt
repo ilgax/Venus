@@ -104,4 +104,27 @@ interface BackendPlatform {
     fun buildStatsJson(requestedStats: List<String>): String
 
     fun players(): BackendPlayers
+
+    /** Where this server keeps its plugins or mods, or null when the page isn't supported here. */
+    fun addons(): BackendAddonEnvironment? = null
 }
+
+enum class BackendAddonKind(
+    val id: String,
+) {
+    PLUGIN("plugin"),
+    MOD("mod"),
+}
+
+data class BackendAddonEnvironment(
+    val kind: BackendAddonKind,
+    /** Modrinth loader names this server can run, e.g. paper, spigot, bukkit or fabric. */
+    val loaders: List<String>,
+    val gameVersion: String,
+    /** The plugins or mods folder. */
+    val directory: Path,
+    /** Paper's update folder: a jar here replaces the one with the same name on the next start. */
+    val updateDirectory: Path? = null,
+    /** Venus's own jar, which the panel must not remove. */
+    val selfFile: Path? = null,
+)

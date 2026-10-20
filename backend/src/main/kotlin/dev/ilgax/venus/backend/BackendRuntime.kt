@@ -12,6 +12,7 @@ class BackendRuntime private constructor(
     val approvals: BackendApprovalService,
     val files: BackendFilesHandler,
     private val players: BackendPlayersHandler,
+    private val addons: BackendAddonsHandler,
     private val sessionManager: SessionManager,
 ) {
     fun onPlayerQuit(player: BackendPlayer) {
@@ -26,6 +27,7 @@ class BackendRuntime private constructor(
         authHandler.cancelAllTimeouts()
         statSubscriptions.cancelAll()
         files.shutdown()
+        addons.shutdown()
         sessionManager.clearAll()
     }
 
@@ -48,6 +50,7 @@ class BackendRuntime private constructor(
                 )
             val filesHandler = BackendFilesHandler(platform, json, sessionManager)
             val playersHandler = BackendPlayersHandler(platform, json)
+            val addonsHandler = BackendAddonsHandler(platform, json, sessionManager)
             val packetRouter =
                 BackendPacketRouter(
                     platform,
@@ -60,6 +63,7 @@ class BackendRuntime private constructor(
                     playersHandler,
                     filesHandler,
                     sessionManager,
+                    addonsHandler,
                 )
             return BackendRuntime(
                 authHandler = authHandler,
@@ -75,6 +79,7 @@ class BackendRuntime private constructor(
                     },
                 files = filesHandler,
                 players = playersHandler,
+                addons = addonsHandler,
                 sessionManager = sessionManager,
             )
         }

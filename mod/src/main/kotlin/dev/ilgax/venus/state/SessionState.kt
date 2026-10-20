@@ -216,6 +216,7 @@ object SessionState {
         latestFileList = null
         latestFileActionResult = null
         fileEditor = null
+        AddonState.reset()
         synchronized(fileTransfers) { fileTransfers.clear() }
         synchronized(console) {
             console.clear()

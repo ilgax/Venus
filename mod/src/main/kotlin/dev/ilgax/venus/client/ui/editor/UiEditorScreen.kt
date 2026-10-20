@@ -985,6 +985,7 @@ class UiEditorScreen(
                 UiModuleType.CONSOLE_INPUT to "Command box",
                 UiModuleType.SETTINGS_PROFILE to "UI profile card",
                 UiModuleType.SETTINGS_EFFECTS to "Effects card",
+                UiModuleType.ADDONS_WORKFLOW to "Plugins / Mods",
             )
 
         /** What a number card or graph can show: metric, label, and the metric it's shown against. */

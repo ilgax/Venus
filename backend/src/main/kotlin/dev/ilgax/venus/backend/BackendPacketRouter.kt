@@ -20,6 +20,11 @@ enum class BackendCommandRoute(
     FILE_ACTION("file_action"),
     FILE_UPLOAD_START("file_upload_start"),
     FILE_DOWNLOAD_START("file_download_start"),
+    ADDON_INFO_GET("addon_info_get"),
+    ADDON_SEARCH("addon_search"),
+    ADDON_VERSIONS_GET("addon_versions_get"),
+    ADDON_INSTALLED_GET("addon_installed_get"),
+    ADDON_ACTION("addon_action"),
     ;
 
     companion object {
@@ -36,6 +41,7 @@ class BackendPacketRouter(
     private val playersHandler: BackendPlayersHandler,
     private val filesHandler: BackendFilesHandler,
     private val sessionManager: SessionManager,
+    private val addonsHandler: BackendAddonsHandler? = null,
 ) {
     fun handleCommand(
         player: BackendPlayer,
@@ -78,6 +84,11 @@ class BackendPacketRouter(
                 BackendCommandRoute.FILE_ACTION -> filesHandler.handleAction(player, data)
                 BackendCommandRoute.FILE_UPLOAD_START -> filesHandler.handleUploadStart(player, data)
                 BackendCommandRoute.FILE_DOWNLOAD_START -> filesHandler.handleDownloadStart(player, data)
+                BackendCommandRoute.ADDON_INFO_GET -> addonsHandler?.handleInfo(player, data)
+                BackendCommandRoute.ADDON_SEARCH -> addonsHandler?.handleSearch(player, data)
+                BackendCommandRoute.ADDON_VERSIONS_GET -> addonsHandler?.handleVersions(player, data)
+                BackendCommandRoute.ADDON_INSTALLED_GET -> addonsHandler?.handleInstalled(player, data)
+                BackendCommandRoute.ADDON_ACTION -> addonsHandler?.handleAction(player, data)
                 null -> platform.logger.warning("${player.name} sent unknown cmd packet type: $type")
             }
         } catch (e: Throwable) {

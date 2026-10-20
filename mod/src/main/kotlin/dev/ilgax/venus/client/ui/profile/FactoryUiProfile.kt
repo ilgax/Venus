@@ -3,15 +3,19 @@ package dev.ilgax.venus.client.ui.profile
 object FactoryUiProfile {
     val profile: UiProfile by lazy(::create)
 
+    /** The Plugins page, titled Mods while connected to a Fabric server. */
+    const val ADDONS_PAGE_ID = "addons"
+
     private fun create(): UiProfile {
         val pages =
             listOf(
                 page("dashboard", "Dashboard", "dashboard", 0),
                 page("players", "Players", "players", 1),
                 page("files", "Files", "files", 2),
-                page("console", "Console", "console", 3),
-                page("access", "Access", "access", 4),
-                page("settings", "Settings", "settings", 5),
+                page(ADDONS_PAGE_ID, "Plugins", "plugins", 3),
+                page("console", "Console", "console", 4),
+                page("access", "Access", "access", 5),
+                page("settings", "Settings", "settings", 6),
             )
         val modules =
             listOf(
@@ -30,6 +34,7 @@ object FactoryUiProfile {
                 module("auth_workflow", UiModuleType.AUTH_WORKFLOW, "Access"),
                 module("settings_profile", UiModuleType.SETTINGS_PROFILE, "UI Profile"),
                 module("settings_effects", UiModuleType.SETTINGS_EFFECTS, "Effects"),
+                module("addons_workflow", UiModuleType.ADDONS_WORKFLOW, "Plugins"),
             )
         return UiProfile(
             id = UiProfilesFile.FACTORY_PROFILE_ID,
@@ -53,6 +58,7 @@ object FactoryUiProfile {
             place("transfers", "dashboard", 0, 12, 12, 2),
             place("players_workflow", "players", 0, 0, 12, 12),
             place("files_workflow", "files", 0, 0, 12, 12),
+            place("addons_workflow", ADDONS_PAGE_ID, 0, 0, 12, 12),
             place("console_log", "console", 0, 0, 12, 10),
             place("console_input", "console", 0, 10, 12, 2),
             place("auth_workflow", "access", 0, 0, 12, 12),
@@ -72,6 +78,7 @@ object FactoryUiProfile {
             place("transfers", "dashboard", 0, 14, 6, 3),
             place("players_workflow", "players", 0, 0, 6, 16),
             place("files_workflow", "files", 0, 0, 6, 16),
+            place("addons_workflow", ADDONS_PAGE_ID, 0, 0, 6, 16),
             place("console_log", "console", 0, 0, 6, 14),
             place("console_input", "console", 0, 14, 6, 2),
             place("auth_workflow", "access", 0, 0, 6, 16),
