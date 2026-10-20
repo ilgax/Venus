@@ -16,10 +16,13 @@ import dev.ilgax.venus.client.ui.core.VenusTheme
 import dev.ilgax.venus.client.ui.module.AddonServices
 import dev.ilgax.venus.client.ui.render.TextRenderUtil
 import dev.ilgax.venus.client.ui.render.VenusDraw
+import dev.ilgax.venus.client.ui.render.image.ImageDecoding
+import dev.ilgax.venus.client.ui.render.image.RemoteImages
 import dev.ilgax.venus.client.ui.widget.SearchFilter
 import dev.ilgax.venus.client.ui.widget.VenusList
 import dev.ilgax.venus.client.ui.widget.VenusSearchField
 import dev.ilgax.venus.client.ui.widget.scrollbarForList
+import dev.ilgax.venus.protocol.AddonGalleryImagePacket
 import dev.ilgax.venus.protocol.AddonInstalledEntryPacket
 import dev.ilgax.venus.protocol.AddonProjectPacket
 import dev.ilgax.venus.protocol.AddonVersionPacket
@@ -76,6 +79,10 @@ class AddonsPage(
     private val buttons = mutableListOf<Pair<Bounds, () -> Unit>>()
     private var listArea = Bounds(0, 0, 0, 0)
     private var detailScroll = 0
+    private var galleryOffset = 0
+
+    /** The gallery image shown large over the project, if any. */
+    private var lightbox: Int? = null
 
     fun widgets(): List<AbstractWidget> = listOf(searchField.editBox())
 
@@ -320,7 +327,7 @@ class AddonsPage(
         mouseY: Int,
     ) {
         if (hovered) VenusDraw.roundRect(g, rb, VenusTheme.HOVER)
-        tile(g, font, rb.x + 6, rb.y + (rb.height - TILE) / 2, project.projectId, project.title)
+        tile(g, font, rb.x + 6, rb.y + (rb.height - TILE) / 2, project.projectId, project.title, project.iconUrl)
         val buttonW = 62
         val buttonBounds = Bounds(rb.right - buttonW - 6, rb.centerY - BUTTON_H / 2, buttonW, BUTTON_H)
         val textX = rb.x + TILE + 14
@@ -366,6 +373,8 @@ class AddonsPage(
 
     private fun openProject(project: AddonProjectPacket) {
         detailScroll = 0
+        galleryOffset = 0
+        lightbox = null
         services.requestVersions(project, allVersions)
     }
 
@@ -387,7 +396,7 @@ class AddonsPage(
             searchField.setVisible(true)
         }
 
-        tile(g, font, inner.x + 14, inner.y + 14, project.projectId, project.title, size = 32)
+        tile(g, font, inner.x + 14, inner.y + 14, project.projectId, project.title, project.iconUrl, size = 32)
         val textX = inner.x + 58
         VenusDraw.scaledText(g, font, project.title, textX, inner.y + 15, 1.5f, VenusTheme.TEXT)
         val byline =
@@ -410,7 +419,11 @@ class AddonsPage(
         descLines.forEachIndexed { i, line ->
             VenusDraw.text(g, font, line, inner.x + 14, descTop + i * (font.lineHeight + 2), VenusTheme.TEXT)
         }
-        val sectionY = descTop + descLines.size * (font.lineHeight + 2) + 8
+        var sectionY = descTop + descLines.size * (font.lineHeight + 2) + 8
+        if (view.gallery.isNotEmpty() && inner.bottom - sectionY >= GALLERY_MIN_SPACE) {
+            renderGalleryStrip(g, font, Bounds(inner.x + 14, sectionY, inner.width - 28, GALLERY_H), view.gallery, mouseX, mouseY)
+            sectionY += GALLERY_H + 10
+        }
         VenusDraw.fadedSeparator(g, inner.x + 8, sectionY - 4, inner.width - 16)
         val info = AddonState.info
         val versionsTitle = if (view.allVersions) "All versions" else "Versions for ${info?.gameVersion ?: ""}"
@@ -442,6 +455,93 @@ class AddonsPage(
             renderVersionRow(g, font, row.inset(0, 1), project, versions[index], hovered, mouseX, mouseY)
         }
         listArea = saveArea
+        if (lightbox != null) renderLightbox(g, font, inner, view.gallery, mouseX, mouseY)
+    }
+
+    /** A row of gallery thumbnails, with arrows when they don't all fit. Clicking one opens it large. */
+    private fun renderGalleryStrip(
+        g: GuiGraphicsExtractor,
+        font: Font,
+        area: Bounds,
+        gallery: List<AddonGalleryImagePacket>,
+        mouseX: Int,
+        mouseY: Int,
+    ) {
+        val step = GALLERY_W + GALLERY_GAP
+        val arrows = gallery.size > (area.width + GALLERY_GAP) / step
+        val arrowSpace = if (arrows) GALLERY_ARROW_W + 4 else 0
+        val stripX = area.x + arrowSpace
+        val visible = ((area.width - 2 * arrowSpace + GALLERY_GAP) / step).coerceAtLeast(1)
+        galleryOffset = galleryOffset.coerceIn(0, (gallery.size - visible).coerceAtLeast(0))
+        if (arrows) {
+            val arrowY = area.y + (area.height - BUTTON_H) / 2
+            val prev = Bounds(area.x, arrowY, GALLERY_ARROW_W, BUTTON_H)
+            button(g, font, prev, "<", "gallery-prev", mouseX, mouseY, VenusControls.Style.GHOST, enabled = galleryOffset > 0) {
+                galleryOffset--
+            }
+            val next = Bounds(area.right - GALLERY_ARROW_W, arrowY, GALLERY_ARROW_W, BUTTON_H)
+            val more = galleryOffset + visible < gallery.size
+            button(g, font, next, ">", "gallery-next", mouseX, mouseY, VenusControls.Style.GHOST, enabled = more) {
+                galleryOffset++
+            }
+        }
+        gallery.drop(galleryOffset).take(visible).forEachIndexed { i, image ->
+            val thumb = Bounds(stripX + i * step, area.y, GALLERY_W, area.height)
+            if (!RemoteImages.draw(g, image.url, thumb.x, thumb.y, thumb.width, thumb.height, radius = GALLERY_RADIUS)) {
+                VenusDraw.roundRect(g, thumb, VenusTheme.RAISED, GALLERY_RADIUS)
+            }
+            val hovered = lightbox == null && thumb.contains(mouseX, mouseY)
+            if (hovered) VenusDraw.roundOutline(g, thumb.x, thumb.y, thumb.width, thumb.height, VenusTheme.ACCENT, GALLERY_RADIUS)
+            val index = galleryOffset + i
+            buttons += thumb to { lightbox = index }
+        }
+    }
+
+    /** One gallery image filling the detail card. Clicking anywhere but the arrows closes it. */
+    private fun renderLightbox(
+        g: GuiGraphicsExtractor,
+        font: Font,
+        inner: Bounds,
+        gallery: List<AddonGalleryImagePacket>,
+        mouseX: Int,
+        mouseY: Int,
+    ) {
+        val index = lightbox?.takeIf { it in gallery.indices }
+        if (index == null) {
+            lightbox = null
+            return
+        }
+        VenusDraw.roundRect(g, inner, VenusTheme.MODAL_SCRIM, VenusTheme.RADIUS)
+        buttons += inner to { lightbox = null }
+        // Rounded down to a 16 px grid, so resizing the window doesn't bake a texture per frame.
+        val boxW = ((inner.width - 2 * (GALLERY_ARROW_W + 16)) / 16 * 16).coerceAtLeast(16)
+        val boxH = ((inner.height - 40 - font.lineHeight) / 16 * 16).coerceAtLeast(16)
+        val box = Bounds(inner.x + (inner.width - boxW) / 2, inner.y + 26, boxW, boxH)
+        val image = gallery[index]
+        val drawn = RemoteImages.draw(g, image.url, box.x, box.y, box.width, box.height, radius = 6, fit = ImageDecoding.Fit.CONTAIN)
+        if (!drawn) VenusDraw.textCentered(g, font, "Loading image...", box, VenusTheme.TEXT_MUTED)
+        val caption = listOf(image.title, "${index + 1} / ${gallery.size}").filter { it.isNotBlank() }.joinToString("  ·  ")
+        val captionBounds = Bounds(inner.x + 12, box.bottom + 6, inner.width - 24, font.lineHeight)
+        VenusDraw.textCentered(g, font, TextRenderUtil.truncate(font, caption, captionBounds.width), captionBounds, VenusTheme.TEXT_MUTED)
+        val close = Bounds(inner.right - 12 - 64, inner.y + 4, 64, BUTTON_H)
+        button(g, font, close, "Close", "lightbox-close", mouseX, mouseY, VenusControls.Style.GHOST, icon = "close") { lightbox = null }
+        if (gallery.size > 1) {
+            val arrowY = box.y + (box.height - BUTTON_H) / 2
+            button(g, font, Bounds(inner.x + 8, arrowY, GALLERY_ARROW_W, BUTTON_H), "<", "lightbox-prev", mouseX, mouseY) {
+                lightbox = (index - 1 + gallery.size) % gallery.size
+            }
+            button(
+                g,
+                font,
+                Bounds(inner.right - 8 - GALLERY_ARROW_W, arrowY, GALLERY_ARROW_W, BUTTON_H),
+                ">",
+                "lightbox-next",
+                mouseX,
+                mouseY,
+            ) {
+                lightbox = (index + 1) % gallery.size
+            }
+        }
     }
 
     private fun renderVersionRow(
@@ -532,7 +632,15 @@ class AddonsPage(
         mouseY: Int,
     ) {
         if (hovered) VenusDraw.roundRect(g, rb, VenusTheme.HOVER)
-        tile(g, font, rb.x + 6, rb.y + (rb.height - TILE) / 2, entry.projectId ?: entry.file, entry.projectTitle ?: entry.name)
+        tile(
+            g,
+            font,
+            rb.x + 6,
+            rb.y + (rb.height - TILE) / 2,
+            entry.projectId ?: entry.file,
+            entry.projectTitle ?: entry.name,
+            entry.iconUrl,
+        )
         val removeBounds = Bounds(rb.right - 62 - 6, rb.centerY - BUTTON_H / 2, 62, BUTTON_H)
         val updateLabel = entry.updateVersion?.let { "Update to ${TextRenderUtil.truncate(font, it, 60)}" }
         val updateW = updateLabel?.let { font.width(it) + 18 } ?: 0
@@ -658,7 +766,7 @@ class AddonsPage(
             }.render(g, font)
     }
 
-    /** A colored square with the project's first letter; Modrinth icons aren't fetched yet. */
+    /** The project's Modrinth icon, or a colored square with its first letter until the icon loads. */
     private fun tile(
         g: GuiGraphicsExtractor,
         font: Font,
@@ -666,8 +774,10 @@ class AddonsPage(
         y: Int,
         seed: String,
         title: String,
+        iconUrl: String?,
         size: Int = TILE,
     ) {
+        if (RemoteImages.draw(g, iconUrl, x, y, size, size, radius = (size / 4).coerceAtLeast(2))) return
         VenusPlayerHead(x, y, seed, size).render(g)
         val letter = title.firstOrNull { it.isLetterOrDigit() }?.uppercaseChar()?.toString() ?: "?"
         VenusDraw.textCentered(g, font, letter, Bounds(x, y, size, size), VenusTheme.WINDOW, false)
@@ -782,6 +892,14 @@ class AddonsPage(
         const val ROW_HEIGHT = 32
         const val VERSION_ROW_HEIGHT = 24
         const val TILE = 22
+        const val GALLERY_W = 96
+        const val GALLERY_H = 54
+        const val GALLERY_GAP = 6
+        const val GALLERY_RADIUS = 4
+        const val GALLERY_ARROW_W = 16
+
+        /** Room the detail card needs below the description to show the gallery and still list versions. */
+        const val GALLERY_MIN_SPACE = 170
         const val BUTTON_H = 18
         const val SEARCH_DEBOUNCE_MS = 350L
         const val INFO_TIMEOUT_MS = 6_000L

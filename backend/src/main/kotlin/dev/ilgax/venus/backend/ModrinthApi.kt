@@ -77,6 +77,7 @@ data class ModrinthSearchHit(
     val follows: Long = 0,
     val categories: List<String> = emptyList(),
     @SerialName("display_categories") val displayCategories: List<String> = emptyList(),
+    @SerialName("icon_url") val iconUrl: String? = null,
 )
 
 @Serializable
@@ -88,6 +89,16 @@ data class ModrinthProject(
     val downloads: Long = 0,
     val followers: Long = 0,
     val categories: List<String> = emptyList(),
+    @SerialName("icon_url") val iconUrl: String? = null,
+    val gallery: List<ModrinthGalleryImage> = emptyList(),
+)
+
+@Serializable
+data class ModrinthGalleryImage(
+    val url: String,
+    val title: String? = null,
+    val featured: Boolean = false,
+    val ordering: Long = 0,
 )
 
 @Serializable

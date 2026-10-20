@@ -7,6 +7,8 @@ import dev.ilgax.venus.protocol.AddonInstalledGetPacket
 import dev.ilgax.venus.protocol.AddonInstalledPacket
 import dev.ilgax.venus.protocol.AddonSearchPacket
 import dev.ilgax.venus.protocol.AddonSearchResultPacket
+import dev.ilgax.venus.protocol.AddonVersionsGetPacket
+import dev.ilgax.venus.protocol.AddonVersionsPacket
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.serialization.json.Json
@@ -236,6 +238,37 @@ class BackendAddonsHandlerTest {
     }
 
     @Test
+    fun `versions carry the gallery from Modrinth's CDN only, featured first`() {
+        api.publish("main", "Main", "1.0", jar("Main", "1.0"))
+        api.gallery =
+            listOf(
+                ModrinthGalleryImage("https://cdn.modrinth.com/data/main/images/b.webp", "Second", ordering = 2),
+                ModrinthGalleryImage("https://evil.example/x.webp", "Elsewhere", ordering = 0),
+                ModrinthGalleryImage("https://cdn.modrinth.com/data/main/images/a.webp", "Hero", featured = true, ordering = 5),
+            )
+
+        handler().handleVersions(
+            player,
+            json.encodeToString(AddonVersionsGetPacket.serializer(), AddonVersionsGetPacket("addon_versions_get", "v1", "main")),
+        )
+
+        val packet = json.decodeFromString<AddonVersionsPacket>(sent.single())
+        assertEquals(listOf("Hero", "Second"), packet.gallery.map { it.title })
+        assertEquals(1, packet.versions.size)
+    }
+
+    @Test
+    fun `installed list carries the project icon`() {
+        val old = api.publish("main", "Main", "1.0", jar("Main", "1.0"))
+        Files.write(plugins.resolve("Main-1.0.jar"), api.bytes.getValue(old))
+
+        handler().handleInstalled(player, installed())
+
+        val entry = json.decodeFromString<AddonInstalledPacket>(sent.single()).entries.single()
+        assertEquals("https://cdn.modrinth.com/data/main/icon.webp", entry.iconUrl)
+    }
+
+    @Test
     fun `nothing is sent once the session has ended`() {
         sessions.deactivate(player.uuid)
 
@@ -291,6 +324,7 @@ class BackendAddonsHandlerTest {
         val versions = linkedMapOf<String, ModrinthVersion>()
         val bytes = mutableMapOf<String, ByteArray>()
         val titles = mutableMapOf<String, String>()
+        var gallery = emptyList<ModrinthGalleryImage>()
         var lastFacets: List<List<String>> = emptyList()
         var down = false
 
@@ -373,7 +407,9 @@ class BackendAddonsHandlerTest {
 
         override fun projects(ids: List<String>): List<ModrinthProject> {
             check()
-            return ids.mapNotNull { id -> titles[id]?.let { ModrinthProject(id, id, it) } }
+            return ids.mapNotNull { id ->
+                titles[id]?.let { ModrinthProject(id, id, it, iconUrl = "https://cdn.modrinth.com/data/$id/icon.webp", gallery = gallery) }
+            }
         }
 
         override fun download(

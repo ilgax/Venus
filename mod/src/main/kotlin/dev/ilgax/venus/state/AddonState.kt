@@ -2,6 +2,7 @@ package dev.ilgax.venus.state
 
 import dev.ilgax.venus.protocol.AddonActionResultPacket
 import dev.ilgax.venus.protocol.AddonErrorPacket
+import dev.ilgax.venus.protocol.AddonGalleryImagePacket
 import dev.ilgax.venus.protocol.AddonInfoPacket
 import dev.ilgax.venus.protocol.AddonInstalledEntryPacket
 import dev.ilgax.venus.protocol.AddonInstalledPacket
@@ -99,7 +100,9 @@ object AddonState {
         allVersions: Boolean,
     ) {
         synchronized(lock) {
-            versions = AddonVersionsView(requestId, project, allVersions, loading = true)
+            // Switching "Show all" asks again for the same project; keep its gallery meanwhile.
+            val gallery = versions?.takeIf { it.project.projectId == project.projectId }?.gallery.orEmpty()
+            versions = AddonVersionsView(requestId, project, allVersions, loading = true, gallery = gallery)
         }
     }
 
@@ -107,7 +110,7 @@ object AddonState {
         synchronized(lock) {
             val current = versions ?: return
             if (packet.requestId != current.requestId) return
-            versions = current.copy(versions = packet.versions, loading = false)
+            versions = current.copy(versions = packet.versions, loading = false, gallery = packet.gallery)
         }
     }
 
@@ -194,6 +197,7 @@ data class AddonVersionsView(
     val versions: List<AddonVersionPacket> = emptyList(),
     val loading: Boolean = false,
     val error: String? = null,
+    val gallery: List<AddonGalleryImagePacket> = emptyList(),
 )
 
 data class AddonInstalledView(

@@ -59,6 +59,8 @@ data class AddonProjectPacket(
     val follows: Long = 0,
     val categories: List<String> = emptyList(),
     val installed: Boolean = false,
+    /** Modrinth's icon, a cdn.modrinth.com URL; the client fetches it itself. */
+    @SerialName("icon_url") val iconUrl: String? = null,
 )
 
 @Serializable
@@ -106,6 +108,14 @@ data class AddonVersionsPacket(
     @SerialName("request_id") val requestId: String,
     @SerialName("project_id") val projectId: String,
     val versions: List<AddonVersionPacket>,
+    /** The project's gallery, featured image first; the client fetches the images itself. */
+    val gallery: List<AddonGalleryImagePacket> = emptyList(),
+)
+
+@Serializable
+data class AddonGalleryImagePacket(
+    val url: String,
+    val title: String = "",
 )
 
 @Serializable
@@ -129,6 +139,7 @@ data class AddonInstalledEntryPacket(
     val version: String = "",
     @SerialName("project_id") val projectId: String? = null,
     @SerialName("project_title") val projectTitle: String? = null,
+    @SerialName("icon_url") val iconUrl: String? = null,
     @SerialName("update_version_id") val updateVersionId: String? = null,
     @SerialName("update_version") val updateVersion: String? = null,
     /** Installed, updated or removed since the server started; a restart applies it. */
@@ -212,3 +223,13 @@ private fun requireRequestId(requestId: String) {
 private fun requireProjectId(id: String) {
     require(PROJECT_ID.matches(id)) { "project id is invalid" }
 }
+
+const val MAX_ADDON_GALLERY_IMAGES: Int = 8
+private const val MAX_ADDON_IMAGE_URL_LENGTH = 300
+
+/** Whether [url] is an https image on Modrinth's CDN, the only host the panel loads images from. */
+fun isModrinthImageUrl(url: String?): Boolean =
+    url != null &&
+        url.length <= MAX_ADDON_IMAGE_URL_LENGTH &&
+        url.startsWith("https://cdn.modrinth.com/") &&
+        url.none { it.isWhitespace() || it == '\\' }

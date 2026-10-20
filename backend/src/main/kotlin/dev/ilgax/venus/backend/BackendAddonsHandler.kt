@@ -5,6 +5,7 @@ import dev.ilgax.venus.protocol.ADDON_SEARCH_PAGE_SIZE
 import dev.ilgax.venus.protocol.AddonActionPacket
 import dev.ilgax.venus.protocol.AddonActionResultPacket
 import dev.ilgax.venus.protocol.AddonErrorPacket
+import dev.ilgax.venus.protocol.AddonGalleryImagePacket
 import dev.ilgax.venus.protocol.AddonInfoGetPacket
 import dev.ilgax.venus.protocol.AddonInfoPacket
 import dev.ilgax.venus.protocol.AddonInstalledEntryPacket
@@ -18,7 +19,9 @@ import dev.ilgax.venus.protocol.AddonVersionsGetPacket
 import dev.ilgax.venus.protocol.AddonVersionsPacket
 import dev.ilgax.venus.protocol.MAX_ACTION_MESSAGE_LENGTH
 import dev.ilgax.venus.protocol.MAX_ADDON_DESCRIPTION_LENGTH
+import dev.ilgax.venus.protocol.MAX_ADDON_GALLERY_IMAGES
 import dev.ilgax.venus.protocol.MAX_PACKET_SIZE
+import dev.ilgax.venus.protocol.isModrinthImageUrl
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.json.Json
 import java.io.IOException
@@ -55,6 +58,7 @@ class BackendAddonsHandler(
     /** What Modrinth said each jar is, by SHA-1; null when Modrinth doesn't know the file. */
     private val hashLookups = ConcurrentHashMap<String, Lookup>()
     private val projectTitles = ConcurrentHashMap<String, String>()
+    private val projectIcons = ConcurrentHashMap<String, String>()
 
     @Volatile
     private var installedCache: InstalledList? = null
@@ -105,6 +109,7 @@ class BackendAddonsHandler(
                         follows = hit.follows,
                         categories = shownCategories(env, hit.displayCategories.ifEmpty { hit.categories }),
                         installed = hit.projectId in installed,
+                        iconUrl = hit.iconUrl?.takeIf(::isModrinthImageUrl),
                     )
                 }
             val page =
@@ -150,7 +155,9 @@ class BackendAddonsHandler(
                             requiredDependencies = version.dependencies.count { it.isRequired() },
                         )
                     }
-            val page = fit(versions) { slice -> AddonVersionsPacket("addon_versions", packet.requestId, packet.projectId, slice) }
+            val gallery = gallery(packet.projectId)
+            val page =
+                fit(versions) { slice -> AddonVersionsPacket("addon_versions", packet.requestId, packet.projectId, slice, gallery) }
             send(player, page, AddonVersionsPacket.serializer())
         }
     }
@@ -355,6 +362,7 @@ class BackendAddonsHandler(
                     version = jar.version.take(MAX_NAME),
                     projectId = projectId,
                     projectTitle = projectId?.let(projectTitles::get)?.take(MAX_NAME),
+                    iconUrl = projectId?.let(projectIcons::get),
                     updateVersionId = if (waitingUpdate) null else update?.id,
                     updateVersion = if (waitingUpdate) null else update?.versionNumber?.take(MAX_NAME),
                     pending = pending[jar.fileName] ?: if (waitingUpdate) "updated" else null,
@@ -398,7 +406,10 @@ class BackendAddonsHandler(
                 .filter { !projectTitles.containsKey(it) }
                 .distinct()
         if (missingTitles.isNotEmpty()) {
-            api.projects(missingTitles).forEach { projectTitles[it.id] = it.title }
+            api.projects(missingTitles).forEach { project ->
+                projectTitles[project.id] = project.title
+                project.iconUrl?.takeIf(::isModrinthImageUrl)?.let { projectIcons[project.id] = it }
+            }
         }
     }
 
@@ -468,6 +479,20 @@ class BackendAddonsHandler(
                 .filter { it.primaryFile()?.filename?.endsWith(".jar") == true }
         return versions.firstOrNull { it.versionType == "release" } ?: versions.firstOrNull()
     }
+
+    /** The project's gallery for the detail view; empty when Modrinth can't be asked, since versions matter more. */
+    private fun gallery(projectId: String): List<AddonGalleryImagePacket> =
+        runCatching {
+            api
+                .projects(listOf(projectId))
+                .firstOrNull()
+                ?.gallery
+                .orEmpty()
+        }.getOrDefault(emptyList())
+            .filter { isModrinthImageUrl(it.url) }
+            .sortedWith(compareByDescending<ModrinthGalleryImage> { it.featured }.thenBy { it.ordering })
+            .take(MAX_ADDON_GALLERY_IMAGES)
+            .map { AddonGalleryImagePacket(it.url, it.title.orEmpty().take(MAX_NAME)) }
 
     private fun title(projectId: String): String =
         projectTitles[projectId] ?: runCatching { api.projects(listOf(projectId)).firstOrNull()?.title }
