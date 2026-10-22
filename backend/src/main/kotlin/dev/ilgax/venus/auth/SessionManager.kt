@@ -1,5 +1,6 @@
 package dev.ilgax.venus.auth
 
+import dev.ilgax.venus.protocol.PeerProtocol
 import java.security.PublicKey
 import java.util.AbstractMap
 import java.util.UUID
@@ -44,6 +45,22 @@ class SessionManager {
     private val pendingApprovals = ConcurrentHashMap<UUID, PendingApproval>()
     private val pendingApprovalOrder = ConcurrentLinkedQueue<UUID>()
     private val activeSessions = ConcurrentHashMap<UUID, PublicKey>()
+    private val peerProtocols = ConcurrentHashMap<UUID, PeerProtocol>()
+
+    /** Remembers what the player's client announced in its key packet. */
+    fun setPeerProtocol(
+        uuid: UUID,
+        protocol: PeerProtocol,
+    ) {
+        peerProtocols[uuid] = protocol
+    }
+
+    /** What the player's client announced; [PeerProtocol.LEGACY] when it announced nothing. */
+    fun peerProtocol(uuid: UUID): PeerProtocol = peerProtocols[uuid] ?: PeerProtocol.LEGACY
+
+    fun forgetPeer(uuid: UUID) {
+        peerProtocols.remove(uuid)
+    }
 
     fun addPending(
         uuid: UUID,
@@ -60,8 +77,12 @@ class SessionManager {
         uuid: UUID,
         approval: PendingApproval,
     ) {
-        pendingApprovals[uuid] = approval
-        pendingApprovalOrder.add(uuid)
+        // A player who asks again keeps their place; one whose earlier request was dropped joins at the back
+        // instead of reusing the stale spot it left in the queue.
+        if (pendingApprovals.put(uuid, approval) == null) {
+            pendingApprovalOrder.remove(uuid)
+            pendingApprovalOrder.add(uuid)
+        }
     }
 
     fun getPendingApproval(uuid: UUID): PendingApproval? = pendingApprovals[uuid]
@@ -110,6 +131,7 @@ class SessionManager {
     }
 
     fun clearAll() {
+        peerProtocols.clear()
         pendingSessions.clear()
         pendingApprovals.clear()
         pendingApprovalOrder.clear()

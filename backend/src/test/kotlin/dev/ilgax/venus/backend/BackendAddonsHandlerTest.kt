@@ -234,7 +234,7 @@ class BackendAddonsHandlerTest {
         val old = api.publish("main", "Main", "1.0", jar("Main", "1.0"))
         Files.write(plugins.resolve("Main-1.0.jar"), api.bytes.getValue(old))
 
-        handler().handleSearch(player, json.encodeToString(AddonSearchPacket.serializer(), AddonSearchPacket("addon_search", "s1", "main")))
+        handler().handleSearch(player, AddonSearchPacket("addon_search", "s1", "main"))
 
         val packet = json.decodeFromString<AddonSearchResultPacket>(sent.single())
         assertTrue(packet.hits.single().installed)
@@ -253,7 +253,7 @@ class BackendAddonsHandlerTest {
 
         handler().handleVersions(
             player,
-            json.encodeToString(AddonVersionsGetPacket.serializer(), AddonVersionsGetPacket("addon_versions_get", "v1", "main")),
+            AddonVersionsGetPacket("addon_versions_get", "v1", "main"),
         )
 
         val packet = json.decodeFromString<AddonVersionsPacket>(sent.single())
@@ -274,7 +274,7 @@ class BackendAddonsHandlerTest {
 
     @Test
     fun `info offers Hangar on Paper`() {
-        handler().handleInfo(player, json.encodeToString(AddonInfoGetPacket.serializer(), AddonInfoGetPacket("addon_info_get", "n1")))
+        handler().handleInfo(player, AddonInfoGetPacket("addon_info_get", "n1"))
 
         assertEquals(listOf("modrinth", "hangar"), json.decodeFromString<AddonInfoPacket>(sent.single()).sources)
     }
@@ -323,10 +323,7 @@ class BackendAddonsHandlerTest {
 
         handler().handleVersions(
             player,
-            json.encodeToString(
-                AddonVersionsGetPacket.serializer(),
-                AddonVersionsGetPacket("addon_versions_get", "v1", "Main", source = "hangar"),
-            ),
+            AddonVersionsGetPacket("addon_versions_get", "v1", "Main", source = "hangar"),
         )
         assertEquals(
             "github.com",
@@ -377,22 +374,15 @@ class BackendAddonsHandlerTest {
         file: String? = null,
         versionId: String? = null,
         source: String = "modrinth",
-    ) = json.encodeToString(
-        AddonActionPacket.serializer(),
-        AddonActionPacket("addon_action", "a-${sent.size}", action, projectId, versionId, file, source),
-    )
+    ) = AddonActionPacket("addon_action", "a-${sent.size}", action, projectId, versionId, file, source)
 
     private fun search(
         query: String,
         sort: String = "relevance",
         source: String = "modrinth",
-    ) = json.encodeToString(
-        AddonSearchPacket.serializer(),
-        AddonSearchPacket("addon_search", "s-${sent.size}", query, sort, source = source),
-    )
+    ) = AddonSearchPacket("addon_search", "s-${sent.size}", query, sort, source = source)
 
-    private fun installed() =
-        json.encodeToString(AddonInstalledGetPacket.serializer(), AddonInstalledGetPacket("addon_installed_get", "i1"))
+    private fun installed() = AddonInstalledGetPacket("addon_installed_get", "i1")
 
     private fun jar(
         name: String,

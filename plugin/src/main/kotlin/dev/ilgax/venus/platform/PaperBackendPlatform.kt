@@ -3,6 +3,7 @@ package dev.ilgax.venus.platform
 import dev.ilgax.venus.backend.BackendAddonEnvironment
 import dev.ilgax.venus.backend.BackendAddonKind
 import dev.ilgax.venus.backend.BackendConfig
+import dev.ilgax.venus.backend.BackendFileRoot
 import dev.ilgax.venus.backend.BackendLogger
 import dev.ilgax.venus.backend.BackendPlatform
 import dev.ilgax.venus.backend.BackendPlayer
@@ -32,6 +33,7 @@ import org.bukkit.plugin.java.JavaPlugin
 import java.nio.file.Path
 import java.util.Date
 import java.util.UUID
+import java.util.logging.Level
 
 class PaperBackendPlatform(
     private val plugin: JavaPlugin,
@@ -58,6 +60,13 @@ class PaperBackendPlatform(
 
             override fun warning(message: String) {
                 plugin.logger.warning(message)
+            }
+
+            override fun warning(
+                message: String,
+                error: Throwable,
+            ) {
+                plugin.logger.log(Level.WARNING, message, error)
             }
         }
 
@@ -91,6 +100,8 @@ class PaperBackendPlatform(
             )
 
     private val players = PaperBackendPlayers(plugin)
+
+    override fun saveFileRoots(update: (List<BackendFileRoot>) -> List<BackendFileRoot>) = VenusConfig.saveRoots(plugin, update)
 
     override fun player(uuid: UUID): BackendPlayer? = plugin.server.getPlayer(uuid)?.toBackendPlayer()
 

@@ -9,6 +9,8 @@ import dev.ilgax.venus.auth.SessionManager
 import dev.ilgax.venus.protocol.AuthResponsePacket
 import dev.ilgax.venus.protocol.ClientKeyPacket
 import dev.ilgax.venus.protocol.ErrorPacket
+import dev.ilgax.venus.protocol.PeerProtocol
+import dev.ilgax.venus.protocol.VenusProtocol
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkObject
@@ -22,6 +24,7 @@ import org.junit.Test
 import java.security.KeyPairGenerator
 import java.util.Base64
 import java.util.UUID
+import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
@@ -74,7 +77,53 @@ class BackendAuthHandlerTest {
 
         authHandler.handleHello(player)
 
-        verify { platform.sendKey(player, any()) }
+        verify {
+            platform.sendKey(
+                player,
+                match<String> {
+                    it.contains("\"protocol_version\":${VenusProtocol.VERSION}") && it.contains(VenusProtocol.FILE_LIST_CURSOR)
+                },
+            )
+        }
+    }
+
+    @Test
+    fun `handleClientKey records the client protocol and treats a silent client as legacy`() {
+        val current = BackendPlayer(UUID.randomUUID(), "Current")
+        val legacy = BackendPlayer(UUID.randomUUID(), "Legacy")
+        val clientKeyB64 = Base64.getEncoder().encodeToString(clientKeyPair.public.encoded)
+        every { AuthorizedKeys.isAuthorized(clientKeyB64) } returns true
+
+        authHandler.handleClientKey(
+            current,
+            json.encodeToString(
+                ClientKeyPacket.serializer(),
+                ClientKeyPacket("client_key", clientKeyB64, VenusProtocol.VERSION, listOf(VenusProtocol.REQUEST_ERROR)),
+            ),
+        )
+        authHandler.handleClientKey(legacy, """{"type":"client_key","public_key":"$clientKeyB64"}""")
+
+        assertEquals(VenusProtocol.VERSION, sessionManager.peerProtocol(current.uuid).version)
+        assertTrue(sessionManager.peerProtocol(current.uuid).supports(VenusProtocol.REQUEST_ERROR))
+        assertEquals(PeerProtocol.LEGACY, sessionManager.peerProtocol(legacy.uuid))
+    }
+
+    @Test
+    fun `handleClientKey refuses a client older than the supported protocol`() {
+        val player = BackendPlayer(UUID.randomUUID(), "Old")
+        val clientKeyB64 = Base64.getEncoder().encodeToString(clientKeyPair.public.encoded)
+        every { AuthorizedKeys.isAuthorized(clientKeyB64) } returns true
+
+        authHandler.handleClientKey(
+            player,
+            json.encodeToString(
+                ClientKeyPacket.serializer(),
+                ClientKeyPacket("client_key", clientKeyB64, VenusProtocol.MIN_SUPPORTED_VERSION - 1),
+            ),
+        )
+
+        verify { platform.sendError(player, match<String> { it.contains("client_outdated") }) }
+        verify(exactly = 0) { platform.sendAuth(any(), any()) }
     }
 
     @Test

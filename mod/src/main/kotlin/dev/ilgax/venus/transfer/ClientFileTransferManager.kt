@@ -1,5 +1,6 @@
 package dev.ilgax.venus.transfer
 
+import dev.ilgax.venus.files.FileMoves
 import dev.ilgax.venus.protocol.FILE_CHUNK_BYTES
 import dev.ilgax.venus.protocol.FileAckPacket
 import dev.ilgax.venus.protocol.FileCancelPacket
@@ -23,7 +24,6 @@ import java.nio.charset.CodingErrorAction
 import java.nio.file.Files
 import java.nio.file.LinkOption
 import java.nio.file.Path
-import java.nio.file.StandardCopyOption
 import java.nio.file.StandardOpenOption
 import java.security.MessageDigest
 import java.util.Base64
@@ -63,6 +63,7 @@ class ClientFileTransferManager(
         val target = resolveLocalPath(localPath)
         val parent = target.parent ?: error("Local destination has no parent.")
         require(Files.isDirectory(parent)) { "Local destination directory does not exist." }
+        removeLeftoverParts(parent)
         require(overwrite || !Files.exists(target, LinkOption.NOFOLLOW_LINKS)) { "Local destination already exists." }
         pendingDownloads[requestId] = PendingDownload(target, displayPath, overwrite, null)
     }
@@ -155,6 +156,7 @@ class ClientFileTransferManager(
                     pending.modifiedAt,
                     pending.deleteSource,
                     BufferedInputStream(Files.newInputStream(pending.source)),
+                    packet.windowChunks.coerceIn(1, MAX_WINDOW_CHUNKS),
                 )
             transfers[transfer.id] = transfer
             update(transfer, "running")
@@ -208,45 +210,55 @@ class ClientFileTransferManager(
     private fun handleAck(packet: FileAckPacket) {
         val transfer = transfers[packet.transferId] as? UploadTransfer ?: return
         transfer.executor.execute {
-            if (packet.nextOffset != transfer.offset) {
+            // Acks are cumulative and may trail the chunks in flight, but never go back or past what was sent.
+            if (packet.nextOffset < transfer.acked || packet.nextOffset > transfer.offset) {
                 failLocal(transfer, "invalid_request", "Unexpected upload acknowledgement.")
             } else {
-                sendNextUpload(transfer)
+                transfer.acked = packet.nextOffset
+                fillUploadWindow(transfer)
             }
         }
     }
 
     private fun sendNextUpload(transfer: UploadTransfer) {
-        transfer.executor.execute {
-            try {
+        transfer.executor.execute { fillUploadWindow(transfer) }
+    }
+
+    /** Keeps up to the server's window of chunks unacknowledged, then finishes once every byte is acked. */
+    private fun fillUploadWindow(transfer: UploadTransfer) {
+        try {
+            while (!transfer.endOfFile && transfer.offset - transfer.acked < transfer.windowChunks.toLong() * FILE_CHUNK_BYTES) {
                 val buffer = ByteArray(FILE_CHUNK_BYTES)
                 val read = transfer.input.read(buffer)
                 if (read < 0) {
-                    if (Files.size(transfer.source) != transfer.size ||
-                        Files.getLastModifiedTime(transfer.source).toMillis() != transfer.modifiedAt
-                    ) {
-                        failLocal(transfer, "conflict", "Local source changed during upload.")
-                        return@execute
-                    }
-                    transfer.input.close()
-                    send(
-                        FileFinishPacket("file_finish", transfer.id, transfer.size, transfer.digest.digest().toHex()),
-                        FileFinishPacket.serializer(),
-                    )
-                    return@execute
+                    transfer.endOfFile = true
+                    break
                 }
                 val bytes = buffer.copyOf(read)
                 val offset = transfer.offset
                 transfer.offset += read
                 transfer.digest.update(bytes)
-                update(transfer, "running")
                 send(
                     FileChunkPacket("file_chunk", transfer.id, offset, Base64.getEncoder().encodeToString(bytes)),
                     FileChunkPacket.serializer(),
                 )
-            } catch (e: Exception) {
-                failLocal(transfer, "io_error", "Could not read local upload source.")
             }
+            update(transfer, "running")
+            if (!transfer.endOfFile || transfer.acked != transfer.offset || transfer.finishSent) return
+            if (Files.size(transfer.source) != transfer.size ||
+                Files.getLastModifiedTime(transfer.source).toMillis() != transfer.modifiedAt
+            ) {
+                failLocal(transfer, "conflict", "Local source changed during upload.")
+                return
+            }
+            transfer.input.close()
+            transfer.finishSent = true
+            send(
+                FileFinishPacket("file_finish", transfer.id, transfer.size, transfer.digest.digest().toHex()),
+                FileFinishPacket.serializer(),
+            )
+        } catch (e: Exception) {
+            failLocal(transfer, "io_error", "Could not read local upload source.")
         }
     }
 
@@ -281,22 +293,16 @@ class ClientFileTransferManager(
                 transfer.output.close()
                 if (transfer.editor != null) {
                     val bytes = (transfer.output as ByteArrayOutputStream).toByteArray()
-                    require(bytes.none { it == 0.toByte() }) { "File contains NUL bytes." }
-                    val content =
-                        Charsets.UTF_8
-                            .newDecoder()
-                            .onMalformedInput(CodingErrorAction.REPORT)
-                            .onUnmappableCharacter(CodingErrorAction.REPORT)
-                            .decode(java.nio.ByteBuffer.wrap(bytes))
-                            .toString()
+                    val content = decodeText(bytes)
+                    if (content == null) {
+                        failLocal(transfer, "not_text", "This file is not UTF-8 text, so it can't be opened in the editor.")
+                        return@execute
+                    }
                     SessionState.openFileEditor(FileEditorState(transfer.editor.rootId, transfer.editor.path, content, hash))
                 } else {
                     val target = transfer.target ?: error("missing destination")
                     val temp = transfer.temp ?: error("missing partial file")
-                    if (Files.exists(target, LinkOption.NOFOLLOW_LINKS) && !transfer.overwrite) error("destination exists")
-                    val options = mutableListOf(StandardCopyOption.ATOMIC_MOVE)
-                    if (transfer.overwrite) options += StandardCopyOption.REPLACE_EXISTING
-                    Files.move(temp, target, *options.toTypedArray())
+                    FileMoves.commit(temp, target, transfer.overwrite)
                 }
                 send(
                     FileTransferResultPacket("file_transfer_result", transfer.id, true, "ok", "Download completed.", hash),
@@ -385,6 +391,19 @@ class ClientFileTransferManager(
         dispatch { sendRaw(data) }
     }
 
+    /** Deletes download temp files a crash left in [directory]: idle for an hour and not part of a running download. */
+    private fun removeLeftoverParts(directory: Path) {
+        runCatching {
+            val active = transfers.values.mapNotNull { (it as? DownloadTransfer)?.temp }.toSet()
+            Files.newDirectoryStream(directory, ".venus-*.part").use { stream ->
+                stream
+                    .filter { it !in active && Files.isRegularFile(it, LinkOption.NOFOLLOW_LINKS) }
+                    .filter { System.currentTimeMillis() - Files.getLastModifiedTime(it).toMillis() > LEFTOVER_PART_AGE_MS }
+                    .forEach { runCatching { Files.deleteIfExists(it) } }
+            }
+        }
+    }
+
     private fun resolveLocalPath(raw: String): Path {
         require(raw.isNotBlank()) { "Local path is required." }
         val path = Path.of(raw)
@@ -437,6 +456,8 @@ class ClientFileTransferManager(
         val digest: MessageDigest = MessageDigest.getInstance("SHA-256")
         val closed = AtomicBoolean(false)
         private val startedAt = System.currentTimeMillis()
+
+        @Volatile
         var offset: Long = 0
 
         fun bytesPerSecond(): Long {
@@ -455,7 +476,12 @@ class ClientFileTransferManager(
         val modifiedAt: Long,
         val deleteSource: Boolean,
         val input: BufferedInputStream,
+        val windowChunks: Int,
     ) : ClientTransfer(id, displayPath, size, "upload") {
+        var acked: Long = 0
+        var endOfFile = false
+        var finishSent = false
+
         override fun close() = input.close()
     }
 
@@ -492,5 +518,25 @@ internal fun openDownloadTemp(parent: Path): DownloadTemp {
         throw e
     }
 }
+
+/** The text of [bytes] if they are UTF-8 without NUL characters, else null. */
+internal fun decodeText(bytes: ByteArray): String? {
+    if (bytes.any { it == 0.toByte() }) return null
+    return try {
+        Charsets.UTF_8
+            .newDecoder()
+            .onMalformedInput(CodingErrorAction.REPORT)
+            .onUnmappableCharacter(CodingErrorAction.REPORT)
+            .decode(java.nio.ByteBuffer.wrap(bytes))
+            .toString()
+    } catch (_: java.nio.charset.CharacterCodingException) {
+        null
+    }
+}
+
+private const val LEFTOVER_PART_AGE_MS = 60 * 60 * 1000L
+
+/** Upper bound on the server's advertised window, so a bad value can't make the client read a whole file ahead. */
+private const val MAX_WINDOW_CHUNKS = 64
 
 private fun ByteArray.toHex(): String = joinToString("") { "%02x".format(it) }

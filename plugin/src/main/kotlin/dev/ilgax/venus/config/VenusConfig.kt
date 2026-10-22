@@ -5,7 +5,9 @@ import dev.ilgax.venus.backend.BackendConfig
 import dev.ilgax.venus.backend.BackendFileConfig
 import dev.ilgax.venus.backend.BackendFileRoot
 import dev.ilgax.venus.backend.BackendFileRootMode
+import org.bukkit.configuration.file.YamlConfiguration
 import org.bukkit.plugin.java.JavaPlugin
+import java.io.File
 
 object VenusConfig {
     private const val DEFAULT_MAX_USERS = BackendConfig.DEFAULT_MAX_USERS
@@ -15,11 +17,14 @@ object VenusConfig {
         private set
     var authTimeoutSeconds: Int = DEFAULT_AUTH_TIMEOUT
         private set
+
+    @Volatile
     var files: BackendFileConfig = BackendFileConfig()
         private set
     var addons: BackendAddonConfig = BackendAddonConfig()
         private set
 
+    @Synchronized
     fun load(plugin: JavaPlugin) {
         plugin.saveDefaultConfig()
         plugin.reloadConfig()
@@ -92,7 +97,36 @@ object VenusConfig {
                 section
                     ?.getInt("idle_timeout_seconds", BackendFileConfig.DEFAULT_IDLE_TIMEOUT_SECONDS)
                     ?.coerceIn(5, 600) ?: BackendFileConfig.DEFAULT_IDLE_TIMEOUT_SECONDS,
+            clientSetup = section?.getBoolean("client_setup", true) ?: true,
         )
+    }
+
+    /**
+     * Re-reads config.yml, replaces its `files.roots` with [update] applied to the roots on disk, saves it and
+     * makes the file settings live. Re-reading first keeps hand edits made since the last load.
+     */
+    @Synchronized
+    fun saveRoots(
+        plugin: JavaPlugin,
+        update: (List<BackendFileRoot>) -> List<BackendFileRoot>,
+    ): List<BackendFileRoot> {
+        // Loaded directly rather than with reloadConfig(): that swallows YAML errors and returns an empty
+        // config, and saving it would wipe the file. Here a broken file fails the save instead.
+        val file = File(plugin.dataFolder, "config.yml")
+        if (!file.exists()) plugin.saveDefaultConfig()
+        val config = YamlConfiguration().apply { load(file) }
+        val onDisk = loadFiles(config, plugin)
+        val roots = update(onDisk.roots)
+        config.set("files.roots", null)
+        val section = config.createSection("files.roots")
+        roots.forEach { root ->
+            section.set("${root.id}.label", root.label)
+            section.set("${root.id}.path", root.path)
+            section.set("${root.id}.mode", root.mode.name.lowercase())
+        }
+        config.save(file)
+        files = onDisk.copy(roots = roots)
+        return roots
     }
 
     private fun boundedOrDefault(

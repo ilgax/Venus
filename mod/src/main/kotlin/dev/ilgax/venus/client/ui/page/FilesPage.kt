@@ -29,7 +29,7 @@ import java.nio.file.Path
 
 class FilesPage(
     private val requestRoots: () -> String,
-    private val requestList: (String, String, Int) -> String,
+    private val requestList: (root: String, path: String, offset: Int, after: String?) -> String,
     private val action: (String, String, String, String?, Boolean) -> String,
     private val upload: (String, String, String, Boolean) -> String,
     private val download: (String, String, String, Boolean) -> String,
@@ -38,6 +38,7 @@ class FilesPage(
     private val cancelTransfer: (String) -> Unit,
     private val confirm: (String, String, () -> Unit, ModalKind) -> Unit,
     private val toast: (ToastKind, String, String) -> Unit,
+    saveRoot: (String, String?, String, String, Boolean) -> String = { _, _, _, _, _ -> error("Root setup is unavailable") },
 ) : VenusPageContract {
     private var bounds = Bounds(0, 0, 0, 0)
     private val pathField = VenusTextField(UiRuntime.font(), width = 200, placeholder = "Server directory")
@@ -62,14 +63,21 @@ class FilesPage(
     private var selectedKind: String? = null
     private var selectedEditable = false
     private var nextOffset: Int? = null
+    private var nextAfter: String? = null
+
+    // Where each page seen so far in this folder started, so Previous can go back. The last one is the current page.
+    private val pageStarts = mutableListOf(PageStart(0, null))
     private var requestedRoots = false
     private var lastListRequest: String? = null
     private var lastActionRequest: String? = null
+    private var pendingReplace: PendingReplace? = null
     private var handledActionRequest: String? = null
     private val refreshedUploads = mutableSetOf<String>()
     private var loadedEditorHash: String? = null
     private var buttonBounds: Map<String, Bounds> = emptyMap()
     private val hovers = HoverSet()
+    private var setupOpen = false
+    private val setup = FileRootsSetup(saveRoot, { requestRoots() }, confirm, toast) { setupOpen = false }
 
     internal fun currentUiState(): FilesUiState =
         FilesUiState(
@@ -79,6 +87,7 @@ class FilesPage(
             selectedKind = selectedKind,
             selectedEditable = selectedEditable,
             nextOffset = nextOffset,
+            page = pageStarts.size,
             requestedRoots = requestedRoots,
             lastListRequest = lastListRequest,
             lastActionRequest = lastActionRequest,
@@ -91,12 +100,12 @@ class FilesPage(
         localField.editBox.setMaxLength(4096)
     }
 
-    fun widgets(): List<AbstractWidget> = listOf(pathField.editBox, destinationField.editBox, localField.editBox, editor)
+    fun widgets(): List<AbstractWidget> = listOf(pathField.editBox, destinationField.editBox, localField.editBox) + setup.widgets() + editor
 
     override fun layout(contentBounds: Bounds) {
         bounds = contentBounds.inset(VenusDimensions.CONTENT_PADDING)
         val topY = bounds.y + 24
-        pathField.layout(Bounds(bounds.x + 96, topY, bounds.width - 96 - 120, VenusDimensions.INPUT_HEIGHT))
+        pathField.layout(Bounds(bounds.x + 96, topY, bounds.width - 96 - 178, VenusDimensions.INPUT_HEIGHT))
         val listTop = topY + VenusDimensions.INPUT_HEIGHT + VenusSpacing.SM
         val listHeight = (bounds.height - 132).coerceAtLeast(60)
         list = VenusList(Bounds(bounds.x, listTop, bounds.width, listHeight))
@@ -116,6 +125,7 @@ class FilesPage(
         editor.setWidth(bounds.width)
         // Leave room under the editor for its character counter above the buttons.
         editor.setHeight((bounds.height - 68).coerceAtLeast(80))
+        setup.layout(bounds)
     }
 
     override fun onEnter() {
@@ -128,6 +138,7 @@ class FilesPage(
 
     override fun onLeave() {
         setFieldsVisible(false)
+        setup.setVisible(false)
         editor.visible = false
     }
 
@@ -144,6 +155,7 @@ class FilesPage(
             requestRoots()
             requestedRoots = true
         }
+        setup.setVisible(false)
         resolveActionResult()
         refreshAfterUploads()
         val editState = SessionState.fileEditor
@@ -164,14 +176,25 @@ class FilesPage(
                 }.render(g, font)
             return
         }
-        val roots = SessionState.latestFileRoots?.roots.orEmpty()
+        val rootsPacket = SessionState.latestFileRoots
+        // Setup lists every root, including ones whose folder is missing; browsing only uses the working ones.
+        val allRoots = rootsPacket?.roots.orEmpty()
+        val roots = allRoots.filter { it.available }
+        val canManage = rootsPacket?.canManage == true
+        if (canManage && (setupOpen || roots.isEmpty())) {
+            setFieldsVisible(false)
+            buttonBounds = emptyMap()
+            setup.render(g, font, mouseX, mouseY, allRoots)
+            return
+        }
+        setupOpen = false
         if (roots.isEmpty()) {
             setFieldsVisible(false)
             VenusEmptyState(bounds)
                 .apply {
                     icon = "folder"
-                    message = "File access is disabled"
-                    subtext = "Configure at least one server file root"
+                    message = if (rootsPacket == null) "Loading file roots" else "File access is disabled"
+                    subtext = if (rootsPacket == null) null else "Add a root under files.roots in the server's config.yml"
                 }.render(g, font)
             return
         }
@@ -195,8 +218,10 @@ class FilesPage(
         val root = roots.first { it.id == selectedRootId }
         val rootBounds = Bounds(bounds.x, bounds.y + 24, 90, VenusDimensions.INPUT_HEIGHT)
         drawButton(g, font, rootBounds, root.label, mouseX, mouseY, icon = "folder")
+        val rootsBounds = Bounds(bounds.right - 170, bounds.y + 24, 54, VenusDimensions.INPUT_HEIGHT)
         val refreshBounds = Bounds(bounds.right - 112, bounds.y + 24, 54, VenusDimensions.INPUT_HEIGHT)
         val upBounds = Bounds(bounds.right - 54, bounds.y + 24, 54, VenusDimensions.INPUT_HEIGHT)
+        drawButton(g, font, rootsBounds, "Roots", mouseX, mouseY, enabled = canManage, ghost = true)
         drawButton(g, font, refreshBounds, "Refresh", mouseX, mouseY, ghost = true)
         drawButton(g, font, upBounds, "Up", mouseX, mouseY, ghost = true)
 
@@ -235,12 +260,23 @@ class FilesPage(
         }
 
         val y = bounds.bottom - 28
-        val labels = listOf("Open", "Upload", "Download", "New File", "New Folder", "Move", "Delete", "Next")
+        // The last slot holds the two page buttons side by side.
+        val labels = listOf("Open", "Upload", "Download", "New File", "New Folder", "Move", "Delete", "Page")
         val gap = 3
         val width = ((bounds.width - gap * (labels.size - 1)) / labels.size).coerceAtLeast(42)
         val buttons = linkedMapOf<String, Bounds>()
         labels.forEachIndexed { index, label ->
             val b = Bounds(bounds.x + index * (width + gap), y, width, 22)
+            if (label == "Page") {
+                val half = (width - gap) / 2
+                val previous = Bounds(b.x, y, half, 22)
+                val next = Bounds(b.right - half, y, half, 22)
+                buttons["Previous"] = previous
+                buttons["Next"] = next
+                drawButton(g, font, previous, "<", mouseX, mouseY, pageStarts.size > 1)
+                drawButton(g, font, next, ">", mouseX, mouseY, nextOffset != null)
+                return@forEachIndexed
+            }
             buttons[label] = b
             drawButton(
                 g,
@@ -249,13 +285,13 @@ class FilesPage(
                 label,
                 mouseX,
                 mouseY,
-                label != "Next" || nextOffset != null,
+                true,
                 label == "Delete",
                 primary =
                     label == "Open",
             )
         }
-        buttonBounds = buttons + mapOf("Root" to rootBounds, "Refresh" to refreshBounds, "Up" to upBounds)
+        buttonBounds = buttons + mapOf("Root" to rootBounds, "Roots" to rootsBounds, "Refresh" to refreshBounds, "Up" to upBounds)
         renderTransfer(g, font)
     }
 
@@ -300,6 +336,7 @@ class FilesPage(
         if (button != InputConstants.MOUSE_BUTTON_LEFT) return false
         val x = mouseX.toInt()
         val y = mouseY.toInt()
+        if (setupVisible()) return setup.mouseClicked(x, y, SessionState.latestFileRoots?.roots.orEmpty())
         buttonBounds.entries.firstOrNull { it.value.contains(x, y) }?.let {
             handleButton(it.key)
             return true
@@ -311,7 +348,8 @@ class FilesPage(
             selectedPath = entry.path
             selectedKind = entry.kind
             selectedEditable = entry.editable
-            destinationField.setValue(entry.path)
+            // The selected item's folder, so Upload goes next to it rather than over it; type a name to rename on Move.
+            destinationField.setValue(entry.path.substringBeforeLast('/', "").let { if (it.isEmpty()) "" else "$it/" })
             return true
         }
         return false
@@ -323,6 +361,17 @@ class FilesPage(
         scrollX: Double,
         scrollY: Double,
     ): Boolean {
+        if (setupVisible()) {
+            return setup.mouseScrolled(
+                mouseX.toInt(),
+                mouseY.toInt(),
+                scrollY,
+                SessionState.latestFileRoots
+                    ?.roots
+                    .orEmpty()
+                    .size,
+            )
+        }
         val entries = currentEntries()
         val list = list ?: return false
         if (!list.bounds.contains(mouseX.toInt(), mouseY.toInt())) return false
@@ -348,6 +397,12 @@ class FilesPage(
         val root = selectedRootId ?: return
         when (name) {
             "Root" -> cycleRoot()
+            "Roots" ->
+                if (SessionState.latestFileRoots?.canManage == true) {
+                    setupOpen = true
+                } else {
+                    toast(ToastKind.WARN, "Root setup is off", "This server only allows file roots set in its config.yml.")
+                }
             "Refresh" -> navigate(pathField.value)
             "Up" -> navigate(currentPath.substringBeforeLast('/', ""))
             "Open" -> {
@@ -360,10 +415,16 @@ class FilesPage(
                     toast(ToastKind.WARN, "Cannot edit file", "Only UTF-8 files up to 1 MiB can be opened in the editor.")
                 }
             }
-            "Upload" ->
-                confirm("Upload file", "Upload and replace the server destination if it exists?", {
-                    runRequest { upload(localField.value, root, destinationField.value, true) }
-                }, ModalKind.WARN)
+            "Upload" -> {
+                val local = localField.value.trim()
+                val name = runCatching { Path.of(local).fileName?.toString() }.getOrNull()
+                if (local.isEmpty() || name.isNullOrBlank()) {
+                    toast(ToastKind.WARN, "Choose a local file", "Type the path of the file to upload in the local field.")
+                    return
+                }
+                val destination = destinationFor(name)
+                sendReplaceable(destination) { overwrite -> upload(local, root, destination, overwrite) }
+            }
             "Download" -> {
                 val path = selectedPath ?: return
                 val overwrite = localTargetExists(localField.value)
@@ -379,9 +440,12 @@ class FilesPage(
             "New Folder" -> runAction("create_directory", destinationField.value)
             "Move" -> {
                 val source = selectedPath ?: return
-                confirm("Move file", "Move and replace the destination if it exists?", {
-                    runRequest { action(root, "move", source, destinationField.value, true) }
-                }, ModalKind.WARN)
+                val destination = destinationFor(source.substringAfterLast('/'))
+                if (destination == source) {
+                    toast(ToastKind.WARN, "Pick a destination", "Type a new name or folder to move it to.")
+                    return
+                }
+                sendReplaceable(destination) { overwrite -> action(root, "move", source, destination, overwrite) }
             }
             "Delete" -> {
                 val path = selectedPath ?: return
@@ -391,8 +455,13 @@ class FilesPage(
             }
             "Next" ->
                 nextOffset?.let {
-                    lastListRequest = requestList(root, currentPath, it)
-                    lastActionRequest = lastListRequest
+                    pageStarts += PageStart(it, nextAfter)
+                    requestPage(root)
+                }
+            "Previous" ->
+                if (pageStarts.size > 1) {
+                    pageStarts.removeLast()
+                    requestPage(root)
                 }
             "CancelTransfer" ->
                 SessionState.activeFileTransfers.lastOrNull { it.status == "running" }?.let {
@@ -401,6 +470,37 @@ class FilesPage(
                     )
                 }
         }
+    }
+
+    /**
+     * The server path the destination field points at for an item called [name]: the field itself, or [name]
+     * inside it when it names a folder (ends with `/`, is empty for the current folder, or is a listed folder).
+     */
+    private fun destinationFor(name: String): String {
+        val typed = destinationField.value.trim().replace('\\', '/')
+        val folder =
+            when {
+                typed.isEmpty() -> currentPath
+                typed.endsWith('/') -> typed.trimEnd('/')
+                currentEntries().any { it.path == typed && it.kind == "directory" } -> typed
+                else -> return typed
+            }
+        return if (folder.isEmpty()) name else "$folder/$name"
+    }
+
+    /**
+     * Sends a request without replacing anything. If the server says [path] already exists, a confirm naming it
+     * offers to send it again with replace on, so nothing is replaced without asking.
+     */
+    private fun sendReplaceable(
+        path: String,
+        send: (overwrite: Boolean) -> String,
+    ) {
+        runCatching { send(false) }
+            .onSuccess {
+                lastActionRequest = it
+                pendingReplace = PendingReplace(it, path) { send(true) }
+            }.onFailure { toast(ToastKind.DANGER, "File request failed", it.message ?: "Invalid path") }
     }
 
     private fun saveCurrentEditor(force: Boolean) {
@@ -430,21 +530,40 @@ class FilesPage(
     }
 
     private fun cycleRoot() {
-        val roots = SessionState.latestFileRoots?.roots.orEmpty()
+        val roots =
+            SessionState.latestFileRoots
+                ?.roots
+                .orEmpty()
+                .filter { it.available }
         if (roots.isEmpty()) return
         val index = roots.indexOfFirst { it.id == selectedRootId }.coerceAtLeast(0)
         selectedRootId = roots[(index + 1) % roots.size].id
         navigate("")
     }
 
-    private fun navigate(path: String) {
+    /** Lists [path] from its first page, or reloads the current page when [keepPage] (after a change in this folder). */
+    private fun navigate(
+        path: String,
+        keepPage: Boolean = false,
+    ) {
         val root = selectedRootId ?: return
         currentPath = path.replace('\\', '/').trim('/')
         pathField.setValue(currentPath)
+        if (!keepPage) {
+            pageStarts.clear()
+            pageStarts += PageStart(0, null)
+        }
+        requestPage(root)
+    }
+
+    private fun requestPage(root: String) {
+        val start = pageStarts.last()
         selectedPath = null
         selectedKind = null
         selectedEditable = false
-        lastListRequest = requestList(root, currentPath, 0)
+        nextOffset = null
+        nextAfter = null
+        lastListRequest = requestList(root, currentPath, start.offset, start.after)
         lastActionRequest = lastListRequest
     }
 
@@ -452,6 +571,7 @@ class FilesPage(
         val packet = SessionState.latestFileList ?: return emptyList()
         if (!isCurrentFileList(packet, selectedRootId, currentPath, lastListRequest)) return emptyList()
         nextOffset = packet.nextOffset
+        nextAfter = packet.nextAfter
         return packet.entries
     }
 
@@ -459,12 +579,20 @@ class FilesPage(
         val result = SessionState.latestFileActionResult ?: return
         if (result.requestId != lastActionRequest || result.requestId == handledActionRequest) return
         handledActionRequest = result.requestId
+        val replace = pendingReplace?.takeIf { it.requestId == result.requestId }
+        pendingReplace = null
+        if (!result.success && result.code == "already_exists" && replace != null) {
+            confirm("Replace file", "${replace.path} already exists on the server. Replace it?", {
+                runRequest(replace.retry)
+            }, ModalKind.WARN)
+            return
+        }
         toast(
             if (result.success) ToastKind.SUCCESS else ToastKind.DANGER,
             if (result.success) "File action complete" else "File action failed",
             result.message,
         )
-        if (result.success) navigate(currentPath)
+        if (result.success) navigate(currentPath, keepPage = true)
     }
 
     // An upload (including an editor save) changes the listing, e.g. the file size, so
@@ -475,7 +603,13 @@ class FilesPage(
                 .filter { it.direction == "upload" && it.status == "completed" && it.transferId !in refreshedUploads }
         if (finished.isEmpty()) return
         finished.forEach { refreshedUploads += it.transferId }
-        if (SessionState.fileEditor == null) navigate(currentPath)
+        if (SessionState.fileEditor == null) navigate(currentPath, keepPage = true)
+    }
+
+    private fun setupVisible(): Boolean {
+        val packet = SessionState.latestFileRoots ?: return false
+        val wanted = setupOpen || packet.roots.none { it.available }
+        return SessionState.sessionActive && SessionState.fileEditor == null && packet.canManage && wanted
     }
 
     private fun setFieldsVisible(visible: Boolean) {
@@ -611,10 +745,24 @@ internal data class FilesUiState(
     val selectedKind: String?,
     val selectedEditable: Boolean,
     val nextOffset: Int?,
+    val page: Int,
     val requestedRoots: Boolean,
     val lastListRequest: String?,
     val lastActionRequest: String?,
     val loadedEditorHash: String?,
+)
+
+/** A request that is resent with replace on if the server says [path] already exists. */
+private class PendingReplace(
+    val requestId: String,
+    val path: String,
+    val retry: () -> String,
+)
+
+/** Where a page of a folder listing starts: [after] from newer servers, else the [offset] older ones use. */
+private data class PageStart(
+    val offset: Int,
+    val after: String?,
 )
 
 internal fun isCurrentFileList(

@@ -18,6 +18,7 @@ class FabricVenusConfig(
     val backendConfig: BackendConfig
         get() = current
 
+    @Synchronized
     fun load(): BackendConfig {
         val configFile = File(dataFolder, CONFIG_FILE_NAME)
         if (!configFile.exists()) {
@@ -56,12 +57,13 @@ class FabricVenusConfig(
         var reserved = BackendFileConfig.DEFAULT_RESERVED_FREE_BYTES
         var concurrent = BackendFileConfig.DEFAULT_MAX_CONCURRENT_TRANSFERS
         var timeout = BackendFileConfig.DEFAULT_IDLE_TIMEOUT_SECONDS
+        var clientSetup = true
         val rootValues = linkedMapOf<String, MutableMap<String, String>>()
         var inFiles = false
         var inRoots = false
         var currentRoot: String? = null
         lines.forEach { raw ->
-            val line = raw.substringBefore('#').trimEnd()
+            val line = stripComment(raw).trimEnd()
             if (line.isBlank()) return@forEach
             val indent = line.indexOfFirst { !it.isWhitespace() }.coerceAtLeast(0)
             val trimmed = line.trim()
@@ -83,6 +85,7 @@ class FabricVenusConfig(
                         "reserved_free_bytes" -> reserved = value.toLongOrNull()?.coerceAtLeast(0) ?: reserved
                         "max_concurrent_transfers" -> concurrent = value.toIntOrNull()?.coerceIn(1, 8) ?: concurrent
                         "idle_timeout_seconds" -> timeout = value.toIntOrNull()?.coerceIn(5, 600) ?: timeout
+                        "client_setup" -> clientSetup = value.lowercase().toBooleanStrictOrNull() ?: clientSetup
                     }
                 }
                 inFiles && inRoots && indent == 4 && trimmed.endsWith(':') -> {
@@ -91,7 +94,7 @@ class FabricVenusConfig(
                     rootValues.getOrPut(rootId) { linkedMapOf() }
                 }
                 inFiles && inRoots && indent >= 6 && currentRoot != null -> {
-                    rootValues[currentRoot]!![trimmed.substringBefore(':')] = trimmed.substringAfter(':').trim()
+                    rootValues[currentRoot]!![trimmed.substringBefore(':')] = unquote(trimmed.substringAfter(':').trim())
                 }
             }
         }
@@ -113,7 +116,7 @@ class FabricVenusConfig(
                     null
                 }
             }
-        return BackendFileConfig(roots, reserved, concurrent, timeout)
+        return BackendFileConfig(roots, reserved, concurrent, timeout, clientSetup)
     }
 
     /** The `addons:` block: `install: true|false`. */
@@ -134,10 +137,33 @@ class FabricVenusConfig(
         return BackendAddonConfig(install)
     }
 
+    /**
+     * Re-reads config.yml, replaces its `files.roots` block with [update] applied to the roots on disk, keeping
+     * the rest of the file, and makes the file settings live. Re-reading first keeps hand edits since the last load.
+     */
+    @Synchronized
+    fun saveRoots(update: (List<BackendFileRoot>) -> List<BackendFileRoot>): List<BackendFileRoot> {
+        val configFile = File(dataFolder, CONFIG_FILE_NAME)
+        val lines = if (configFile.exists()) configFile.readLines() else defaultConfigContents().lines()
+        val onDisk = parseFileConfig(lines)
+        val roots = update(onDisk.roots)
+        dataFolder.mkdirs()
+        configFile.writeText(replaceRoots(lines, roots).joinToString("\n", postfix = "\n"))
+        current = current.copy(files = onDisk.copy(roots = roots))
+        return roots
+    }
+
+    private fun unquote(value: String): String =
+        when {
+            value.length >= 2 && value.startsWith('\'') && value.endsWith('\'') -> value.substring(1, value.length - 1).replace("''", "'")
+            value.length >= 2 && value.startsWith('"') && value.endsWith('"') -> value.substring(1, value.length - 1)
+            else -> value
+        }
+
     private fun parse(lines: List<String>): Map<String, String> =
         lines
             .asSequence()
-            .map { it.substringBefore('#').trim() }
+            .map { stripComment(it).trim() }
             .filter { it.isNotEmpty() && ':' in it }
             .associate { line ->
                 val key = line.substringBefore(':').trim()
@@ -165,7 +191,8 @@ class FabricVenusConfig(
           reserved_free_bytes: ${BackendFileConfig.DEFAULT_RESERVED_FREE_BYTES}
           max_concurrent_transfers: ${BackendFileConfig.DEFAULT_MAX_CONCURRENT_TRANSFERS}
           idle_timeout_seconds: ${BackendFileConfig.DEFAULT_IDLE_TIMEOUT_SECONDS}
-          roots:
+          client_setup: true
+          roots: {}
         # The Mods page: approved clients can search Modrinth and install, update or remove mods.
         # Changes take effect after a restart. Set install to false to allow browsing only.
         addons:
@@ -174,5 +201,69 @@ class FabricVenusConfig(
 
     companion object {
         private const val CONFIG_FILE_NAME = "config.yml"
+
+        /** [lines] with the `files.roots` block swapped for [roots]; a missing block is added. */
+        internal fun replaceRoots(
+            lines: List<String>,
+            roots: List<BackendFileRoot>,
+        ): List<String> {
+            fun indentOf(line: String) = line.indexOfFirst { !it.isWhitespace() }.let { if (it < 0) Int.MAX_VALUE else it }
+
+            fun content(line: String) = stripComment(line).trim()
+            val block =
+                if (roots.isEmpty()) {
+                    listOf("  roots: {}")
+                } else {
+                    listOf("  roots:") +
+                        roots.flatMap { root ->
+                            listOf(
+                                "    ${root.id}:",
+                                "      label: ${quote(root.label)}",
+                                "      path: ${quote(root.path)}",
+                                "      mode: ${root.mode.name.lowercase()}",
+                            )
+                        }
+                }
+            val filesIndex = lines.indexOfFirst { indentOf(it) == 0 && content(it) == "files:" }
+            if (filesIndex < 0) return lines + "files:" + block
+            var filesEnd = filesIndex + 1
+            while (filesEnd < lines.size && (content(lines[filesEnd]).isEmpty() || indentOf(lines[filesEnd]) > 0)) filesEnd++
+
+            // Keep trailing blank lines and comments with the next section.
+            fun blankOrTopComment(line: String) = content(line).isEmpty() && indentOf(line) !in 1 until Int.MAX_VALUE
+            while (filesEnd > filesIndex + 1 && blankOrTopComment(lines[filesEnd - 1])) filesEnd--
+            val rootsIndex =
+                (filesIndex + 1 until filesEnd).firstOrNull {
+                    indentOf(lines[it]) == 2 && content(lines[it]).substringBefore(':') == "roots"
+                }
+            if (rootsIndex == null) return lines.subList(0, filesEnd) + block + lines.subList(filesEnd, lines.size)
+            var rootsEnd = rootsIndex + 1
+            while (rootsEnd < filesEnd && indentOf(lines[rootsEnd]) >= 4) rootsEnd++
+            while (rootsEnd > rootsIndex + 1 && indentOf(lines[rootsEnd - 1]) == Int.MAX_VALUE) rootsEnd--
+            return lines.subList(0, rootsIndex) + block + lines.subList(rootsEnd, lines.size)
+        }
+
+        private fun quote(value: String): String = "'" + value.replace("'", "''") + "'"
+
+        /**
+         * [line] without its YAML comment: a `#` at the start or after whitespace, outside quotes. A `#` inside a
+         * value such as `path: 'a#b'` or `label: Room#2` is kept.
+         */
+        internal fun stripComment(line: String): String {
+            var quote: Char? = null
+            var index = 0
+            while (index < line.length) {
+                val char = line[index]
+                when {
+                    quote == '\'' && char == '\'' && line.getOrNull(index + 1) == '\'' -> index++
+                    quote == '"' && char == '\\' -> index++
+                    quote != null && char == quote -> quote = null
+                    quote == null && (char == '\'' || char == '"') && (index == 0 || line[index - 1].isWhitespace()) -> quote = char
+                    quote == null && char == '#' && (index == 0 || line[index - 1].isWhitespace()) -> return line.substring(0, index)
+                }
+                index++
+            }
+            return line
+        }
     }
 }

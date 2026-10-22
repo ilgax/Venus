@@ -15,20 +15,14 @@ import java.util.concurrent.ConcurrentHashMap
 class BackendPlayersHandler(
     private val platform: BackendPlatform,
     private val json: Json,
+    private val errors: BackendRequestErrors = BackendRequestErrors(platform, json),
 ) {
     private val listSnapshots = ConcurrentHashMap<UUID, PlayerListCursorState>()
 
     fun handleListGet(
         player: BackendPlayer,
-        data: String,
+        packet: PlayerListGetPacket,
     ) {
-        val packet =
-            try {
-                json.decodeFromString<PlayerListGetPacket>(data)
-            } catch (e: Exception) {
-                platform.logger.warning("${player.name} sent malformed player_list_get packet: ${e.message}")
-                return
-            }
         val state =
             if (packet.cursor == null) {
                 createCursorState(packet.requestId, platform.players().list(player)).also { listSnapshots[player.uuid] = it }
@@ -39,12 +33,14 @@ class BackendPlayersHandler(
             }
         if (state == null) {
             platform.logger.warning("${player.name} sent stale player list cursor")
+            errors.send(player, packet.type, packet.requestId, "stale_cursor", "The player list changed while loading. Reload it.")
             return
         }
         val page = synchronized(state) { buildPage(packet, state) }
         if (page == null) {
             listSnapshots.remove(player.uuid, state)
             platform.logger.warning("Player list entry for ${player.name} exceeded the packet limit")
+            errors.send(player, packet.type, packet.requestId, "too_large", "A player entry is too large to send.")
             return
         }
         if (page.nextCursor == null) listSnapshots.remove(player.uuid, state)
@@ -53,36 +49,25 @@ class BackendPlayersHandler(
 
     fun handleDetailGet(
         player: BackendPlayer,
-        data: String,
+        packet: PlayerDetailGetPacket,
     ) {
-        val packet =
-            try {
-                json.decodeFromString<PlayerDetailGetPacket>(data)
-            } catch (e: Exception) {
-                platform.logger.warning("${player.name} sent malformed player_detail_get packet: ${e.message}")
-                return
-            }
         val uuid =
             try {
                 UUID.fromString(packet.uuid)
             } catch (_: IllegalArgumentException) {
                 platform.logger.warning("${player.name} requested invalid player uuid: ${packet.uuid}")
+                errors.send(player, packet.type, null, "invalid_request", "Invalid player uuid.")
                 return
             }
-        sendDetailSnapshot(player, uuid)
+        if (!sendDetailSnapshot(player, uuid)) {
+            errors.send(player, packet.type, null, "not_found", "That player could not be found.")
+        }
     }
 
     fun handleAction(
         player: BackendPlayer,
-        data: String,
+        packet: PlayerActionPacket,
     ) {
-        val packet =
-            try {
-                json.decodeFromString<PlayerActionPacket>(data)
-            } catch (e: Exception) {
-                platform.logger.warning("${player.name} sent malformed player_action packet: ${e.message}")
-                return
-            }
         try {
             UUID.fromString(packet.uuid)
         } catch (_: IllegalArgumentException) {
@@ -181,10 +166,10 @@ class BackendPlayersHandler(
     private fun sendDetailSnapshot(
         player: BackendPlayer,
         uuid: UUID,
-    ) {
-        platform.players().detail(player, uuid)?.let {
-            platform.sendData(player, json.encodeToString(it))
-        }
+    ): Boolean {
+        val detail = platform.players().detail(player, uuid) ?: return false
+        platform.sendData(player, json.encodeToString(detail))
+        return true
     }
 
     private fun sendActionResult(

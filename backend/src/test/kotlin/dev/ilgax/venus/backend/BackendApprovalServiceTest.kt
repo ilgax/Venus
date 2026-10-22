@@ -165,6 +165,24 @@ class BackendApprovalServiceTest {
     }
 
     @Test
+    fun `deactivateSessionsForKey tells online clients their access was revoked`() {
+        val keyPair = KeyPairGenerator.getInstance("Ed25519").generateKeyPair()
+        val publicKeyBase64 = Base64.getEncoder().encodeToString(keyPair.public.encoded)
+        val online = BackendPlayer(UUID.randomUUID(), "Online")
+        val offline = UUID.randomUUID()
+        every {
+            sessionManager.revokeByPublicKey(keyPair.public)
+        } returns RevokedSessions(active = setOf(online.uuid, offline), pendingChallenges = emptySet(), pendingApprovals = emptySet())
+        every { platform.player(online.uuid) } returns online
+        every { platform.player(offline) } returns null
+
+        approvals.deactivateSessionsForKey(publicKeyBase64)
+
+        verify(exactly = 1) { authHandler.notifyRevoked(online) }
+        verify(exactly = 1) { authHandler.notifyRevoked(any()) }
+    }
+
+    @Test
     fun `listAuthorized reports empty key list`() {
         every { AuthorizedKeys.list() } returns emptyList()
 

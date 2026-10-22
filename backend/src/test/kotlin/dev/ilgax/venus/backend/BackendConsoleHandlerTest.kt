@@ -1,6 +1,7 @@
 package dev.ilgax.venus.backend
 
 import dev.ilgax.venus.protocol.CmdResponsePacket
+import dev.ilgax.venus.protocol.ConsoleCmdPacket
 import dev.ilgax.venus.protocol.MAX_PACKET_SIZE
 import io.mockk.every
 import io.mockk.just
@@ -17,16 +18,16 @@ class BackendConsoleHandlerTest {
     private val json = Json { ignoreUnknownKeys = true }
 
     @Test
-    fun `blank console command is ignored`() {
+    fun `blank console command is answered with a request error`() {
         val (platform, logger) = platformFixture()
         val handler = BackendConsoleHandler(platform, json)
         val player = BackendPlayer(UUID.randomUUID(), "TestPlayer")
 
-        handler.handle(player, """{"type":"console_cmd","command":"   "}""")
+        handler.handle(player, ConsoleCmdPacket("console_cmd", "   "))
 
         verify { logger.warning(match { it.contains("blank console command") }) }
         verify(exactly = 0) { platform.executeCommand(any(), any(), any()) }
-        verify(exactly = 0) { platform.sendData(any(), any()) }
+        verify(exactly = 1) { platform.sendData(player, match { it.contains("request_error") && it.contains("console_cmd") }) }
     }
 
     @Test
@@ -42,7 +43,7 @@ class BackendConsoleHandlerTest {
             true
         }
 
-        handler.handle(player, """{"type":"console_cmd","command":"say hi"}""")
+        handler.handle(player, ConsoleCmdPacket("console_cmd", "say hi"))
 
         verify { platform.executeCommand(player, "say hi", any()) }
         verify { platform.sendData(player, match<String> { it.contains("Line 1") && it.contains("Line 2") }) }
@@ -61,7 +62,7 @@ class BackendConsoleHandlerTest {
             true
         }
 
-        handler.handle(player, """{"type":"console_cmd","command":"large"}""")
+        handler.handle(player, ConsoleCmdPacket("console_cmd", "large"))
 
         val response = json.decodeFromString(CmdResponsePacket.serializer(), sent.captured)
         assertTrue(response.lines.isNotEmpty())
@@ -76,21 +77,9 @@ class BackendConsoleHandlerTest {
 
         every { platform.executeCommand(any(), any(), any()) } returns false
 
-        handler.handle(player, """{"type":"console_cmd","command":"bogus"}""")
+        handler.handle(player, ConsoleCmdPacket("console_cmd", "bogus"))
 
         verify { platform.sendData(player, match<String> { it.contains("Unknown command") }) }
-    }
-
-    @Test
-    fun `malformed JSON is logged and ignored`() {
-        val (platform, logger) = platformFixture()
-        val handler = BackendConsoleHandler(platform, json)
-        val player = BackendPlayer(UUID.randomUUID(), "TestPlayer")
-
-        handler.handle(player, """{"type":"console_cmd""")
-
-        verify { logger.warning(match { it.contains("malformed") }) }
-        verify(exactly = 0) { platform.executeCommand(any(), any(), any()) }
     }
 
     @Test
@@ -107,7 +96,7 @@ class BackendConsoleHandlerTest {
 
         every { platform.executeCommand(any(), any(), any()) } returns true
 
-        handler.handle(player, """{"type":"console_cmd","command":"say hi"}""")
+        handler.handle(player, ConsoleCmdPacket("console_cmd", "say hi"))
 
         assertTrue(suppressCalled)
         assertTrue(suppressMarker!!.contains("say"))
@@ -123,7 +112,7 @@ class BackendConsoleHandlerTest {
 
         every { platform.executeCommand(any(), any(), any()) } returns true
 
-        handler.handle(player, """{"type":"console_cmd","command":"say\\nfake log line"}""")
+        handler.handle(player, ConsoleCmdPacket("console_cmd", "say\nfake log line"))
 
         verify { logger.info(match<String> { !it.contains("\n") }) }
     }

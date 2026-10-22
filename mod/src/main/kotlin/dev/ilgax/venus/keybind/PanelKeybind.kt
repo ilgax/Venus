@@ -96,6 +96,7 @@ object PanelKeybind {
                 },
                 subscribeStats = channelClient::sendStatSubscribe,
                 requestFileRoots = channelClient::requestFileRoots,
+                saveFileRoot = channelClient::saveFileRoot,
                 requestFileList = channelClient::requestFileList,
                 sendFileAction = channelClient::sendFileAction,
                 uploadFile = { local, root, destination, overwrite ->

@@ -292,6 +292,14 @@ class PacketsTest {
     }
 
     @Test
+    fun `console line size matches the encoded packet`() {
+        listOf("plain", "tab\t \"quoted\" back\\slash", "\u0001\u000C", "çğüşı", "日本語", "emoji 😀🎉").forEach { line ->
+            val encoded = json.encodeToString(ConsoleLogPacket.serializer(), ConsoleLogPacket("console_log", listOf(line)))
+            assertEquals(encoded.toByteArray(Charsets.UTF_8).size, CONSOLE_LOG_EMPTY_BYTES + consoleLogLineBytes(line), line)
+        }
+    }
+
+    @Test
     fun `CmdResponsePacket rejects oversized command`() {
         assertFailsWith<IllegalArgumentException> {
             CmdResponsePacket(

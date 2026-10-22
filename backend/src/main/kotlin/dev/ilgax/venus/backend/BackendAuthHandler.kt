@@ -13,6 +13,7 @@ import dev.ilgax.venus.protocol.ErrorPacket
 import dev.ilgax.venus.protocol.LogSanitizer
 import dev.ilgax.venus.protocol.ReadyPacket
 import dev.ilgax.venus.protocol.ServerKeyPacket
+import dev.ilgax.venus.protocol.VenusProtocol
 import kotlinx.serialization.json.Json
 import java.security.PublicKey
 import java.util.Base64
@@ -35,7 +36,13 @@ class BackendAuthHandler(
         val data =
             json.encodeToString(
                 ServerKeyPacket.serializer(),
-                ServerKeyPacket(type = "server_key", publicKey = keyManager.publicKeyBase64),
+                ServerKeyPacket(
+                    type = "server_key",
+                    publicKey = keyManager.publicKeyBase64,
+                    protocolVersion = VenusProtocol.VERSION,
+                    minClientVersion = VenusProtocol.MIN_SUPPORTED_VERSION,
+                    capabilities = VenusProtocol.CAPABILITIES,
+                ),
             )
         platform.sendKey(player, data)
     }
@@ -55,6 +62,16 @@ class BackendAuthHandler(
             platform.logger.warning("Invalid client key packet type from ${player.name}: ${packet.type}")
             return
         }
+        val protocol = packet.protocol
+        if (protocol.version < VenusProtocol.MIN_SUPPORTED_VERSION) {
+            platform.logger.warning(
+                "${player.name} runs Venus protocol ${protocol.version}; this server needs at least " +
+                    "${VenusProtocol.MIN_SUPPORTED_VERSION}. Ask them to update Venus.",
+            )
+            sendAuthError(player, "client_outdated")
+            return
+        }
+        sessionManager.setPeerProtocol(player.uuid, protocol)
         val clientPublicKeyBase64 = packet.publicKey
         if (clientPublicKeyBase64.isBlank()) {
             platform.logger.warning("Empty client key from ${player.name}")
@@ -175,7 +192,10 @@ class BackendAuthHandler(
             PendingActivation.ACTIVATED -> Unit
         }
         sessionTimeoutTasks.remove(player.uuid)?.cancel()
-        platform.logger.info("Venus session active for ${player.name} (key ${Handshake.fingerprint(pending.clientPublicKey)})")
+        val protocolVersion = sessionManager.peerProtocol(player.uuid).version
+        platform.logger.info(
+            "Venus session active for ${player.name} (key ${Handshake.fingerprint(pending.clientPublicKey)}, protocol $protocolVersion)",
+        )
 
         val ready =
             json.encodeToString(
@@ -226,6 +246,10 @@ class BackendAuthHandler(
         sendAuthError(player, "auth_denied")
     }
 
+    fun notifyRevoked(player: BackendPlayer) {
+        sendAuthError(player, "auth_revoked")
+    }
+
     fun notifyMaxUsers(player: BackendPlayer) {
         sendAuthError(player, "auth_max_users")
     }
@@ -244,6 +268,7 @@ class BackendAuthHandler(
         sessionTimeoutTasks.remove(player.uuid)?.cancel()
         sessionManager.removePendingApproval(player.uuid)
         sessionManager.removePending(player.uuid)
+        sessionManager.forgetPeer(player.uuid)
         if (sessionManager.isActive(player.uuid)) {
             sessionManager.deactivate(player.uuid)
             subscriptions.cancel(player.uuid)

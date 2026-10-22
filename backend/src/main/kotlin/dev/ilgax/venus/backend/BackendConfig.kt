@@ -42,6 +42,8 @@ data class BackendFileConfig(
     val reservedFreeBytes: Long = DEFAULT_RESERVED_FREE_BYTES,
     val maxConcurrentTransfers: Int = DEFAULT_MAX_CONCURRENT_TRANSFERS,
     val idleTimeoutSeconds: Int = DEFAULT_IDLE_TIMEOUT_SECONDS,
+    /** Whether approved clients may add, edit and remove roots inside the server folder from the panel. */
+    val clientSetup: Boolean = true,
 ) {
     init {
         require(roots.map { it.id }.distinct().size == roots.size) { "file root ids must be unique" }

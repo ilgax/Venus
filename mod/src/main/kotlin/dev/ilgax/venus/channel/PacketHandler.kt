@@ -15,11 +15,13 @@ import dev.ilgax.venus.protocol.FileListPacket
 import dev.ilgax.venus.protocol.FileRootsPacket
 import dev.ilgax.venus.protocol.FileTransferReadyPacket
 import dev.ilgax.venus.protocol.LogSanitizer
+import dev.ilgax.venus.protocol.MAX_ACTION_MESSAGE_LENGTH
 import dev.ilgax.venus.protocol.PlayerActionResultPacket
 import dev.ilgax.venus.protocol.PlayerDetailPacket
 import dev.ilgax.venus.protocol.PlayerListGetPacket
 import dev.ilgax.venus.protocol.PlayerListPacket
 import dev.ilgax.venus.protocol.ReadyPacket
+import dev.ilgax.venus.protocol.RequestErrorPacket
 import dev.ilgax.venus.protocol.StatSubscribePacket
 import dev.ilgax.venus.protocol.StatsPacket
 import dev.ilgax.venus.state.AddonState
@@ -98,6 +100,7 @@ class PacketHandler(
             "addon_installed" -> decodeInto(data, AddonInstalledPacket.serializer(), ::handleAddonInstalled)
             "addon_action_result" -> decodeInto(data, AddonActionResultPacket.serializer(), AddonState::updateActionResult)
             "addon_error" -> decodeInto(data, AddonErrorPacket.serializer(), AddonState::updateError)
+            "request_error" -> handleRequestError(data)
             else -> log("Venus: unexpected data packet type: $type")
         }
     }
@@ -219,10 +222,47 @@ class PacketHandler(
 
     private fun handleFileActionResult(data: String) {
         runCatching { json.decodeFromString(FileActionResultPacket.serializer(), data) }
-            .onSuccess {
-                fileTransfers?.discardPending(it.requestId)
-                SessionState.updateFileActionResult(it)
-            }.onFailure { log("Venus: invalid file_action_result packet - ${it.message}") }
+            .onSuccess(::applyFileActionResult)
+            .onFailure { log("Venus: invalid file_action_result packet - ${it.message}") }
+    }
+
+    private fun applyFileActionResult(result: FileActionResultPacket) {
+        fileTransfers?.discardPending(result.requestId)
+        SessionState.updateFileActionResult(result)
+    }
+
+    // The server couldn't answer a command; route the failure to whatever is waiting on it.
+    private fun handleRequestError(data: String) {
+        val packet =
+            runCatching { json.decodeFromString(RequestErrorPacket.serializer(), data) }
+                .getOrElse {
+                    log("Venus: invalid request_error packet - ${it.message}")
+                    return
+                }
+        val message = LogSanitizer.sanitize(packet.message)
+        log("Venus: ${packet.requestType} failed - ${LogSanitizer.sanitize(packet.reason)}: $message")
+        when (packet.requestType) {
+            "player_list_get" -> SessionState.failPlayerListRequest(packet.requestId, message)
+            "player_detail_get" -> SessionState.failPlayerDetail(message)
+            "console_cmd" -> SessionState.addConsoleLines(listOf("Venus: $message"))
+            else -> {
+                val requestId = packet.requestId ?: return
+                if (packet.requestType == "player_action") {
+                    SessionState.updatePlayerActionResult(
+                        PlayerActionResultPacket("player_action_result", requestId, "", "", success = false, message = message),
+                    )
+                } else if (packet.requestType.startsWith("file_")) {
+                    applyFileActionResult(FileActionResultPacket("file_action_result", requestId, false, packet.reason, message))
+                } else if (packet.requestType == "addon_action") {
+                    val text = message.take(MAX_ACTION_MESSAGE_LENGTH)
+                    AddonState.updateActionResult(
+                        AddonActionResultPacket("addon_action_result", requestId, "", false, text, AddonState.pendingChanges),
+                    )
+                } else if (packet.requestType.startsWith("addon_")) {
+                    AddonState.updateError(AddonErrorPacket("addon_error", requestId, message.take(MAX_ACTION_MESSAGE_LENGTH)))
+                }
+            }
+        }
     }
 
     private fun handleFileTransferReady(data: String) {
@@ -258,6 +298,8 @@ class PacketHandler(
             "auth_denied" -> "Server denied access."
             "auth_timeout" -> "Server approval timed out."
             "auth_max_users" -> "Server reached max users."
+            "auth_revoked" -> "Your access was revoked on the server."
+            "client_outdated" -> "This server needs a newer Venus. Update the mod."
             "auth_invalid_response" -> "Server rejected auth response."
             else -> reason.replace('_', ' ').replaceFirstChar { it.uppercase() }
         }

@@ -1,6 +1,9 @@
 package dev.ilgax.venus.backend
 
 import dev.ilgax.venus.auth.SessionManager
+import dev.ilgax.venus.protocol.ConsoleCmdPacket
+import dev.ilgax.venus.protocol.ConsoleLogSubscribePacket
+import dev.ilgax.venus.protocol.PlayerActionPacket
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.unmockkAll
@@ -11,6 +14,7 @@ import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class BackendPacketRouterTest {
     private val json = Json { ignoreUnknownKeys = true }
@@ -54,31 +58,40 @@ class BackendPacketRouterTest {
     @Test
     fun `handleCommand routes console command`() {
         val router = createRouter(activeSession = true)
-        val data = """{"type":"console_cmd"}"""
+        router.handleCommand(player, """{"type":"console_cmd","command":"list"}""")
 
-        router.handleCommand(player, data)
-
-        verify { router.console.handle(player, data) }
+        verify { router.console.handle(player, ConsoleCmdPacket("console_cmd", "list")) }
     }
 
     @Test
     fun `handleCommand routes log subscription`() {
         val router = createRouter(activeSession = true)
-        val data = """{"type":"log_subscribe"}"""
+        router.handleCommand(player, """{"type":"log_subscribe"}""")
 
-        router.handleCommand(player, data)
-
-        verify { router.log.handleSubscribe(player, data) }
+        verify { router.log.handleSubscribe(player, ConsoleLogSubscribePacket("log_subscribe")) }
     }
 
     @Test
     fun `handleCommand routes player action`() {
         val router = createRouter(activeSession = true)
-        val data = """{"type":"player_action"}"""
+        router.handleCommand(player, """{"type":"player_action","request_id":"r","uuid":"u","action":"heal"}""")
 
-        router.handleCommand(player, data)
+        verify { router.players.handleAction(player, PlayerActionPacket("player_action", "r", "u", "heal")) }
+    }
 
-        verify { router.players.handleAction(player, data) }
+    @Test
+    fun `malformed packet of a known type is answered without reaching the handler`() {
+        val router = createRouter(activeSession = true)
+
+        router.handleCommand(player, """{"type":"player_action","request_id":"r"}""")
+
+        verify(exactly = 0) { router.players.handleAction(any(), any()) }
+        verify {
+            router.platform.sendData(
+                player,
+                match { it.contains("request_error") && it.contains("invalid_request") && it.contains("\"request_id\":\"r\"") },
+            )
+        }
     }
 
     @Test
@@ -149,6 +162,39 @@ class BackendPacketRouterTest {
         router.handleCommand(player, """{"type":"file_get"}""")
 
         verify(exactly = 0) { router.console.handle(any(), any()) }
+        verify { router.platform.sendData(player, match { it.contains("request_error") && it.contains("unsupported") }) }
+    }
+
+    @Test
+    fun `handleCommand answers a handler failure with a server error`() {
+        val router = createRouter(activeSession = true)
+        val failure = IllegalStateException("boom")
+        val logged = mutableListOf<Pair<String, Throwable>>()
+        every { router.platform.logger } returns
+            object : BackendLogger {
+                override fun info(message: String) = Unit
+
+                override fun warning(message: String) = Unit
+
+                override fun warning(
+                    message: String,
+                    error: Throwable,
+                ) {
+                    logged += message to error
+                }
+            }
+        every { router.console.handle(any(), any()) } throws failure
+
+        router.handleCommand(player, """{"type":"console_cmd","command":"list","request_id":"r1"}""")
+
+        assertEquals(failure, logged.single().second)
+        assertTrue(logged.single().first.contains("console_cmd"))
+        verify {
+            router.platform.sendData(
+                player,
+                match { it.contains("request_error") && it.contains("server_error") && it.contains("\"request_id\":\"r1\"") },
+            )
+        }
     }
 
     private fun createRouter(activeSession: Boolean): RouterFixture {
@@ -162,6 +208,7 @@ class BackendPacketRouterTest {
         val sessionManager = mockk<SessionManager>(relaxed = true)
         every { sessionManager.isActive(player.uuid) } returns activeSession
         return RouterFixture(
+            platform = platform,
             console = console,
             stats = stats,
             log = log,
@@ -171,6 +218,7 @@ class BackendPacketRouterTest {
     }
 
     private data class RouterFixture(
+        val platform: BackendPlatform,
         val console: BackendConsoleHandler,
         val stats: BackendStatsHandler,
         val log: BackendLogHandler,

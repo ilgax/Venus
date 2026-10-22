@@ -6,10 +6,13 @@ max_users: 1
 auth_timeout_seconds: 60
 
 # File access is disabled until at least one named root is configured.
+# Approved clients can add, edit and remove roots inside the server folder from
+# the Files page of the panel. Set client_setup to false to allow that only here.
 files:
   reserved_free_bytes: 1073741824
   max_concurrent_transfers: 2
   idle_timeout_seconds: 30
+  client_setup: true
   roots: {}
   # Example:
   # roots:

@@ -74,9 +74,8 @@ class BackendAddonsHandler(
 
     fun handleInfo(
         player: BackendPlayer,
-        data: String,
+        packet: AddonInfoGetPacket,
     ) {
-        val packet = decode(AddonInfoGetPacket.serializer(), data, player) ?: return
         val env = environment()
         if (env == null) {
             sendError(player, packet.requestId, "This server can't manage plugins or mods.")
@@ -100,9 +99,8 @@ class BackendAddonsHandler(
 
     fun handleSearch(
         player: BackendPlayer,
-        data: String,
+        packet: AddonSearchPacket,
     ) {
-        val packet = decode(AddonSearchPacket.serializer(), data, player) ?: return
         runForRequest(player, packet.requestId) { env ->
             if (packet.source == ADDON_SOURCE_HANGAR) {
                 send(player, hangarSearch(env, packet), AddonSearchResultPacket.serializer())
@@ -144,9 +142,8 @@ class BackendAddonsHandler(
 
     fun handleVersions(
         player: BackendPlayer,
-        data: String,
+        packet: AddonVersionsGetPacket,
     ) {
-        val packet = decode(AddonVersionsGetPacket.serializer(), data, player) ?: return
         runForRequest(player, packet.requestId) { env ->
             if (packet.source == ADDON_SOURCE_HANGAR) {
                 send(player, hangarVersions(env, packet), AddonVersionsPacket.serializer())
@@ -182,9 +179,8 @@ class BackendAddonsHandler(
 
     fun handleInstalled(
         player: BackendPlayer,
-        data: String,
+        packet: AddonInstalledGetPacket,
     ) {
-        val packet = decode(AddonInstalledGetPacket.serializer(), data, player) ?: return
         runForRequest(player, packet.requestId) { env ->
             val list = installedList(env, refresh = packet.refresh && packet.offset == 0)
             val start = packet.offset.coerceAtMost(list.entries.size)
@@ -208,9 +204,8 @@ class BackendAddonsHandler(
 
     fun handleAction(
         player: BackendPlayer,
-        data: String,
+        packet: AddonActionPacket,
     ) {
-        val packet = decode(AddonActionPacket.serializer(), data, player) ?: return
         executor.execute {
             val message =
                 try {
@@ -962,18 +957,6 @@ class BackendAddonsHandler(
         if (!sessionManager.isActive(player.uuid)) return
         platform.sendData(player, json.encodeToString(serializer, packet))
     }
-
-    private fun <T> decode(
-        serializer: KSerializer<T>,
-        data: String,
-        player: BackendPlayer,
-    ): T? =
-        try {
-            json.decodeFromString(serializer, data)
-        } catch (e: Exception) {
-            platform.logger.warning("Invalid plugins/mods packet from ${player.name}: ${e.message}")
-            null
-        }
 
     private fun clip(message: String): String =
         if (message.length <= MAX_ACTION_MESSAGE_LENGTH) message else message.take(MAX_ACTION_MESSAGE_LENGTH - 3) + "..."

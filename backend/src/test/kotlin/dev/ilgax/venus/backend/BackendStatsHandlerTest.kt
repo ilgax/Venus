@@ -14,23 +14,15 @@ class BackendStatsHandlerTest {
     private val player = BackendPlayer(UUID.randomUUID(), "Admin")
     private val platform = mockk<BackendPlatform>(relaxed = true)
     private val subscriptions = mockk<BackendStatSubscriptionManager>(relaxed = true)
-    private val handler = BackendStatsHandler(platform, json, subscriptions)
+    private val handler = BackendStatsHandler(platform, subscriptions)
 
     @Test
     fun `subscribe forwards requested stats and interval`() {
         val packet = StatSubscribePacket("stat_subscribe", 5, listOf("tps", "ram"))
 
-        handler.handleSubscribe(player, json.encodeToString(StatSubscribePacket.serializer(), packet))
+        handler.handleSubscribe(player, packet)
 
         verify { subscriptions.subscribe(player.uuid, listOf("tps", "ram"), 5) }
-    }
-
-    @Test
-    fun `malformed subscribe is rejected`() {
-        handler.handleSubscribe(player, """{"type":"stat_subscribe","stats":"bad"}""")
-
-        verify(exactly = 0) { subscriptions.subscribe(any(), any(), any()) }
-        verify { platform.logger.warning(match { it.contains("malformed stat_subscribe") }) }
     }
 
     @Test
@@ -38,17 +30,8 @@ class BackendStatsHandlerTest {
         val packet = StatGetPacket("stat_get", listOf("uptime", "players"))
         every { platform.buildStatsJson(packet.stats) } returns "snapshot"
 
-        handler.handleGet(player, json.encodeToString(StatGetPacket.serializer(), packet))
+        handler.handleGet(player, packet)
 
         verify { platform.sendData(player, "snapshot") }
-    }
-
-    @Test
-    fun `malformed get is rejected`() {
-        handler.handleGet(player, """{"type":"stat_get","stats":"bad"}""")
-
-        verify(exactly = 0) { platform.buildStatsJson(any()) }
-        verify(exactly = 0) { platform.sendData(any(), any()) }
-        verify { platform.logger.warning(match { it.contains("malformed stat_get") }) }
     }
 }

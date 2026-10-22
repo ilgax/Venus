@@ -33,6 +33,12 @@ interface BackendLogger {
     fun info(message: String)
 
     fun warning(message: String)
+
+    /** Logs an unexpected failure with its stack trace. */
+    fun warning(
+        message: String,
+        error: Throwable,
+    ) = warning("$message\n${error.stackTraceToString()}")
 }
 
 interface BackendPlayers {
@@ -100,6 +106,12 @@ interface BackendPlatform {
         command: String,
         output: (String) -> Unit,
     ): Boolean
+
+    /**
+     * Re-reads the file roots from the config file, applies [update] to them, writes the result back and
+     * makes it live, so hand edits made since the last load are kept. Returns the saved roots.
+     */
+    fun saveFileRoots(update: (List<BackendFileRoot>) -> List<BackendFileRoot>): List<BackendFileRoot>
 
     fun buildStatsJson(requestedStats: List<String>): String
 

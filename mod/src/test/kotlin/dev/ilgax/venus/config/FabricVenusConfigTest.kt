@@ -7,6 +7,7 @@ import org.slf4j.Logger
 import kotlin.io.path.createTempDirectory
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 
 class FabricVenusConfigTest {
     @Test
@@ -101,6 +102,109 @@ class FabricVenusConfigTest {
         assertEquals(1234, loaded.reservedFreeBytes)
         assertEquals(3, loaded.maxConcurrentTransfers)
         assertEquals(45, loaded.idleTimeoutSeconds)
+    }
+
+    @Test
+    fun `saved roots replace the roots block and keep the rest of the file`() {
+        val dataFolder = createTempDirectory("venus-fabric-config").toFile()
+        dataFolder.resolve("config.yml").writeText(
+            """
+            max_users: 3
+            files:
+              reserved_free_bytes: 1234
+              roots:
+                old:
+                  label: Old
+                  path: old
+
+                stale:
+                  path: stale
+              idle_timeout_seconds: 45
+            # trailing comment
+            auth_timeout_seconds: 90
+            """.trimIndent() + "\n",
+        )
+        val config = FabricVenusConfig(dataFolder, logger())
+        config.load()
+        val roots =
+            listOf(
+                BackendFileRoot("server", "Ilgaz's server", ".", BackendFileRootMode.READ_ONLY),
+                BackendFileRoot("cfg", "Config", "C:\\mc\\config", BackendFileRootMode.READ_WRITE),
+            )
+
+        config.saveRoots { roots }
+        val reloaded = FabricVenusConfig(dataFolder, logger()).load()
+
+        assertEquals(roots, config.backendConfig.files.roots)
+        assertEquals(roots, reloaded.files.roots)
+        assertEquals(3, reloaded.maxUsers)
+        assertEquals(90, reloaded.authTimeoutSeconds)
+        assertEquals(1234, reloaded.files.reservedFreeBytes)
+        assertEquals(45, reloaded.files.idleTimeoutSeconds)
+        assertTrue(dataFolder.resolve("config.yml").readText().contains("# trailing comment"))
+    }
+
+    @Test
+    fun `saved roots are added to configs without a roots block and can be cleared`() {
+        val dataFolder = createTempDirectory("venus-fabric-config").toFile()
+        dataFolder.resolve("config.yml").writeText("max_users: 1\nfiles:\n  client_setup: false\n")
+        val config = FabricVenusConfig(dataFolder, logger())
+        assertFalse(config.load().files.clientSetup)
+        val root = BackendFileRoot("logs", "Logs", "logs", BackendFileRootMode.READ_ONLY)
+
+        config.saveRoots { listOf(root) }
+        assertEquals(listOf(root), FabricVenusConfig(dataFolder, logger()).load().files.roots)
+
+        config.saveRoots { emptyList() }
+        val cleared = FabricVenusConfig(dataFolder, logger()).load().files
+        assertEquals(emptyList(), cleared.roots)
+        assertFalse(cleared.clientSetup)
+    }
+
+    @Test
+    fun `saving roots keeps roots added by hand since the last load`() {
+        val dataFolder = createTempDirectory("venus-fabric-config").toFile()
+        val file = dataFolder.resolve("config.yml")
+        file.writeText("max_users: 1\nfiles:\n  roots:\n    logs:\n      label: Logs\n      path: logs\n")
+        val config = FabricVenusConfig(dataFolder, logger())
+        config.load()
+        file.writeText(file.readText() + "    cfg:\n      label: Config\n      path: config\n      mode: read_write\nmax_users: 2\n")
+        val added = BackendFileRoot("world", "World", "world", BackendFileRootMode.READ_ONLY)
+
+        var seen = emptyList<BackendFileRoot>()
+        config.saveRoots { onDisk -> (onDisk + added).also { seen = onDisk } }
+        val reloaded = FabricVenusConfig(dataFolder, logger()).load()
+
+        assertEquals(listOf("logs", "cfg"), seen.map { it.id })
+        assertEquals(listOf("logs", "cfg", "world"), reloaded.files.roots.map { it.id })
+        assertEquals(BackendFileRootMode.READ_WRITE, reloaded.files.roots[1].mode)
+        assertEquals(
+            listOf("logs", "cfg", "world"),
+            config.backendConfig.files.roots
+                .map { it.id },
+        )
+    }
+
+    @Test
+    fun `comments are cut only at a hash outside quotes`() {
+        assertEquals("path: 'a#b'", FabricVenusConfig.stripComment("path: 'a#b' # note").trimEnd())
+        assertEquals("label: Room#2", FabricVenusConfig.stripComment("label: Room#2"))
+        assertEquals("label: \"it's #1\"", FabricVenusConfig.stripComment("label: \"it's #1\"   # quoted").trimEnd())
+        assertEquals("label: 'it''s #1'", FabricVenusConfig.stripComment("label: 'it''s #1'"))
+        assertEquals("", FabricVenusConfig.stripComment("# whole line"))
+    }
+
+    @Test
+    fun `labels and paths with a hash survive a save and reload`() {
+        val dataFolder = createTempDirectory("venus-fabric-config").toFile()
+        dataFolder.resolve("config.yml").writeText("max_users: 1\nfiles:\n  roots: {}\n")
+        val config = FabricVenusConfig(dataFolder, logger())
+        config.load()
+        val root = BackendFileRoot("maps", "Maps #1", "maps#old", BackendFileRootMode.READ_ONLY)
+
+        config.saveRoots { listOf(root) }
+
+        assertEquals(listOf(root), FabricVenusConfig(dataFolder, logger()).load().files.roots)
     }
 
     private fun logger(): Logger = org.slf4j.helpers.NOPLogger.NOP_LOGGER
