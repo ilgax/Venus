@@ -92,6 +92,7 @@ class UiModuleRegistry private constructor(
                     descriptor(UiModuleType.CONSOLE_INPUT, "Command Box", 4, 2, 6, 2),
                     descriptor(UiModuleType.SETTINGS_PROFILE, "UI Profile", 4, 6, 6, 6),
                     descriptor(UiModuleType.SETTINGS_EFFECTS, "Effects", 4, 4, 6, 4),
+                    descriptor(UiModuleType.ADDONS_WORKFLOW, "Plugins / Mods", 8, 8, 6, 10),
                 ).associateBy(UiModuleDescriptor::type),
             )
 

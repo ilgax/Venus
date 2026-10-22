@@ -1,5 +1,7 @@
 package dev.ilgax.venus.platform
 
+import dev.ilgax.venus.backend.BackendAddonEnvironment
+import dev.ilgax.venus.backend.BackendAddonKind
 import dev.ilgax.venus.backend.BackendConfig
 import dev.ilgax.venus.backend.BackendFileRoot
 import dev.ilgax.venus.backend.BackendLogger
@@ -41,6 +43,8 @@ class PaperBackendPlatform(
     private val sendErrorPacket: (Player, String) -> Unit = { _, _ -> },
     private val sendDataPacket: (Player, String) -> Unit = { _, _ -> },
     private val sendTransferPacket: (Player, String) -> Unit = { _, _ -> },
+    /** Venus's own jar (JavaPlugin.getFile is only visible to the plugin class). */
+    private val selfFile: () -> java.io.File? = { null },
 ) : BackendPlatform {
     override val serverDirectory: Path
         get() =
@@ -92,6 +96,7 @@ class PaperBackendPlatform(
                 maxUsers = VenusConfig.maxUsers,
                 authTimeoutSeconds = VenusConfig.authTimeoutSeconds,
                 files = VenusConfig.files,
+                addons = VenusConfig.addons,
             )
 
     private val players = PaperBackendPlayers(plugin)
@@ -159,6 +164,29 @@ class PaperBackendPlatform(
             .buildStatsJson(plugin.server, requestedStats)
 
     override fun players(): BackendPlayers = players
+
+    override fun addons(): BackendAddonEnvironment {
+        val server = plugin.server
+        // Purpur runs Paper plugins too, and some projects only tag Purpur.
+        val purpur = server.name.equals("Purpur", ignoreCase = true)
+        val loaders = listOf("paper", "spigot", "bukkit") + if (purpur) listOf("purpur") else emptyList()
+        return BackendAddonEnvironment(
+            kind = BackendAddonKind.PLUGIN,
+            loaders = loaders,
+            gameVersion = server.minecraftVersion,
+            directory =
+                plugin.dataFolder.parentFile
+                    .toPath()
+                    .toAbsolutePath()
+                    .normalize(),
+            updateDirectory =
+                server.updateFolderFile
+                    .toPath()
+                    .toAbsolutePath()
+                    .normalize(),
+            selfFile = selfFile()?.toPath(),
+        )
+    }
 }
 
 fun Player.toBackendPlayer(): BackendPlayer = BackendPlayer(uniqueId, name)

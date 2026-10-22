@@ -191,6 +191,11 @@ class VenusSearchField(
 
     val bounds: Bounds get() = textField.bounds
     val query: String get() = textField.value
+    var placeholder: String
+        get() = textField.placeholder
+        set(value) {
+            textField.placeholder = value
+        }
     val isFocused: Boolean get() = textField.isFocused
 
     init {

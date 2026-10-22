@@ -20,3 +20,8 @@ files:
   #     label: Server Config
   #     path: config
   #     mode: read_write
+
+# The Plugins page: approved clients can search Modrinth and install, update or remove plugins.
+# Changes take effect after a restart. Set install to false to allow browsing only.
+addons:
+  install: true

@@ -140,6 +140,9 @@ enum class UiModuleType(
     CONSOLE_INPUT(true),
     SETTINGS_PROFILE(true),
     SETTINGS_EFFECTS(true),
+
+    // Plugins on Paper, Mods on Fabric: browse Modrinth and manage the installed jars.
+    ADDONS_WORKFLOW(true),
 }
 
 @Serializable

@@ -1,5 +1,7 @@
 package dev.ilgax.venus.platform
 
+import dev.ilgax.venus.backend.BackendAddonEnvironment
+import dev.ilgax.venus.backend.BackendAddonKind
 import dev.ilgax.venus.backend.BackendConfig
 import dev.ilgax.venus.backend.BackendFileRoot
 import dev.ilgax.venus.backend.BackendLogger
@@ -131,6 +133,30 @@ class FabricBackendPlatform(
         FabricStatsCollector.buildStatsJson(serverProvider(), requestedStats)
 
     override fun players(): BackendPlayers = players
+
+    override fun addons(): BackendAddonEnvironment {
+        val loader = FabricLoader.getInstance()
+        val minecraft =
+            loader
+                .getModContainer("minecraft")
+                .map { it.metadata.version.friendlyString }
+                .orElseThrow { IllegalStateException("Minecraft's version is unknown") }
+        val self =
+            loader
+                .getModContainer("venus")
+                .orElse(null)
+                ?.origin
+                ?.paths
+                ?.firstOrNull { it.fileName?.toString()?.endsWith(".jar") == true }
+        return BackendAddonEnvironment(
+            kind = BackendAddonKind.MOD,
+            // Quilt servers load Fabric mods too, so "fabric" covers both.
+            loaders = listOf("fabric"),
+            gameVersion = minecraft,
+            directory = serverDirectory.resolve("mods"),
+            selfFile = self,
+        )
+    }
 
     private fun send(
         player: BackendPlayer,

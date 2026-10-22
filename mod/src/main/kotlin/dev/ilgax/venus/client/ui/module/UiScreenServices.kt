@@ -2,6 +2,7 @@ package dev.ilgax.venus.client.ui.module
 
 import dev.ilgax.venus.client.ui.profile.UiProfile
 import dev.ilgax.venus.client.ui.profile.UiProfileController
+import dev.ilgax.venus.protocol.AddonProjectPacket
 
 data class UiScreenServices(
     val sendConsoleCommand: (String) -> Unit,
@@ -21,4 +22,16 @@ data class UiScreenServices(
     val cancelFileTransfer: (String) -> Unit,
     val profiles: UiProfileController,
     val openEditor: (UiProfile) -> Unit = {},
+    val addons: AddonServices = AddonServices(),
+)
+
+/** Requests for the Plugins / Mods page. Each returns the request id it sent. */
+data class AddonServices(
+    val requestInfo: () -> String = { "" },
+    /** query, sort, allVersions, source, append */
+    val search: (String, String, Boolean, String, Boolean) -> String = { _, _, _, _, _ -> "" },
+    val requestVersions: (AddonProjectPacket, Boolean) -> String = { _, _ -> "" },
+    val requestInstalled: (Boolean) -> String = { "" },
+    /** action, projectId, versionId, file, source */
+    val action: (String, String?, String?, String?, String) -> String = { _, _, _, _, _ -> "" },
 )

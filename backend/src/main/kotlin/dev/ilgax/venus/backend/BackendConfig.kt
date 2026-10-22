@@ -4,6 +4,7 @@ data class BackendConfig(
     val maxUsers: Int = DEFAULT_MAX_USERS,
     val authTimeoutSeconds: Int = DEFAULT_AUTH_TIMEOUT_SECONDS,
     val files: BackendFileConfig = BackendFileConfig(),
+    val addons: BackendAddonConfig = BackendAddonConfig(),
 ) {
     init {
         require(maxUsers in 1..MAX_USERS_LIMIT) { "maxUsers must be in 1..$MAX_USERS_LIMIT" }
@@ -57,3 +58,8 @@ data class BackendFileConfig(
         const val DEFAULT_IDLE_TIMEOUT_SECONDS = 30
     }
 }
+
+/** The Plugins / Mods page. Browsing always works; [install] lets approved clients add, update and remove jars. */
+data class BackendAddonConfig(
+    val install: Boolean = true,
+)

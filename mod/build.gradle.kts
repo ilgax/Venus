@@ -16,6 +16,7 @@ val minecraftVersion = "26.3"
 val fabricLoaderVersion = "0.19.5"
 val fabricApiVersion = "0.162.0+26.3"
 val fabricLanguageKotlinVersion = "1.14.1+kotlin.2.4.20"
+val twelveMonkeysVersion = "3.15.2"
 
 dependencies {
     minecraft("com.mojang:minecraft:$minecraftVersion")
@@ -29,6 +30,16 @@ dependencies {
     // Java bindings only: HarfBuzz itself ships inside the FreeType library Minecraft already loads.
     implementation("org.lwjgl:lwjgl-harfbuzz:3.4.3")
     include("org.lwjgl:lwjgl-harfbuzz:3.4.3")
+    // WebP decoding for Modrinth icons and gallery images; include isn't transitive, so each jar is listed.
+    implementation("com.twelvemonkeys.imageio:imageio-webp:$twelveMonkeysVersion")
+    listOf(
+        "com.twelvemonkeys.imageio:imageio-webp",
+        "com.twelvemonkeys.imageio:imageio-core",
+        "com.twelvemonkeys.imageio:imageio-metadata",
+        "com.twelvemonkeys.common:common-lang",
+        "com.twelvemonkeys.common:common-io",
+        "com.twelvemonkeys.common:common-image",
+    ).forEach { include("$it:$twelveMonkeysVersion") }
     testImplementation(kotlin("test"))
     testImplementation("io.mockk:mockk:1.13.10")
 }

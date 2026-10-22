@@ -1,6 +1,11 @@
 package dev.ilgax.venus.backend
 
 import dev.ilgax.venus.auth.SessionManager
+import dev.ilgax.venus.protocol.AddonActionPacket
+import dev.ilgax.venus.protocol.AddonInfoGetPacket
+import dev.ilgax.venus.protocol.AddonInstalledGetPacket
+import dev.ilgax.venus.protocol.AddonSearchPacket
+import dev.ilgax.venus.protocol.AddonVersionsGetPacket
 import dev.ilgax.venus.protocol.ConsoleCmdPacket
 import dev.ilgax.venus.protocol.ConsoleLogSubscribePacket
 import dev.ilgax.venus.protocol.FileActionPacket
@@ -36,6 +41,11 @@ enum class BackendCommandRoute(
     FILE_ACTION("file_action"),
     FILE_UPLOAD_START("file_upload_start"),
     FILE_DOWNLOAD_START("file_download_start"),
+    ADDON_INFO_GET("addon_info_get"),
+    ADDON_SEARCH("addon_search"),
+    ADDON_VERSIONS_GET("addon_versions_get"),
+    ADDON_INSTALLED_GET("addon_installed_get"),
+    ADDON_ACTION("addon_action"),
     ;
 
     companion object {
@@ -52,6 +62,7 @@ class BackendPacketRouter(
     private val playersHandler: BackendPlayersHandler,
     private val filesHandler: BackendFilesHandler,
     private val sessionManager: SessionManager,
+    private val addonsHandler: BackendAddonsHandler? = null,
     private val errors: BackendRequestErrors = BackendRequestErrors(platform, json),
 ) {
     fun handleCommand(
@@ -120,6 +131,13 @@ class BackendPacketRouter(
                     dispatch(player, type, fields, FileUploadStartPacket.serializer(), filesHandler::handleUploadStart)
                 BackendCommandRoute.FILE_DOWNLOAD_START ->
                     dispatch(player, type, fields, FileDownloadStartPacket.serializer(), filesHandler::handleDownloadStart)
+                BackendCommandRoute.ADDON_INFO_GET -> addon(player, type, fields, AddonInfoGetPacket.serializer()) { it::handleInfo }
+                BackendCommandRoute.ADDON_SEARCH -> addon(player, type, fields, AddonSearchPacket.serializer()) { it::handleSearch }
+                BackendCommandRoute.ADDON_VERSIONS_GET ->
+                    addon(player, type, fields, AddonVersionsGetPacket.serializer()) { it::handleVersions }
+                BackendCommandRoute.ADDON_INSTALLED_GET ->
+                    addon(player, type, fields, AddonInstalledGetPacket.serializer()) { it::handleInstalled }
+                BackendCommandRoute.ADDON_ACTION -> addon(player, type, fields, AddonActionPacket.serializer()) { it::handleAction }
                 null -> {
                     platform.logger.warning("${player.name} sent unknown cmd packet type: $type")
                     errors.send(player, fields, "unsupported", "This server's Venus version doesn't support that request.")
@@ -129,6 +147,22 @@ class BackendPacketRouter(
             platform.logger.warning("Unexpected error handling cmd packet ($type) from ${player.name}", e)
             errors.send(player, fields, "server_error", "The server hit an error handling this request.")
         }
+    }
+
+    /** Like [dispatch] for the Plugins / Mods page, which a server without a plugins or mods folder doesn't offer. */
+    private fun <T> addon(
+        player: BackendPlayer,
+        type: String,
+        fields: JsonObject,
+        serializer: KSerializer<T>,
+        handler: (BackendAddonsHandler) -> (BackendPlayer, T) -> Unit,
+    ) {
+        val addons = addonsHandler
+        if (addons == null) {
+            errors.send(player, fields, "unsupported", "This server can't manage plugins or mods.")
+            return
+        }
+        dispatch(player, type, fields, serializer, handler(addons))
     }
 
     /** Turns the already parsed [fields] into the route's packet once, so handlers never see raw JSON. */

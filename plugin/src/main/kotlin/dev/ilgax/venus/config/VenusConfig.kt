@@ -1,5 +1,6 @@
 package dev.ilgax.venus.config
 
+import dev.ilgax.venus.backend.BackendAddonConfig
 import dev.ilgax.venus.backend.BackendConfig
 import dev.ilgax.venus.backend.BackendFileConfig
 import dev.ilgax.venus.backend.BackendFileRoot
@@ -19,6 +20,8 @@ object VenusConfig {
 
     @Volatile
     var files: BackendFileConfig = BackendFileConfig()
+        private set
+    var addons: BackendAddonConfig = BackendAddonConfig()
         private set
 
     @Synchronized
@@ -44,6 +47,7 @@ object VenusConfig {
                 plugin = plugin,
             )
         files = loadFiles(config, plugin)
+        addons = BackendAddonConfig(install = config.getBoolean("addons.install", true))
 
         plugin.logger.info(
             "Config loaded — max_users: $maxUsers, auth_timeout: ${authTimeoutSeconds}s",
