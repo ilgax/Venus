@@ -9,21 +9,16 @@ import kotlinx.serialization.json.Json
 class BackendConsoleHandler(
     private val platform: BackendPlatform,
     private val json: Json,
+    private val errors: BackendRequestErrors = BackendRequestErrors(platform, json),
     private val suppressOwnExecutionLog: (BackendPlayer, String) -> Unit = { _, _ -> },
 ) {
     fun handle(
         player: BackendPlayer,
-        data: String,
+        packet: ConsoleCmdPacket,
     ) {
-        val packet =
-            try {
-                json.decodeFromString<ConsoleCmdPacket>(data)
-            } catch (e: Exception) {
-                platform.logger.warning("${player.name} sent malformed console_cmd packet: ${e.message}")
-                return
-            }
         if (packet.command.isBlank()) {
             platform.logger.warning("${player.name} sent blank console command - ignoring")
+            errors.send(player, packet.type, null, "invalid_request", "The command is empty.")
             return
         }
         val executionLog = "${player.name} executed console command: ${LogSanitizer.redactCommand(packet.command)}"

@@ -14,11 +14,13 @@ import dev.ilgax.venus.protocol.FileDownloadStartPacket
 import dev.ilgax.venus.protocol.FileListGetPacket
 import dev.ilgax.venus.protocol.FileRootsGetPacket
 import dev.ilgax.venus.protocol.FileUploadStartPacket
+import dev.ilgax.venus.protocol.PeerProtocol
 import dev.ilgax.venus.protocol.PlayerActionPacket
 import dev.ilgax.venus.protocol.PlayerDetailGetPacket
 import dev.ilgax.venus.protocol.PlayerListGetPacket
 import dev.ilgax.venus.protocol.ServerKeyPacket
 import dev.ilgax.venus.protocol.StatSubscribePacket
+import dev.ilgax.venus.protocol.VenusProtocol
 import dev.ilgax.venus.state.SessionState
 import io.mockk.mockk
 import io.netty.buffer.Unpooled
@@ -117,6 +119,40 @@ class ChannelClientTest {
         assertEquals("move", action.action)
         assertEquals("new.yml", action.destination)
         assertTrue(action.overwrite)
+    }
+
+    @Test
+    fun `file list cursor is only sent to servers that announce it`() {
+        val fixture = fixture()
+
+        fixture.client.requestFileList("config", "plugins", 50, "f:a.yml")
+        val legacy = fixture.nextCommand<FileListGetPacket>()
+        SessionState.setServerProtocol(PeerProtocol(VenusProtocol.VERSION, setOf(VenusProtocol.FILE_LIST_CURSOR)))
+        fixture.client.requestFileList("config", "plugins", 50, "f:a.yml")
+        val current = fixture.nextCommand<FileListGetPacket>()
+
+        assertNull(legacy.after)
+        assertEquals(50, legacy.offset)
+        assertEquals("f:a.yml", current.after)
+    }
+
+    @Test
+    fun `server that needs a newer client is refused before the key exchange`() {
+        val failures = mutableListOf<String>()
+        val sent = mutableListOf<CustomPacketPayload>()
+        val client = ChannelClient(json, mockk(relaxed = true), {}, failures::add)
+        client.payloadSender = sent::add
+
+        client.invokePrivate(
+            "handleServerKey",
+            json.encodeToString(
+                ServerKeyPacket.serializer(),
+                ServerKeyPacket("server_key", "key", VenusProtocol.VERSION + 1, VenusProtocol.VERSION + 1),
+            ),
+        )
+
+        assertEquals(listOf("This server needs a newer Venus. Update the mod."), failures)
+        assertTrue((sent.single() as ErrorPayload).data.contains("client_outdated"))
     }
 
     @Test

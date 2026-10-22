@@ -38,28 +38,31 @@ class FilesPageBehaviorTest : UiTestFixture() {
         page.render(graphics, font, 0, 0, 0f)
         val firstRequest = page.currentUiState().lastListRequest!!
         assertEquals("r1", page.currentUiState().selectedRootId)
-        assertEquals(Triple("r1", "", 0), harness.listRequests.single().second)
+        assertEquals(ListRequest("r1", "", 0, null), harness.listRequests.single().second)
 
         SessionState.updateFileList(fileList("stale", nextOffset = 25))
         page.render(graphics, font, 0, 0, 0f)
         assertNull(page.currentUiState().nextOffset)
 
-        SessionState.updateFileList(fileList(firstRequest, nextOffset = 50))
+        SessionState.updateFileList(fileList(firstRequest, nextOffset = 50, nextAfter = "f:notes.txt"))
         page.render(graphics, font, 0, 0, 0f)
         assertEquals(50, page.currentUiState().nextOffset)
+        assertEquals(1, page.currentUiState().page)
         assertTrue(page.mouseScrolled(20.0, 80.0, 0.0, -1.0))
         assertFalse(page.mouseScrolled(0.0, 0.0, 0.0, -1.0))
 
         assertTrue(page.mouseClicked(20.0, 70.0, InputConstants.MOUSE_BUTTON_LEFT))
         assertEquals("notes.txt", page.currentUiState().selectedPath)
         assertTrue(page.currentUiState().selectedEditable)
+        // The previous-page half of the last button slot does nothing on the first page.
         assertTrue(page.mouseClicked(700.0, 465.0, InputConstants.MOUSE_BUTTON_LEFT))
-        assertEquals(
-            50,
-            harness.listRequests
-                .last()
-                .second.third,
-        )
+        assertEquals(1, harness.listRequests.size)
+        assertTrue(page.mouseClicked(760.0, 465.0, InputConstants.MOUSE_BUTTON_LEFT))
+        assertEquals(ListRequest("r1", "", 50, "f:notes.txt"), harness.listRequests.last().second)
+        assertEquals(2, page.currentUiState().page)
+        assertTrue(page.mouseClicked(700.0, 465.0, InputConstants.MOUSE_BUTTON_LEFT))
+        assertEquals(ListRequest("r1", "", 0, null), harness.listRequests.last().second)
+        assertEquals(1, page.currentUiState().page)
 
         SessionState.updateFileList(
             fileList(
@@ -71,7 +74,7 @@ class FilesPageBehaviorTest : UiTestFixture() {
         assertTrue(page.mouseClicked(20.0, 70.0, InputConstants.MOUSE_BUTTON_LEFT))
         assertTrue(page.mouseClicked(20.0, 465.0, InputConstants.MOUSE_BUTTON_LEFT))
         assertEquals("world", page.currentUiState().currentPath)
-        assertEquals(Triple("r1", "world", 0), harness.listRequests.last().second)
+        assertEquals(ListRequest("r1", "world", 0, null), harness.listRequests.last().second)
 
         page.render(graphics, font, 0, 0, 0f)
         assertTrue(page.mouseClicked(20.0, 38.0, InputConstants.MOUSE_BUTTON_LEFT))
@@ -92,14 +95,31 @@ class FilesPageBehaviorTest : UiTestFixture() {
         assertEquals(Download("r1", "notes.txt", "missing-local.txt", false), harness.downloads.single())
         assertFalse(harness.downloads.single().overwrite)
 
+        // Upload goes into the selected file's folder under the local name, and asks before replacing anything.
+        val confirmationsBefore = harness.confirmations.size
         assertTrue(page.mouseClicked(115.0, 465.0, InputConstants.MOUSE_BUTTON_LEFT))
-        assertEquals("Upload file", harness.confirmations.last().title)
+        assertEquals(confirmationsBefore, harness.confirmations.size)
+        assertEquals(listOf<Any>("missing-local.txt", "r1", "missing-local.txt", false), harness.uploads.single())
+        SessionState.updateFileActionResult(
+            FileActionResultPacket("file_action_result", page.currentUiState().lastActionRequest!!, false, "already_exists", "exists"),
+        )
+        page.render(graphics, font, 0, 0, 0f)
+        assertEquals("Replace file", harness.confirmations.last().title)
+        assertTrue(
+            harness.confirmations
+                .last()
+                .message
+                .contains("missing-local.txt"),
+        )
         harness.confirmations.last().action()
-        assertEquals(1, harness.uploads.size)
+        assertEquals(listOf<Any>("missing-local.txt", "r1", "missing-local.txt", true), harness.uploads.last())
 
+        // Moving onto itself is refused locally; a folder destination keeps the name.
         assertTrue(page.mouseClicked(500.0, 465.0, InputConstants.MOUSE_BUTTON_LEFT))
-        harness.confirmations.last().action()
-        assertEquals("move", harness.actions.last().action)
+        assertEquals("Pick a destination", harness.toasts.removeLast().title)
+        (widgets[1] as net.minecraft.client.gui.components.EditBox).setValue("archive/")
+        assertTrue(page.mouseClicked(500.0, 465.0, InputConstants.MOUSE_BUTTON_LEFT))
+        assertEquals(FileAction("r1", "move", "notes.txt", "archive/notes.txt", false), harness.actions.last())
 
         assertTrue(page.mouseClicked(600.0, 465.0, InputConstants.MOUSE_BUTTON_LEFT))
         assertEquals(ModalKind.DANGER, harness.confirmations.last().kind)
@@ -172,6 +192,26 @@ class FilesPageBehaviorTest : UiTestFixture() {
         assertNull(SessionState.fileEditor)
     }
 
+    @Test
+    fun `a server without roots opens root setup and adds the suggested root`() {
+        val harness = Harness()
+        val page = harness.page()
+        page.layout(Bounds(0, 0, 800, 500))
+        SessionState.markActive()
+        page.onEnter()
+        SessionState.updateFileRoots(FileRootsPacket("file_roots", "roots-1", emptyList(), canManage = true))
+        page.render(graphics, font, 0, 0, 0f)
+
+        assertTrue(page.mouseClicked(750.0, 470.0, InputConstants.MOUSE_BUTTON_LEFT))
+        assertEquals(RootSave("save", null, "Server", "", false), harness.rootSaves.single())
+
+        val requestsBefore = harness.rootRequests
+        SessionState.updateFileActionResult(FileActionResultPacket("file_action_result", "root-1", true, "ok", "File roots saved."))
+        page.render(graphics, font, 0, 0, 0f)
+        assertEquals(ToastKind.SUCCESS, harness.toasts.last().kind)
+        assertEquals(requestsBefore + 1, harness.rootRequests)
+    }
+
     private fun readyPage(harness: Harness): FilesPage {
         val page = harness.page()
         page.layout(Bounds(0, 0, 800, 500))
@@ -195,7 +235,8 @@ class FilesPageBehaviorTest : UiTestFixture() {
         requestId: String,
         entries: List<FileEntryPacket> = listOf(file()),
         nextOffset: Int? = null,
-    ): FileListPacket = FileListPacket("file_list", requestId, "r1", "", entries, nextOffset)
+        nextAfter: String? = null,
+    ): FileListPacket = FileListPacket("file_list", requestId, "r1", "", entries, nextOffset, nextAfter)
 
     private fun file(): FileEntryPacket = FileEntryPacket("notes.txt", "notes.txt", "file", 2_048, 1, true)
 
@@ -205,6 +246,7 @@ class FilesPageBehaviorTest : UiTestFixture() {
         val title: String,
         val action: () -> Unit,
         val kind: ModalKind,
+        val message: String = "",
     )
 
     private data class Toast(
@@ -228,6 +270,14 @@ class FilesPageBehaviorTest : UiTestFixture() {
         val overwrite: Boolean,
     )
 
+    private data class RootSave(
+        val action: String,
+        val id: String?,
+        val label: String,
+        val path: String,
+        val writable: Boolean,
+    )
+
     private data class EditorSave(
         val root: String,
         val path: String,
@@ -240,7 +290,7 @@ class FilesPageBehaviorTest : UiTestFixture() {
         var rootRequests = 0
         var sequence = 0
         var failNextAction = false
-        val listRequests = mutableListOf<Pair<String, Triple<String, String, Int>>>()
+        val listRequests = mutableListOf<Pair<String, ListRequest>>()
         val actions = mutableListOf<FileAction>()
         val uploads = mutableListOf<List<Any>>()
         val downloads = mutableListOf<Download>()
@@ -248,6 +298,7 @@ class FilesPageBehaviorTest : UiTestFixture() {
         val cancelledTransfers = mutableListOf<String>()
         val confirmations = mutableListOf<Confirmation>()
         val toasts = mutableListOf<Toast>()
+        val rootSaves = mutableListOf<RootSave>()
 
         fun page(): FilesPage =
             FilesPage(
@@ -255,9 +306,9 @@ class FilesPageBehaviorTest : UiTestFixture() {
                     rootRequests++
                     "roots-$rootRequests"
                 },
-                requestList = { root, path, offset ->
+                requestList = { root, path, offset, after ->
                     val id = "list-${++sequence}"
-                    listRequests += id to Triple(root, path, offset)
+                    listRequests += id to ListRequest(root, path, offset, after)
                     id
                 },
                 action = { root, action, path, destination, overwrite ->
@@ -282,8 +333,19 @@ class FilesPageBehaviorTest : UiTestFixture() {
                     "save-${++sequence}"
                 },
                 cancelTransfer = cancelledTransfers::add,
-                confirm = { title, _, action, kind -> confirmations += Confirmation(title, action, kind) },
+                confirm = { title, message, action, kind -> confirmations += Confirmation(title, action, kind, message) },
                 toast = { kind, title, message -> toasts += Toast(kind, title, message) },
+                saveRoot = { action, id, label, path, writable ->
+                    rootSaves += RootSave(action, id, label, path, writable)
+                    "root-${rootSaves.size}"
+                },
             )
     }
 }
+
+private data class ListRequest(
+    val root: String,
+    val path: String,
+    val offset: Int,
+    val after: String?,
+)

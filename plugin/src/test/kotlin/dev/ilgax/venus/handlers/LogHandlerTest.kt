@@ -26,8 +26,7 @@ class LogHandlerTest {
         every { plugin.server } returns server
         every { server.scheduler } returns scheduler
         every { scheduler.runTaskTimer(plugin, capture(flush), any(), any()) } returns task
-        every { delegate.formatLine("VenusCoverage", "hello", any()) } returns "[INFO] hello"
-        every { delegate.queueFormattedLine(any()) } just Runs
+        every { delegate.queueEvent(any(), any(), any(), any()) } just Runs
         every { delegate.flush() } just Runs
         every { task.cancel() } just Runs
         val handler = LogHandler(plugin, delegate)
@@ -38,7 +37,7 @@ class LogHandlerTest {
         handler.stop()
         handler.stop()
 
-        verify { delegate.queueFormattedLine("[INFO] hello") }
+        verify { delegate.queueEvent("VenusCoverage", "hello", null, any()) }
         verify { delegate.flush() }
         verify { task.cancel() }
     }

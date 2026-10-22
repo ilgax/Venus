@@ -88,8 +88,8 @@ class BackendChannelHandler(
                 BackendIncomingChannel.CMD -> packetRouter.handleCommand(player, data)
                 BackendIncomingChannel.TRANSFER -> filesHandler.handleTransfer(player, data)
             }
-        } catch (e: Throwable) {
-            logger.warning("Unexpected error handling packet on $channel from ${player.name}: ${e.message}")
+        } catch (e: Exception) {
+            logger.warning("Unexpected error handling packet on $channel from ${player.name}", e)
         }
     }
 

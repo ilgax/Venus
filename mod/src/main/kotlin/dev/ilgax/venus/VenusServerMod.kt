@@ -56,7 +56,7 @@ class VenusServerMod : DedicatedServerModInitializer {
         keyManager.loadOrGenerate()
         AuthorizedKeys.init(dataFolder)
 
-        val platform = FabricBackendPlatform({ server }, LOGGER, config::backendConfig)
+        val platform = FabricBackendPlatform({ server }, LOGGER, config::backendConfig, config::saveRoots)
         runtime = BackendRuntime.create(platform, json, keyManager)
         logRelay = FabricLogRelay(runtime.logHandler)
 

@@ -17,8 +17,8 @@ class FabricLogRelay(
         val context = LogManager.getContext(false) as LoggerContext
         val rootLogger = context.configuration.rootLogger
         val newAppender =
-            VenusLogAppender(APPENDER_NAME) { loggerName, message ->
-                delegate.queueFormattedLine(delegate.formatLine(loggerName, message))
+            VenusLogAppender(APPENDER_NAME) { loggerName, message, thrown ->
+                delegate.queueEvent(loggerName, message, thrown)
             }
         newAppender.start()
         rootLogger.addAppender(newAppender, Level.INFO, null)
@@ -41,10 +41,10 @@ class FabricLogRelay(
 
     private class VenusLogAppender(
         name: String,
-        private val onLine: (String, String) -> Unit,
+        private val onLine: (String, String, Throwable?) -> Unit,
     ) : AbstractAppender(name, null, null, true) {
         override fun append(event: LogEvent) {
-            onLine(event.loggerName, event.message.formattedMessage)
+            onLine(event.loggerName, event.message.formattedMessage, event.thrown)
         }
     }
 

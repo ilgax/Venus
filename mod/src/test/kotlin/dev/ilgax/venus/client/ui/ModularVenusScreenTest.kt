@@ -218,7 +218,7 @@ class ModularVenusScreenTest : UiTestFixture() {
             sendPlayerAction = { _, _, _ -> "player-action" },
             subscribeStats = {},
             requestFileRoots = { "roots" },
-            requestFileList = { _, _, _ -> "list" },
+            requestFileList = { _, _, _, _ -> "list" },
             sendFileAction = { _, _, _, _, _ -> "file-action" },
             uploadFile = { _, _, _, _ -> "upload" },
             downloadFile = { _, _, _, _ -> "download" },

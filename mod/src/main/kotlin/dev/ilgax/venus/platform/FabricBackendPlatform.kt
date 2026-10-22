@@ -1,6 +1,7 @@
 package dev.ilgax.venus.platform
 
 import dev.ilgax.venus.backend.BackendConfig
+import dev.ilgax.venus.backend.BackendFileRoot
 import dev.ilgax.venus.backend.BackendLogger
 import dev.ilgax.venus.backend.BackendPlatform
 import dev.ilgax.venus.backend.BackendPlayer
@@ -46,6 +47,7 @@ class FabricBackendPlatform(
     private val serverProvider: () -> MinecraftServer?,
     private val loggerDelegate: Logger,
     private val configProvider: () -> BackendConfig,
+    private val rootSaver: ((List<BackendFileRoot>) -> List<BackendFileRoot>) -> List<BackendFileRoot>,
 ) : BackendPlatform {
     override val serverDirectory: Path =
         FabricLoader
@@ -61,6 +63,13 @@ class FabricBackendPlatform(
 
             override fun warning(message: String) {
                 loggerDelegate.warn(message)
+            }
+
+            override fun warning(
+                message: String,
+                error: Throwable,
+            ) {
+                loggerDelegate.warn(message, error)
             }
         }
 
@@ -116,6 +125,8 @@ class FabricBackendPlatform(
             FabricCommandExecutor.execute(it, command, output)
         } ?: false
 
+    override fun saveFileRoots(update: (List<BackendFileRoot>) -> List<BackendFileRoot>) = rootSaver(update)
+
     override fun buildStatsJson(requestedStats: List<String>): String =
         FabricStatsCollector.buildStatsJson(serverProvider(), requestedStats)
 
@@ -135,6 +146,9 @@ fun ServerPlayer.toBackendPlayer(): BackendPlayer = BackendPlayer(uuid, name.str
 
 private class FabricBackendScheduler : BackendScheduler {
     private val tasks = CopyOnWriteArrayList<ScheduledTask>()
+
+    // Read from the file I/O threads when they schedule work.
+    @Volatile
     private var tick = 0L
 
     override fun runLater(

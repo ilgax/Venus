@@ -48,7 +48,7 @@ class BackendPlayersHandlerTest {
                 value = buildJsonObject { put("bad", "shape") },
             )
 
-        handler.handleAction(player, json.encodeToString(PlayerActionPacket.serializer(), packet))
+        handler.handleAction(player, packet)
 
         val result = json.decodeFromString<PlayerActionResultPacket>(sent.single())
         assertEquals("req-1", result.requestId)
@@ -85,7 +85,7 @@ class BackendPlayersHandlerTest {
 
         do {
             val request = PlayerListGetPacket("player_list_get", "request-1", cursor)
-            handler.handleListGet(player, json.encodeToString(PlayerListGetPacket.serializer(), request))
+            handler.handleListGet(player, request)
             val encoded = sent.removeFirst()
             assertTrue(encoded.toByteArray().size <= MAX_PACKET_SIZE)
             val page = json.decodeFromString<PlayerListPacket>(encoded)
@@ -100,26 +100,43 @@ class BackendPlayersHandlerTest {
     }
 
     @Test
-    fun `malformed list and stale cursor are ignored`() {
+    fun `stale cursor is answered with a request error`() {
         val player = BackendPlayer(UUID.randomUUID(), "Admin")
         val platform = mockk<BackendPlatform>(relaxed = true)
         val handler = BackendPlayersHandler(platform, json)
 
-        handler.handleListGet(player, "bad-json")
-        handler.handleListGet(
-            player,
-            json.encodeToString(
-                PlayerListGetPacket.serializer(),
-                PlayerListGetPacket("player_list_get", "request", "stale"),
-            ),
-        )
+        handler.handleListGet(player, PlayerListGetPacket("player_list_get", "request", "stale"))
 
-        io.mockk.verify(exactly = 0) { platform.sendData(any(), any()) }
-        io.mockk.verify(exactly = 2) { platform.logger.warning(any()) }
+        io.mockk.verify {
+            platform.sendData(
+                player,
+                match { it.contains("request_error") && it.contains("stale_cursor") && it.contains("\"request_id\":\"request\"") },
+            )
+        }
+        io.mockk.verify(exactly = 1) { platform.sendData(any(), any()) }
+        io.mockk.verify(exactly = 1) { platform.logger.warning(any()) }
     }
 
     @Test
-    fun `detail lookup sends known player and ignores invalid uuid`() {
+    fun `missing player detail is answered with not_found`() {
+        val player = BackendPlayer(UUID.randomUUID(), "Admin")
+        val platform = mockk<BackendPlatform>(relaxed = true)
+        val target = UUID.randomUUID()
+        every { platform.players().detail(player, target) } returns null
+        val handler = BackendPlayersHandler(platform, json)
+
+        handler.handleDetailGet(player, PlayerDetailGetPacket("player_detail_get", target.toString()))
+
+        io.mockk.verify {
+            platform.sendData(
+                player,
+                match { it.contains("request_error") && it.contains("player_detail_get") && it.contains("not_found") },
+            )
+        }
+    }
+
+    @Test
+    fun `detail lookup sends known player and rejects invalid uuid`() {
         val player = BackendPlayer(UUID.randomUUID(), "Admin")
         val targetUuid = UUID.randomUUID()
         val sent = mutableListOf<String>()
@@ -131,19 +148,12 @@ class BackendPlayersHandlerTest {
         every { platform.sendData(player, any()) } answers { sent += secondArg<String>() }
         val handler = BackendPlayersHandler(platform, json)
 
-        handler.handleDetailGet(
-            player,
-            json.encodeToString(
-                PlayerDetailGetPacket.serializer(),
-                PlayerDetailGetPacket("player_detail_get", targetUuid.toString()),
-            ),
-        )
-        handler.handleDetailGet(
-            player,
-            json.encodeToString(PlayerDetailGetPacket.serializer(), PlayerDetailGetPacket("player_detail_get", "bad")),
-        )
+        handler.handleDetailGet(player, PlayerDetailGetPacket("player_detail_get", targetUuid.toString()))
+        handler.handleDetailGet(player, PlayerDetailGetPacket("player_detail_get", "bad"))
 
-        assertEquals(detail, json.decodeFromString<PlayerDetailPacket>(sent.single()).player)
+        assertEquals(2, sent.size)
+        assertEquals(detail, json.decodeFromString<PlayerDetailPacket>(sent[0]).player)
+        assertTrue(sent[1].contains("request_error") && sent[1].contains("invalid_request"))
         io.mockk.verify { platform.logger.warning(match { it.contains("invalid player uuid") }) }
     }
 
@@ -155,13 +165,7 @@ class BackendPlayersHandlerTest {
         every { platform.sendData(player, any()) } answers { sent += secondArg<String>() }
         val handler = BackendPlayersHandler(platform, json)
 
-        handler.handleAction(
-            player,
-            json.encodeToString(
-                PlayerActionPacket.serializer(),
-                PlayerActionPacket("player_action", "request", "bad", "heal"),
-            ),
-        )
+        handler.handleAction(player, PlayerActionPacket("player_action", "request", "bad", "heal"))
 
         val result = json.decodeFromString<PlayerActionResultPacket>(sent.single())
         assertFalse(result.success)
@@ -184,10 +188,7 @@ class BackendPlayersHandlerTest {
         every { players.detail(player, targetUuid) } returns detail
         every { platform.sendData(player, any()) } answers { sent += secondArg<String>() }
 
-        BackendPlayersHandler(platform, json).handleAction(
-            player,
-            json.encodeToString(PlayerActionPacket.serializer(), request),
-        )
+        BackendPlayersHandler(platform, json).handleAction(player, request)
 
         assertEquals(2, sent.size)
         assertEquals(result, json.decodeFromString<PlayerActionResultPacket>(sent.first()))

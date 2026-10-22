@@ -7,6 +7,8 @@ import kotlinx.serialization.Serializable
 data class FileRootsGetPacket(
     val type: String,
     @SerialName("request_id") val requestId: String,
+    /** Also list roots whose folder is missing, marked [FileRootPacket.available] false. Only honoured for root setup. */
+    @SerialName("include_unavailable") val includeUnavailable: Boolean = false,
 )
 
 @Serializable
@@ -14,6 +16,10 @@ data class FileRootPacket(
     val id: String,
     val label: String,
     val writable: Boolean,
+    /** The configured path, relative to the server folder unless set by hand. Sent only when [FileRootsPacket.canManage]. */
+    val path: String? = null,
+    /** False when the root's folder is missing; such roots are only sent when asked for, for root setup. */
+    val available: Boolean = true,
 )
 
 @Serializable
@@ -21,7 +27,29 @@ data class FileRootsPacket(
     val type: String,
     @SerialName("request_id") val requestId: String,
     val roots: List<FileRootPacket>,
+    /** Whether this client may add, edit and remove roots with [FileRootSavePacket]. */
+    @SerialName("can_manage") val canManage: Boolean = false,
 )
+
+/**
+ * Adds, edits ([action] "save") or removes ([action] "remove") a file root. A save without an
+ * existing [id] adds a new root. Answered with a [FileActionResultPacket].
+ */
+@Serializable
+data class FileRootSavePacket(
+    val type: String,
+    @SerialName("request_id") val requestId: String,
+    val action: String,
+    val id: String? = null,
+    val label: String = "",
+    val path: String = "",
+    val writable: Boolean = false,
+) {
+    init {
+        require(label.length <= MAX_FILE_ROOT_LABEL_LENGTH) { "label is too long" }
+        require(path.length <= MAX_FILE_PATH_LENGTH) { "path is too long" }
+    }
+}
 
 @Serializable
 data class FileListGetPacket(
@@ -31,9 +59,12 @@ data class FileListGetPacket(
     val path: String = "",
     val offset: Int = 0,
     val limit: Int = MAX_FILE_LIST_ENTRIES,
+    /** The previous page's [FileListPacket.nextAfter]. When set, the page starts after that entry and [offset] is ignored. */
+    val after: String? = null,
 ) {
     init {
         require(path.length <= MAX_FILE_PATH_LENGTH) { "path is too long" }
+        require(after == null || after.length <= MAX_FILE_PATH_LENGTH) { "after is too long" }
         require(offset >= 0) { "offset must be non-negative" }
         require(limit in 1..MAX_FILE_LIST_ENTRIES) { "limit must be in 1..$MAX_FILE_LIST_ENTRIES" }
     }
@@ -57,6 +88,8 @@ data class FileListPacket(
     val path: String,
     val entries: List<FileEntryPacket>,
     @SerialName("next_offset") val nextOffset: Int? = null,
+    /** Cursor for the next page, sent back as [FileListGetPacket.after]. Older servers leave it out. */
+    @SerialName("next_after") val nextAfter: String? = null,
 ) {
     init {
         require(entries.size <= MAX_FILE_LIST_ENTRIES) { "entries must have at most $MAX_FILE_LIST_ENTRIES items" }
@@ -174,6 +207,8 @@ data class FileCancelPacket(
 )
 
 const val MAX_FILE_PATH_LENGTH = 1024
+const val MAX_FILE_ROOT_LABEL_LENGTH = 64
+const val MAX_FILE_ROOTS = 32
 const val MAX_FILE_LIST_ENTRIES = 50
 const val FILE_CHUNK_BYTES = 8192
 const val FILE_WINDOW_CHUNKS = 16

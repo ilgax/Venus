@@ -4,6 +4,7 @@ import dev.ilgax.venus.protocol.CmdResponsePacket
 import dev.ilgax.venus.protocol.FileActionResultPacket
 import dev.ilgax.venus.protocol.FileListPacket
 import dev.ilgax.venus.protocol.FileRootsPacket
+import dev.ilgax.venus.protocol.PeerProtocol
 import dev.ilgax.venus.protocol.PlayerActionResultPacket
 import dev.ilgax.venus.protocol.PlayerDetail
 import dev.ilgax.venus.protocol.PlayerListPacket
@@ -39,6 +40,21 @@ object SessionState {
 
     @Volatile
     var latestPlayerDetail: PlayerDetail? = null
+        private set
+
+    /** What the connected server announced; [PeerProtocol.LEGACY] until it says otherwise. */
+    @Volatile
+    var serverProtocol: PeerProtocol = PeerProtocol.LEGACY
+        private set
+
+    /** Why the last player detail request failed, until a detail arrives or another is requested. */
+    @Volatile
+    var playerDetailError: String? = null
+        private set
+
+    /** Why the last player list request failed, until a list arrives or another is requested. */
+    @Volatile
+    var playerListError: String? = null
         private set
 
     @Volatile
@@ -100,6 +116,10 @@ object SessionState {
         serverListName = name
     }
 
+    fun setServerProtocol(protocol: PeerProtocol) {
+        serverProtocol = protocol
+    }
+
     fun updateStats(stats: StatsPacket) {
         latestStats = stats
         synchronized(statHistory) {
@@ -112,13 +132,28 @@ object SessionState {
 
     fun updatePlayerList(playerList: PlayerListPacket) {
         latestPlayerList = playerList
+        playerListError = null
         synchronized(playerListLock) { playerListRequest = null }
     }
 
     fun beginPlayerListRequest(requestId: String) {
+        playerListError = null
         synchronized(playerListLock) {
             playerListRequest = PlayerListRequest(requestId)
         }
+    }
+
+    /** Ends the player list request [requestId] (or the current one, when null) because the server refused it. */
+    fun failPlayerListRequest(
+        requestId: String?,
+        message: String,
+    ) {
+        synchronized(playerListLock) {
+            val request = playerListRequest ?: return
+            if (requestId != null && request.requestId != requestId) return
+            playerListRequest = null
+        }
+        playerListError = message
     }
 
     fun mergePlayerList(page: PlayerListPacket): String? =
@@ -140,12 +175,22 @@ object SessionState {
                     nextCursor = page.nextCursor,
                 )
             request.expectedCursor = page.nextCursor
+            playerListError = null
             if (page.nextCursor == null) playerListRequest = null
             page.nextCursor
         }
 
     fun updatePlayerDetail(playerDetail: PlayerDetail) {
         latestPlayerDetail = playerDetail
+        playerDetailError = null
+    }
+
+    fun failPlayerDetail(message: String) {
+        playerDetailError = message
+    }
+
+    fun clearPlayerDetailError() {
+        playerDetailError = null
     }
 
     fun updatePlayerActionResult(result: PlayerActionResultPacket) {
@@ -209,8 +254,11 @@ object SessionState {
         latestStats = null
         serverAddress = null
         serverListName = null
+        serverProtocol = PeerProtocol.LEGACY
         latestPlayerList = null
         latestPlayerDetail = null
+        playerDetailError = null
+        playerListError = null
         latestPlayerActionResult = null
         latestFileRoots = null
         latestFileList = null

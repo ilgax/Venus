@@ -84,6 +84,32 @@ class SessionManagerTest {
     }
 
     @Test
+    fun `asking again keeps the queue place and adds no second entry`() {
+        val uuid1 = UUID.randomUUID()
+        val uuid2 = UUID.randomUUID()
+        sessionManager.addPendingApproval(uuid1, PendingApproval(keyPair.public, "key1"))
+        sessionManager.addPendingApproval(uuid2, PendingApproval(keyPair.public, "key2"))
+        sessionManager.addPendingApproval(uuid1, PendingApproval(keyPair.public, "key1-again"))
+
+        assertEquals("key1-again", sessionManager.getNextPendingApproval()?.value?.clientPublicKeyBase64)
+        assertEquals(uuid2, sessionManager.getNextPendingApproval()?.key)
+        assertNull(sessionManager.getNextPendingApproval())
+    }
+
+    @Test
+    fun `a dropped request that comes back joins the back of the queue`() {
+        val uuid1 = UUID.randomUUID()
+        val uuid2 = UUID.randomUUID()
+        sessionManager.addPendingApproval(uuid1, PendingApproval(keyPair.public, "key1"))
+        sessionManager.removePendingApproval(uuid1)
+        sessionManager.addPendingApproval(uuid2, PendingApproval(keyPair.public, "key2"))
+        sessionManager.addPendingApproval(uuid1, PendingApproval(keyPair.public, "key1"))
+
+        assertEquals(uuid2, sessionManager.getNextPendingApproval()?.key)
+        assertEquals(uuid1, sessionManager.getNextPendingApproval()?.key)
+    }
+
+    @Test
     fun `getNextPendingApproval returns null when empty`() {
         assertNull(sessionManager.getNextPendingApproval())
     }

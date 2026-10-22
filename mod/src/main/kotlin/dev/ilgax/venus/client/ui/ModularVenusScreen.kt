@@ -232,6 +232,7 @@ class ModularVenusScreen(
                 services.cancelFileTransfer,
                 { title, message, action, kind -> showConfirm(title, message, action, kind) },
                 { kind, title, message -> showToast(message, kind, title) },
+                services.saveFileRoot,
             )
         return PageWorkflowModule(instance, page, page::widgets)
     }

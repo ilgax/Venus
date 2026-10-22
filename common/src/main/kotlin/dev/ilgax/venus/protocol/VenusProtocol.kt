@@ -1,0 +1,48 @@
+package dev.ilgax.venus.protocol
+
+/**
+ * The Venus feature protocol both sides announce in their key packets. It is separate from the signed
+ * handshake format ([dev.ilgax.venus.auth.Handshake.PROTOCOL_VERSION]), so it can move without breaking
+ * signatures.
+ */
+object VenusProtocol {
+    /** Bumped whenever a packet changes in a way the other side has to know about. */
+    const val VERSION = 2
+
+    /** What a peer that announces nothing speaks: every release before versions were exchanged. */
+    const val LEGACY_VERSION = 1
+
+    /** The oldest peer this side still works with. */
+    const val MIN_SUPPORTED_VERSION = 1
+
+    /** File lists page with `after` / `next_after` cursors, not just offsets. */
+    const val FILE_LIST_CURSOR = "file_list_cursor"
+
+    /** File roots can be set up from the client. */
+    const val FILE_ROOT_SETUP = "file_root_setup"
+
+    /** Failed commands are answered with a `request_error` packet. */
+    const val REQUEST_ERROR = "request_error"
+
+    val CAPABILITIES: List<String> = listOf(FILE_LIST_CURSOR, FILE_ROOT_SETUP, REQUEST_ERROR)
+}
+
+/** What a peer announced about itself; [LEGACY] for one that announced nothing. */
+data class PeerProtocol(
+    val version: Int,
+    val capabilities: Set<String>,
+) {
+    fun supports(capability: String): Boolean = capability in capabilities
+
+    companion object {
+        val LEGACY = PeerProtocol(VenusProtocol.LEGACY_VERSION, emptySet())
+    }
+}
+
+internal fun requireValidCapabilities(capabilities: List<String>) {
+    require(capabilities.size <= MAX_CAPABILITIES) { "capabilities must have at most $MAX_CAPABILITIES entries" }
+    require(capabilities.all { it.length <= MAX_CAPABILITY_LENGTH }) { "capability names must be at most $MAX_CAPABILITY_LENGTH chars" }
+}
+
+const val MAX_CAPABILITIES = 64
+const val MAX_CAPABILITY_LENGTH = 64
