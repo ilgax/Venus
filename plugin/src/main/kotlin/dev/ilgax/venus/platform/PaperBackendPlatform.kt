@@ -23,6 +23,7 @@ import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
 import net.kyori.adventure.text.Component
+import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer
 import org.bukkit.GameMode
 import org.bukkit.OfflinePlayer
@@ -49,6 +50,12 @@ class PaperBackendPlatform(
     override val serverDirectory: Path
         get() =
             plugin.server.worldContainer
+                .toPath()
+                .toAbsolutePath()
+                .normalize()
+    override val dataDirectory: Path
+        get() =
+            plugin.dataFolder
                 .toPath()
                 .toAbsolutePath()
                 .normalize()
@@ -97,6 +104,7 @@ class PaperBackendPlatform(
                 authTimeoutSeconds = VenusConfig.authTimeoutSeconds,
                 files = VenusConfig.files,
                 addons = VenusConfig.addons,
+                events = VenusConfig.events,
             )
 
     private val players = PaperBackendPlayers(plugin)
@@ -157,6 +165,12 @@ class PaperBackendPlatform(
                 output(PlainTextComponentSerializer.plainText().serialize(component))
             }
         return plugin.server.dispatchCommand(sender, command)
+    }
+
+    override fun runServerCommand(command: String): Boolean = plugin.server.dispatchCommand(plugin.server.consoleSender, command)
+
+    override fun broadcast(message: String) {
+        plugin.server.broadcast(LegacyComponentSerializer.legacyAmpersand().deserialize(message))
     }
 
     override fun buildStatsJson(requestedStats: List<String>): String =

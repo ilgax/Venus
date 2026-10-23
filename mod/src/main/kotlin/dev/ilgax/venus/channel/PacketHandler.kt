@@ -10,6 +10,10 @@ import dev.ilgax.venus.protocol.AddonVersionsPacket
 import dev.ilgax.venus.protocol.CmdResponsePacket
 import dev.ilgax.venus.protocol.ConsoleLogPacket
 import dev.ilgax.venus.protocol.ErrorPacket
+import dev.ilgax.venus.protocol.EventHistoryPacket
+import dev.ilgax.venus.protocol.EventResultPacket
+import dev.ilgax.venus.protocol.EventRulesGetPacket
+import dev.ilgax.venus.protocol.EventRulesPacket
 import dev.ilgax.venus.protocol.FileActionResultPacket
 import dev.ilgax.venus.protocol.FileListPacket
 import dev.ilgax.venus.protocol.FileRootsPacket
@@ -25,6 +29,7 @@ import dev.ilgax.venus.protocol.RequestErrorPacket
 import dev.ilgax.venus.protocol.StatSubscribePacket
 import dev.ilgax.venus.protocol.StatsPacket
 import dev.ilgax.venus.state.AddonState
+import dev.ilgax.venus.state.EventState
 import dev.ilgax.venus.state.SessionState
 import dev.ilgax.venus.state.SessionState.HandshakeState
 import dev.ilgax.venus.transfer.ClientFileTransferManager
@@ -100,6 +105,9 @@ class PacketHandler(
             "addon_installed" -> decodeInto(data, AddonInstalledPacket.serializer(), ::handleAddonInstalled)
             "addon_action_result" -> decodeInto(data, AddonActionResultPacket.serializer(), AddonState::updateActionResult)
             "addon_error" -> decodeInto(data, AddonErrorPacket.serializer(), AddonState::updateError)
+            "event_rules" -> decodeInto(data, EventRulesPacket.serializer(), ::handleEventRules)
+            "event_result" -> decodeInto(data, EventResultPacket.serializer(), EventState::updateResult)
+            "event_history" -> decodeInto(data, EventHistoryPacket.serializer(), EventState::updateHistory)
             "request_error" -> handleRequestError(data)
             else -> log("Venus: unexpected data packet type: $type")
         }
@@ -260,6 +268,8 @@ class PacketHandler(
                     )
                 } else if (packet.requestType.startsWith("addon_")) {
                     AddonState.updateError(AddonErrorPacket("addon_error", requestId, message.take(MAX_ACTION_MESSAGE_LENGTH)))
+                } else if (packet.requestType.startsWith("event_")) {
+                    EventState.updateError(requestId, message.take(MAX_ACTION_MESSAGE_LENGTH))
                 }
             }
         }
@@ -278,6 +288,18 @@ class PacketHandler(
                 json.encodeToString(
                     AddonInstalledGetPacket.serializer(),
                     AddonInstalledGetPacket("addon_installed_get", packet.requestId, next),
+                ),
+            )
+        }
+    }
+
+    /** The rules arrive in pages; ask for the next one until they're complete. */
+    private fun handleEventRules(packet: EventRulesPacket) {
+        EventState.updateRules(packet)?.let { next ->
+            sendCommand(
+                json.encodeToString(
+                    EventRulesGetPacket.serializer(),
+                    EventRulesGetPacket("event_rules_get", packet.requestId, next),
                 ),
             )
         }

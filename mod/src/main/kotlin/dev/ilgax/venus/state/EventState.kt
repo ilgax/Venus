@@ -1,0 +1,121 @@
+package dev.ilgax.venus.state
+
+import dev.ilgax.venus.protocol.EventHistoryPacket
+import dev.ilgax.venus.protocol.EventResultPacket
+import dev.ilgax.venus.protocol.EventRule
+import dev.ilgax.venus.protocol.EventRulesPacket
+import dev.ilgax.venus.protocol.EventRunPacket
+
+/** What the Events page knows: the server's rules, its recent runs, and the answer to the last change. */
+object EventState {
+    @Volatile
+    var rules: EventRulesView = EventRulesView()
+        private set
+
+    @Volatile
+    var history: EventHistoryView = EventHistoryView()
+        private set
+
+    @Volatile
+    var result: EventResultPacket? = null
+        private set
+
+    private val lock = Any()
+
+    fun beginRules(requestId: String) {
+        synchronized(lock) {
+            rules =
+                rules.copy(requestId = requestId, loading = true, error = null, collecting = emptyList(), collectingProblems = emptyMap())
+        }
+    }
+
+    /** Merges one page; returns the next offset to ask for, or null when the list is complete. */
+    fun updateRules(packet: EventRulesPacket): Int? {
+        synchronized(lock) {
+            val current = rules
+            if (packet.requestId != current.requestId) return null
+            val collected = if (packet.offset == 0) packet.rules else current.collecting + packet.rules
+            val problems = if (packet.offset == 0) packet.problems else current.collectingProblems + packet.problems
+            val next = packet.nextOffset?.takeIf { packet.rules.isNotEmpty() }
+            rules =
+                if (next != null) {
+                    current.copy(collecting = collected, collectingProblems = problems)
+                } else {
+                    EventRulesView(
+                        requestId = current.requestId,
+                        rules = collected,
+                        problems = problems,
+                        webhooks = packet.webhooks,
+                        serverTime = packet.serverTime,
+                        notice = packet.notice,
+                        loaded = true,
+                    )
+                }
+            return next
+        }
+    }
+
+    fun beginHistory(requestId: String) {
+        synchronized(lock) {
+            history = history.copy(requestId = requestId, loading = true, error = null)
+        }
+    }
+
+    fun updateHistory(packet: EventHistoryPacket) {
+        synchronized(lock) {
+            if (packet.requestId != history.requestId) return
+            history = EventHistoryView(packet.requestId, packet.runs, loaded = true)
+        }
+    }
+
+    fun updateResult(packet: EventResultPacket) {
+        synchronized(lock) {
+            result = packet
+        }
+    }
+
+    /** A request the server couldn't answer: fail whatever was waiting on it. */
+    fun updateError(
+        requestId: String,
+        message: String,
+    ) {
+        synchronized(lock) {
+            when (requestId) {
+                rules.requestId -> rules = rules.copy(loading = false, error = message)
+                history.requestId -> history = history.copy(loading = false, error = message)
+                else -> result = EventResultPacket("event_result", requestId, "", false, message)
+            }
+        }
+    }
+
+    fun reset() {
+        synchronized(lock) {
+            rules = EventRulesView()
+            history = EventHistoryView()
+            result = null
+        }
+    }
+}
+
+data class EventRulesView(
+    val requestId: String? = null,
+    val rules: List<EventRule> = emptyList(),
+    /** Rules the server keeps but won't run, by id, with why. */
+    val problems: Map<String, String> = emptyMap(),
+    val webhooks: List<String> = emptyList(),
+    val serverTime: String = "",
+    val notice: String? = null,
+    val collecting: List<EventRule> = emptyList(),
+    val collectingProblems: Map<String, String> = emptyMap(),
+    val loaded: Boolean = false,
+    val loading: Boolean = false,
+    val error: String? = null,
+)
+
+data class EventHistoryView(
+    val requestId: String? = null,
+    val runs: List<EventRunPacket> = emptyList(),
+    val loaded: Boolean = false,
+    val loading: Boolean = false,
+    val error: String? = null,
+)

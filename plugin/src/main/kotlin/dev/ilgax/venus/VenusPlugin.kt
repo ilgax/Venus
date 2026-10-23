@@ -11,14 +11,18 @@ import dev.ilgax.venus.handlers.LogHandler
 import dev.ilgax.venus.platform.PaperBackendPlatform
 import dev.ilgax.venus.platform.toBackendPlayer
 import dev.ilgax.venus.protocol.VenusChannels
+import io.papermc.paper.event.player.AsyncChatEvent
 import kotlinx.serialization.json.Json
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer
 import net.minecraft.network.protocol.common.ClientboundCustomPayloadPacket
 import net.minecraft.network.protocol.common.custom.DiscardedPayload
 import net.minecraft.resources.Identifier
 import org.bukkit.craftbukkit.entity.CraftPlayer
 import org.bukkit.entity.Player
 import org.bukkit.event.EventHandler
+import org.bukkit.event.EventPriority
 import org.bukkit.event.Listener
+import org.bukkit.event.player.PlayerJoinEvent
 import org.bukkit.event.player.PlayerQuitEvent
 import org.bukkit.plugin.java.JavaPlugin
 
@@ -61,6 +65,8 @@ class VenusPlugin :
         BackendIncomingChannel.entries.forEach { channel ->
             server.messenger.registerIncomingPluginChannel(this, channel.channel, channelListener!!)
         }
+        // Tasks only start ticking once the server has finished starting.
+        server.scheduler.runTask(this, Runnable { rt.events.start() })
     }
 
     override fun onDisable() {
@@ -73,8 +79,20 @@ class VenusPlugin :
     }
 
     @EventHandler
+    fun onPlayerJoin(event: PlayerJoinEvent) {
+        runtime?.events?.onPlayerJoin(event.player.name)
+    }
+
+    @EventHandler
     fun onPlayerQuit(event: PlayerQuitEvent) {
         runtime?.onPlayerQuit(event.player.toBackendPlayer())
+        runtime?.events?.onPlayerLeave(event.player.name)
+    }
+
+    /** Runs on a chat thread; the events engine moves the actions onto the server thread. */
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    fun onChat(event: AsyncChatEvent) {
+        runtime?.events?.onChat(event.player.name, PlainTextComponentSerializer.plainText().serialize(event.message()))
     }
 
     private fun sendPayloadToPlayer(

@@ -1,0 +1,398 @@
+package dev.ilgax.venus.backend
+
+import dev.ilgax.venus.protocol.EVENT_ACTION_BROADCAST
+import dev.ilgax.venus.protocol.EVENT_ACTION_COMMAND
+import dev.ilgax.venus.protocol.EVENT_ACTION_WAIT
+import dev.ilgax.venus.protocol.EVENT_ACTION_WEBHOOK
+import dev.ilgax.venus.protocol.EVENT_SCHEDULE_CRON
+import dev.ilgax.venus.protocol.EVENT_SCHEDULE_DAILY
+import dev.ilgax.venus.protocol.EVENT_SCHEDULE_INTERVAL
+import dev.ilgax.venus.protocol.EVENT_TRIGGER_CHAT
+import dev.ilgax.venus.protocol.EVENT_TRIGGER_PLAYERS_REACH
+import dev.ilgax.venus.protocol.EVENT_TRIGGER_PLAYER_JOIN
+import dev.ilgax.venus.protocol.EVENT_TRIGGER_SCHEDULE
+import dev.ilgax.venus.protocol.EVENT_TRIGGER_SERVER_START
+import dev.ilgax.venus.protocol.EVENT_TRIGGER_TPS_BELOW
+import dev.ilgax.venus.protocol.EventAction
+import dev.ilgax.venus.protocol.EventHistoryGetPacket
+import dev.ilgax.venus.protocol.EventHistoryPacket
+import dev.ilgax.venus.protocol.EventResultPacket
+import dev.ilgax.venus.protocol.EventRule
+import dev.ilgax.venus.protocol.EventRuleActionPacket
+import dev.ilgax.venus.protocol.EventRuleSavePacket
+import dev.ilgax.venus.protocol.EventRulesGetPacket
+import dev.ilgax.venus.protocol.EventRulesPacket
+import dev.ilgax.venus.protocol.EventTrigger
+import dev.ilgax.venus.protocol.MAX_PACKET_SIZE
+import io.mockk.every
+import io.mockk.mockk
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
+import java.net.URI
+import java.nio.file.Files
+import java.nio.file.Path
+import java.time.ZoneId
+import java.time.ZonedDateTime
+import java.util.UUID
+import kotlin.io.path.createTempDirectory
+import kotlin.test.BeforeTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+class BackendEventsHandlerTest {
+    private val json = Json { ignoreUnknownKeys = true }
+    private val player = BackendPlayer(UUID.randomUUID(), "Admin")
+    private val sent = mutableListOf<String>()
+    private val commands = mutableListOf<String>()
+    private val broadcasts = mutableListOf<String>()
+    private val hooks = mutableListOf<Pair<String, String>>()
+    private val scheduler = ManualScheduler()
+    private var hookResult: String? = null
+    private var tps = 20.0
+    private var online = 0
+    private var now = ZonedDateTime.of(2026, 10, 23, 3, 59, 30, 0, ZoneId.of("Europe/Istanbul"))
+    private lateinit var dir: Path
+    private lateinit var platform: BackendPlatform
+    private lateinit var handler: BackendEventsHandler
+
+    @BeforeTest
+    fun setup() {
+        dir = createTempDirectory("venus-events-test")
+        platform = mockk(relaxed = true)
+        every { platform.dataDirectory } returns dir
+        every { platform.scheduler } returns scheduler
+        every { platform.config } returns
+            BackendConfig(
+                events =
+                    BackendEventConfig(
+                        mapOf(
+                            "staff" to "https://discord.com/api/webhooks/1/abc",
+                            "log" to "https://example.com/hook",
+                        ),
+                    ),
+            )
+        every { platform.sendData(player, any()) } answers {
+            sent += secondArg<String>()
+            Unit
+        }
+        every { platform.runServerCommand(any()) } answers {
+            commands += firstArg<String>()
+            true
+        }
+        every { platform.broadcast(any()) } answers {
+            broadcasts += firstArg<String>()
+            Unit
+        }
+        every { platform.buildStatsJson(any()) } answers { """{"type":"stats","tps":$tps,"mspt":50.0,"online_players":$online}""" }
+        handler =
+            BackendEventsHandler(platform, json, { now }) { url, body, done ->
+                hooks += url to body
+                done(hookResult)
+            }
+        handler.start()
+    }
+
+    private fun rule(
+        trigger: EventTrigger,
+        vararg actions: EventAction,
+        name: String = "Rule",
+        cooldown: Int = 0,
+    ) = EventRule("", name, true, trigger, actions.toList(), cooldown)
+
+    private fun save(rule: EventRule): EventResultPacket {
+        handler.handleSave(player, EventRuleSavePacket("event_rule_save", "save-${sent.size}", rule))
+        return last()
+    }
+
+    private inline fun <reified T> last(): T = json.decodeFromString<T>(sent.last())
+
+    private fun rules(): EventRulesPacket {
+        handler.handleRulesGet(player, EventRulesGetPacket("event_rules_get", "get"))
+        return last()
+    }
+
+    private fun history(): EventHistoryPacket {
+        handler.handleHistoryGet(player, EventHistoryGetPacket("event_history_get", "history"))
+        return last()
+    }
+
+    private fun command(text: String) = EventAction(EVENT_ACTION_COMMAND, text)
+
+    @Test
+    fun `saving creates a rule in events json and lists it with the webhook names`() {
+        val result = save(rule(EventTrigger(EVENT_TRIGGER_PLAYER_JOIN), command("say hi"), name = "  Greeter "))
+
+        assertTrue(result.success, result.message)
+        val id = assertNotNull(result.ruleId)
+        assertTrue(Files.readString(dir.resolve("events.json")).contains("\"Greeter\""))
+        val listed = rules()
+        assertEquals(listOf(id), listed.rules.map { it.id })
+        assertEquals("Greeter", listed.rules.single().name)
+        assertEquals(listOf("log", "staff"), listed.webhooks)
+        assertTrue(listed.serverTime.endsWith("Europe/Istanbul"))
+        assertNull(listed.notice)
+    }
+
+    @Test
+    fun `invalid rules and unknown webhooks are refused`() {
+        assertFalse(save(rule(EventTrigger(EVENT_TRIGGER_PLAYER_JOIN))).success)
+        val webhook = save(rule(EventTrigger(EVENT_TRIGGER_PLAYER_JOIN), EventAction(EVENT_ACTION_WEBHOOK, "hi", "nope")))
+        assertFalse(webhook.success)
+        assertTrue(webhook.message.contains("nope"))
+        val cron = save(rule(EventTrigger(EVENT_TRIGGER_SCHEDULE, EVENT_SCHEDULE_CRON, cron = "61 * * * *"), command("say x")))
+        assertFalse(cron.success)
+        assertTrue(rules().rules.isEmpty())
+        assertFalse(Files.exists(dir.resolve("events.json")))
+    }
+
+    @Test
+    fun `a join runs its actions in order with placeholders on the next tick`() {
+        save(
+            rule(
+                EventTrigger(EVENT_TRIGGER_PLAYER_JOIN),
+                command("/give {player} bread"),
+                EventAction(EVENT_ACTION_BROADCAST, "&aWelcome {player}, {online} online"),
+            ),
+        )
+        online = 3
+        handler.tick()
+        handler.onPlayerJoin("Steve")
+        assertTrue(commands.isEmpty())
+        scheduler.advance(0)
+
+        assertEquals(listOf("give Steve bread"), commands)
+        assertEquals(listOf("&aWelcome Steve, 3 online"), broadcasts)
+        val run = history().runs.single()
+        assertEquals(true, run.success)
+        assertEquals("Steve joined", run.reason)
+    }
+
+    @Test
+    fun `waits pause the run and turning the rule off stops it`() {
+        val id =
+            save(
+                rule(
+                    EventTrigger(EVENT_TRIGGER_SERVER_START),
+                    EventAction(EVENT_ACTION_BROADCAST, "Restart in 1 min"),
+                    EventAction(EVENT_ACTION_WAIT, seconds = 60),
+                    command("stop"),
+                ),
+            ).ruleId!!
+        handler.handleAction(player, EventRuleActionPacket("event_rule_action", "run", "run", id))
+        assertTrue(last<EventResultPacket>().success)
+        scheduler.advance(0)
+        assertEquals(listOf("Restart in 1 min"), broadcasts)
+        assertNull(history().runs.single().success)
+        assertTrue(
+            history()
+                .runs
+                .single()
+                .message
+                .startsWith("Waiting 1 min"),
+        )
+
+        // Still running, so a second start is refused.
+        handler.handleAction(player, EventRuleActionPacket("event_rule_action", "again", "run", id))
+        assertFalse(last<EventResultPacket>().success)
+
+        handler.handleAction(player, EventRuleActionPacket("event_rule_action", "off", "disable", id))
+        scheduler.advance(60 * 20)
+        assertTrue(commands.isEmpty())
+        assertEquals(false, history().runs.single().success)
+        assertFalse(rules().rules.single().enabled)
+    }
+
+    @Test
+    fun `a finished wait carries on to the next action`() {
+        val id = save(rule(EventTrigger(EVENT_TRIGGER_SERVER_START), EventAction(EVENT_ACTION_WAIT, seconds = 5), command("stop"))).ruleId!!
+        handler.handleAction(player, EventRuleActionPacket("event_rule_action", "run", "run", id))
+        scheduler.advance(0)
+        scheduler.advance(5 * 20)
+        assertEquals(listOf("stop"), commands)
+        assertEquals(true, history().runs.single().success)
+    }
+
+    @Test
+    fun `daily schedules fire once in their minute and only on their days`() {
+        save(rule(EventTrigger(EVENT_TRIGGER_SCHEDULE, EVENT_SCHEDULE_DAILY, time = "04:00", days = listOf("fri")), command("save-all")))
+        save(rule(EventTrigger(EVENT_TRIGGER_SCHEDULE, EVENT_SCHEDULE_DAILY, time = "04:00", days = listOf("sat")), command("never")))
+        handler.tick()
+        now = now.plusSeconds(30)
+        handler.tick()
+        now = now.plusSeconds(20)
+        handler.tick()
+        scheduler.advance(0)
+        assertEquals(listOf("save-all"), commands)
+    }
+
+    @Test
+    fun `interval schedules line up with local midnight`() {
+        save(rule(EventTrigger(EVENT_TRIGGER_SCHEDULE, EVENT_SCHEDULE_INTERVAL, intervalMinutes = 30), command("tick")))
+        now = now.withHour(4).withMinute(29)
+        handler.tick()
+        now = now.withMinute(30)
+        handler.tick()
+        scheduler.advance(0)
+        assertEquals(listOf("tick"), commands)
+    }
+
+    @Test
+    fun `cooldown keeps a chat rule from firing twice`() {
+        save(rule(EventTrigger(EVENT_TRIGGER_CHAT, text = "help"), command("say {player}: {message}"), cooldown = 60))
+        handler.onChat("Alex", "I need HELP\nnow")
+        scheduler.advance(0)
+        handler.onChat("Alex", "help again")
+        handler.onChat("Alex", "hello")
+        scheduler.advance(0)
+        assertEquals(listOf("say Alex: I need HELPnow"), commands)
+    }
+
+    @Test
+    fun `tps rules wait out the startup and a sustained dip`() {
+        save(rule(EventTrigger(EVENT_TRIGGER_TPS_BELOW, threshold = 15.0), EventAction(EVENT_ACTION_BROADCAST, "Lag: {tps}")))
+        tps = 10.0
+        repeat(29) { handler.tick() }
+        scheduler.advance(0)
+        assertTrue(broadcasts.isEmpty())
+        repeat(10) { handler.tick() }
+        scheduler.advance(0)
+        assertEquals(listOf("Lag: 10.0"), broadcasts)
+        // Fires again only after the server recovers.
+        tps = 20.0
+        handler.tick()
+        tps = 10.0
+        repeat(5) { handler.tick() }
+        scheduler.advance(0)
+        assertEquals(2, broadcasts.size)
+    }
+
+    @Test
+    fun `player count rules fire when the count crosses the threshold`() {
+        save(rule(EventTrigger(EVENT_TRIGGER_PLAYERS_REACH, threshold = 2.0), EventAction(EVENT_ACTION_BROADCAST, "Party")))
+        repeat(30) { handler.tick() }
+        online = 2
+        handler.tick()
+        handler.tick()
+        scheduler.advance(0)
+        assertEquals(listOf("Party"), broadcasts)
+    }
+
+    @Test
+    fun `discord webhooks get a content body without pings and failures show in the history`() {
+        val id =
+            save(
+                rule(
+                    EventTrigger(EVENT_TRIGGER_CHAT, text = "x"),
+                    EventAction(EVENT_ACTION_WEBHOOK, "@everyone {message}", "staff"),
+                    EventAction(EVENT_ACTION_WEBHOOK, "plain", "log"),
+                ),
+            ).ruleId!!
+        hookResult = "answered HTTP 404"
+        handler.handleAction(player, EventRuleActionPacket("event_rule_action", "run", "run", id))
+        scheduler.advance(0)
+
+        val discord = json.parseToJsonElement(hooks[0].second).jsonObject
+        assertEquals("\"@everyone \"", discord["content"].toString())
+        assertNotNull(discord["allowed_mentions"])
+        assertTrue(json.parseToJsonElement(hooks[1].second).jsonObject.containsKey("rule"))
+        val run = history().runs.single()
+        assertEquals(false, run.success)
+        assertTrue(run.message.contains("HTTP 404"))
+    }
+
+    @Test
+    fun `an unreadable events json is reported and never overwritten`() {
+        Files.writeString(dir.resolve("events.json"), "{ not json")
+        val listed = rules()
+        assertNotNull(listed.notice)
+        assertFalse(save(rule(EventTrigger(EVENT_TRIGGER_PLAYER_JOIN), command("say hi"))).success)
+        assertEquals("{ not json", Files.readString(dir.resolve("events.json")))
+    }
+
+    @Test
+    fun `hand edits are picked up, with broken rules kept but not run`() {
+        Files.writeString(
+            dir.resolve("events.json"),
+            """
+            {"rules": [
+              {"id": "", "name": "No actions", "trigger": {"kind": "player_join"}, "actions": []},
+              {"id": "ok", "name": "Greeter", "trigger": {"kind": "player_join"}, "actions": [{"kind": "command", "text": "say hi"}]}
+            ]}
+            """.trimIndent(),
+        )
+        val listed = rules()
+        assertEquals(2, listed.rules.size)
+        val broken = listed.rules.first { it.name == "No actions" }
+        assertTrue(broken.id.isNotEmpty())
+        assertEquals(setOf(broken.id), listed.problems.keys)
+        handler.onPlayerJoin("Steve")
+        scheduler.advance(0)
+        assertEquals(listOf("say hi"), commands)
+    }
+
+    @Test
+    fun `rule pages fit in a packet`() {
+        val long = "x".repeat(250)
+        repeat(20) {
+            assertTrue(save(rule(EventTrigger(EVENT_TRIGGER_PLAYER_JOIN), *Array(8) { command(long) }, name = "Rule $it")).success)
+        }
+        val first = rules()
+        assertTrue(sent.last().toByteArray().size <= MAX_PACKET_SIZE)
+        assertEquals(20, first.total)
+        assertNotNull(first.nextOffset)
+        handler.handleRulesGet(player, EventRulesGetPacket("event_rules_get", "next", first.nextOffset!!))
+        assertEquals(first.nextOffset, last<EventRulesPacket>().offset)
+    }
+
+    @Test
+    fun `discord hosts are recognized`() {
+        assertTrue(BackendEventsHandler.isDiscordWebhook(URI("https://discord.com/api/webhooks/1/a")))
+        assertTrue(BackendEventsHandler.isDiscordWebhook(URI("https://canary.discord.com/api/webhooks/1/a")))
+        assertFalse(BackendEventsHandler.isDiscordWebhook(URI("https://evil-discord.com/api/webhooks/1/a")))
+        assertFalse(BackendEventsHandler.isDiscordWebhook(URI("https://discord.com/other")))
+    }
+
+    /** A scheduler driven by hand: [advance] moves time on and runs what came due. */
+    private class ManualScheduler : BackendScheduler {
+        private var tick = 0L
+        private val tasks = mutableListOf<Task>()
+
+        private inner class Task(
+            var due: Long,
+            val period: Long?,
+            val run: () -> Unit,
+        ) : BackendTask {
+            var cancelled = false
+
+            override fun cancel() {
+                cancelled = true
+            }
+        }
+
+        override fun runLater(
+            delayTicks: Long,
+            task: () -> Unit,
+        ): BackendTask = Task(tick + delayTicks, null, task).also { tasks += it }
+
+        // The handler's own once-a-second tick is driven by the tests instead.
+        override fun runRepeating(
+            delayTicks: Long,
+            periodTicks: Long,
+            task: () -> Unit,
+        ): BackendTask = Task(Long.MAX_VALUE, periodTicks, task)
+
+        fun advance(ticks: Long) {
+            tick += ticks
+            while (true) {
+                val due = tasks.firstOrNull { !it.cancelled && it.due <= tick } ?: break
+                tasks.remove(due)
+                due.run()
+            }
+            tasks.removeAll { it.cancelled }
+        }
+    }
+}

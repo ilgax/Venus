@@ -25,3 +25,13 @@ files:
 # Changes take effect after a restart. Set install to false to allow browsing only.
 addons:
   install: true
+
+# The Events page: rules that run commands, broadcasts and webhooks on a schedule or when
+# something happens. Rules live in events.json next to this file. Webhooks are named here, so
+# their URLs never reach the panel. A Discord webhook URL gets a Discord message; any other URL
+# gets a JSON POST with rule, reason, message and time.
+events:
+  webhooks: {}
+  # Example:
+  # webhooks:
+  #   staff: https://discord.com/api/webhooks/123/abc

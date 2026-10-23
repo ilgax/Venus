@@ -8,6 +8,10 @@ import dev.ilgax.venus.protocol.AddonSearchPacket
 import dev.ilgax.venus.protocol.AddonVersionsGetPacket
 import dev.ilgax.venus.protocol.ConsoleCmdPacket
 import dev.ilgax.venus.protocol.ConsoleLogSubscribePacket
+import dev.ilgax.venus.protocol.EventHistoryGetPacket
+import dev.ilgax.venus.protocol.EventRuleActionPacket
+import dev.ilgax.venus.protocol.EventRuleSavePacket
+import dev.ilgax.venus.protocol.EventRulesGetPacket
 import dev.ilgax.venus.protocol.FileActionPacket
 import dev.ilgax.venus.protocol.FileDownloadStartPacket
 import dev.ilgax.venus.protocol.FileListGetPacket
@@ -46,6 +50,10 @@ enum class BackendCommandRoute(
     ADDON_VERSIONS_GET("addon_versions_get"),
     ADDON_INSTALLED_GET("addon_installed_get"),
     ADDON_ACTION("addon_action"),
+    EVENT_RULES_GET("event_rules_get"),
+    EVENT_RULE_SAVE("event_rule_save"),
+    EVENT_RULE_ACTION("event_rule_action"),
+    EVENT_HISTORY_GET("event_history_get"),
     ;
 
     companion object {
@@ -63,6 +71,7 @@ class BackendPacketRouter(
     private val filesHandler: BackendFilesHandler,
     private val sessionManager: SessionManager,
     private val addonsHandler: BackendAddonsHandler? = null,
+    private val eventsHandler: BackendEventsHandler? = null,
     private val errors: BackendRequestErrors = BackendRequestErrors(platform, json),
 ) {
     fun handleCommand(
@@ -138,6 +147,12 @@ class BackendPacketRouter(
                 BackendCommandRoute.ADDON_INSTALLED_GET ->
                     addon(player, type, fields, AddonInstalledGetPacket.serializer()) { it::handleInstalled }
                 BackendCommandRoute.ADDON_ACTION -> addon(player, type, fields, AddonActionPacket.serializer()) { it::handleAction }
+                BackendCommandRoute.EVENT_RULES_GET -> event(player, type, fields, EventRulesGetPacket.serializer()) { it::handleRulesGet }
+                BackendCommandRoute.EVENT_RULE_SAVE -> event(player, type, fields, EventRuleSavePacket.serializer()) { it::handleSave }
+                BackendCommandRoute.EVENT_RULE_ACTION ->
+                    event(player, type, fields, EventRuleActionPacket.serializer()) { it::handleAction }
+                BackendCommandRoute.EVENT_HISTORY_GET ->
+                    event(player, type, fields, EventHistoryGetPacket.serializer()) { it::handleHistoryGet }
                 null -> {
                     platform.logger.warning("${player.name} sent unknown cmd packet type: $type")
                     errors.send(player, fields, "unsupported", "This server's Venus version doesn't support that request.")
@@ -163,6 +178,22 @@ class BackendPacketRouter(
             return
         }
         dispatch(player, type, fields, serializer, handler(addons))
+    }
+
+    /** Like [dispatch] for the Events page. */
+    private fun <T> event(
+        player: BackendPlayer,
+        type: String,
+        fields: JsonObject,
+        serializer: KSerializer<T>,
+        handler: (BackendEventsHandler) -> (BackendPlayer, T) -> Unit,
+    ) {
+        val events = eventsHandler
+        if (events == null) {
+            errors.send(player, fields, "unsupported", "This server's Venus doesn't have the Events page.")
+            return
+        }
+        dispatch(player, type, fields, serializer, handler(events))
     }
 
     /** Turns the already parsed [fields] into the route's packet once, so handlers never see raw JSON. */

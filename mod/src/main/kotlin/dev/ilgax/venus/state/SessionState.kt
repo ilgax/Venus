@@ -265,6 +265,7 @@ object SessionState {
         latestFileActionResult = null
         fileEditor = null
         AddonState.reset()
+        EventState.reset()
         synchronized(fileTransfers) { fileTransfers.clear() }
         synchronized(console) {
             console.clear()

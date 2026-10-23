@@ -207,5 +207,39 @@ class FabricVenusConfigTest {
         assertEquals(listOf(root), FabricVenusConfig(dataFolder, logger()).load().files.roots)
     }
 
+    @Test
+    fun `event webhooks parse and skip invalid entries`() {
+        val dataFolder = createTempDirectory("venus-fabric-config").toFile()
+        dataFolder.resolve("config.yml").writeText(
+            """
+            max_users: 1
+            events:
+              webhooks:
+                staff: https://discord.com/api/webhooks/1/abc
+                log: 'https://example.com/hook?a=1'
+                bad name: https://example.com
+                ftp: ftp://example.com
+            addons:
+              install: true
+            """.trimIndent() + "\n",
+        )
+
+        val loaded = FabricVenusConfig(dataFolder, logger()).load().events
+
+        assertEquals(
+            mapOf("staff" to "https://discord.com/api/webhooks/1/abc", "log" to "https://example.com/hook?a=1"),
+            loaded.webhooks,
+        )
+    }
+
+    @Test
+    fun `default config has no webhooks`() {
+        val dataFolder = createTempDirectory("venus-fabric-config").toFile()
+        val loaded = FabricVenusConfig(dataFolder, logger()).load()
+
+        assertTrue(loaded.events.webhooks.isEmpty())
+        assertTrue(dataFolder.resolve("config.yml").readText().contains("events:"))
+    }
+
     private fun logger(): Logger = org.slf4j.helpers.NOPLogger.NOP_LOGGER
 }

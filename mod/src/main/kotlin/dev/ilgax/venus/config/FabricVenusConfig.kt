@@ -2,9 +2,11 @@ package dev.ilgax.venus.config
 
 import dev.ilgax.venus.backend.BackendAddonConfig
 import dev.ilgax.venus.backend.BackendConfig
+import dev.ilgax.venus.backend.BackendEventConfig
 import dev.ilgax.venus.backend.BackendFileConfig
 import dev.ilgax.venus.backend.BackendFileRoot
 import dev.ilgax.venus.backend.BackendFileRootMode
+import dev.ilgax.venus.protocol.isEventWebhookName
 import org.slf4j.Logger
 import java.io.File
 
@@ -46,6 +48,7 @@ class FabricVenusConfig(
                     ),
                 files = parseFileConfig(lines),
                 addons = parseAddonConfig(lines),
+                events = parseEventConfig(lines),
             )
         logger.info(
             "Fabric config loaded - max_users: ${current.maxUsers}, auth_timeout: ${current.authTimeoutSeconds}s",
@@ -137,6 +140,37 @@ class FabricVenusConfig(
         return BackendAddonConfig(install)
     }
 
+    /** The `events:` block's `webhooks:` map, a name per URL. Invalid entries are skipped with a warning. */
+    private fun parseEventConfig(lines: List<String>): BackendEventConfig {
+        var inEvents = false
+        var inWebhooks = false
+        val webhooks = linkedMapOf<String, String>()
+        lines.forEach { raw ->
+            val line = stripComment(raw).trimEnd()
+            if (line.isBlank()) return@forEach
+            val indent = line.indexOfFirst { !it.isWhitespace() }.coerceAtLeast(0)
+            val trimmed = line.trim()
+            when {
+                indent == 0 -> {
+                    inEvents = trimmed == "events:"
+                    inWebhooks = false
+                }
+                inEvents && indent == 2 -> inWebhooks = trimmed.substringBefore(':') == "webhooks"
+                inEvents && inWebhooks && indent == 4 && ':' in trimmed -> {
+                    val name = trimmed.substringBefore(':').trim()
+                    val url = unquote(trimmed.substringAfter(':').trim())
+                    when {
+                        !isEventWebhookName(name) ->
+                            logger.warn("Invalid Venus webhook name {} (letters, digits, - and _ only); skipping it.", name)
+                        !BackendEventConfig.isWebhookUrl(url) -> logger.warn("Venus webhook {} needs an http(s) URL; skipping it.", name)
+                        else -> webhooks[name] = url
+                    }
+                }
+            }
+        }
+        return BackendEventConfig(webhooks)
+    }
+
     /**
      * Re-reads config.yml, replaces its `files.roots` block with [update] applied to the roots on disk, keeping
      * the rest of the file, and makes the file settings live. Re-reading first keeps hand edits since the last load.
@@ -197,6 +231,15 @@ class FabricVenusConfig(
         # Changes take effect after a restart. Set install to false to allow browsing only.
         addons:
           install: true
+        # The Events page: rules that run commands, broadcasts and webhooks on a schedule or when
+        # something happens. Rules live in events.json next to this file. Webhooks are named here, so
+        # their URLs never reach the panel. A Discord webhook URL gets a Discord message; any other URL
+        # gets a JSON POST with rule, reason, message and time.
+        events:
+          webhooks: {}
+          # Example:
+          # webhooks:
+          #   staff: https://discord.com/api/webhooks/123/abc
         """.trimIndent() + "\n"
 
     companion object {

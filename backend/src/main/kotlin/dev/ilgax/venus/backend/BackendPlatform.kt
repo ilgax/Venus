@@ -69,6 +69,9 @@ interface BackendPlatform {
     val config: BackendConfig
     val serverDirectory: Path
 
+    /** Venus's own folder (keys, config.yml, events.json). */
+    val dataDirectory: Path
+
     fun player(uuid: UUID): BackendPlayer?
 
     fun sendKey(
@@ -106,6 +109,12 @@ interface BackendPlatform {
         command: String,
         output: (String) -> Unit,
     ): Boolean
+
+    /** Runs [command] as the server console, for event rules. Returns whether a command ran. */
+    fun runServerCommand(command: String): Boolean
+
+    /** Shows [message] to every online player; `&` color codes like `&a` are turned into colors. */
+    fun broadcast(message: String)
 
     /**
      * Re-reads the file roots from the config file, applies [update] to them, writes the result back and

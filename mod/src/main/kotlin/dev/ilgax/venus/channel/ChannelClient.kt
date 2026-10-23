@@ -26,6 +26,11 @@ import dev.ilgax.venus.protocol.ClientKeyPacket
 import dev.ilgax.venus.protocol.ConsoleCmdPacket
 import dev.ilgax.venus.protocol.ConsoleLogSubscribePacket
 import dev.ilgax.venus.protocol.ErrorPacket
+import dev.ilgax.venus.protocol.EventHistoryGetPacket
+import dev.ilgax.venus.protocol.EventRule
+import dev.ilgax.venus.protocol.EventRuleActionPacket
+import dev.ilgax.venus.protocol.EventRuleSavePacket
+import dev.ilgax.venus.protocol.EventRulesGetPacket
 import dev.ilgax.venus.protocol.FileActionPacket
 import dev.ilgax.venus.protocol.FileDownloadStartPacket
 import dev.ilgax.venus.protocol.FileListGetPacket
@@ -38,6 +43,7 @@ import dev.ilgax.venus.protocol.PlayerListGetPacket
 import dev.ilgax.venus.protocol.ServerKeyPacket
 import dev.ilgax.venus.protocol.VenusProtocol
 import dev.ilgax.venus.state.AddonState
+import dev.ilgax.venus.state.EventState
 import dev.ilgax.venus.state.SessionState
 import dev.ilgax.venus.transfer.ClientFileTransferManager
 import kotlinx.serialization.json.Json
@@ -164,6 +170,40 @@ class ChannelClient(
             json.encodeToString(
                 AddonActionPacket.serializer(),
                 AddonActionPacket("addon_action", requestId, action, projectId, versionId, file, source),
+            ),
+        )
+        return requestId
+    }
+
+    fun requestEventRules(): String {
+        val requestId = UUID.randomUUID().toString()
+        EventState.beginRules(requestId)
+        sendCommand(json.encodeToString(EventRulesGetPacket.serializer(), EventRulesGetPacket("event_rules_get", requestId)))
+        return requestId
+    }
+
+    fun requestEventHistory(): String {
+        val requestId = UUID.randomUUID().toString()
+        EventState.beginHistory(requestId)
+        sendCommand(json.encodeToString(EventHistoryGetPacket.serializer(), EventHistoryGetPacket("event_history_get", requestId)))
+        return requestId
+    }
+
+    fun saveEventRule(rule: EventRule): String {
+        val requestId = UUID.randomUUID().toString()
+        sendCommand(json.encodeToString(EventRuleSavePacket.serializer(), EventRuleSavePacket("event_rule_save", requestId, rule)))
+        return requestId
+    }
+
+    fun sendEventRuleAction(
+        action: String,
+        ruleId: String,
+    ): String {
+        val requestId = UUID.randomUUID().toString()
+        sendCommand(
+            json.encodeToString(
+                EventRuleActionPacket.serializer(),
+                EventRuleActionPacket("event_rule_action", requestId, action, ruleId),
             ),
         )
         return requestId

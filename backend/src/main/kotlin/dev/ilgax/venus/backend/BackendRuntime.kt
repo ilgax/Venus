@@ -12,6 +12,8 @@ class BackendRuntime private constructor(
     val statSubscriptions: BackendStatSubscriptionManager,
     val approvals: BackendApprovalService,
     val files: BackendFilesHandler,
+    /** Start it once the server is up; the platform reports joins, leaves and chat to it. */
+    val events: BackendEventsHandler,
     private val addons: BackendAddonsHandler,
     private val sessionManager: SessionManager,
     private val endSession: (UUID) -> Unit,
@@ -27,6 +29,7 @@ class BackendRuntime private constructor(
         statSubscriptions.cancelAll()
         files.shutdown()
         addons.shutdown()
+        events.shutdown()
         sessionManager.clearAll()
     }
 
@@ -50,6 +53,7 @@ class BackendRuntime private constructor(
             val filesHandler = BackendFilesHandler(platform, json, sessionManager)
             val playersHandler = BackendPlayersHandler(platform, json)
             val addonsHandler = BackendAddonsHandler(platform, json, sessionManager)
+            val eventsHandler = BackendEventsHandler(platform, json)
             // Frees what a Venus session holds. Quitting and key revocation both end here, so a new per-player
             // resource only needs adding once.
             val endSession = { uuid: UUID ->
@@ -71,6 +75,7 @@ class BackendRuntime private constructor(
                     filesHandler,
                     sessionManager,
                     addonsHandler,
+                    eventsHandler,
                 )
             return BackendRuntime(
                 authHandler = authHandler,
@@ -79,6 +84,7 @@ class BackendRuntime private constructor(
                 statSubscriptions = statSubscriptions,
                 approvals = BackendApprovalService(platform, authHandler, sessionManager, endSession),
                 files = filesHandler,
+                events = eventsHandler,
                 addons = addonsHandler,
                 sessionManager = sessionManager,
                 endSession = endSession,

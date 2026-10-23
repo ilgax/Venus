@@ -93,6 +93,7 @@ class UiModuleRegistry private constructor(
                     descriptor(UiModuleType.SETTINGS_PROFILE, "UI Profile", 4, 6, 6, 6),
                     descriptor(UiModuleType.SETTINGS_EFFECTS, "Effects", 4, 4, 6, 4),
                     descriptor(UiModuleType.ADDONS_WORKFLOW, "Plugins / Mods", 8, 8, 6, 10),
+                    descriptor(UiModuleType.EVENTS_WORKFLOW, "Events", 8, 8, 6, 10),
                 ).associateBy(UiModuleDescriptor::type),
             )
 

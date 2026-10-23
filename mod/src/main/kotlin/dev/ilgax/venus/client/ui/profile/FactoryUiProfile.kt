@@ -6,6 +6,8 @@ object FactoryUiProfile {
     /** The Plugins page, titled Mods while connected to a Fabric server. */
     const val ADDONS_PAGE_ID = "addons"
 
+    const val EVENTS_PAGE_ID = "events"
+
     private fun create(): UiProfile {
         val pages =
             listOf(
@@ -14,8 +16,9 @@ object FactoryUiProfile {
                 page("files", "Files", "files", 2),
                 page(ADDONS_PAGE_ID, "Plugins", "plugins", 3),
                 page("console", "Console", "console", 4),
-                page("access", "Access", "access", 5),
-                page("settings", "Settings", "settings", 6),
+                page(EVENTS_PAGE_ID, "Events", "events", 5),
+                page("access", "Access", "access", 6),
+                page("settings", "Settings", "settings", 7),
             )
         val modules =
             listOf(
@@ -35,6 +38,7 @@ object FactoryUiProfile {
                 module("settings_profile", UiModuleType.SETTINGS_PROFILE, "UI Profile"),
                 module("settings_effects", UiModuleType.SETTINGS_EFFECTS, "Effects"),
                 module("addons_workflow", UiModuleType.ADDONS_WORKFLOW, "Plugins"),
+                module("events_workflow", UiModuleType.EVENTS_WORKFLOW, "Events"),
             )
         return UiProfile(
             id = UiProfilesFile.FACTORY_PROFILE_ID,
@@ -61,6 +65,7 @@ object FactoryUiProfile {
             place("addons_workflow", ADDONS_PAGE_ID, 0, 0, 12, 12),
             place("console_log", "console", 0, 0, 12, 10),
             place("console_input", "console", 0, 10, 12, 2),
+            place("events_workflow", EVENTS_PAGE_ID, 0, 0, 12, 12),
             place("auth_workflow", "access", 0, 0, 12, 12),
             place("settings_profile", "settings", 0, 0, 6, 8),
             place("settings_effects", "settings", 6, 0, 6, 8),
@@ -81,6 +86,7 @@ object FactoryUiProfile {
             place("addons_workflow", ADDONS_PAGE_ID, 0, 0, 6, 16),
             place("console_log", "console", 0, 0, 6, 14),
             place("console_input", "console", 0, 14, 6, 2),
+            place("events_workflow", EVENTS_PAGE_ID, 0, 0, 6, 16),
             place("auth_workflow", "access", 0, 0, 6, 16),
             place("settings_profile", "settings", 0, 0, 6, 8),
             place("settings_effects", "settings", 0, 8, 6, 8),

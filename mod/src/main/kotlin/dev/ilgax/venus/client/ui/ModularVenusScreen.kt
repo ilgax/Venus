@@ -35,6 +35,7 @@ import dev.ilgax.venus.client.ui.page.AddonsPage
 import dev.ilgax.venus.client.ui.page.AuthPage
 import dev.ilgax.venus.client.ui.page.ConsolePage
 import dev.ilgax.venus.client.ui.page.ConsoleParts
+import dev.ilgax.venus.client.ui.page.EventsPage
 import dev.ilgax.venus.client.ui.page.FilesPage
 import dev.ilgax.venus.client.ui.page.FontSettingsPopup
 import dev.ilgax.venus.client.ui.page.PlayersPage
@@ -207,7 +208,18 @@ class ModularVenusScreen(
                     SettingsOverviewPage({ profile.name }, ::openEditor, SettingsParts.EFFECTS),
                 )
             UiModuleType.ADDONS_WORKFLOW -> addonsModule(instance)
+            UiModuleType.EVENTS_WORKFLOW -> eventsModule(instance)
         }
+
+    private fun eventsModule(instance: UiModuleInstance): UiModule {
+        val page =
+            EventsPage(
+                services.events,
+                { title, message, action, kind -> showConfirm(title, message, action, kind) },
+                { kind, title, message -> showToast(message, kind, title) },
+            )
+        return PageWorkflowModule(instance, page, page::widgets)
+    }
 
     private fun addonsModule(instance: UiModuleInstance): UiModule {
         val page =

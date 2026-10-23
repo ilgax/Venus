@@ -23,6 +23,7 @@ import net.fabricmc.api.DedicatedServerModInitializer
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents
+import net.fabricmc.fabric.api.message.v1.ServerMessageEvents
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking
 import net.fabricmc.loader.api.FabricLoader
@@ -56,7 +57,7 @@ class VenusServerMod : DedicatedServerModInitializer {
         keyManager.loadOrGenerate()
         AuthorizedKeys.init(dataFolder)
 
-        val platform = FabricBackendPlatform({ server }, LOGGER, config::backendConfig, config::saveRoots)
+        val platform = FabricBackendPlatform({ server }, LOGGER, config::backendConfig, config::saveRoots, dataFolder.toPath())
         runtime = BackendRuntime.create(platform, json, keyManager)
         logRelay = FabricLogRelay(runtime.logHandler)
 
@@ -66,6 +67,7 @@ class VenusServerMod : DedicatedServerModInitializer {
         ServerLifecycleEvents.SERVER_STARTED.register { startedServer ->
             server = startedServer
             logRelay.start()
+            runtime.events.start()
             LOGGER.info("Venus Fabric server backend ready")
         }
         ServerLifecycleEvents.SERVER_STOPPING.register {
@@ -81,9 +83,14 @@ class VenusServerMod : DedicatedServerModInitializer {
         }
         ServerPlayConnectionEvents.JOIN.register { handler, _, _ ->
             LOGGER.info("Venus player joined: ${handler.player.name.string}; waiting for hello")
+            runtime.events.onPlayerJoin(handler.player.name.string)
         }
         ServerPlayConnectionEvents.DISCONNECT.register { handler, _ ->
             runtime.onPlayerQuit(handler.player.toBackendPlayer())
+            runtime.events.onPlayerLeave(handler.player.name.string)
+        }
+        ServerMessageEvents.CHAT_MESSAGE.register { message, sender, _ ->
+            runtime.events.onChat(sender.name.string, message.signedContent())
         }
     }
 

@@ -2,9 +2,11 @@ package dev.ilgax.venus.config
 
 import dev.ilgax.venus.backend.BackendAddonConfig
 import dev.ilgax.venus.backend.BackendConfig
+import dev.ilgax.venus.backend.BackendEventConfig
 import dev.ilgax.venus.backend.BackendFileConfig
 import dev.ilgax.venus.backend.BackendFileRoot
 import dev.ilgax.venus.backend.BackendFileRootMode
+import dev.ilgax.venus.protocol.isEventWebhookName
 import org.bukkit.configuration.file.YamlConfiguration
 import org.bukkit.plugin.java.JavaPlugin
 import java.io.File
@@ -22,6 +24,10 @@ object VenusConfig {
     var files: BackendFileConfig = BackendFileConfig()
         private set
     var addons: BackendAddonConfig = BackendAddonConfig()
+        private set
+
+    @Volatile
+    var events: BackendEventConfig = BackendEventConfig()
         private set
 
     @Synchronized
@@ -48,6 +54,7 @@ object VenusConfig {
             )
         files = loadFiles(config, plugin)
         addons = BackendAddonConfig(install = config.getBoolean("addons.install", true))
+        events = loadEvents(config, plugin)
 
         plugin.logger.info(
             "Config loaded — max_users: $maxUsers, auth_timeout: ${authTimeoutSeconds}s",
@@ -99,6 +106,32 @@ object VenusConfig {
                     ?.coerceIn(5, 600) ?: BackendFileConfig.DEFAULT_IDLE_TIMEOUT_SECONDS,
             clientSetup = section?.getBoolean("client_setup", true) ?: true,
         )
+    }
+
+    /** `events.webhooks`: a name per webhook URL. Invalid entries are skipped with a warning. */
+    private fun loadEvents(
+        config: org.bukkit.configuration.file.FileConfiguration,
+        plugin: JavaPlugin,
+    ): BackendEventConfig {
+        val section = config.getConfigurationSection("events.webhooks") ?: return BackendEventConfig()
+        val webhooks =
+            section
+                .getKeys(false)
+                .mapNotNull { name ->
+                    val url = section.getString(name)?.trim().orEmpty()
+                    when {
+                        !isEventWebhookName(name) -> {
+                            plugin.logger.warning("Invalid Venus webhook name $name (letters, digits, - and _ only); skipping it.")
+                            null
+                        }
+                        !BackendEventConfig.isWebhookUrl(url) -> {
+                            plugin.logger.warning("Venus webhook $name needs an http(s) URL; skipping it.")
+                            null
+                        }
+                        else -> name to url
+                    }
+                }.toMap()
+        return BackendEventConfig(webhooks)
     }
 
     /**

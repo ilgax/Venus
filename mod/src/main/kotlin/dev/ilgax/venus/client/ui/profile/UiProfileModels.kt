@@ -143,6 +143,9 @@ enum class UiModuleType(
 
     // Plugins on Paper, Mods on Fabric: browse Modrinth and manage the installed jars.
     ADDONS_WORKFLOW(true),
+
+    // Event rules: schedules, triggers and webhooks.
+    EVENTS_WORKFLOW(true),
 }
 
 @Serializable

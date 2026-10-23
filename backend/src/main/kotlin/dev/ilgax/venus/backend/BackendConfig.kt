@@ -5,6 +5,7 @@ data class BackendConfig(
     val authTimeoutSeconds: Int = DEFAULT_AUTH_TIMEOUT_SECONDS,
     val files: BackendFileConfig = BackendFileConfig(),
     val addons: BackendAddonConfig = BackendAddonConfig(),
+    val events: BackendEventConfig = BackendEventConfig(),
 ) {
     init {
         require(maxUsers in 1..MAX_USERS_LIMIT) { "maxUsers must be in 1..$MAX_USERS_LIMIT" }
@@ -63,3 +64,16 @@ data class BackendFileConfig(
 data class BackendAddonConfig(
     val install: Boolean = true,
 )
+
+/** The Events page. [webhooks] maps a name rules can pick to its URL, which never leaves the server. */
+data class BackendEventConfig(
+    val webhooks: Map<String, String> = emptyMap(),
+) {
+    companion object {
+        /** Whether [url] can be a webhook: http or https, with a host. */
+        fun isWebhookUrl(url: String): Boolean =
+            runCatching { java.net.URI(url) }
+                .getOrNull()
+                ?.let { (it.scheme == "https" || it.scheme == "http") && !it.host.isNullOrBlank() } == true
+    }
+}

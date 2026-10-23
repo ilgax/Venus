@@ -24,7 +24,10 @@ object VenusProtocol {
     /** Failed commands are answered with a `request_error` packet. */
     const val REQUEST_ERROR = "request_error"
 
-    val CAPABILITIES: List<String> = listOf(FILE_LIST_CURSOR, FILE_ROOT_SETUP, REQUEST_ERROR)
+    /** The Events page: rules, history and webhooks. */
+    const val EVENTS = "events"
+
+    val CAPABILITIES: List<String> = listOf(FILE_LIST_CURSOR, FILE_ROOT_SETUP, REQUEST_ERROR, EVENTS)
 }
 
 /** What a peer announced about itself; [LEGACY] for one that announced nothing. */

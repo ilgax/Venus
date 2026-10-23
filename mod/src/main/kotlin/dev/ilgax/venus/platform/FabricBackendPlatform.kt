@@ -50,6 +50,7 @@ class FabricBackendPlatform(
     private val loggerDelegate: Logger,
     private val configProvider: () -> BackendConfig,
     private val rootSaver: ((List<BackendFileRoot>) -> List<BackendFileRoot>) -> List<BackendFileRoot>,
+    override val dataDirectory: Path,
 ) : BackendPlatform {
     override val serverDirectory: Path =
         FabricLoader
@@ -127,6 +128,18 @@ class FabricBackendPlatform(
             FabricCommandExecutor.execute(it, command, output)
         } ?: false
 
+    override fun runServerCommand(command: String): Boolean =
+        serverProvider()?.let { server ->
+            FabricCommandExecutor.execute(server, command) { line -> loggerDelegate.info("[Venus event] {}", line) }
+        } ?: false
+
+    override fun broadcast(message: String) {
+        val server = serverProvider() ?: return
+        // Legacy section codes in a literal still color text, so &a etc. become them.
+        val colored = LEGACY_COLOR.replace(message) { "\u00A7${it.groupValues[1].lowercase()}" }
+        server.playerList.broadcastSystemMessage(Component.literal(colored), false)
+    }
+
     override fun saveFileRoots(update: (List<BackendFileRoot>) -> List<BackendFileRoot>) = rootSaver(update)
 
     override fun buildStatsJson(requestedStats: List<String>): String =
@@ -169,6 +182,8 @@ class FabricBackendPlatform(
 }
 
 fun ServerPlayer.toBackendPlayer(): BackendPlayer = BackendPlayer(uuid, name.string)
+
+private val LEGACY_COLOR = Regex("&([0-9a-fk-orA-FK-OR])")
 
 private class FabricBackendScheduler : BackendScheduler {
     private val tasks = CopyOnWriteArrayList<ScheduledTask>()
