@@ -6,6 +6,7 @@ import dev.ilgax.venus.client.ui.ModularVenusScreen
 import dev.ilgax.venus.client.ui.editor.UiEditorScreen
 import dev.ilgax.venus.client.ui.module.AddonServices
 import dev.ilgax.venus.client.ui.module.EventServices
+import dev.ilgax.venus.client.ui.module.ProfilerServices
 import dev.ilgax.venus.client.ui.module.UiScreenServices
 import dev.ilgax.venus.client.ui.profile.FactoryUiProfile
 import dev.ilgax.venus.client.ui.profile.UiProfileController
@@ -122,6 +123,11 @@ object PanelKeybind {
                         requestHistory = channelClient::requestEventHistory,
                         save = channelClient::saveEventRule,
                         action = channelClient::sendEventRuleAction,
+                    ),
+                profiler =
+                    ProfilerServices(
+                        requestStatus = channelClient::requestProfilerStatus,
+                        action = channelClient::sendProfilerAction,
                     ),
                 openEditor = { profile ->
                     client.gui.setScreen(UiEditorScreen(services, profile, SessionState.serverAddress))

@@ -266,6 +266,7 @@ object SessionState {
         fileEditor = null
         AddonState.reset()
         EventState.reset()
+        ProfilerState.reset()
         synchronized(fileTransfers) { fileTransfers.clear() }
         synchronized(console) {
             console.clear()

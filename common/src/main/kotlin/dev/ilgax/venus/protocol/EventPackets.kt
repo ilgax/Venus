@@ -28,7 +28,10 @@ data class EventTrigger(
     val text: String = "",
 )
 
-/** One step of a rule. [text] is the command, broadcast or webhook message; [seconds] is a wait's length. */
+/**
+ * One step of a rule. [text] is the command, broadcast or webhook message; [seconds] is a wait's or a
+ * profile's length.
+ */
 @Serializable
 data class EventAction(
     val kind: String,
@@ -36,6 +39,8 @@ data class EventAction(
     /** Webhook actions: the name of a webhook in the server's config. */
     val webhook: String = "",
     val seconds: Int = 0,
+    /** Profile actions: only record ticks slower than 50 ms. */
+    @SerialName("only_spikes") val onlySpikes: Boolean = false,
 )
 
 @Serializable
@@ -145,6 +150,8 @@ data class EventRunPacket(
     /** Null while its actions are still running (a wait, or a webhook on its way). */
     val success: Boolean? = null,
     val message: String = "",
+    /** The spark viewer link a profile action produced. */
+    val link: String? = null,
 )
 
 /** The newest runs first. */
@@ -187,12 +194,16 @@ const val EVENT_ACTION_COMMAND = "command"
 const val EVENT_ACTION_BROADCAST = "broadcast"
 const val EVENT_ACTION_WEBHOOK = "webhook"
 const val EVENT_ACTION_WAIT = "wait"
-val EVENT_ACTION_KINDS: List<String> = listOf(EVENT_ACTION_COMMAND, EVENT_ACTION_BROADCAST, EVENT_ACTION_WEBHOOK, EVENT_ACTION_WAIT)
+
+/** Runs a spark CPU profile and waits for it; later actions get its link as {link}. */
+const val EVENT_ACTION_PROFILE = "profile"
+val EVENT_ACTION_KINDS: List<String> =
+    listOf(EVENT_ACTION_COMMAND, EVENT_ACTION_BROADCAST, EVENT_ACTION_WEBHOOK, EVENT_ACTION_WAIT, EVENT_ACTION_PROFILE)
 
 val EVENT_RULE_ACTIONS: Set<String> = setOf("delete", "enable", "disable", "run")
 
 /** Placeholders commands and messages can use; which ones have a value depends on the trigger. */
-val EVENT_PLACEHOLDERS: List<String> = listOf("{player}", "{message}", "{tps}", "{mspt}", "{online}", "{time}", "{rule}")
+val EVENT_PLACEHOLDERS: List<String> = listOf("{player}", "{message}", "{tps}", "{mspt}", "{online}", "{time}", "{rule}", "{link}")
 
 const val MAX_EVENT_RULES: Int = 64
 const val MAX_EVENT_ACTIONS: Int = 8
@@ -291,6 +302,12 @@ private fun actionProblem(
             }
         EVENT_ACTION_WAIT ->
             if (action.seconds !in 1..MAX_EVENT_WAIT_SECONDS) "a wait must be 1 to $MAX_EVENT_WAIT_SECONDS seconds." else null
+        EVENT_ACTION_PROFILE ->
+            if (action.seconds !in MIN_PROFILE_SECONDS..MAX_PROFILE_SECONDS) {
+                "a profile must run $MIN_PROFILE_SECONDS to $MAX_PROFILE_SECONDS seconds."
+            } else {
+                null
+            }
         else -> "unknown action."
     }
 }

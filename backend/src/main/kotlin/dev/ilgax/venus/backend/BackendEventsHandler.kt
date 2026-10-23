@@ -2,6 +2,7 @@ package dev.ilgax.venus.backend
 
 import dev.ilgax.venus.protocol.EVENT_ACTION_BROADCAST
 import dev.ilgax.venus.protocol.EVENT_ACTION_COMMAND
+import dev.ilgax.venus.protocol.EVENT_ACTION_PROFILE
 import dev.ilgax.venus.protocol.EVENT_ACTION_WAIT
 import dev.ilgax.venus.protocol.EVENT_ACTION_WEBHOOK
 import dev.ilgax.venus.protocol.EVENT_DAYS
@@ -30,6 +31,7 @@ import dev.ilgax.venus.protocol.MAX_ACTION_MESSAGE_LENGTH
 import dev.ilgax.venus.protocol.MAX_EVENT_HISTORY
 import dev.ilgax.venus.protocol.MAX_EVENT_RULES
 import dev.ilgax.venus.protocol.MAX_PACKET_SIZE
+import dev.ilgax.venus.protocol.PROFILE_STATE_DONE
 import dev.ilgax.venus.protocol.StatsPacket
 import dev.ilgax.venus.protocol.eventRuleProblem
 import dev.ilgax.venus.protocol.isEventRuleId
@@ -66,6 +68,8 @@ class BackendEventsHandler(
     private val platform: BackendPlatform,
     private val json: Json,
     private val clock: () -> ZonedDateTime = { ZonedDateTime.now() },
+    /** Runs the "profile" action; without it that action fails. */
+    private val profiler: BackendProfilerHandler? = null,
     private val webhooks: EventWebhookSender = HttpEventWebhookSender(),
 ) {
     private val store by lazy { EventStore(platform.dataDirectory.resolve(EventStore.FILE_NAME), platform.logger) }
@@ -248,8 +252,9 @@ class BackendEventsHandler(
                         "online" to (stats?.onlinePlayers?.toString() ?: ""),
                         "player" to "",
                         "message" to "",
+                        "link" to "",
                     ) + values.mapValues { clean(it.value) }
-                Run(rule.id, rule.name, now, reason, rule.actions, placeholders).also {
+                Run(rule.id, rule.name, now, reason, rule.actions, placeholders.toMutableMap()).also {
                     running[rule.id] = it
                     history.addFirst(it)
                     while (history.size > MAX_EVENT_HISTORY) history.removeLast()
@@ -285,6 +290,10 @@ class BackendEventsHandler(
                 return
             }
             synchronized(lock) { run.waitingSeconds = 0 }
+            if (action.kind == EVENT_ACTION_PROFILE) {
+                if (startProfile(run, index, action)) return
+                continue
+            }
             val problem =
                 try {
                     perform(run, action)
@@ -294,6 +303,46 @@ class BackendEventsHandler(
                 }
             if (problem != null) synchronized(lock) { run.failures += "Step ${index + 1}: $problem" }
         }
+    }
+
+    /**
+     * Starts the profile a "profile" action asks for and returns true when [run] now waits for it: it picks
+     * up again on the server thread once spark has the result, with the link as {link}. Returns false when
+     * it couldn't start, after noting why.
+     */
+    private fun startProfile(
+        run: Run,
+        index: Int,
+        action: EventAction,
+    ): Boolean {
+        val spark = profiler
+        val refused =
+            if (spark == null) {
+                "This server's Venus can't profile."
+            } else {
+                synchronized(lock) { run.profilingSeconds = action.seconds }
+                spark.startForEvent(action.seconds, action.onlySpikes, "Event \"${run.ruleName}\"") { profile ->
+                    platform.scheduler.runLater(0) {
+                        synchronized(lock) {
+                            run.profilingSeconds = 0
+                            if (profile.state == PROFILE_STATE_DONE) {
+                                val where = profile.link ?: profile.file.orEmpty()
+                                run.placeholders["link"] = where
+                                run.link = profile.link
+                            } else {
+                                run.failures += "Step ${index + 1}: ${profile.message}"
+                            }
+                        }
+                        advance(run)
+                    }
+                }
+            }
+        if (refused == null) return true
+        synchronized(lock) {
+            run.profilingSeconds = 0
+            run.failures += "Step ${index + 1}: $refused"
+        }
+        return false
     }
 
     /** Does one action; returns what went wrong, or null. */
@@ -606,9 +655,11 @@ class BackendEventsHandler(
         val at: Long,
         val reason: String,
         val actions: List<EventAction>,
-        val placeholders: Map<String, String>,
+        val placeholders: MutableMap<String, String>,
     ) {
         var step = 0
+        var profilingSeconds = 0
+        var link: String? = null
         var task: BackendTask? = null
         var waitingSeconds = 0
         var pendingWebhooks = 0
@@ -622,6 +673,7 @@ class BackendEventsHandler(
                 when {
                     stopped != null -> stopped!!
                     !finished && waitingSeconds > 0 -> "Waiting ${formatSeconds(waitingSeconds)} before step ${step + 1} of ${actions.size}"
+                    !finished && profilingSeconds > 0 -> "Profiling for ${formatSeconds(profilingSeconds)} (step $step of ${actions.size})"
                     !finished -> "Running step $step of ${actions.size}"
                     failures.isNotEmpty() -> failures.first() + if (failures.size > 1) " (and ${failures.size - 1} more)" else ""
                     !done -> "Sending webhook..."
@@ -633,7 +685,7 @@ class BackendEventsHandler(
                     !done -> null
                     else -> failures.isEmpty()
                 }
-            return EventRunPacket(ruleId, ruleName, at, reason.take(MAX_REASON_TEXT), success, message.take(MAX_RUN_MESSAGE))
+            return EventRunPacket(ruleId, ruleName, at, reason.take(MAX_REASON_TEXT), success, message.take(MAX_RUN_MESSAGE), link)
         }
     }
 

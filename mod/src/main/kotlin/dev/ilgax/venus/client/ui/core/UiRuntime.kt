@@ -4,7 +4,9 @@ import dev.ilgax.venus.client.ui.render.font.VenusFonts
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.Font
 import net.minecraft.client.gui.GuiGraphicsExtractor
+import net.minecraft.client.gui.screens.ConfirmLinkScreen
 import org.joml.Matrix3x2fStack
+import java.net.URI
 import java.nio.file.Path
 
 /**
@@ -16,6 +18,10 @@ internal object UiRuntime {
     private val defaultFontProvider: () -> Font = { VenusFonts.ui() }
     private val defaultConsoleFontProvider: () -> Font = { VenusFonts.console() }
     private val defaultClipboardWriter: (String) -> Unit = { Minecraft.getInstance().keyboardHandler.setClipboard(it) }
+    private val defaultLinkOpener: (String) -> Unit = { url ->
+        // Minecraft's own "open this link?" screen, which comes back to the panel afterwards.
+        ConfirmLinkScreen.confirmLinkNow(Minecraft.getInstance().gui.screen(), URI.create(url))
+    }
     private val defaultGameDirectoryProvider: () -> Path = { Minecraft.getInstance().gameDirectory.toPath() }
     private val defaultPoseProvider: (GuiGraphicsExtractor) -> Matrix3x2fStack = { it.pose() }
     private val defaultGuiScaleProvider: () -> Int = { Minecraft.getInstance().window.guiScale }
@@ -23,6 +29,7 @@ internal object UiRuntime {
     var fontProvider: () -> Font = defaultFontProvider
     var consoleFontProvider: () -> Font = defaultConsoleFontProvider
     var clipboardWriter: (String) -> Unit = defaultClipboardWriter
+    var linkOpener: (String) -> Unit = defaultLinkOpener
     var gameDirectoryProvider: () -> Path = defaultGameDirectoryProvider
     var poseProvider: (GuiGraphicsExtractor) -> Matrix3x2fStack = defaultPoseProvider
     var guiScaleProvider: () -> Int = defaultGuiScaleProvider
@@ -33,6 +40,9 @@ internal object UiRuntime {
     fun consoleFont(): Font = consoleFontProvider()
 
     fun copyToClipboard(text: String) = clipboardWriter(text)
+
+    /** Opens [url] in the browser, after Minecraft asks to confirm. */
+    fun openLink(url: String) = linkOpener(url)
 
     fun gameDirectory(): Path = gameDirectoryProvider()
 
@@ -46,6 +56,7 @@ internal object UiRuntime {
         fontProvider = defaultFontProvider
         consoleFontProvider = defaultConsoleFontProvider
         clipboardWriter = defaultClipboardWriter
+        linkOpener = defaultLinkOpener
         gameDirectoryProvider = defaultGameDirectoryProvider
         poseProvider = defaultPoseProvider
         guiScaleProvider = defaultGuiScaleProvider

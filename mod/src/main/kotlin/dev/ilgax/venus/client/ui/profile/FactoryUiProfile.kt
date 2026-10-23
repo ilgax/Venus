@@ -8,6 +8,8 @@ object FactoryUiProfile {
 
     const val EVENTS_PAGE_ID = "events"
 
+    const val PROFILER_PAGE_ID = "profiler"
+
     private fun create(): UiProfile {
         val pages =
             listOf(
@@ -17,8 +19,9 @@ object FactoryUiProfile {
                 page(ADDONS_PAGE_ID, "Plugins", "plugins", 3),
                 page("console", "Console", "console", 4),
                 page(EVENTS_PAGE_ID, "Events", "events", 5),
-                page("access", "Access", "access", 6),
-                page("settings", "Settings", "settings", 7),
+                page(PROFILER_PAGE_ID, "Profiler", "profiler", 6),
+                page("access", "Access", "access", 7),
+                page("settings", "Settings", "settings", 8),
             )
         val modules =
             listOf(
@@ -39,6 +42,7 @@ object FactoryUiProfile {
                 module("settings_effects", UiModuleType.SETTINGS_EFFECTS, "Effects"),
                 module("addons_workflow", UiModuleType.ADDONS_WORKFLOW, "Plugins"),
                 module("events_workflow", UiModuleType.EVENTS_WORKFLOW, "Events"),
+                module("profiler_workflow", UiModuleType.PROFILER_WORKFLOW, "Profiler"),
             )
         return UiProfile(
             id = UiProfilesFile.FACTORY_PROFILE_ID,
@@ -66,6 +70,7 @@ object FactoryUiProfile {
             place("console_log", "console", 0, 0, 12, 10),
             place("console_input", "console", 0, 10, 12, 2),
             place("events_workflow", EVENTS_PAGE_ID, 0, 0, 12, 12),
+            place("profiler_workflow", PROFILER_PAGE_ID, 0, 0, 12, 12),
             place("auth_workflow", "access", 0, 0, 12, 12),
             place("settings_profile", "settings", 0, 0, 6, 8),
             place("settings_effects", "settings", 6, 0, 6, 8),
@@ -87,6 +92,7 @@ object FactoryUiProfile {
             place("console_log", "console", 0, 0, 6, 14),
             place("console_input", "console", 0, 14, 6, 2),
             place("events_workflow", EVENTS_PAGE_ID, 0, 0, 6, 16),
+            place("profiler_workflow", PROFILER_PAGE_ID, 0, 0, 6, 16),
             place("auth_workflow", "access", 0, 0, 6, 16),
             place("settings_profile", "settings", 0, 0, 6, 8),
             place("settings_effects", "settings", 0, 8, 6, 8),

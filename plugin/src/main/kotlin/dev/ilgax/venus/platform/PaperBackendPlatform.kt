@@ -159,7 +159,15 @@ class PaperBackendPlatform(
         player: BackendPlayer,
         command: String,
         output: (String) -> Unit,
+    ): Boolean = captureServerCommand(command, output)
+
+    override fun runServerCommand(command: String): Boolean = plugin.server.dispatchCommand(plugin.server.consoleSender, command)
+
+    override fun captureServerCommand(
+        command: String,
+        output: (String) -> Unit,
     ): Boolean {
+        // A sender with the console's permissions whose answers come back here instead of the log.
         val sender =
             plugin.server.createCommandSender { component ->
                 output(PlainTextComponentSerializer.plainText().serialize(component))
@@ -167,7 +175,13 @@ class PaperBackendPlatform(
         return plugin.server.dispatchCommand(sender, command)
     }
 
-    override fun runServerCommand(command: String): Boolean = plugin.server.dispatchCommand(plugin.server.consoleSender, command)
+    override fun hasCommand(name: String): Boolean {
+        val server = plugin.server
+        if (server.commandMap.getCommand(name) != null || server.pluginManager.getPlugin(name) != null) return true
+        // Paper's built-in spark, in case its command isn't in the command map yet.
+        return name == "spark" &&
+            runCatching { Class.forName("me.lucko.spark.paper.PaperSparkPlugin", false, server.javaClass.classLoader) }.isSuccess
+    }
 
     override fun broadcast(message: String) {
         plugin.server.broadcast(LegacyComponentSerializer.legacyAmpersand().deserialize(message))

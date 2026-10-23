@@ -21,6 +21,7 @@ import dev.ilgax.venus.client.ui.widget.scrollbarForList
 import dev.ilgax.venus.protocol.EVENT_ACTION_BROADCAST
 import dev.ilgax.venus.protocol.EVENT_ACTION_COMMAND
 import dev.ilgax.venus.protocol.EVENT_ACTION_KINDS
+import dev.ilgax.venus.protocol.EVENT_ACTION_PROFILE
 import dev.ilgax.venus.protocol.EVENT_ACTION_WAIT
 import dev.ilgax.venus.protocol.EVENT_ACTION_WEBHOOK
 import dev.ilgax.venus.protocol.EVENT_DAYS
@@ -46,6 +47,7 @@ import dev.ilgax.venus.protocol.MAX_EVENT_ACTIONS
 import dev.ilgax.venus.protocol.MAX_EVENT_CRON_LENGTH
 import dev.ilgax.venus.protocol.MAX_EVENT_RULE_NAME_LENGTH
 import dev.ilgax.venus.protocol.MAX_EVENT_TEXT_LENGTH
+import dev.ilgax.venus.protocol.PROFILE_SPIKE_MILLIS
 import dev.ilgax.venus.protocol.VenusProtocol
 import dev.ilgax.venus.protocol.eventRuleProblem
 import dev.ilgax.venus.state.EventState
@@ -82,7 +84,11 @@ class EventsPage(
         var text: String = "",
         var webhook: String = "",
         var seconds: String = "",
-    )
+        var onlySpikes: Boolean = false,
+    ) {
+        /** Waits and profiles take a number of seconds; the rest take text. */
+        val timed: Boolean get() = kind == EVENT_ACTION_WAIT || kind == EVENT_ACTION_PROFILE
+    }
 
     private var contentBounds = Bounds(0, 0, 0, 0)
     private var tab = Tab.RULES
@@ -124,7 +130,7 @@ class EventsPage(
         actionFields.forEachIndexed { index, field ->
             field.editBox.setResponder { value ->
                 val draft = actions.getOrNull(index) ?: return@setResponder
-                if (draft.kind == EVENT_ACTION_WAIT) draft.seconds = value else draft.text = value
+                if (draft.timed) draft.seconds = value else draft.text = value
             }
         }
     }
@@ -182,6 +188,14 @@ class EventsPage(
     }
 
     private fun supported(): Boolean = SessionState.serverProtocol.supports(VenusProtocol.EVENTS)
+
+    /** The "profile" action needs a server that drives spark. */
+    private fun actionKinds(): List<String> =
+        if (SessionState.serverProtocol.supports(VenusProtocol.PROFILER)) {
+            EVENT_ACTION_KINDS
+        } else {
+            EVENT_ACTION_KINDS - EVENT_ACTION_PROFILE
+        }
 
     override fun render(
         g: GuiGraphicsExtractor,
@@ -427,6 +441,19 @@ class EventsPage(
             val rb = row.inset(0, 1)
             val run = runs[index]
             if (hovered) VenusDraw.roundRect(g, rb, VenusTheme.HOVER)
+            // A profile action's link: open or copy it from here.
+            var right = rb.right - 8
+            val link = run.link
+            if (link != null && list.bounds.contains(rb.centerX, rb.centerY)) {
+                val open = Bounds(rb.right - 6 - LINK_W, rb.centerY - BUTTON_H / 2, LINK_W, BUTTON_H)
+                button(g, font, open, "Profile", "link:${run.ruleId}:${run.at}", mouseX, mouseY) { UiRuntime.openLink(link) }
+                val copy = Bounds(open.x - 4 - LINK_W, open.y, LINK_W, BUTTON_H)
+                button(g, font, copy, "Copy", "copy:${run.ruleId}:${run.at}", mouseX, mouseY, VenusControls.Style.GHOST) {
+                    UiRuntime.copyToClipboard(link)
+                    toast(ToastKind.SUCCESS, "Link copied", link)
+                }
+                right = copy.x - 8
+            }
             val color =
                 when (run.success) {
                     true -> VenusTheme.SUCCESS
@@ -437,15 +464,15 @@ class EventsPage(
             val textX = rb.x + 22
             val top = rb.y + 5
             val time = formatWhen(run.at)
-            VenusDraw.textRight(g, font, time, rb.right - 8, top, VenusTheme.TEXT_DISABLED)
-            VenusDraw.textTruncated(g, font, run.ruleName, textX, top, rb.right - 16 - font.width(time) - textX, VenusTheme.TEXT)
+            VenusDraw.textRight(g, font, time, right, top, VenusTheme.TEXT_DISABLED)
+            VenusDraw.textTruncated(g, font, run.ruleName, textX, top, right - 8 - font.width(time) - textX, VenusTheme.TEXT)
             VenusDraw.textTruncated(
                 g,
                 font,
                 "${run.reason}  ·  ${run.message}",
                 textX,
                 top + font.lineHeight + 3,
-                rb.right - 8 - textX,
+                right - textX,
                 if (run.success == false) VenusTheme.DANGER else VenusTheme.TEXT_DISABLED,
             )
         }
@@ -476,7 +503,7 @@ class EventsPage(
         }
         actions.clear()
         (rule?.actions ?: listOf(EventAction(EVENT_ACTION_BROADCAST, "&eRestarting in 5 minutes"))).take(MAX_EVENT_ACTIONS).forEach {
-            actions += ActionDraft(it.kind, it.text, it.webhook, if (it.seconds > 0) it.seconds.toString() else "")
+            actions += ActionDraft(it.kind, it.text, it.webhook, if (it.seconds > 0) it.seconds.toString() else "", it.onlySpikes)
         }
         actionScroll = 0
         nameField.setValue(rule?.name.orEmpty())
@@ -509,7 +536,7 @@ class EventsPage(
             field.setValue(
                 if (draft == null) {
                     ""
-                } else if (draft.kind == EVENT_ACTION_WAIT) {
+                } else if (draft.timed) {
                     draft.seconds
                 } else {
                     draft.text
@@ -680,8 +707,9 @@ class EventsPage(
             val kindRight =
                 stepper(g, font, area.x, y, ACTION_KIND_W, ACTION_LABELS.getValue(draft.kind), "action$index", mouseX, mouseY) { step ->
                     // The field shows seconds for a wait and text otherwise, so it swaps with the kind.
-                    draft.kind = cycle(EVENT_ACTION_KINDS, draft.kind, step)
+                    draft.kind = cycle(actionKinds(), draft.kind, step)
                     if (draft.kind == EVENT_ACTION_WEBHOOK && draft.webhook.isEmpty()) draft.webhook = webhooks.firstOrNull().orEmpty()
+                    if (draft.kind == EVENT_ACTION_PROFILE && draft.seconds.isBlank()) draft.seconds = "60"
                     syncActionFields()
                 }
             var controlsRight = area.right
@@ -708,6 +736,18 @@ class EventsPage(
                     val seconds = draft.seconds.trim().toIntOrNull()
                     val caption = if (seconds != null && seconds >= 60) "seconds (${formatSeconds(seconds)})" else "seconds"
                     VenusDraw.text(g, font, caption, fieldX + NUMBER_W + 6, textY(font, y), VenusTheme.TEXT_MUTED)
+                }
+                EVENT_ACTION_PROFILE -> {
+                    showField(field, Bounds(fieldX, y, NUMBER_W, FIELD_H), g, mouseX, mouseY)
+                    val captionX = fieldX + NUMBER_W + 6
+                    VenusDraw.text(g, font, "s, then {link}", captionX, textY(font, y), VenusTheme.TEXT_MUTED)
+                    val spikes = "Lag spikes only"
+                    val chipX = captionX + font.width("s, then {link}") + 8
+                    if (chipX + VenusDraw.chipWidth(font, spikes) <= controlsRight) {
+                        val color = if (draft.onlySpikes) VenusTheme.ACCENT else VenusTheme.TEXT_DISABLED
+                        val width = VenusDraw.chip(g, font, spikes, chipX, y + (FIELD_H - DAY_H) / 2, color, DAY_H)
+                        buttons += Bounds(chipX, y + (FIELD_H - DAY_H) / 2, width, DAY_H) to { draft.onlySpikes = !draft.onlySpikes }
+                    }
                 }
                 EVENT_ACTION_WEBHOOK -> {
                     val hookW = WEBHOOK_W
@@ -782,13 +822,14 @@ class EventsPage(
             }
         val built =
             actions.mapIndexed { index, draft ->
-                if (draft.kind == EVENT_ACTION_WAIT) {
+                if (draft.timed) {
                     val seconds = draft.seconds.trim().toIntOrNull()
                     if (seconds == null) {
-                        toast(ToastKind.WARN, "Can't save yet", "Action ${index + 1}: a wait needs a number of seconds.")
+                        val what = if (draft.kind == EVENT_ACTION_WAIT) "a wait" else "a profile"
+                        toast(ToastKind.WARN, "Can't save yet", "Action ${index + 1}: $what needs a number of seconds.")
                         return null
                     }
-                    EventAction(EVENT_ACTION_WAIT, seconds = seconds)
+                    EventAction(draft.kind, seconds = seconds, onlySpikes = draft.kind == EVENT_ACTION_PROFILE && draft.onlySpikes)
                 } else {
                     EventAction(draft.kind, draft.text.trim(), if (draft.kind == EVENT_ACTION_WEBHOOK) draft.webhook else "")
                 }
@@ -1026,6 +1067,7 @@ class EventsPage(
         const val NUMBER_W = 52
         const val WEBHOOK_W = 56
         const val SMALL_BUTTON = 14
+        const val LINK_W = 44
         const val LOAD_TIMEOUT_MS = 6_000L
         const val HISTORY_REFRESH_MS = 4_000L
 
@@ -1047,6 +1089,7 @@ class EventsPage(
                 EVENT_ACTION_BROADCAST to "Broadcast",
                 EVENT_ACTION_WEBHOOK to "Webhook",
                 EVENT_ACTION_WAIT to "Wait",
+                EVENT_ACTION_PROFILE to "Profile",
             )
         val TRIGGER_PLACEHOLDERS =
             mapOf(
@@ -1079,6 +1122,7 @@ class EventsPage(
                 EVENT_ACTION_BROADCAST to "Message, e.g. &eRestarting in 5 minutes",
                 EVENT_ACTION_WEBHOOK to "Message, e.g. {player} joined",
                 EVENT_ACTION_WAIT to "300",
+                EVENT_ACTION_PROFILE to "60",
             )
         private val CLOCK: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
         private val DATE_CLOCK: DateTimeFormatter = DateTimeFormatter.ofPattern("MMM d HH:mm")
@@ -1126,6 +1170,9 @@ class EventsPage(
                     EVENT_ACTION_BROADCAST -> "broadcast"
                     EVENT_ACTION_WEBHOOK -> "webhook ${action.webhook}"
                     EVENT_ACTION_WAIT -> "wait ${formatSeconds(action.seconds)}"
+                    EVENT_ACTION_PROFILE ->
+                        "profile ${formatSeconds(action.seconds)}" +
+                            if (action.onlySpikes) " (spikes > $PROFILE_SPIKE_MILLIS ms)" else ""
                     else -> action.kind
                 }
             }

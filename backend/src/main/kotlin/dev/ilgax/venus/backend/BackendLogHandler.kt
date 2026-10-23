@@ -14,6 +14,7 @@ import java.time.format.DateTimeFormatter
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
 
 class BackendLogHandler(
@@ -28,6 +29,8 @@ class BackendLogHandler(
     private val skippedLines = AtomicInteger(0)
     private val subscribers = ConcurrentHashMap<UUID, Boolean>()
     private val suppressedMarkers = ConcurrentHashMap<UUID, String>()
+
+    private val lineObservers = CopyOnWriteArrayList<(String) -> Unit>()
 
     // Only touched by flush(), which runs on a single thread.
     private var carryOver: LogLine? = null
@@ -82,7 +85,13 @@ class BackendLogHandler(
         thrown: Throwable? = null,
         instant: Instant = Instant.now(),
     ) {
+        if (lineObservers.isNotEmpty()) message.lineSequence().forEach { line -> lineObservers.forEach { it(line) } }
         formatLines(loggerName, message, thrown, instant).forEach(::queueFormattedLine)
+    }
+
+    /** [observer] sees each line of every log message as it is logged, on the logging thread; it must be quick. */
+    fun observeLines(observer: (String) -> Unit) {
+        lineObservers += observer
     }
 
     /**

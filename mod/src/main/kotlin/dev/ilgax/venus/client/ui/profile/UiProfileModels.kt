@@ -146,6 +146,9 @@ enum class UiModuleType(
 
     // Event rules: schedules, triggers and webhooks.
     EVENTS_WORKFLOW(true),
+
+    // spark CPU profiles and heap summaries.
+    PROFILER_WORKFLOW(true),
 }
 
 @Serializable

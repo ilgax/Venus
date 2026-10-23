@@ -40,10 +40,13 @@ import dev.ilgax.venus.protocol.FileUploadStartPacket
 import dev.ilgax.venus.protocol.PlayerActionPacket
 import dev.ilgax.venus.protocol.PlayerDetailGetPacket
 import dev.ilgax.venus.protocol.PlayerListGetPacket
+import dev.ilgax.venus.protocol.ProfilerActionPacket
+import dev.ilgax.venus.protocol.ProfilerStatusGetPacket
 import dev.ilgax.venus.protocol.ServerKeyPacket
 import dev.ilgax.venus.protocol.VenusProtocol
 import dev.ilgax.venus.state.AddonState
 import dev.ilgax.venus.state.EventState
+import dev.ilgax.venus.state.ProfilerState
 import dev.ilgax.venus.state.SessionState
 import dev.ilgax.venus.transfer.ClientFileTransferManager
 import kotlinx.serialization.json.Json
@@ -192,6 +195,31 @@ class ChannelClient(
     fun saveEventRule(rule: EventRule): String {
         val requestId = UUID.randomUUID().toString()
         sendCommand(json.encodeToString(EventRuleSavePacket.serializer(), EventRuleSavePacket("event_rule_save", requestId, rule)))
+        return requestId
+    }
+
+    fun requestProfilerStatus(): String {
+        val requestId = UUID.randomUUID().toString()
+        ProfilerState.beginStatus(requestId)
+        sendCommand(
+            json.encodeToString(ProfilerStatusGetPacket.serializer(), ProfilerStatusGetPacket("profiler_status_get", requestId)),
+        )
+        return requestId
+    }
+
+    fun sendProfilerAction(
+        action: String,
+        durationSeconds: Int,
+        onlySpikes: Boolean,
+        saveToFile: Boolean,
+    ): String {
+        val requestId = UUID.randomUUID().toString()
+        sendCommand(
+            json.encodeToString(
+                ProfilerActionPacket.serializer(),
+                ProfilerActionPacket("profiler_action", requestId, action, durationSeconds, onlySpikes, saveToFile),
+            ),
+        )
         return requestId
     }
 

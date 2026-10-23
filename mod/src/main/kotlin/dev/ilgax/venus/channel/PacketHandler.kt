@@ -24,12 +24,15 @@ import dev.ilgax.venus.protocol.PlayerActionResultPacket
 import dev.ilgax.venus.protocol.PlayerDetailPacket
 import dev.ilgax.venus.protocol.PlayerListGetPacket
 import dev.ilgax.venus.protocol.PlayerListPacket
+import dev.ilgax.venus.protocol.ProfilerResultPacket
+import dev.ilgax.venus.protocol.ProfilerStatusPacket
 import dev.ilgax.venus.protocol.ReadyPacket
 import dev.ilgax.venus.protocol.RequestErrorPacket
 import dev.ilgax.venus.protocol.StatSubscribePacket
 import dev.ilgax.venus.protocol.StatsPacket
 import dev.ilgax.venus.state.AddonState
 import dev.ilgax.venus.state.EventState
+import dev.ilgax.venus.state.ProfilerState
 import dev.ilgax.venus.state.SessionState
 import dev.ilgax.venus.state.SessionState.HandshakeState
 import dev.ilgax.venus.transfer.ClientFileTransferManager
@@ -108,6 +111,8 @@ class PacketHandler(
             "event_rules" -> decodeInto(data, EventRulesPacket.serializer(), ::handleEventRules)
             "event_result" -> decodeInto(data, EventResultPacket.serializer(), EventState::updateResult)
             "event_history" -> decodeInto(data, EventHistoryPacket.serializer(), EventState::updateHistory)
+            "profiler_status" -> decodeInto(data, ProfilerStatusPacket.serializer(), ProfilerState::updateStatus)
+            "profiler_result" -> decodeInto(data, ProfilerResultPacket.serializer(), ProfilerState::updateResult)
             "request_error" -> handleRequestError(data)
             else -> log("Venus: unexpected data packet type: $type")
         }
@@ -270,6 +275,8 @@ class PacketHandler(
                     AddonState.updateError(AddonErrorPacket("addon_error", requestId, message.take(MAX_ACTION_MESSAGE_LENGTH)))
                 } else if (packet.requestType.startsWith("event_")) {
                     EventState.updateError(requestId, message.take(MAX_ACTION_MESSAGE_LENGTH))
+                } else if (packet.requestType.startsWith("profiler_")) {
+                    ProfilerState.updateError(requestId, message.take(MAX_ACTION_MESSAGE_LENGTH))
                 }
             }
         }

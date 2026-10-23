@@ -27,7 +27,10 @@ object VenusProtocol {
     /** The Events page: rules, history and webhooks. */
     const val EVENTS = "events"
 
-    val CAPABILITIES: List<String> = listOf(FILE_LIST_CURSOR, FILE_ROOT_SETUP, REQUEST_ERROR, EVENTS)
+    /** The Profiler page, driving spark; also the Events "profile" action. */
+    const val PROFILER = "profiler"
+
+    val CAPABILITIES: List<String> = listOf(FILE_LIST_CURSOR, FILE_ROOT_SETUP, REQUEST_ERROR, EVENTS, PROFILER)
 }
 
 /** What a peer announced about itself; [LEGACY] for one that announced nothing. */

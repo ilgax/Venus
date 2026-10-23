@@ -25,6 +25,7 @@ data class UiScreenServices(
     val openEditor: (UiProfile) -> Unit = {},
     val addons: AddonServices = AddonServices(),
     val events: EventServices = EventServices(),
+    val profiler: ProfilerServices = ProfilerServices(),
 )
 
 /** Requests for the Plugins / Mods page. Each returns the request id it sent. */
@@ -45,4 +46,11 @@ data class EventServices(
     val save: (EventRule) -> String = { "" },
     /** action (delete, enable, disable, run), rule id */
     val action: (String, String) -> String = { _, _ -> "" },
+)
+
+/** Requests for the Profiler page. Each returns the request id it sent. */
+data class ProfilerServices(
+    val requestStatus: () -> String = { "" },
+    /** action (start, stop, cancel, heap), duration seconds (0 until stopped), only spikes, save to file */
+    val action: (String, Int, Boolean, Boolean) -> String = { _, _, _, _ -> "" },
 )

@@ -113,6 +113,18 @@ interface BackendPlatform {
     /** Runs [command] as the server console, for event rules. Returns whether a command ran. */
     fun runServerCommand(command: String): Boolean
 
+    /**
+     * Runs [command] as the server console and hands [output] each line it answers, including lines that
+     * come later from another thread. Returns whether a command ran.
+     */
+    fun captureServerCommand(
+        command: String,
+        output: (String) -> Unit,
+    ): Boolean
+
+    /** Whether a command called [name] is registered, e.g. to find out if spark is installed. */
+    fun hasCommand(name: String): Boolean
+
     /** Shows [message] to every online player; `&` color codes like `&a` are turned into colors. */
     fun broadcast(message: String)
 

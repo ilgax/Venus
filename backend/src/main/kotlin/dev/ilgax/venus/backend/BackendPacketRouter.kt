@@ -21,6 +21,8 @@ import dev.ilgax.venus.protocol.FileUploadStartPacket
 import dev.ilgax.venus.protocol.PlayerActionPacket
 import dev.ilgax.venus.protocol.PlayerDetailGetPacket
 import dev.ilgax.venus.protocol.PlayerListGetPacket
+import dev.ilgax.venus.protocol.ProfilerActionPacket
+import dev.ilgax.venus.protocol.ProfilerStatusGetPacket
 import dev.ilgax.venus.protocol.StatGetPacket
 import dev.ilgax.venus.protocol.StatSubscribePacket
 import kotlinx.serialization.KSerializer
@@ -54,6 +56,8 @@ enum class BackendCommandRoute(
     EVENT_RULE_SAVE("event_rule_save"),
     EVENT_RULE_ACTION("event_rule_action"),
     EVENT_HISTORY_GET("event_history_get"),
+    PROFILER_STATUS_GET("profiler_status_get"),
+    PROFILER_ACTION("profiler_action"),
     ;
 
     companion object {
@@ -72,6 +76,7 @@ class BackendPacketRouter(
     private val sessionManager: SessionManager,
     private val addonsHandler: BackendAddonsHandler? = null,
     private val eventsHandler: BackendEventsHandler? = null,
+    private val profilerHandler: BackendProfilerHandler? = null,
     private val errors: BackendRequestErrors = BackendRequestErrors(platform, json),
 ) {
     fun handleCommand(
@@ -153,6 +158,10 @@ class BackendPacketRouter(
                     event(player, type, fields, EventRuleActionPacket.serializer()) { it::handleAction }
                 BackendCommandRoute.EVENT_HISTORY_GET ->
                     event(player, type, fields, EventHistoryGetPacket.serializer()) { it::handleHistoryGet }
+                BackendCommandRoute.PROFILER_STATUS_GET ->
+                    profiler(player, type, fields, ProfilerStatusGetPacket.serializer()) { it::handleStatusGet }
+                BackendCommandRoute.PROFILER_ACTION ->
+                    profiler(player, type, fields, ProfilerActionPacket.serializer()) { it::handleAction }
                 null -> {
                     platform.logger.warning("${player.name} sent unknown cmd packet type: $type")
                     errors.send(player, fields, "unsupported", "This server's Venus version doesn't support that request.")
@@ -194,6 +203,22 @@ class BackendPacketRouter(
             return
         }
         dispatch(player, type, fields, serializer, handler(events))
+    }
+
+    /** Like [dispatch] for the Profiler page. */
+    private fun <T> profiler(
+        player: BackendPlayer,
+        type: String,
+        fields: JsonObject,
+        serializer: KSerializer<T>,
+        handler: (BackendProfilerHandler) -> (BackendPlayer, T) -> Unit,
+    ) {
+        val profiler = profilerHandler
+        if (profiler == null) {
+            errors.send(player, fields, "unsupported", "This server's Venus doesn't have the Profiler page.")
+            return
+        }
+        dispatch(player, type, fields, serializer, handler(profiler))
     }
 
     /** Turns the already parsed [fields] into the route's packet once, so handlers never see raw JSON. */

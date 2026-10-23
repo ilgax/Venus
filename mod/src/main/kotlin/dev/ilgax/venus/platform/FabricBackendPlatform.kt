@@ -133,6 +133,18 @@ class FabricBackendPlatform(
             FabricCommandExecutor.execute(server, command) { line -> loggerDelegate.info("[Venus event] {}", line) }
         } ?: false
 
+    override fun captureServerCommand(
+        command: String,
+        output: (String) -> Unit,
+    ): Boolean = serverProvider()?.let { FabricCommandExecutor.execute(it, command, output) } ?: false
+
+    override fun hasCommand(name: String): Boolean =
+        serverProvider()
+            ?.commands
+            ?.dispatcher
+            ?.root
+            ?.getChild(name) != null
+
     override fun broadcast(message: String) {
         val server = serverProvider() ?: return
         // Legacy section codes in a literal still color text, so &a etc. become them.
