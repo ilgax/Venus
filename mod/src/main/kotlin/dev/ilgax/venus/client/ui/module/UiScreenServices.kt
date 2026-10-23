@@ -3,6 +3,7 @@ package dev.ilgax.venus.client.ui.module
 import dev.ilgax.venus.client.ui.profile.UiProfile
 import dev.ilgax.venus.client.ui.profile.UiProfileController
 import dev.ilgax.venus.protocol.AddonProjectPacket
+import dev.ilgax.venus.protocol.BackupSettings
 import dev.ilgax.venus.protocol.EventRule
 
 data class UiScreenServices(
@@ -26,6 +27,7 @@ data class UiScreenServices(
     val addons: AddonServices = AddonServices(),
     val events: EventServices = EventServices(),
     val profiler: ProfilerServices = ProfilerServices(),
+    val backups: BackupServices = BackupServices(),
 )
 
 /** Requests for the Plugins / Mods page. Each returns the request id it sent. */
@@ -53,4 +55,12 @@ data class ProfilerServices(
     val requestStatus: () -> String = { "" },
     /** action (start, stop, cancel, heap), duration seconds (0 until stopped), only spikes, save to file */
     val action: (String, Int, Boolean, Boolean) -> String = { _, _, _, _ -> "" },
+)
+
+/** Requests for the Backups page. Each returns the request id it sent. */
+data class BackupServices(
+    val requestStatus: () -> String = { "" },
+    val saveSettings: (BackupSettings) -> String = { "" },
+    /** action (start, delete, keep, unkeep), backup file name */
+    val action: (String, String) -> String = { _, _ -> "" },
 )

@@ -23,14 +23,16 @@ internal class FileRoots(
         // so root setup can fix or remove them.
         val includeUnavailable = files.clientSetup && packet.includeUnavailable
         val roots =
-            files.roots.mapNotNull { configured ->
+            platform.config.fileRoots().mapNotNull { configured ->
                 val available = runCatching { paths.resolveRoot(configured) }.isSuccess
-                if (!available && !includeUnavailable) return@mapNotNull null
+                // The built-in Backups root appears once the first backup made its folder.
+                if (!available && (!includeUnavailable || configured !in files.roots)) return@mapNotNull null
                 FileRootPacket(
                     configured.id,
                     configured.label,
                     configured.mode == BackendFileRootMode.READ_WRITE,
-                    configured.path.takeIf { files.clientSetup },
+                    // The built-in Backups root isn't in the config, so root setup can't edit it.
+                    configured.path.takeIf { files.clientSetup && configured in files.roots },
                     available,
                 )
             }
@@ -49,7 +51,7 @@ internal class FileRoots(
                 synchronized(saveLock) {
                     platform.saveFileRoots { onDisk -> BackendFileRootSetup.apply(onDisk, packet, platform.serverDirectory) }
                 }
-            transfers.cancelOutside(saved)
+            transfers.cancelOutside(platform.config.copy(files = platform.config.files.copy(roots = saved)).fileRoots())
             platform.logger.info("${player.name} ${if (packet.action == "remove") "removed" else "saved"} a Venus file root.")
             replies.sendSuccess(player, packet.requestId, "File roots saved.")
         } catch (e: FileRootSetupException) {

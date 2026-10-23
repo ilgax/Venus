@@ -1,6 +1,7 @@
 package dev.ilgax.venus.config
 
 import dev.ilgax.venus.backend.BackendAddonConfig
+import dev.ilgax.venus.backend.BackendBackupConfig
 import dev.ilgax.venus.backend.BackendConfig
 import dev.ilgax.venus.backend.BackendEventConfig
 import dev.ilgax.venus.backend.BackendFileConfig
@@ -30,6 +31,10 @@ object VenusConfig {
     var events: BackendEventConfig = BackendEventConfig()
         private set
 
+    @Volatile
+    var backups: BackendBackupConfig = BackendBackupConfig()
+        private set
+
     @Synchronized
     fun load(plugin: JavaPlugin) {
         plugin.saveDefaultConfig()
@@ -55,6 +60,10 @@ object VenusConfig {
         files = loadFiles(config, plugin)
         addons = BackendAddonConfig(install = config.getBoolean("addons.install", true))
         events = loadEvents(config, plugin)
+        backups =
+            BackendBackupConfig(
+                config.getString("backups.directory")?.trim()?.takeIf { it.isNotEmpty() } ?: BackendBackupConfig.DEFAULT_DIRECTORY,
+            )
 
         plugin.logger.info(
             "Config loaded — max_users: $maxUsers, auth_timeout: ${authTimeoutSeconds}s",

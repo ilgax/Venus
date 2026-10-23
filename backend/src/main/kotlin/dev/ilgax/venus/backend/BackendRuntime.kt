@@ -15,6 +15,7 @@ class BackendRuntime private constructor(
     /** Start it once the server is up; the platform reports joins, leaves and chat to it. */
     val events: BackendEventsHandler,
     private val profiler: BackendProfilerHandler,
+    private val backups: BackendBackupsHandler,
     private val addons: BackendAddonsHandler,
     private val sessionManager: SessionManager,
     private val endSession: (UUID) -> Unit,
@@ -32,6 +33,7 @@ class BackendRuntime private constructor(
         addons.shutdown()
         events.shutdown()
         profiler.shutdown()
+        backups.shutdown()
         sessionManager.clearAll()
     }
 
@@ -58,7 +60,8 @@ class BackendRuntime private constructor(
             val profilerHandler = BackendProfilerHandler(platform, json)
             // spark's late answers (the upload link) may only reach the console, so the profiler reads the log too.
             logHandler.observeLines(profilerHandler::onConsoleLine)
-            val eventsHandler = BackendEventsHandler(platform, json, profiler = profilerHandler)
+            val backupsHandler = BackendBackupsHandler(platform, json)
+            val eventsHandler = BackendEventsHandler(platform, json, profiler = profilerHandler, backups = backupsHandler)
             // Frees what a Venus session holds. Quitting and key revocation both end here, so a new per-player
             // resource only needs adding once.
             val endSession = { uuid: UUID ->
@@ -82,6 +85,7 @@ class BackendRuntime private constructor(
                     addonsHandler,
                     eventsHandler,
                     profilerHandler,
+                    backupsHandler,
                 )
             return BackendRuntime(
                 authHandler = authHandler,
@@ -92,6 +96,7 @@ class BackendRuntime private constructor(
                 files = filesHandler,
                 events = eventsHandler,
                 profiler = profilerHandler,
+                backups = backupsHandler,
                 addons = addonsHandler,
                 sessionManager = sessionManager,
                 endSession = endSession,

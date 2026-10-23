@@ -1,5 +1,6 @@
 package dev.ilgax.venus.backend
 
+import dev.ilgax.venus.protocol.EVENT_ACTION_BACKUP
 import dev.ilgax.venus.protocol.EVENT_ACTION_BROADCAST
 import dev.ilgax.venus.protocol.EVENT_ACTION_COMMAND
 import dev.ilgax.venus.protocol.EVENT_ACTION_PROFILE
@@ -70,6 +71,8 @@ class BackendEventsHandler(
     private val clock: () -> ZonedDateTime = { ZonedDateTime.now() },
     /** Runs the "profile" action; without it that action fails. */
     private val profiler: BackendProfilerHandler? = null,
+    /** Runs the "backup" action; without it that action fails. */
+    private val backups: BackendBackupsHandler? = null,
     private val webhooks: EventWebhookSender = HttpEventWebhookSender(),
 ) {
     private val store by lazy { EventStore(platform.dataDirectory.resolve(EventStore.FILE_NAME), platform.logger) }
@@ -253,6 +256,7 @@ class BackendEventsHandler(
                         "player" to "",
                         "message" to "",
                         "link" to "",
+                        "backup" to "",
                     ) + values.mapValues { clean(it.value) }
                 Run(rule.id, rule.name, now, reason, rule.actions, placeholders.toMutableMap()).also {
                     running[rule.id] = it
@@ -290,8 +294,8 @@ class BackendEventsHandler(
                 return
             }
             synchronized(lock) { run.waitingSeconds = 0 }
-            if (action.kind == EVENT_ACTION_PROFILE) {
-                if (startProfile(run, index, action)) return
+            if (action.kind == EVENT_ACTION_PROFILE || action.kind == EVENT_ACTION_BACKUP) {
+                if (startAndWait(run, index, action)) return
                 continue
             }
             val problem =
@@ -306,40 +310,69 @@ class BackendEventsHandler(
     }
 
     /**
-     * Starts the profile a "profile" action asks for and returns true when [run] now waits for it: it picks
-     * up again on the server thread once spark has the result, with the link as {link}. Returns false when
-     * it couldn't start, after noting why.
+     * Starts what a "profile" or "backup" action asks for and returns true when [run] now waits for it: it
+     * picks up again on the server thread once the result is in, with {link} or {backup} set. Returns false
+     * when it couldn't start, after noting why.
      */
-    private fun startProfile(
+    private fun startAndWait(
         run: Run,
         index: Int,
         action: EventAction,
     ): Boolean {
-        val spark = profiler
+        val by = "Event \"${run.ruleName}\""
+        // Called from any thread when it's over: the change to the run, or why the step failed.
+        val resume = { change: (() -> Unit)?, failure: String? ->
+            platform.scheduler.runLater(0) {
+                synchronized(lock) {
+                    run.waitingOn = null
+                    change?.invoke()
+                    if (failure != null) run.failures += "Step ${index + 1}: $failure"
+                }
+                advance(run)
+            }
+            Unit
+        }
+        synchronized(lock) {
+            run.waitingOn = if (action.kind == EVENT_ACTION_BACKUP) "Backing up" else "Profiling for ${formatSeconds(action.seconds)}"
+        }
+        val backups = backups
+        val profiler = profiler
         val refused =
-            if (spark == null) {
-                "This server's Venus can't profile."
+            if (action.kind == EVENT_ACTION_BACKUP) {
+                if (backups == null) return noteRefusal(run, index, "This server's Venus can't make backups.")
+                backups.startForEvent(by) { entry, failure ->
+                    if (entry !=
+                        null
+                    ) {
+                        resume({ run.placeholders["backup"] = entry.name }, null)
+                    } else {
+                        resume(null, failure ?: "The backup failed.")
+                    }
+                }
             } else {
-                synchronized(lock) { run.profilingSeconds = action.seconds }
-                spark.startForEvent(action.seconds, action.onlySpikes, "Event \"${run.ruleName}\"") { profile ->
-                    platform.scheduler.runLater(0) {
-                        synchronized(lock) {
-                            run.profilingSeconds = 0
-                            if (profile.state == PROFILE_STATE_DONE) {
-                                val where = profile.link ?: profile.file.orEmpty()
-                                run.placeholders["link"] = where
-                                run.link = profile.link
-                            } else {
-                                run.failures += "Step ${index + 1}: ${profile.message}"
-                            }
-                        }
-                        advance(run)
+                if (profiler == null) return noteRefusal(run, index, "This server's Venus can't profile.")
+                profiler.startForEvent(action.seconds, action.onlySpikes, by) { profile ->
+                    if (profile.state == PROFILE_STATE_DONE) {
+                        resume({
+                            run.placeholders["link"] = profile.link ?: profile.file.orEmpty()
+                            run.link = profile.link
+                        }, null)
+                    } else {
+                        resume(null, profile.message)
                     }
                 }
             }
-        if (refused == null) return true
+        return refused == null || noteRefusal(run, index, refused)
+    }
+
+    /** Notes why a step couldn't start; returns false, so the run goes on to the next step. */
+    private fun noteRefusal(
+        run: Run,
+        index: Int,
+        refused: String,
+    ): Boolean {
         synchronized(lock) {
-            run.profilingSeconds = 0
+            run.waitingOn = null
             run.failures += "Step ${index + 1}: $refused"
         }
         return false
@@ -658,7 +691,9 @@ class BackendEventsHandler(
         val placeholders: MutableMap<String, String>,
     ) {
         var step = 0
-        var profilingSeconds = 0
+
+        /** What a profile or backup step is waiting for, e.g. "Backing up". */
+        var waitingOn: String? = null
         var link: String? = null
         var task: BackendTask? = null
         var waitingSeconds = 0
@@ -673,7 +708,7 @@ class BackendEventsHandler(
                 when {
                     stopped != null -> stopped!!
                     !finished && waitingSeconds > 0 -> "Waiting ${formatSeconds(waitingSeconds)} before step ${step + 1} of ${actions.size}"
-                    !finished && profilingSeconds > 0 -> "Profiling for ${formatSeconds(profilingSeconds)} (step $step of ${actions.size})"
+                    !finished && waitingOn != null -> "$waitingOn (step $step of ${actions.size})"
                     !finished -> "Running step $step of ${actions.size}"
                     failures.isNotEmpty() -> failures.first() + if (failures.size > 1) " (and ${failures.size - 1} more)" else ""
                     !done -> "Sending webhook..."

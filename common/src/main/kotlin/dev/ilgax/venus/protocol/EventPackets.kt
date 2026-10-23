@@ -197,13 +197,24 @@ const val EVENT_ACTION_WAIT = "wait"
 
 /** Runs a spark CPU profile and waits for it; later actions get its link as {link}. */
 const val EVENT_ACTION_PROFILE = "profile"
+
+/** Makes a backup with the Backups page's settings and waits for it; later actions get its file name as {backup}. */
+const val EVENT_ACTION_BACKUP = "backup"
 val EVENT_ACTION_KINDS: List<String> =
-    listOf(EVENT_ACTION_COMMAND, EVENT_ACTION_BROADCAST, EVENT_ACTION_WEBHOOK, EVENT_ACTION_WAIT, EVENT_ACTION_PROFILE)
+    listOf(
+        EVENT_ACTION_COMMAND,
+        EVENT_ACTION_BROADCAST,
+        EVENT_ACTION_WEBHOOK,
+        EVENT_ACTION_WAIT,
+        EVENT_ACTION_PROFILE,
+        EVENT_ACTION_BACKUP,
+    )
 
 val EVENT_RULE_ACTIONS: Set<String> = setOf("delete", "enable", "disable", "run")
 
 /** Placeholders commands and messages can use; which ones have a value depends on the trigger. */
-val EVENT_PLACEHOLDERS: List<String> = listOf("{player}", "{message}", "{tps}", "{mspt}", "{online}", "{time}", "{rule}", "{link}")
+val EVENT_PLACEHOLDERS: List<String> =
+    listOf("{player}", "{message}", "{tps}", "{mspt}", "{online}", "{time}", "{rule}", "{link}", "{backup}")
 
 const val MAX_EVENT_RULES: Int = 64
 const val MAX_EVENT_ACTIONS: Int = 8
@@ -302,6 +313,7 @@ private fun actionProblem(
             }
         EVENT_ACTION_WAIT ->
             if (action.seconds !in 1..MAX_EVENT_WAIT_SECONDS) "a wait must be 1 to $MAX_EVENT_WAIT_SECONDS seconds." else null
+        EVENT_ACTION_BACKUP -> null
         EVENT_ACTION_PROFILE ->
             if (action.seconds !in MIN_PROFILE_SECONDS..MAX_PROFILE_SECONDS) {
                 "a profile must run $MIN_PROFILE_SECONDS to $MAX_PROFILE_SECONDS seconds."

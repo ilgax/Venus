@@ -6,7 +6,18 @@ data class BackendConfig(
     val files: BackendFileConfig = BackendFileConfig(),
     val addons: BackendAddonConfig = BackendAddonConfig(),
     val events: BackendEventConfig = BackendEventConfig(),
+    val backups: BackendBackupConfig = BackendBackupConfig(),
 ) {
+    /**
+     * The configured file roots plus a read-only Backups root for the backups folder, unless a configured
+     * root already uses that id or folder.
+     */
+    fun fileRoots(): List<BackendFileRoot> {
+        val folder = backups.directory.trim().trimEnd('/', '\\')
+        if (files.roots.any { it.id == BACKUPS_ROOT_ID || it.path.trim().trimEnd('/', '\\') == folder }) return files.roots
+        return files.roots + BackendFileRoot(BACKUPS_ROOT_ID, "Backups", backups.directory, BackendFileRootMode.READ_ONLY)
+    }
+
     init {
         require(maxUsers in 1..MAX_USERS_LIMIT) { "maxUsers must be in 1..$MAX_USERS_LIMIT" }
         require(authTimeoutSeconds in 1..MAX_AUTH_TIMEOUT_LIMIT) { "authTimeoutSeconds must be in 1..$MAX_AUTH_TIMEOUT_LIMIT" }
@@ -17,6 +28,7 @@ data class BackendConfig(
         const val DEFAULT_AUTH_TIMEOUT_SECONDS = 60
         const val MAX_USERS_LIMIT = 100
         const val MAX_AUTH_TIMEOUT_LIMIT = 600
+        const val BACKUPS_ROOT_ID = "backups"
     }
 }
 
@@ -75,5 +87,18 @@ data class BackendEventConfig(
             runCatching { java.net.URI(url) }
                 .getOrNull()
                 ?.let { (it.scheme == "https" || it.scheme == "http") && !it.host.isNullOrBlank() } == true
+    }
+}
+
+/** The Backups page. [directory] is where the zips go, relative to the server folder unless absolute. */
+data class BackendBackupConfig(
+    val directory: String = DEFAULT_DIRECTORY,
+) {
+    init {
+        require(directory.isNotBlank()) { "the backups directory must not be blank" }
+    }
+
+    companion object {
+        const val DEFAULT_DIRECTORY = "backups"
     }
 }

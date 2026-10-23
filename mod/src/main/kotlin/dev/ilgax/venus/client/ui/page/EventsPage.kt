@@ -18,6 +18,7 @@ import dev.ilgax.venus.client.ui.render.VenusIcons
 import dev.ilgax.venus.client.ui.widget.VenusList
 import dev.ilgax.venus.client.ui.widget.VenusTextField
 import dev.ilgax.venus.client.ui.widget.scrollbarForList
+import dev.ilgax.venus.protocol.EVENT_ACTION_BACKUP
 import dev.ilgax.venus.protocol.EVENT_ACTION_BROADCAST
 import dev.ilgax.venus.protocol.EVENT_ACTION_COMMAND
 import dev.ilgax.venus.protocol.EVENT_ACTION_KINDS
@@ -189,12 +190,14 @@ class EventsPage(
 
     private fun supported(): Boolean = SessionState.serverProtocol.supports(VenusProtocol.EVENTS)
 
-    /** The "profile" action needs a server that drives spark. */
+    /** The "profile" action needs a server that drives spark, and "backup" one that makes backups. */
     private fun actionKinds(): List<String> =
-        if (SessionState.serverProtocol.supports(VenusProtocol.PROFILER)) {
-            EVENT_ACTION_KINDS
-        } else {
-            EVENT_ACTION_KINDS - EVENT_ACTION_PROFILE
+        EVENT_ACTION_KINDS.filter {
+            when (it) {
+                EVENT_ACTION_PROFILE -> SessionState.serverProtocol.supports(VenusProtocol.PROFILER)
+                EVENT_ACTION_BACKUP -> SessionState.serverProtocol.supports(VenusProtocol.BACKUPS)
+                else -> true
+            }
         }
 
     override fun render(
@@ -749,6 +752,10 @@ class EventsPage(
                         buttons += Bounds(chipX, y + (FIELD_H - DAY_H) / 2, width, DAY_H) to { draft.onlySpikes = !draft.onlySpikes }
                     }
                 }
+                EVENT_ACTION_BACKUP -> {
+                    field.setVisible(false)
+                    VenusDraw.text(g, font, "the picks on the Backups page, then {backup}", fieldX, textY(font, y), VenusTheme.TEXT_MUTED)
+                }
                 EVENT_ACTION_WEBHOOK -> {
                     val hookW = WEBHOOK_W
                     val hookX = controlsRight - hookW - SMALL_BUTTON * 2
@@ -830,6 +837,8 @@ class EventsPage(
                         return null
                     }
                     EventAction(draft.kind, seconds = seconds, onlySpikes = draft.kind == EVENT_ACTION_PROFILE && draft.onlySpikes)
+                } else if (draft.kind == EVENT_ACTION_BACKUP) {
+                    EventAction(EVENT_ACTION_BACKUP)
                 } else {
                     EventAction(draft.kind, draft.text.trim(), if (draft.kind == EVENT_ACTION_WEBHOOK) draft.webhook else "")
                 }
@@ -1090,6 +1099,7 @@ class EventsPage(
                 EVENT_ACTION_WEBHOOK to "Webhook",
                 EVENT_ACTION_WAIT to "Wait",
                 EVENT_ACTION_PROFILE to "Profile",
+                EVENT_ACTION_BACKUP to "Backup",
             )
         val TRIGGER_PLACEHOLDERS =
             mapOf(
@@ -1123,6 +1133,7 @@ class EventsPage(
                 EVENT_ACTION_WEBHOOK to "Message, e.g. {player} joined",
                 EVENT_ACTION_WAIT to "300",
                 EVENT_ACTION_PROFILE to "60",
+                EVENT_ACTION_BACKUP to "",
             )
         private val CLOCK: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
         private val DATE_CLOCK: DateTimeFormatter = DateTimeFormatter.ofPattern("MMM d HH:mm")
@@ -1173,6 +1184,7 @@ class EventsPage(
                     EVENT_ACTION_PROFILE ->
                         "profile ${formatSeconds(action.seconds)}" +
                             if (action.onlySpikes) " (spikes > $PROFILE_SPIKE_MILLIS ms)" else ""
+                    EVENT_ACTION_BACKUP -> "backup"
                     else -> action.kind
                 }
             }

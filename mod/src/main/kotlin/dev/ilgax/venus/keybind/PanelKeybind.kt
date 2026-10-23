@@ -5,6 +5,7 @@ import dev.ilgax.venus.channel.ChannelClient
 import dev.ilgax.venus.client.ui.ModularVenusScreen
 import dev.ilgax.venus.client.ui.editor.UiEditorScreen
 import dev.ilgax.venus.client.ui.module.AddonServices
+import dev.ilgax.venus.client.ui.module.BackupServices
 import dev.ilgax.venus.client.ui.module.EventServices
 import dev.ilgax.venus.client.ui.module.ProfilerServices
 import dev.ilgax.venus.client.ui.module.UiScreenServices
@@ -123,6 +124,12 @@ object PanelKeybind {
                         requestHistory = channelClient::requestEventHistory,
                         save = channelClient::saveEventRule,
                         action = channelClient::sendEventRuleAction,
+                    ),
+                backups =
+                    BackupServices(
+                        requestStatus = channelClient::requestBackupStatus,
+                        saveSettings = channelClient::saveBackupSettings,
+                        action = channelClient::sendBackupAction,
                     ),
                 profiler =
                     ProfilerServices(

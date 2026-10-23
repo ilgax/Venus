@@ -267,6 +267,7 @@ object SessionState {
         AddonState.reset()
         EventState.reset()
         ProfilerState.reset()
+        BackupState.reset()
         synchronized(fileTransfers) { fileTransfers.clear() }
         synchronized(console) {
             console.clear()

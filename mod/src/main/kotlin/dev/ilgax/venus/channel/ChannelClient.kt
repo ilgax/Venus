@@ -22,6 +22,10 @@ import dev.ilgax.venus.protocol.AddonSearchPacket
 import dev.ilgax.venus.protocol.AddonVersionsGetPacket
 import dev.ilgax.venus.protocol.AuthChallengePacket
 import dev.ilgax.venus.protocol.AuthResponsePacket
+import dev.ilgax.venus.protocol.BackupActionPacket
+import dev.ilgax.venus.protocol.BackupSettings
+import dev.ilgax.venus.protocol.BackupSettingsSavePacket
+import dev.ilgax.venus.protocol.BackupStatusGetPacket
 import dev.ilgax.venus.protocol.ClientKeyPacket
 import dev.ilgax.venus.protocol.ConsoleCmdPacket
 import dev.ilgax.venus.protocol.ConsoleLogSubscribePacket
@@ -45,6 +49,7 @@ import dev.ilgax.venus.protocol.ProfilerStatusGetPacket
 import dev.ilgax.venus.protocol.ServerKeyPacket
 import dev.ilgax.venus.protocol.VenusProtocol
 import dev.ilgax.venus.state.AddonState
+import dev.ilgax.venus.state.BackupState
 import dev.ilgax.venus.state.EventState
 import dev.ilgax.venus.state.ProfilerState
 import dev.ilgax.venus.state.SessionState
@@ -195,6 +200,33 @@ class ChannelClient(
     fun saveEventRule(rule: EventRule): String {
         val requestId = UUID.randomUUID().toString()
         sendCommand(json.encodeToString(EventRuleSavePacket.serializer(), EventRuleSavePacket("event_rule_save", requestId, rule)))
+        return requestId
+    }
+
+    fun requestBackupStatus(): String {
+        val requestId = UUID.randomUUID().toString()
+        BackupState.beginStatus(requestId)
+        sendCommand(json.encodeToString(BackupStatusGetPacket.serializer(), BackupStatusGetPacket("backup_status_get", requestId)))
+        return requestId
+    }
+
+    fun saveBackupSettings(settings: BackupSettings): String {
+        val requestId = UUID.randomUUID().toString()
+        sendCommand(
+            json.encodeToString(
+                BackupSettingsSavePacket.serializer(),
+                BackupSettingsSavePacket("backup_settings_save", requestId, settings),
+            ),
+        )
+        return requestId
+    }
+
+    fun sendBackupAction(
+        action: String,
+        name: String,
+    ): String {
+        val requestId = UUID.randomUUID().toString()
+        sendCommand(json.encodeToString(BackupActionPacket.serializer(), BackupActionPacket("backup_action", requestId, action, name)))
         return requestId
     }
 

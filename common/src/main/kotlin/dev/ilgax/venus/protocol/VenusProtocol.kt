@@ -30,7 +30,10 @@ object VenusProtocol {
     /** The Profiler page, driving spark; also the Events "profile" action. */
     const val PROFILER = "profiler"
 
-    val CAPABILITIES: List<String> = listOf(FILE_LIST_CURSOR, FILE_ROOT_SETUP, REQUEST_ERROR, EVENTS, PROFILER)
+    /** The Backups page; also the Events "backup" action. */
+    const val BACKUPS = "backups"
+
+    val CAPABILITIES: List<String> = listOf(FILE_LIST_CURSOR, FILE_ROOT_SETUP, REQUEST_ERROR, EVENTS, PROFILER, BACKUPS)
 }
 
 /** What a peer announced about itself; [LEGACY] for one that announced nothing. */

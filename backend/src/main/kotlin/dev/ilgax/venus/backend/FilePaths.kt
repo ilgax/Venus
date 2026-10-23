@@ -11,7 +11,8 @@ internal class FilePaths(
     private val platform: BackendPlatform,
 ) {
     fun configuredRoot(id: String): BackendFileRoot =
-        platform.config.files.roots
+        platform.config
+            .fileRoots()
             .firstOrNull { it.id == id } ?: fail("root_not_found", "File root was not found.")
 
     fun resolveRoot(root: BackendFileRoot): Path {

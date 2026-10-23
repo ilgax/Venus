@@ -6,6 +6,9 @@ import dev.ilgax.venus.protocol.AddonInfoGetPacket
 import dev.ilgax.venus.protocol.AddonInstalledGetPacket
 import dev.ilgax.venus.protocol.AddonSearchPacket
 import dev.ilgax.venus.protocol.AddonVersionsGetPacket
+import dev.ilgax.venus.protocol.BackupActionPacket
+import dev.ilgax.venus.protocol.BackupSettingsSavePacket
+import dev.ilgax.venus.protocol.BackupStatusGetPacket
 import dev.ilgax.venus.protocol.ConsoleCmdPacket
 import dev.ilgax.venus.protocol.ConsoleLogSubscribePacket
 import dev.ilgax.venus.protocol.EventHistoryGetPacket
@@ -58,6 +61,9 @@ enum class BackendCommandRoute(
     EVENT_HISTORY_GET("event_history_get"),
     PROFILER_STATUS_GET("profiler_status_get"),
     PROFILER_ACTION("profiler_action"),
+    BACKUP_STATUS_GET("backup_status_get"),
+    BACKUP_SETTINGS_SAVE("backup_settings_save"),
+    BACKUP_ACTION("backup_action"),
     ;
 
     companion object {
@@ -77,6 +83,7 @@ class BackendPacketRouter(
     private val addonsHandler: BackendAddonsHandler? = null,
     private val eventsHandler: BackendEventsHandler? = null,
     private val profilerHandler: BackendProfilerHandler? = null,
+    private val backupsHandler: BackendBackupsHandler? = null,
     private val errors: BackendRequestErrors = BackendRequestErrors(platform, json),
 ) {
     fun handleCommand(
@@ -162,6 +169,16 @@ class BackendPacketRouter(
                     profiler(player, type, fields, ProfilerStatusGetPacket.serializer()) { it::handleStatusGet }
                 BackendCommandRoute.PROFILER_ACTION ->
                     profiler(player, type, fields, ProfilerActionPacket.serializer()) { it::handleAction }
+                BackendCommandRoute.BACKUP_STATUS_GET ->
+                    backup(
+                        player,
+                        type,
+                        fields,
+                        BackupStatusGetPacket.serializer(),
+                    ) { it::handleStatusGet }
+                BackendCommandRoute.BACKUP_SETTINGS_SAVE ->
+                    backup(player, type, fields, BackupSettingsSavePacket.serializer()) { it::handleSettingsSave }
+                BackendCommandRoute.BACKUP_ACTION -> backup(player, type, fields, BackupActionPacket.serializer()) { it::handleAction }
                 null -> {
                     platform.logger.warning("${player.name} sent unknown cmd packet type: $type")
                     errors.send(player, fields, "unsupported", "This server's Venus version doesn't support that request.")
@@ -219,6 +236,22 @@ class BackendPacketRouter(
             return
         }
         dispatch(player, type, fields, serializer, handler(profiler))
+    }
+
+    /** Like [dispatch] for the Backups page. */
+    private fun <T> backup(
+        player: BackendPlayer,
+        type: String,
+        fields: JsonObject,
+        serializer: KSerializer<T>,
+        handler: (BackendBackupsHandler) -> (BackendPlayer, T) -> Unit,
+    ) {
+        val backups = backupsHandler
+        if (backups == null) {
+            errors.send(player, fields, "unsupported", "This server's Venus doesn't have the Backups page.")
+            return
+        }
+        dispatch(player, type, fields, serializer, handler(backups))
     }
 
     /** Turns the already parsed [fields] into the route's packet once, so handlers never see raw JSON. */

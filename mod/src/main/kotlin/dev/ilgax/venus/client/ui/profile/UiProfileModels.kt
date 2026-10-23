@@ -149,6 +149,9 @@ enum class UiModuleType(
 
     // spark CPU profiles and heap summaries.
     PROFILER_WORKFLOW(true),
+
+    // Zips of the worlds and configs, made now or by an event rule.
+    BACKUPS_WORKFLOW(true),
 }
 
 @Serializable

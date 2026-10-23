@@ -241,5 +241,13 @@ class FabricVenusConfigTest {
         assertTrue(dataFolder.resolve("config.yml").readText().contains("events:"))
     }
 
+    @Test
+    fun `backups directory parses and defaults to backups`() {
+        val dataFolder = createTempDirectory("venus-fabric-config").toFile()
+        assertEquals("backups", FabricVenusConfig(dataFolder, logger()).load().backups.directory)
+        dataFolder.resolve("config.yml").writeText("max_users: 1\nbackups:\n  directory: 'D:/mc backups' # elsewhere\n")
+        assertEquals("D:/mc backups", FabricVenusConfig(dataFolder, logger()).load().backups.directory)
+    }
+
     private fun logger(): Logger = org.slf4j.helpers.NOPLogger.NOP_LOGGER
 }

@@ -35,3 +35,9 @@ events:
   # Example:
   # webhooks:
   #   staff: https://discord.com/api/webhooks/123/abc
+
+# The Backups page: zips of the worlds and configs picked in the panel. directory is where they go,
+# relative to the server folder (or absolute); Files shows it read-only as Backups. What goes in and
+# how many are kept are set in the panel and stored in backups.json next to this file.
+backups:
+  directory: backups

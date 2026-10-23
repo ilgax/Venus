@@ -105,6 +105,7 @@ class PaperBackendPlatform(
                 files = VenusConfig.files,
                 addons = VenusConfig.addons,
                 events = VenusConfig.events,
+                backups = VenusConfig.backups,
             )
 
     private val players = PaperBackendPlayers(plugin)

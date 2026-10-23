@@ -1,6 +1,7 @@
 package dev.ilgax.venus.config
 
 import dev.ilgax.venus.backend.BackendAddonConfig
+import dev.ilgax.venus.backend.BackendBackupConfig
 import dev.ilgax.venus.backend.BackendConfig
 import dev.ilgax.venus.backend.BackendEventConfig
 import dev.ilgax.venus.backend.BackendFileConfig
@@ -49,6 +50,7 @@ class FabricVenusConfig(
                 files = parseFileConfig(lines),
                 addons = parseAddonConfig(lines),
                 events = parseEventConfig(lines),
+                backups = parseBackupConfig(lines),
             )
         logger.info(
             "Fabric config loaded - max_users: ${current.maxUsers}, auth_timeout: ${current.authTimeoutSeconds}s",
@@ -138,6 +140,24 @@ class FabricVenusConfig(
             }
         }
         return BackendAddonConfig(install)
+    }
+
+    /** The `backups:` block's `directory:`. */
+    private fun parseBackupConfig(lines: List<String>): BackendBackupConfig {
+        var inBackups = false
+        var directory = BackendBackupConfig.DEFAULT_DIRECTORY
+        lines.forEach { raw ->
+            val line = stripComment(raw).trimEnd()
+            if (line.isBlank()) return@forEach
+            val indent = line.indexOfFirst { !it.isWhitespace() }.coerceAtLeast(0)
+            val trimmed = line.trim()
+            when {
+                indent == 0 -> inBackups = trimmed == "backups:"
+                inBackups && indent == 2 && trimmed.substringBefore(':') == "directory" ->
+                    directory = unquote(trimmed.substringAfter(':').trim()).ifBlank { BackendBackupConfig.DEFAULT_DIRECTORY }
+            }
+        }
+        return BackendBackupConfig(directory)
     }
 
     /** The `events:` block's `webhooks:` map, a name per URL. Invalid entries are skipped with a warning. */
@@ -240,6 +260,11 @@ class FabricVenusConfig(
           # Example:
           # webhooks:
           #   staff: https://discord.com/api/webhooks/123/abc
+        # The Backups page: zips of the worlds and configs picked in the panel. directory is where they go,
+        # relative to the server folder (or absolute); Files shows it read-only as Backups. What goes in and
+        # how many are kept are set in the panel and stored in backups.json next to this file.
+        backups:
+          directory: backups
         """.trimIndent() + "\n"
 
     companion object {
