@@ -989,6 +989,7 @@ class UiEditorScreen(
                 UiModuleType.EVENTS_WORKFLOW to "Events",
                 UiModuleType.PROFILER_WORKFLOW to "Profiler",
                 UiModuleType.BACKUPS_WORKFLOW to "Backups",
+                UiModuleType.SERVER_SETTINGS_WORKFLOW to "Server Settings",
             )
 
         /** What a number card or graph can show: metric, label, and the metric it's shown against. */

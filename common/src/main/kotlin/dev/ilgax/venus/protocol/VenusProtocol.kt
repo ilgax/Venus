@@ -33,7 +33,10 @@ object VenusProtocol {
     /** The Backups page; also the Events "backup" action. */
     const val BACKUPS = "backups"
 
-    val CAPABILITIES: List<String> = listOf(FILE_LIST_CURSOR, FILE_ROOT_SETUP, REQUEST_ERROR, EVENTS, PROFILER, BACKUPS)
+    /** The Server page: server.properties as a form. */
+    const val SERVER_SETTINGS = "server_settings"
+
+    val CAPABILITIES: List<String> = listOf(FILE_LIST_CURSOR, FILE_ROOT_SETUP, REQUEST_ERROR, EVENTS, PROFILER, BACKUPS, SERVER_SETTINGS)
 }
 
 /** What a peer announced about itself; [LEGACY] for one that announced nothing. */

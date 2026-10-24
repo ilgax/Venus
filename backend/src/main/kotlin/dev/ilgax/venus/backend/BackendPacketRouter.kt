@@ -26,6 +26,8 @@ import dev.ilgax.venus.protocol.PlayerDetailGetPacket
 import dev.ilgax.venus.protocol.PlayerListGetPacket
 import dev.ilgax.venus.protocol.ProfilerActionPacket
 import dev.ilgax.venus.protocol.ProfilerStatusGetPacket
+import dev.ilgax.venus.protocol.ServerSettingsGetPacket
+import dev.ilgax.venus.protocol.ServerSettingsSavePacket
 import dev.ilgax.venus.protocol.StatGetPacket
 import dev.ilgax.venus.protocol.StatSubscribePacket
 import kotlinx.serialization.KSerializer
@@ -64,6 +66,8 @@ enum class BackendCommandRoute(
     BACKUP_STATUS_GET("backup_status_get"),
     BACKUP_SETTINGS_SAVE("backup_settings_save"),
     BACKUP_ACTION("backup_action"),
+    SERVER_SETTINGS_GET("server_settings_get"),
+    SERVER_SETTINGS_SAVE("server_settings_save"),
     ;
 
     companion object {
@@ -84,6 +88,7 @@ class BackendPacketRouter(
     private val eventsHandler: BackendEventsHandler? = null,
     private val profilerHandler: BackendProfilerHandler? = null,
     private val backupsHandler: BackendBackupsHandler? = null,
+    private val serverSettingsHandler: BackendServerSettingsHandler? = null,
     private val errors: BackendRequestErrors = BackendRequestErrors(platform, json),
 ) {
     fun handleCommand(
@@ -179,6 +184,10 @@ class BackendPacketRouter(
                 BackendCommandRoute.BACKUP_SETTINGS_SAVE ->
                     backup(player, type, fields, BackupSettingsSavePacket.serializer()) { it::handleSettingsSave }
                 BackendCommandRoute.BACKUP_ACTION -> backup(player, type, fields, BackupActionPacket.serializer()) { it::handleAction }
+                BackendCommandRoute.SERVER_SETTINGS_GET ->
+                    serverSettings(player, type, fields, ServerSettingsGetPacket.serializer()) { it::handleGet }
+                BackendCommandRoute.SERVER_SETTINGS_SAVE ->
+                    serverSettings(player, type, fields, ServerSettingsSavePacket.serializer()) { it::handleSave }
                 null -> {
                     platform.logger.warning("${player.name} sent unknown cmd packet type: $type")
                     errors.send(player, fields, "unsupported", "This server's Venus version doesn't support that request.")
@@ -252,6 +261,22 @@ class BackendPacketRouter(
             return
         }
         dispatch(player, type, fields, serializer, handler(backups))
+    }
+
+    /** Like [dispatch] for the Server Settings page. */
+    private fun <T> serverSettings(
+        player: BackendPlayer,
+        type: String,
+        fields: JsonObject,
+        serializer: KSerializer<T>,
+        handler: (BackendServerSettingsHandler) -> (BackendPlayer, T) -> Unit,
+    ) {
+        val settings = serverSettingsHandler
+        if (settings == null) {
+            errors.send(player, fields, "unsupported", "This server's Venus doesn't have the Server Settings page.")
+            return
+        }
+        dispatch(player, type, fields, serializer, handler(settings))
     }
 
     /** Turns the already parsed [fields] into the route's packet once, so handlers never see raw JSON. */

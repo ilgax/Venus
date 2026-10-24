@@ -28,6 +28,7 @@ data class UiScreenServices(
     val events: EventServices = EventServices(),
     val profiler: ProfilerServices = ProfilerServices(),
     val backups: BackupServices = BackupServices(),
+    val serverSettings: ServerSettingsServices = ServerSettingsServices(),
 )
 
 /** Requests for the Plugins / Mods page. Each returns the request id it sent. */
@@ -63,4 +64,11 @@ data class BackupServices(
     val saveSettings: (BackupSettings) -> String = { "" },
     /** action (start, delete, keep, unkeep), backup file name */
     val action: (String, String) -> String = { _, _ -> "" },
+)
+
+/** Requests for the Server Settings page. Each returns the request id it sent. */
+data class ServerSettingsServices(
+    val request: () -> String = { "" },
+    /** changed keys and their new values, the file's modified time they were loaded at */
+    val save: (Map<String, String>, Long) -> String = { _, _ -> "" },
 )

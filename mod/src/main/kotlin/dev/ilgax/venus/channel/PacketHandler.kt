@@ -30,12 +30,15 @@ import dev.ilgax.venus.protocol.ProfilerResultPacket
 import dev.ilgax.venus.protocol.ProfilerStatusPacket
 import dev.ilgax.venus.protocol.ReadyPacket
 import dev.ilgax.venus.protocol.RequestErrorPacket
+import dev.ilgax.venus.protocol.ServerSettingsPacket
+import dev.ilgax.venus.protocol.ServerSettingsResultPacket
 import dev.ilgax.venus.protocol.StatSubscribePacket
 import dev.ilgax.venus.protocol.StatsPacket
 import dev.ilgax.venus.state.AddonState
 import dev.ilgax.venus.state.BackupState
 import dev.ilgax.venus.state.EventState
 import dev.ilgax.venus.state.ProfilerState
+import dev.ilgax.venus.state.ServerSettingsState
 import dev.ilgax.venus.state.SessionState
 import dev.ilgax.venus.state.SessionState.HandshakeState
 import dev.ilgax.venus.transfer.ClientFileTransferManager
@@ -118,6 +121,8 @@ class PacketHandler(
             "profiler_result" -> decodeInto(data, ProfilerResultPacket.serializer(), ProfilerState::updateResult)
             "backup_status" -> decodeInto(data, BackupStatusPacket.serializer(), BackupState::updateStatus)
             "backup_result" -> decodeInto(data, BackupResultPacket.serializer(), BackupState::updateResult)
+            "server_settings" -> decodeInto(data, ServerSettingsPacket.serializer(), ServerSettingsState::updateStatus)
+            "server_settings_result" -> decodeInto(data, ServerSettingsResultPacket.serializer(), ServerSettingsState::updateResult)
             "request_error" -> handleRequestError(data)
             else -> log("Venus: unexpected data packet type: $type")
         }
@@ -280,6 +285,8 @@ class PacketHandler(
                     AddonState.updateError(AddonErrorPacket("addon_error", requestId, message.take(MAX_ACTION_MESSAGE_LENGTH)))
                 } else if (packet.requestType.startsWith("event_")) {
                     EventState.updateError(requestId, message.take(MAX_ACTION_MESSAGE_LENGTH))
+                } else if (packet.requestType.startsWith("server_settings_")) {
+                    ServerSettingsState.updateError(requestId, message.take(MAX_ACTION_MESSAGE_LENGTH))
                 } else if (packet.requestType.startsWith("backup_")) {
                     BackupState.updateError(requestId, message.take(MAX_ACTION_MESSAGE_LENGTH))
                 } else if (packet.requestType.startsWith("profiler_")) {

@@ -240,6 +240,19 @@ object VenusIcons {
                     "#.......#",
                     "#########",
                 ),
+            // Two stacked server units with status lights: the Server Settings page.
+            "server" to
+                compile(
+                    "#########",
+                    "#.......#",
+                    "#.##...##",
+                    "#.......#",
+                    "#########",
+                    "#.......#",
+                    "#.##...##",
+                    "#.......#",
+                    "#########",
+                ),
             "dot" to
                 compile(
                     ".........",

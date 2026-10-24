@@ -47,11 +47,14 @@ import dev.ilgax.venus.protocol.PlayerListGetPacket
 import dev.ilgax.venus.protocol.ProfilerActionPacket
 import dev.ilgax.venus.protocol.ProfilerStatusGetPacket
 import dev.ilgax.venus.protocol.ServerKeyPacket
+import dev.ilgax.venus.protocol.ServerSettingsGetPacket
+import dev.ilgax.venus.protocol.ServerSettingsSavePacket
 import dev.ilgax.venus.protocol.VenusProtocol
 import dev.ilgax.venus.state.AddonState
 import dev.ilgax.venus.state.BackupState
 import dev.ilgax.venus.state.EventState
 import dev.ilgax.venus.state.ProfilerState
+import dev.ilgax.venus.state.ServerSettingsState
 import dev.ilgax.venus.state.SessionState
 import dev.ilgax.venus.transfer.ClientFileTransferManager
 import kotlinx.serialization.json.Json
@@ -200,6 +203,27 @@ class ChannelClient(
     fun saveEventRule(rule: EventRule): String {
         val requestId = UUID.randomUUID().toString()
         sendCommand(json.encodeToString(EventRuleSavePacket.serializer(), EventRuleSavePacket("event_rule_save", requestId, rule)))
+        return requestId
+    }
+
+    fun requestServerSettings(): String {
+        val requestId = UUID.randomUUID().toString()
+        ServerSettingsState.beginStatus(requestId)
+        sendCommand(json.encodeToString(ServerSettingsGetPacket.serializer(), ServerSettingsGetPacket("server_settings_get", requestId)))
+        return requestId
+    }
+
+    fun saveServerSettings(
+        changes: Map<String, String>,
+        modifiedAt: Long,
+    ): String {
+        val requestId = UUID.randomUUID().toString()
+        sendCommand(
+            json.encodeToString(
+                ServerSettingsSavePacket.serializer(),
+                ServerSettingsSavePacket("server_settings_save", requestId, changes, modifiedAt),
+            ),
+        )
         return requestId
     }
 

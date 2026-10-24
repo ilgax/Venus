@@ -41,6 +41,7 @@ import dev.ilgax.venus.client.ui.page.FilesPage
 import dev.ilgax.venus.client.ui.page.FontSettingsPopup
 import dev.ilgax.venus.client.ui.page.PlayersPage
 import dev.ilgax.venus.client.ui.page.ProfilerPage
+import dev.ilgax.venus.client.ui.page.ServerSettingsPage
 import dev.ilgax.venus.client.ui.page.SettingsOverviewPage
 import dev.ilgax.venus.client.ui.page.SettingsParts
 import dev.ilgax.venus.client.ui.profile.FactoryUiProfile
@@ -213,7 +214,18 @@ class ModularVenusScreen(
             UiModuleType.EVENTS_WORKFLOW -> eventsModule(instance)
             UiModuleType.PROFILER_WORKFLOW -> profilerModule(instance)
             UiModuleType.BACKUPS_WORKFLOW -> backupsModule(instance)
+            UiModuleType.SERVER_SETTINGS_WORKFLOW -> serverSettingsModule(instance)
         }
+
+    private fun serverSettingsModule(instance: UiModuleInstance): UiModule {
+        val page =
+            ServerSettingsPage(
+                services.serverSettings,
+                { title, message, action, kind -> showConfirm(title, message, action, kind) },
+                { kind, title, message -> showToast(message, kind, title) },
+            )
+        return PageWorkflowModule(instance, page, page::widgets)
+    }
 
     private fun backupsModule(instance: UiModuleInstance): UiModule {
         val page =
