@@ -12,6 +12,7 @@ import dev.ilgax.venus.client.ui.core.UiRuntime
 import dev.ilgax.venus.client.ui.core.VenusDimensions
 import dev.ilgax.venus.client.ui.core.VenusSpacing
 import dev.ilgax.venus.client.ui.core.VenusTheme
+import dev.ilgax.venus.client.ui.module.ConfigFileServices
 import dev.ilgax.venus.client.ui.module.ServerSettingsServices
 import dev.ilgax.venus.client.ui.render.VenusDraw
 import dev.ilgax.venus.client.ui.widget.VenusList
@@ -41,17 +42,22 @@ import net.minecraft.client.gui.components.AbstractWidget
  */
 class ServerSettingsPage(
     private val services: ServerSettingsServices,
+    configServices: ConfigFileServices = ConfigFileServices(),
     private val confirm: (String, String, () -> Unit, ModalKind) -> Unit = { _, _, action, _ -> action() },
     private val toast: (ToastKind, String, String) -> Unit = { _, _, _ -> },
 ) : VenusPageContract {
     private var contentBounds = Bounds(0, 0, 0, 0)
     private val hovers = HoverSet()
-    private val tabThumb = SegmentThumb()
-    private val thumbs = HashMap<String, SegmentThumb>()
-    private var list: VenusList? = null
 
     /** Clickable areas drawn this frame. */
     private val buttons = mutableListOf<Pair<Bounds, () -> Unit>>()
+
+    /** The Plugins / Mods tab, after the server.properties ones. */
+    private val configs = ConfigFilesPanel(configServices, confirm, toast, hovers, buttons)
+    private var configsOpen = false
+    private val tabThumb = SegmentThumb()
+    private val thumbs = HashMap<String, SegmentThumb>()
+    private var list: VenusList? = null
 
     private var tab = ServerSettingsTab.GENERAL
     private var query = ""
@@ -88,7 +94,7 @@ class ServerSettingsPage(
     /** Where the last click landed, for controls that read the position. */
     private var clickX = 0
 
-    fun widgets(): List<AbstractWidget> = listOf(search.editBox()) + fields.map { it.editBox }
+    fun widgets(): List<AbstractWidget> = listOf(search.editBox()) + fields.map { it.editBox } + configs.widgets()
 
     private fun pooledField(slot: Int): VenusTextField =
         VenusTextField(UiRuntime.font(), width = 100).also { field ->
@@ -208,17 +214,36 @@ class ServerSettingsPage(
         var y = inner.y
 
         // Tabs, then search and Refresh on the right; search drops below when they don't fit.
-        val labels = ServerSettingsTab.entries.map { it.label }
+        val withConfigs = SessionState.serverProtocol.supports(VenusProtocol.CONFIG_FILES)
+        if (!withConfigs) configsOpen = false
+        val labels = ServerSettingsTab.entries.map { it.label } + listOfNotNull(configs.tabLabel().takeIf { withConfigs })
         val tabs = Bounds(inner.x, y, VenusControls.segmentedWidth(font, labels), HEADER_HEIGHT)
-        VenusControls.segmented(g, font, tabs, labels, tab.ordinal, tabThumb, hovers, mouseX, mouseY).forEachIndexed { i, b ->
+        val picked = if (configsOpen) ServerSettingsTab.entries.size else tab.ordinal
+        VenusControls.segmented(g, font, tabs, labels, picked, tabThumb, hovers, mouseX, mouseY).forEachIndexed { i, b ->
             buttons += b to {
-                tab = ServerSettingsTab.entries[i]
-                list?.scroll(-Int.MAX_VALUE / 2, 0)
+                configsOpen = i == ServerSettingsTab.entries.size
+                if (configsOpen) {
+                    configs.onEnter()
+                } else {
+                    tab = ServerSettingsTab.entries[i]
+                    list?.scroll(-Int.MAX_VALUE / 2, 0)
+                }
             }
         }
         val refresh = Bounds(inner.right - REFRESH_W, y, REFRESH_W, HEADER_HEIGHT)
         button(g, font, refresh, "Refresh", "refresh", mouseX, mouseY, VenusControls.Style.GHOST, pendingRequestId == null) {
-            if (draft.isEmpty()) {
+            if (configsOpen) {
+                if (!configs.hasDraft()) {
+                    configs.refresh()
+                } else {
+                    confirm(
+                        "Refresh and drop your changes?",
+                        "Your changes to this file aren't saved yet.",
+                        configs::refresh,
+                        ModalKind.WARN,
+                    )
+                }
+            } else if (draft.isEmpty()) {
                 request()
             } else {
                 confirm("Refresh and drop your changes?", "${changesLabel()} not saved yet.", {
@@ -237,6 +262,13 @@ class ServerSettingsPage(
         search.setVisible(true)
         search.render(g, mouseX, mouseY)
         y += HEADER_HEIGHT + VenusSpacing.SM
+
+        if (configsOpen) {
+            hideRowFields()
+            configs.render(g, font, Bounds(inner.x, y, inner.width, inner.bottom - y), query, mouseX, mouseY)
+            return
+        }
+        configs.hideFields()
 
         val barTop = inner.bottom - BAR_HEIGHT
         if (packet == null || packet.problem != null) {
@@ -709,6 +741,7 @@ class ServerSettingsPage(
         scrollX: Double,
         scrollY: Double,
     ): Boolean {
+        if (configsOpen) return configs.mouseScrolled(mouseX.toInt(), mouseY.toInt(), scrollY)
         val list = this.list ?: return false
         if (!list.bounds.contains(mouseX.toInt(), mouseY.toInt())) return false
         list.scroll(-scrollY.toInt(), rows.size)

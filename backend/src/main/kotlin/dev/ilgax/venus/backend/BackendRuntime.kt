@@ -87,6 +87,7 @@ class BackendRuntime private constructor(
                     profilerHandler,
                     backupsHandler,
                     BackendServerSettingsHandler(platform, json),
+                    BackendConfigFilesHandler(platform, json),
                 )
             return BackendRuntime(
                 authHandler = authHandler,

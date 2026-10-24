@@ -9,6 +9,9 @@ import dev.ilgax.venus.protocol.AddonVersionsGetPacket
 import dev.ilgax.venus.protocol.BackupActionPacket
 import dev.ilgax.venus.protocol.BackupSettingsSavePacket
 import dev.ilgax.venus.protocol.BackupStatusGetPacket
+import dev.ilgax.venus.protocol.ConfigFilesGetPacket
+import dev.ilgax.venus.protocol.ConfigReadPacket
+import dev.ilgax.venus.protocol.ConfigSavePacket
 import dev.ilgax.venus.protocol.ConsoleCmdPacket
 import dev.ilgax.venus.protocol.ConsoleLogSubscribePacket
 import dev.ilgax.venus.protocol.EventHistoryGetPacket
@@ -68,6 +71,9 @@ enum class BackendCommandRoute(
     BACKUP_ACTION("backup_action"),
     SERVER_SETTINGS_GET("server_settings_get"),
     SERVER_SETTINGS_SAVE("server_settings_save"),
+    CONFIG_FILES_GET("config_files_get"),
+    CONFIG_READ("config_read"),
+    CONFIG_SAVE("config_save"),
     ;
 
     companion object {
@@ -89,6 +95,7 @@ class BackendPacketRouter(
     private val profilerHandler: BackendProfilerHandler? = null,
     private val backupsHandler: BackendBackupsHandler? = null,
     private val serverSettingsHandler: BackendServerSettingsHandler? = null,
+    private val configFilesHandler: BackendConfigFilesHandler? = null,
     private val errors: BackendRequestErrors = BackendRequestErrors(platform, json),
 ) {
     fun handleCommand(
@@ -188,6 +195,15 @@ class BackendPacketRouter(
                     serverSettings(player, type, fields, ServerSettingsGetPacket.serializer()) { it::handleGet }
                 BackendCommandRoute.SERVER_SETTINGS_SAVE ->
                     serverSettings(player, type, fields, ServerSettingsSavePacket.serializer()) { it::handleSave }
+                BackendCommandRoute.CONFIG_FILES_GET ->
+                    configFiles(
+                        player,
+                        type,
+                        fields,
+                        ConfigFilesGetPacket.serializer(),
+                    ) { it::handleList }
+                BackendCommandRoute.CONFIG_READ -> configFiles(player, type, fields, ConfigReadPacket.serializer()) { it::handleRead }
+                BackendCommandRoute.CONFIG_SAVE -> configFiles(player, type, fields, ConfigSavePacket.serializer()) { it::handleSave }
                 null -> {
                     platform.logger.warning("${player.name} sent unknown cmd packet type: $type")
                     errors.send(player, fields, "unsupported", "This server's Venus version doesn't support that request.")
@@ -277,6 +293,22 @@ class BackendPacketRouter(
             return
         }
         dispatch(player, type, fields, serializer, handler(settings))
+    }
+
+    /** Like [dispatch] for the Plugins / Mods tab of Server Settings. */
+    private fun <T> configFiles(
+        player: BackendPlayer,
+        type: String,
+        fields: JsonObject,
+        serializer: KSerializer<T>,
+        handler: (BackendConfigFilesHandler) -> (BackendPlayer, T) -> Unit,
+    ) {
+        val configs = configFilesHandler
+        if (configs == null) {
+            errors.send(player, fields, "unsupported", "This server's Venus can't edit plugin or mod configs.")
+            return
+        }
+        dispatch(player, type, fields, serializer, handler(configs))
     }
 
     /** Turns the already parsed [fields] into the route's packet once, so handlers never see raw JSON. */

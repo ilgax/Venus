@@ -4,6 +4,7 @@ import dev.ilgax.venus.client.ui.profile.UiProfile
 import dev.ilgax.venus.client.ui.profile.UiProfileController
 import dev.ilgax.venus.protocol.AddonProjectPacket
 import dev.ilgax.venus.protocol.BackupSettings
+import dev.ilgax.venus.protocol.ConfigChange
 import dev.ilgax.venus.protocol.EventRule
 
 data class UiScreenServices(
@@ -29,6 +30,7 @@ data class UiScreenServices(
     val profiler: ProfilerServices = ProfilerServices(),
     val backups: BackupServices = BackupServices(),
     val serverSettings: ServerSettingsServices = ServerSettingsServices(),
+    val configFiles: ConfigFileServices = ConfigFileServices(),
 )
 
 /** Requests for the Plugins / Mods page. Each returns the request id it sent. */
@@ -71,4 +73,13 @@ data class ServerSettingsServices(
     val request: () -> String = { "" },
     /** changed keys and their new values, the file's modified time they were loaded at */
     val save: (Map<String, String>, Long) -> String = { _, _ -> "" },
+)
+
+/** Requests for the Plugins / Mods tab of Server Settings. Each returns the request id it sent. */
+data class ConfigFileServices(
+    val requestFiles: () -> String = { "" },
+    /** file path, offset of the first value wanted */
+    val read: (String, Int) -> String = { _, _ -> "" },
+    /** file path, modified time it was read at, changes */
+    val save: (String, Long, List<ConfigChange>) -> String = { _, _, _ -> "" },
 )

@@ -10,6 +10,9 @@ import dev.ilgax.venus.protocol.AddonVersionsPacket
 import dev.ilgax.venus.protocol.BackupResultPacket
 import dev.ilgax.venus.protocol.BackupStatusPacket
 import dev.ilgax.venus.protocol.CmdResponsePacket
+import dev.ilgax.venus.protocol.ConfigContentPacket
+import dev.ilgax.venus.protocol.ConfigFilesPacket
+import dev.ilgax.venus.protocol.ConfigResultPacket
 import dev.ilgax.venus.protocol.ConsoleLogPacket
 import dev.ilgax.venus.protocol.ErrorPacket
 import dev.ilgax.venus.protocol.EventHistoryPacket
@@ -36,6 +39,7 @@ import dev.ilgax.venus.protocol.StatSubscribePacket
 import dev.ilgax.venus.protocol.StatsPacket
 import dev.ilgax.venus.state.AddonState
 import dev.ilgax.venus.state.BackupState
+import dev.ilgax.venus.state.ConfigState
 import dev.ilgax.venus.state.EventState
 import dev.ilgax.venus.state.ProfilerState
 import dev.ilgax.venus.state.ServerSettingsState
@@ -123,6 +127,9 @@ class PacketHandler(
             "backup_result" -> decodeInto(data, BackupResultPacket.serializer(), BackupState::updateResult)
             "server_settings" -> decodeInto(data, ServerSettingsPacket.serializer(), ServerSettingsState::updateStatus)
             "server_settings_result" -> decodeInto(data, ServerSettingsResultPacket.serializer(), ServerSettingsState::updateResult)
+            "config_files" -> decodeInto(data, ConfigFilesPacket.serializer(), ConfigState::updateFiles)
+            "config_content" -> decodeInto(data, ConfigContentPacket.serializer(), ConfigState::updateContent)
+            "config_result" -> decodeInto(data, ConfigResultPacket.serializer(), ConfigState::updateResult)
             "request_error" -> handleRequestError(data)
             else -> log("Venus: unexpected data packet type: $type")
         }
@@ -285,6 +292,8 @@ class PacketHandler(
                     AddonState.updateError(AddonErrorPacket("addon_error", requestId, message.take(MAX_ACTION_MESSAGE_LENGTH)))
                 } else if (packet.requestType.startsWith("event_")) {
                     EventState.updateError(requestId, message.take(MAX_ACTION_MESSAGE_LENGTH))
+                } else if (packet.requestType.startsWith("config_")) {
+                    ConfigState.updateError(requestId, message.take(MAX_ACTION_MESSAGE_LENGTH))
                 } else if (packet.requestType.startsWith("server_settings_")) {
                     ServerSettingsState.updateError(requestId, message.take(MAX_ACTION_MESSAGE_LENGTH))
                 } else if (packet.requestType.startsWith("backup_")) {

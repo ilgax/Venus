@@ -221,6 +221,7 @@ class ModularVenusScreen(
         val page =
             ServerSettingsPage(
                 services.serverSettings,
+                services.configFiles,
                 { title, message, action, kind -> showConfirm(title, message, action, kind) },
                 { kind, title, message -> showToast(message, kind, title) },
             )

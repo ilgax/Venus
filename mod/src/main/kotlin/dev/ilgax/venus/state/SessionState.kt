@@ -269,6 +269,7 @@ object SessionState {
         ProfilerState.reset()
         BackupState.reset()
         ServerSettingsState.reset()
+        ConfigState.reset()
         synchronized(fileTransfers) { fileTransfers.clear() }
         synchronized(console) {
             console.clear()

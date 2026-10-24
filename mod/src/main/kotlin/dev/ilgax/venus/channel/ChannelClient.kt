@@ -27,6 +27,10 @@ import dev.ilgax.venus.protocol.BackupSettings
 import dev.ilgax.venus.protocol.BackupSettingsSavePacket
 import dev.ilgax.venus.protocol.BackupStatusGetPacket
 import dev.ilgax.venus.protocol.ClientKeyPacket
+import dev.ilgax.venus.protocol.ConfigChange
+import dev.ilgax.venus.protocol.ConfigFilesGetPacket
+import dev.ilgax.venus.protocol.ConfigReadPacket
+import dev.ilgax.venus.protocol.ConfigSavePacket
 import dev.ilgax.venus.protocol.ConsoleCmdPacket
 import dev.ilgax.venus.protocol.ConsoleLogSubscribePacket
 import dev.ilgax.venus.protocol.ErrorPacket
@@ -52,6 +56,7 @@ import dev.ilgax.venus.protocol.ServerSettingsSavePacket
 import dev.ilgax.venus.protocol.VenusProtocol
 import dev.ilgax.venus.state.AddonState
 import dev.ilgax.venus.state.BackupState
+import dev.ilgax.venus.state.ConfigState
 import dev.ilgax.venus.state.EventState
 import dev.ilgax.venus.state.ProfilerState
 import dev.ilgax.venus.state.ServerSettingsState
@@ -203,6 +208,38 @@ class ChannelClient(
     fun saveEventRule(rule: EventRule): String {
         val requestId = UUID.randomUUID().toString()
         sendCommand(json.encodeToString(EventRuleSavePacket.serializer(), EventRuleSavePacket("event_rule_save", requestId, rule)))
+        return requestId
+    }
+
+    fun requestConfigFiles(): String {
+        val requestId = UUID.randomUUID().toString()
+        ConfigState.beginFiles(requestId)
+        sendCommand(json.encodeToString(ConfigFilesGetPacket.serializer(), ConfigFilesGetPacket("config_files_get", requestId)))
+        return requestId
+    }
+
+    fun readConfig(
+        path: String,
+        offset: Int,
+    ): String {
+        val requestId = UUID.randomUUID().toString()
+        ConfigState.beginContent(path, requestId, offset)
+        sendCommand(json.encodeToString(ConfigReadPacket.serializer(), ConfigReadPacket("config_read", requestId, path, offset)))
+        return requestId
+    }
+
+    fun saveConfig(
+        path: String,
+        modifiedAt: Long,
+        changes: List<ConfigChange>,
+    ): String {
+        val requestId = UUID.randomUUID().toString()
+        sendCommand(
+            json.encodeToString(
+                ConfigSavePacket.serializer(),
+                ConfigSavePacket("config_save", requestId, path, modifiedAt, changes),
+            ),
+        )
         return requestId
     }
 

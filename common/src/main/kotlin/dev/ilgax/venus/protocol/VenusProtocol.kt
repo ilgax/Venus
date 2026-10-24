@@ -36,7 +36,11 @@ object VenusProtocol {
     /** The Server page: server.properties as a form. */
     const val SERVER_SETTINGS = "server_settings"
 
-    val CAPABILITIES: List<String> = listOf(FILE_LIST_CURSOR, FILE_ROOT_SETUP, REQUEST_ERROR, EVENTS, PROFILER, BACKUPS, SERVER_SETTINGS)
+    /** The Plugins / Mods tab of Server Settings: config files as forms. */
+    const val CONFIG_FILES = "config_files"
+
+    val CAPABILITIES: List<String> =
+        listOf(FILE_LIST_CURSOR, FILE_ROOT_SETUP, REQUEST_ERROR, EVENTS, PROFILER, BACKUPS, SERVER_SETTINGS, CONFIG_FILES)
 }
 
 /** What a peer announced about itself; [LEGACY] for one that announced nothing. */
