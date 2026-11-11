@@ -48,6 +48,7 @@ object EventState {
                         webhooks = packet.webhooks,
                         serverTime = packet.serverTime,
                         notice = packet.notice,
+                        scripts = packet.scripts,
                         loaded = true,
                     )
                 }
@@ -105,6 +106,8 @@ data class EventRulesView(
     val webhooks: List<String> = emptyList(),
     val serverTime: String = "",
     val notice: String? = null,
+    /** Minekt's scripts on the server, or null when it has no Minekt. */
+    val scripts: List<String>? = null,
     val collecting: List<EventRule> = emptyList(),
     val collectingProblems: Map<String, String> = emptyMap(),
     val loaded: Boolean = false,

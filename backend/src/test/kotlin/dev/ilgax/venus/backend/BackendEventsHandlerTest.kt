@@ -2,6 +2,7 @@ package dev.ilgax.venus.backend
 
 import dev.ilgax.venus.protocol.EVENT_ACTION_BROADCAST
 import dev.ilgax.venus.protocol.EVENT_ACTION_COMMAND
+import dev.ilgax.venus.protocol.EVENT_ACTION_SCRIPT
 import dev.ilgax.venus.protocol.EVENT_ACTION_WAIT
 import dev.ilgax.venus.protocol.EVENT_ACTION_WEBHOOK
 import dev.ilgax.venus.protocol.EVENT_SCHEDULE_CRON
@@ -87,6 +88,7 @@ class BackendEventsHandlerTest {
             broadcasts += firstArg<String>()
             Unit
         }
+        every { platform.minekt() } returns null
         every { platform.buildStatsJson(any()) } answers { """{"type":"stats","tps":$tps,"mspt":50.0,"online_players":$online}""" }
         handler =
             BackendEventsHandler(platform, json, { now }) { url, body, done ->
@@ -346,6 +348,101 @@ class BackendEventsHandlerTest {
         assertNotNull(first.nextOffset)
         handler.handleRulesGet(player, EventRulesGetPacket("event_rules_get", "next", first.nextOffset!!))
         assertEquals(first.nextOffset, last<EventRulesPacket>().offset)
+    }
+
+    /** Minekt's host as the platform hands it over: every run waits until the test says how it began. */
+    private class FakeMinekt : BackendMinekt {
+        val runs = mutableListOf<Pair<String, List<String>>>()
+        val began = mutableListOf<(String?) -> Unit>()
+        val ended = mutableListOf<(String, String?) -> Unit>()
+        var log = listOf("2026-11-11 19:00:00 INFO  #1 Started", "2026-11-11 19:00:01 INFO  #1 hi")
+
+        override fun scripts() = listOf("greet", "reset-end")
+
+        override fun run(
+            name: String,
+            args: List<String>,
+            began: (String?) -> Unit,
+            ended: (reason: String, error: String?) -> Unit,
+        ) {
+            runs += name to args
+            this.began += began
+            this.ended += ended
+        }
+
+        override fun logTail(
+            name: String,
+            lines: Int,
+        ) = log.takeLast(lines)
+    }
+
+    private fun script(
+        name: String,
+        args: String = "",
+    ) = EventAction(EVENT_ACTION_SCRIPT, args, script = name)
+
+    @Test
+    fun `without minekt there are no scripts and script actions are refused`() {
+        assertNull(rules().scripts)
+        val result = save(rule(EventTrigger(EVENT_TRIGGER_PLAYER_JOIN), script("greet")))
+        assertFalse(result.success)
+        assertTrue(result.message.contains("Minekt"), result.message)
+    }
+
+    @Test
+    fun `a script action starts the script with split, filled arguments and waits until it began`() {
+        val minekt = FakeMinekt()
+        every { platform.minekt() } returns minekt
+        assertEquals(listOf("greet", "reset-end"), rules().scripts)
+        assertTrue(
+            save(
+                rule(
+                    EventTrigger(EVENT_TRIGGER_CHAT, text = "hello"),
+                    script("greet", "{player} \"{message}\" 3"),
+                    command("say after"),
+                ),
+            ).success,
+        )
+
+        handler.onChat("Steve", "hello \"there\" friend")
+        scheduler.advance(0)
+        // The message stays one argument, quotes and all, because the line is split before it's filled in.
+        assertEquals(listOf("greet" to listOf("Steve", "hello \"there\" friend", "3")), minekt.runs)
+        assertTrue(commands.isEmpty())
+        val starting = history().runs.single()
+        assertNull(starting.success)
+        assertTrue(starting.message.startsWith("Starting script greet"), starting.message)
+
+        minekt.began.single()(null)
+        scheduler.advance(0)
+        assertEquals(listOf("say after"), commands)
+        val done = history().runs.single()
+        assertEquals(true, done.success)
+        assertEquals("greet", done.script)
+        assertEquals(minekt.log, done.log)
+
+        // It keeps running on its own; an error later turns the run red.
+        minekt.ended.single()("error", "[greet:3] boom")
+        val failed = history().runs.single()
+        assertEquals(false, failed.success)
+        assertTrue(failed.message.contains("boom"), failed.message)
+    }
+
+    @Test
+    fun `a script that doesn't start fails its step and the rule goes on`() {
+        val minekt = FakeMinekt()
+        every { platform.minekt() } returns minekt
+        save(rule(EventTrigger(EVENT_TRIGGER_SERVER_START), script("missing"), command("say next")))
+        val id = rules().rules.single().id
+        handler.handleAction(player, EventRuleActionPacket("event_rule_action", "run", "run", id))
+        scheduler.advance(0)
+        minekt.began.single()("No script named 'missing'")
+        scheduler.advance(0)
+
+        assertEquals(listOf("say next"), commands)
+        val run = history().runs.single()
+        assertEquals(false, run.success)
+        assertTrue(run.message.contains("No script named 'missing'"), run.message)
     }
 
     @Test

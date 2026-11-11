@@ -29,8 +29,8 @@ data class EventTrigger(
 )
 
 /**
- * One step of a rule. [text] is the command, broadcast or webhook message; [seconds] is a wait's or a
- * profile's length.
+ * One step of a rule. [text] is the command, broadcast or webhook message, or a script's arguments;
+ * [seconds] is a wait's or a profile's length.
  */
 @Serializable
 data class EventAction(
@@ -41,6 +41,8 @@ data class EventAction(
     val seconds: Int = 0,
     /** Profile actions: only record ticks slower than 50 ms. */
     @SerialName("only_spikes") val onlySpikes: Boolean = false,
+    /** Script actions: the Minekt script's name, without .kts. */
+    val script: String = "",
 )
 
 @Serializable
@@ -84,6 +86,8 @@ data class EventRulesPacket(
     val problems: Map<String, String> = emptyMap(),
     /** Set when events.json can't be read, so saving is off until it's fixed. */
     val notice: String? = null,
+    /** The Minekt scripts this server can run, or null when Minekt isn't installed (no script action then). */
+    val scripts: List<String>? = null,
 )
 
 /** Creates (empty id) or replaces a rule. */
@@ -152,6 +156,10 @@ data class EventRunPacket(
     val message: String = "",
     /** The spark viewer link a profile action produced. */
     val link: String? = null,
+    /** Script actions: the script whose log [log] is. */
+    val script: String? = null,
+    /** Script actions: the last lines of the script's log, oldest first, read when the history was sent. */
+    val log: List<String> = emptyList(),
 )
 
 /** The newest runs first. */
@@ -200,6 +208,13 @@ const val EVENT_ACTION_PROFILE = "profile"
 
 /** Makes a backup with the Backups page's settings and waits for it; later actions get its file name as {backup}. */
 const val EVENT_ACTION_BACKUP = "backup"
+
+/**
+ * Starts a Minekt script (Fabric servers with Minekt) and waits until it compiled and began; it keeps
+ * running on its own after that. [EventAction.text] holds its arguments, split like a shell: spaces
+ * separate them and "double quotes" keep one together. Placeholders are filled in per argument.
+ */
+const val EVENT_ACTION_SCRIPT = "script"
 val EVENT_ACTION_KINDS: List<String> =
     listOf(
         EVENT_ACTION_COMMAND,
@@ -208,6 +223,7 @@ val EVENT_ACTION_KINDS: List<String> =
         EVENT_ACTION_WAIT,
         EVENT_ACTION_PROFILE,
         EVENT_ACTION_BACKUP,
+        EVENT_ACTION_SCRIPT,
     )
 
 val EVENT_RULE_ACTIONS: Set<String> = setOf("delete", "enable", "disable", "run")
@@ -226,14 +242,32 @@ const val MAX_EVENT_WAIT_SECONDS: Int = 3_600
 const val MAX_EVENT_COOLDOWN_SECONDS: Int = 86_400
 const val MAX_EVENT_INTERVAL_MINUTES: Int = 10_080
 const val MAX_EVENT_HISTORY: Int = 50
+const val MAX_EVENT_SCRIPT_NAME_LENGTH: Int = 64
+
+/** How many log lines a script run carries in the history, and how long each may be. */
+const val MAX_EVENT_SCRIPT_LOG_LINES: Int = 8
+const val MAX_EVENT_SCRIPT_LOG_LINE: Int = 160
 
 private val RULE_ID = Regex("[a-z0-9]{1,$MAX_EVENT_RULE_ID_LENGTH}")
 private val WEBHOOK_NAME = Regex("[A-Za-z0-9_-]{1,32}")
+
+/** What `/mks run` accepts as a script name (Brigadier's unquoted word). */
+private val SCRIPT_NAME = Regex("[0-9A-Za-z_.+-]{1,$MAX_EVENT_SCRIPT_NAME_LENGTH}")
+private val SCRIPT_ARG = Regex("\"([^\"]*)\"|(\\S+)")
 private val TIME_OF_DAY = Regex("([01]?\\d|2[0-3]):[0-5]\\d")
 
 fun isEventRuleId(id: String): Boolean = RULE_ID.matches(id)
 
 fun isEventWebhookName(name: String): Boolean = WEBHOOK_NAME.matches(name)
+
+fun isEventScriptName(name: String): Boolean = SCRIPT_NAME.matches(name)
+
+/**
+ * A script action's argument line split into arguments the way Minekt splits `/mks run`: on spaces, with
+ * "double quotes" keeping one argument together (the quotes themselves are dropped).
+ */
+fun splitEventScriptArgs(line: String): List<String> =
+    SCRIPT_ARG.findAll(line).map { it.groupValues[1].ifEmpty { it.groupValues[2] } }.toList()
 
 /** Parses HH:MM into minutes after midnight, or null when it isn't a time of day. */
 fun parseEventTime(time: String): Int? {
@@ -245,11 +279,13 @@ fun parseEventTime(time: String): Int? {
 /**
  * Why [rule] can't be saved, worded for the panel, or null when it can. Both sides check: the client
  * before it sends, the server before it stores. [webhooks] are the configured webhook names, or null
- * to skip checking them. The cron syntax itself is checked by the server, which runs it.
+ * to skip checking them. [minekt] says whether the server has Minekt, for script actions; null skips
+ * that check too. The cron syntax itself is checked by the server, which runs it.
  */
 fun eventRuleProblem(
     rule: EventRule,
     webhooks: Collection<String>?,
+    minekt: Boolean? = null,
 ): String? {
     if (rule.id.isNotEmpty() && !isEventRuleId(rule.id)) return "The rule id is invalid."
     if (rule.name.isBlank()) return "Give the rule a name."
@@ -259,7 +295,7 @@ fun eventRuleProblem(
     if (rule.actions.isEmpty()) return "Add at least one action."
     if (rule.actions.size > MAX_EVENT_ACTIONS) return "A rule can have at most $MAX_EVENT_ACTIONS actions."
     rule.actions.forEachIndexed { index, action ->
-        actionProblem(action, webhooks)?.let { return "Action ${index + 1}: $it" }
+        actionProblem(action, webhooks, minekt)?.let { return "Action ${index + 1}: $it" }
     }
     if (rule.actions.all { it.kind == EVENT_ACTION_WAIT }) return "Add an action that does something besides waiting."
     return null
@@ -299,6 +335,7 @@ private fun triggerProblem(trigger: EventTrigger): String? {
 private fun actionProblem(
     action: EventAction,
     webhooks: Collection<String>?,
+    minekt: Boolean?,
 ): String? {
     if (action.text.length > MAX_EVENT_TEXT_LENGTH) return "the text is longer than $MAX_EVENT_TEXT_LENGTH characters."
     return when (action.kind) {
@@ -314,6 +351,12 @@ private fun actionProblem(
         EVENT_ACTION_WAIT ->
             if (action.seconds !in 1..MAX_EVENT_WAIT_SECONDS) "a wait must be 1 to $MAX_EVENT_WAIT_SECONDS seconds." else null
         EVENT_ACTION_BACKUP -> null
+        EVENT_ACTION_SCRIPT ->
+            when {
+                minekt == false -> "Minekt isn't installed on this server."
+                !isEventScriptName(action.script) -> "pick a script."
+                else -> null
+            }
         EVENT_ACTION_PROFILE ->
             if (action.seconds !in MIN_PROFILE_SECONDS..MAX_PROFILE_SECONDS) {
                 "a profile must run $MIN_PROFILE_SECONDS to $MAX_PROFILE_SECONDS seconds."

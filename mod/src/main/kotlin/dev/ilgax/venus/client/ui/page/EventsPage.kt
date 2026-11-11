@@ -23,6 +23,7 @@ import dev.ilgax.venus.protocol.EVENT_ACTION_BROADCAST
 import dev.ilgax.venus.protocol.EVENT_ACTION_COMMAND
 import dev.ilgax.venus.protocol.EVENT_ACTION_KINDS
 import dev.ilgax.venus.protocol.EVENT_ACTION_PROFILE
+import dev.ilgax.venus.protocol.EVENT_ACTION_SCRIPT
 import dev.ilgax.venus.protocol.EVENT_ACTION_WAIT
 import dev.ilgax.venus.protocol.EVENT_ACTION_WEBHOOK
 import dev.ilgax.venus.protocol.EVENT_DAYS
@@ -86,6 +87,7 @@ class EventsPage(
         var webhook: String = "",
         var seconds: String = "",
         var onlySpikes: Boolean = false,
+        var script: String = "",
     ) {
         /** Waits and profiles take a number of seconds; the rest take text. */
         val timed: Boolean get() = kind == EVENT_ACTION_WAIT || kind == EVENT_ACTION_PROFILE
@@ -93,6 +95,9 @@ class EventsPage(
 
     private var contentBounds = Bounds(0, 0, 0, 0)
     private var tab = Tab.RULES
+
+    /** The run whose script log History shows instead of the list, by rule id and time. */
+    private var logKey: Pair<String, Long>? = null
     private val tabThumb = SegmentThumb()
     private val scheduleThumb = SegmentThumb()
     private val hovers = HoverSet()
@@ -190,12 +195,16 @@ class EventsPage(
 
     private fun supported(): Boolean = SessionState.serverProtocol.supports(VenusProtocol.EVENTS)
 
-    /** The "profile" action needs a server that drives spark, and "backup" one that makes backups. */
+    /**
+     * The "profile" action needs a server that drives spark, "backup" one that makes backups, and "script"
+     * one with Minekt (the server lists its scripts only then).
+     */
     private fun actionKinds(): List<String> =
         EVENT_ACTION_KINDS.filter {
             when (it) {
                 EVENT_ACTION_PROFILE -> SessionState.serverProtocol.supports(VenusProtocol.PROFILER)
                 EVENT_ACTION_BACKUP -> SessionState.serverProtocol.supports(VenusProtocol.BACKUPS)
+                EVENT_ACTION_SCRIPT -> EventState.rules.scripts != null
                 else -> true
             }
         }
@@ -292,6 +301,7 @@ class EventsPage(
     private fun switchTab(next: Tab) {
         if (tab == next) return
         tab = next
+        logKey = null
         list?.scrollOffset = 0
         if (next == Tab.HISTORY) requestHistory()
     }
@@ -434,6 +444,15 @@ class EventsPage(
         val list = this.list ?: return
         val view = EventState.history
         val runs = view.runs
+        logKey?.let { key ->
+            val run = runs.firstOrNull { it.ruleId == key.first && it.at == key.second }
+            if (run != null) {
+                renderScriptLog(g, font, list.bounds, run, mouseX, mouseY)
+                return
+            }
+            // That run fell off the history.
+            logKey = null
+        }
         val empty =
             when {
                 view.error != null -> view.error
@@ -457,6 +476,12 @@ class EventsPage(
                 }
                 right = copy.x - 8
             }
+            // A script action's log: shown in place of the list.
+            if (run.log.isNotEmpty() && list.bounds.contains(rb.centerX, rb.centerY)) {
+                val log = Bounds(right + 2 - LINK_W, rb.centerY - BUTTON_H / 2, LINK_W, BUTTON_H)
+                button(g, font, log, "Log", "log:${run.ruleId}:${run.at}", mouseX, mouseY) { logKey = run.ruleId to run.at }
+                right = log.x - 8
+            }
             val color =
                 when (run.success) {
                     true -> VenusTheme.SUCCESS
@@ -478,6 +503,45 @@ class EventsPage(
                 right - textX,
                 if (run.success == false) VenusTheme.DANGER else VenusTheme.TEXT_DISABLED,
             )
+        }
+    }
+
+    /** The end of the script's log for [run], newest line last, with a way back to the list. */
+    private fun renderScriptLog(
+        g: GuiGraphicsExtractor,
+        font: Font,
+        bounds: Bounds,
+        run: EventRunPacket,
+        mouseX: Int,
+        mouseY: Int,
+    ) {
+        VenusDraw.card(g, bounds, VenusTheme.SURFACE, VenusTheme.BORDER)
+        val x = bounds.x + 10
+        val right = bounds.right - 10
+        var y = bounds.y + 8
+        val back = Bounds(right - LINK_W, y, LINK_W, BUTTON_H)
+        button(g, font, back, "Back", "log-back", mouseX, mouseY, VenusControls.Style.GHOST) { logKey = null }
+        val title = "minekt/logs/${run.script.orEmpty()}.log  ·  ${run.ruleName}, ${formatWhen(run.at)}"
+        VenusDraw.textTruncated(g, font, title, x, y + (BUTTON_H - font.lineHeight) / 2 + 1, back.x - 8 - x, VenusTheme.TEXT)
+        y += BUTTON_H + 8
+        VenusDraw.fadedSeparator(g, x, y, right - x)
+        y += 6
+        val lineHeight = font.lineHeight + 3
+        // The newest lines matter most, so a short card drops the oldest.
+        val fits = ((bounds.bottom - 8 - y) / lineHeight).coerceAtLeast(0)
+        for (line in run.log.takeLast(fits)) {
+            val color =
+                when {
+                    " ERROR " in line -> VenusTheme.DANGER
+                    " WARN " in line -> VenusTheme.WARNING
+                    line.startsWith(" ") -> VenusTheme.TEXT_DISABLED
+                    else -> VenusTheme.TEXT_MUTED
+                }
+            VenusDraw.textTruncated(g, font, line, x, y, right - x, color)
+            y += lineHeight
+        }
+        if (fits > 0 && y + font.lineHeight <= bounds.bottom - 8) {
+            VenusDraw.text(g, font, "Read when the history was loaded; it refreshes on its own", x, y + 4, VenusTheme.TEXT_DISABLED)
         }
     }
 
@@ -506,7 +570,8 @@ class EventsPage(
         }
         actions.clear()
         (rule?.actions ?: listOf(EventAction(EVENT_ACTION_BROADCAST, "&eRestarting in 5 minutes"))).take(MAX_EVENT_ACTIONS).forEach {
-            actions += ActionDraft(it.kind, it.text, it.webhook, if (it.seconds > 0) it.seconds.toString() else "", it.onlySpikes)
+            actions +=
+                ActionDraft(it.kind, it.text, it.webhook, if (it.seconds > 0) it.seconds.toString() else "", it.onlySpikes, it.script)
         }
         actionScroll = 0
         nameField.setValue(rule?.name.orEmpty())
@@ -697,6 +762,7 @@ class EventsPage(
         val visible = (area.height / ACTION_ROW).coerceAtLeast(1)
         actionScroll = actionScroll.coerceIn(0, (rows - visible).coerceAtLeast(0))
         val webhooks = EventState.rules.webhooks
+        val scripts = EventState.rules.scripts.orEmpty()
         actionFields.forEachIndexed { index, field ->
             val slot = index - actionScroll
             val draft = actions.getOrNull(index)
@@ -713,6 +779,7 @@ class EventsPage(
                     draft.kind = cycle(actionKinds(), draft.kind, step)
                     if (draft.kind == EVENT_ACTION_WEBHOOK && draft.webhook.isEmpty()) draft.webhook = webhooks.firstOrNull().orEmpty()
                     if (draft.kind == EVENT_ACTION_PROFILE && draft.seconds.isBlank()) draft.seconds = "60"
+                    if (draft.kind == EVENT_ACTION_SCRIPT && draft.script.isEmpty()) draft.script = scripts.firstOrNull().orEmpty()
                     syncActionFields()
                 }
             var controlsRight = area.right
@@ -765,6 +832,27 @@ class EventsPage(
                         draft.webhook = if (draft.webhook in webhooks) cycle(webhooks, draft.webhook, step) else webhooks.first()
                     }
                 }
+                EVENT_ACTION_SCRIPT -> {
+                    // The script on the left, since the arguments only make sense after it.
+                    val name = draft.script.ifEmpty { if (scripts.isEmpty()) "no scripts" else "pick a script" }
+                    val scriptRight =
+                        stepper(
+                            g,
+                            font,
+                            fieldX,
+                            y,
+                            SCRIPT_W,
+                            name,
+                            "script$index",
+                            mouseX,
+                            mouseY,
+                            enabled = scripts.isNotEmpty(),
+                        ) { step ->
+                            draft.script = if (draft.script in scripts) cycle(scripts, draft.script, step) else scripts.first()
+                        }
+                    val argsX = scriptRight + 6
+                    showField(field, Bounds(argsX, y, (controlsRight - 6 - argsX).coerceAtLeast(30), FIELD_H), g, mouseX, mouseY)
+                }
                 else -> showField(field, Bounds(fieldX, y, (controlsRight - 6 - fieldX).coerceAtLeast(30), FIELD_H), g, mouseX, mouseY)
             }
         }
@@ -787,7 +875,7 @@ class EventsPage(
     private fun saveRule() {
         if (pendingRequestId != null) return
         val rule = buildRule() ?: return
-        val problem = eventRuleProblem(rule, EventState.rules.webhooks)
+        val problem = eventRuleProblem(rule, EventState.rules.webhooks, EventState.rules.scripts != null)
         if (problem != null) {
             toast(ToastKind.WARN, "Can't save yet", problem)
             return
@@ -840,7 +928,12 @@ class EventsPage(
                 } else if (draft.kind == EVENT_ACTION_BACKUP) {
                     EventAction(EVENT_ACTION_BACKUP)
                 } else {
-                    EventAction(draft.kind, draft.text.trim(), if (draft.kind == EVENT_ACTION_WEBHOOK) draft.webhook else "")
+                    EventAction(
+                        draft.kind,
+                        draft.text.trim(),
+                        if (draft.kind == EVENT_ACTION_WEBHOOK) draft.webhook else "",
+                        script = if (draft.kind == EVENT_ACTION_SCRIPT) draft.script else "",
+                    )
                 }
             }
         return EventRule(editingId, nameField.value.trim(), editingEnabled, trigger, built, cooldown)
@@ -1075,6 +1168,7 @@ class EventsPage(
         const val ACTION_KIND_W = 78
         const val NUMBER_W = 52
         const val WEBHOOK_W = 56
+        const val SCRIPT_W = 96
         const val SMALL_BUTTON = 14
         const val LINK_W = 44
         const val LOAD_TIMEOUT_MS = 6_000L
@@ -1100,6 +1194,7 @@ class EventsPage(
                 EVENT_ACTION_WAIT to "Wait",
                 EVENT_ACTION_PROFILE to "Profile",
                 EVENT_ACTION_BACKUP to "Backup",
+                EVENT_ACTION_SCRIPT to "Script",
             )
         val TRIGGER_PLACEHOLDERS =
             mapOf(
@@ -1134,6 +1229,7 @@ class EventsPage(
                 EVENT_ACTION_WAIT to "300",
                 EVENT_ACTION_PROFILE to "60",
                 EVENT_ACTION_BACKUP to "",
+                EVENT_ACTION_SCRIPT to "Arguments, e.g. {player} \"{message}\"",
             )
         private val CLOCK: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
         private val DATE_CLOCK: DateTimeFormatter = DateTimeFormatter.ofPattern("MMM d HH:mm")
@@ -1185,6 +1281,7 @@ class EventsPage(
                         "profile ${formatSeconds(action.seconds)}" +
                             if (action.onlySpikes) " (spikes > $PROFILE_SPIKE_MILLIS ms)" else ""
                     EVENT_ACTION_BACKUP -> "backup"
+                    EVENT_ACTION_SCRIPT -> "script ${action.script}"
                     else -> action.kind
                 }
             }

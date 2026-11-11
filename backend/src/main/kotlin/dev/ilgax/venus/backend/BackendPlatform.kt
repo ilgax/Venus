@@ -140,6 +140,9 @@ interface BackendPlatform {
 
     /** Where this server keeps its plugins or mods, or null when the page isn't supported here. */
     fun addons(): BackendAddonEnvironment? = null
+
+    /** Minekt's scripts, or null when Minekt isn't installed (it only exists for Fabric). */
+    fun minekt(): BackendMinekt? = null
 }
 
 enum class BackendAddonKind(

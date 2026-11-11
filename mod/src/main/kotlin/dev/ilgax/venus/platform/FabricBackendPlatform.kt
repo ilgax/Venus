@@ -5,6 +5,7 @@ import dev.ilgax.venus.backend.BackendAddonKind
 import dev.ilgax.venus.backend.BackendConfig
 import dev.ilgax.venus.backend.BackendFileRoot
 import dev.ilgax.venus.backend.BackendLogger
+import dev.ilgax.venus.backend.BackendMinekt
 import dev.ilgax.venus.backend.BackendPlatform
 import dev.ilgax.venus.backend.BackendPlayer
 import dev.ilgax.venus.backend.BackendPlayerListSnapshot
@@ -182,6 +183,8 @@ class FabricBackendPlatform(
             selfFile = self,
         )
     }
+
+    override fun minekt(): BackendMinekt? = FabricMinekt.current()
 
     private fun send(
         player: BackendPlayer,

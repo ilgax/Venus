@@ -4,6 +4,7 @@ import dev.ilgax.venus.protocol.EVENT_ACTION_BACKUP
 import dev.ilgax.venus.protocol.EVENT_ACTION_BROADCAST
 import dev.ilgax.venus.protocol.EVENT_ACTION_COMMAND
 import dev.ilgax.venus.protocol.EVENT_ACTION_PROFILE
+import dev.ilgax.venus.protocol.EVENT_ACTION_SCRIPT
 import dev.ilgax.venus.protocol.EVENT_ACTION_WAIT
 import dev.ilgax.venus.protocol.EVENT_ACTION_WEBHOOK
 import dev.ilgax.venus.protocol.EVENT_DAYS
@@ -31,12 +32,15 @@ import dev.ilgax.venus.protocol.EventRunPacket
 import dev.ilgax.venus.protocol.MAX_ACTION_MESSAGE_LENGTH
 import dev.ilgax.venus.protocol.MAX_EVENT_HISTORY
 import dev.ilgax.venus.protocol.MAX_EVENT_RULES
+import dev.ilgax.venus.protocol.MAX_EVENT_SCRIPT_LOG_LINE
+import dev.ilgax.venus.protocol.MAX_EVENT_SCRIPT_LOG_LINES
 import dev.ilgax.venus.protocol.MAX_PACKET_SIZE
 import dev.ilgax.venus.protocol.PROFILE_STATE_DONE
 import dev.ilgax.venus.protocol.StatsPacket
 import dev.ilgax.venus.protocol.eventRuleProblem
 import dev.ilgax.venus.protocol.isEventRuleId
 import dev.ilgax.venus.protocol.parseEventTime
+import dev.ilgax.venus.protocol.splitEventScriptArgs
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.buildJsonArray
@@ -294,7 +298,7 @@ class BackendEventsHandler(
                 return
             }
             synchronized(lock) { run.waitingSeconds = 0 }
-            if (action.kind == EVENT_ACTION_PROFILE || action.kind == EVENT_ACTION_BACKUP) {
+            if (action.kind == EVENT_ACTION_PROFILE || action.kind == EVENT_ACTION_BACKUP || action.kind == EVENT_ACTION_SCRIPT) {
                 if (startAndWait(run, index, action)) return
                 continue
             }
@@ -310,9 +314,9 @@ class BackendEventsHandler(
     }
 
     /**
-     * Starts what a "profile" or "backup" action asks for and returns true when [run] now waits for it: it
-     * picks up again on the server thread once the result is in, with {link} or {backup} set. Returns false
-     * when it couldn't start, after noting why.
+     * Starts what a "profile", "backup" or "script" action asks for and returns true when [run] now waits for
+     * it: it picks up again on the server thread once the result is in, with {link} or {backup} set, or once
+     * the script began. Returns false when it couldn't start, after noting why.
      */
     private fun startAndWait(
         run: Run,
@@ -332,6 +336,7 @@ class BackendEventsHandler(
             }
             Unit
         }
+        if (action.kind == EVENT_ACTION_SCRIPT) return startScript(run, index, action, resume)
         synchronized(lock) {
             run.waitingOn = if (action.kind == EVENT_ACTION_BACKUP) "Backing up" else "Profiling for ${formatSeconds(action.seconds)}"
         }
@@ -363,6 +368,46 @@ class BackendEventsHandler(
                 }
             }
         return refused == null || noteRefusal(run, index, refused)
+    }
+
+    /**
+     * Starts a Minekt script and waits until it began (it compiles first, which takes a few seconds). The
+     * script keeps running on its own afterwards; if it later ends with an error, the run turns red.
+     */
+    private fun startScript(
+        run: Run,
+        index: Int,
+        action: EventAction,
+        resume: ((() -> Unit)?, String?) -> Unit,
+    ): Boolean {
+        val minekt =
+            runCatching { platform.minekt() }.getOrNull()
+                ?: return noteRefusal(run, index, "Minekt isn't installed on this server.")
+        val name = action.script
+        // Split before filling, so a placeholder's value stays one argument whatever it contains.
+        val args = splitEventScriptArgs(action.text).map { fill(it, run.placeholders) }
+        synchronized(lock) {
+            run.waitingOn = "Starting script $name"
+            run.script = name
+        }
+        try {
+            minekt.run(
+                name,
+                args,
+                { failure -> resume(null, failure?.let { "Script $name didn't start: $it" }) },
+                { reason, error ->
+                    if (reason == "error") {
+                        val why = "Script $name stopped with an error" + (error?.let { ": $it" } ?: "")
+                        synchronized(lock) { run.failures += "Step ${index + 1}: $why" }
+                        platform.logger.warning("Venus event \"${run.ruleName}\": $why")
+                    }
+                },
+            )
+        } catch (e: Exception) {
+            platform.logger.warning("Venus event \"${run.ruleName}\" couldn't start script $name", e)
+            return noteRefusal(run, index, "Script $name didn't start: ${e.message ?: e.javaClass.simpleName}")
+        }
+        return true
     }
 
     /** Notes why a step couldn't start; returns false, so the run goes on to the next step. */
@@ -450,6 +495,7 @@ class BackendEventsHandler(
                 .sorted()
         val now = clock()
         val serverTime = "${now.format(CLOCK)} ${now.zone.id}"
+        val scripts = scriptNames()
         val offset = packet.offset.coerceAtMost(all.size)
         val page =
             fit(all.drop(offset), EventRulesPacket.serializer()) { slice ->
@@ -465,6 +511,7 @@ class BackendEventsHandler(
                     serverTime,
                     broken.filterKeys { id -> slice.any { it.id == id } },
                     store.loadError,
+                    scripts,
                 )
             }
         send(player, page, EventRulesPacket.serializer())
@@ -475,7 +522,8 @@ class BackendEventsHandler(
         packet: EventRuleSavePacket,
     ) {
         val incoming = packet.rule.copy(name = packet.rule.name.trim())
-        val problem = eventRuleProblem(incoming, platform.config.events.webhooks.keys) ?: cronProblem(incoming)
+        val minekt = runCatching { platform.minekt() }.getOrNull() != null
+        val problem = eventRuleProblem(incoming, platform.config.events.webhooks.keys, minekt) ?: cronProblem(incoming)
         if (problem != null) {
             result(player, packet.requestId, "save", false, problem)
             return
@@ -580,7 +628,7 @@ class BackendEventsHandler(
         player: BackendPlayer,
         packet: EventHistoryGetPacket,
     ) {
-        val runs = synchronized(lock) { history.map(Run::toPacket) }
+        val runs = withScriptLogs(synchronized(lock) { history.map(Run::toPacket) })
         send(
             player,
             fit(runs, EventHistoryPacket.serializer()) {
@@ -588,6 +636,39 @@ class BackendEventsHandler(
             },
             EventHistoryPacket.serializer(),
         )
+    }
+
+    /** The scripts Minekt can run, or null without Minekt; capped so the rules packet keeps room for rules. */
+    private fun scriptNames(): List<String>? {
+        val minekt = runCatching { platform.minekt() }.getOrNull() ?: return null
+        return try {
+            minekt.scripts().take(MAX_SCRIPT_NAMES)
+        } catch (e: Exception) {
+            platform.logger.warning("Venus could not list Minekt's scripts", e)
+            emptyList()
+        }
+    }
+
+    /**
+     * Adds the end of the script's log to the newest few script runs. Read now, outside the lock, so a
+     * script that keeps running can be followed by reopening the history.
+     */
+    private fun withScriptLogs(runs: List<EventRunPacket>): List<EventRunPacket> {
+        val minekt = runCatching { platform.minekt() }.getOrNull() ?: return runs
+        var left = SCRIPT_LOGS_IN_HISTORY
+        return runs.map { run ->
+            val script = run.script
+            if (script == null || left <= 0) return@map run
+            left--
+            val lines =
+                try {
+                    minekt.logTail(script, MAX_EVENT_SCRIPT_LOG_LINES)
+                } catch (e: Exception) {
+                    platform.logger.warning("Venus could not read Minekt's log for $script", e)
+                    emptyList()
+                }
+            run.copy(log = lines.takeLast(MAX_EVENT_SCRIPT_LOG_LINES).map { clean(it).take(MAX_EVENT_SCRIPT_LOG_LINE) })
+        }
     }
 
     // ---- Rules ----
@@ -695,6 +776,9 @@ class BackendEventsHandler(
         /** What a profile or backup step is waiting for, e.g. "Backing up". */
         var waitingOn: String? = null
         var link: String? = null
+
+        /** The Minekt script a script step started, so the history can show its log. */
+        var script: String? = null
         var task: BackendTask? = null
         var waitingSeconds = 0
         var pendingWebhooks = 0
@@ -720,7 +804,7 @@ class BackendEventsHandler(
                     !done -> null
                     else -> failures.isEmpty()
                 }
-            return EventRunPacket(ruleId, ruleName, at, reason.take(MAX_REASON_TEXT), success, message.take(MAX_RUN_MESSAGE), link)
+            return EventRunPacket(ruleId, ruleName, at, reason.take(MAX_REASON_TEXT), success, message.take(MAX_RUN_MESSAGE), link, script)
         }
     }
 
@@ -732,6 +816,8 @@ class BackendEventsHandler(
         private const val DISCORD_MAX_CONTENT = 2000
         private const val MAX_REASON_TEXT = 100
         private const val MAX_RUN_MESSAGE = 200
+        private const val MAX_SCRIPT_NAMES = 200
+        private const val SCRIPT_LOGS_IN_HISTORY = 3
         private val CLOCK: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
         private val THRESHOLD_TRIGGERS = setOf(EVENT_TRIGGER_TPS_BELOW, EVENT_TRIGGER_MSPT_ABOVE, EVENT_TRIGGER_PLAYERS_REACH)
         private val PLACEHOLDER = Regex("\\{([a-z]+)\\}")
