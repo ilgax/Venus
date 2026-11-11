@@ -15,6 +15,7 @@ import dev.ilgax.venus.client.ui.core.UiThemeRuntime
 import dev.ilgax.venus.client.ui.core.VenusDimensions
 import dev.ilgax.venus.client.ui.core.VenusEffects
 import dev.ilgax.venus.client.ui.core.VenusModalRequest
+import dev.ilgax.venus.client.ui.core.VenusScale
 import dev.ilgax.venus.client.ui.core.VenusTheme
 import dev.ilgax.venus.client.ui.layout.UiLayoutEngine
 import dev.ilgax.venus.client.ui.layout.UiShellGeometry
@@ -132,20 +133,15 @@ class ModularVenusScreen(
     }
 
     override fun init() {
-        UiThemeRuntime.activate(profile.theme)
         VenusEffects.ensureLoaded()
+        // Venus' own GUI scale: when it differs from the window's, switch and take the new size.
+        if (VenusScale.enter()) {
+            width = minecraft.window.guiScaledWidth
+            height = minecraft.window.guiScaledHeight
+        }
+        UiThemeRuntime.activate(profile.theme)
         Motion.configure(profile.behavior.animationsEnabled, profile.theme.animationScale)
-        compact = isCompact(width, height)
-        geometry =
-            UiLayoutEngine.shell(
-                width,
-                height,
-                profile.shell,
-                profile.theme,
-                compact,
-                chromeWidth = (if (safeMode) RESET_OFFSET else CLOSE_OFFSET) + 6,
-                chromeHeight = CHROME_SIZE + 12,
-            )
+        layoutShell()
         if (modules.isEmpty()) buildModules()
         modules.values.flatMap(UiModule::children).forEach(::addRenderableWidget)
         layoutActiveModules()
@@ -166,6 +162,32 @@ class ModularVenusScreen(
             }
             activated = true
         }
+        popup?.let { it.layout(popupBounds(it)) }
+        navHighlight.snap(navigationTargetPosition())
+    }
+
+    private fun layoutShell() {
+        compact = isCompact(width, height)
+        geometry =
+            UiLayoutEngine.shell(
+                width,
+                height,
+                profile.shell,
+                profile.theme,
+                compact,
+                chromeWidth = (if (safeMode) RESET_OFFSET else CLOSE_OFFSET) + 6,
+                chromeHeight = CHROME_SIZE + 12,
+            )
+    }
+
+    /** The Scale setting changed while the panel is open: switch scale and lay everything out at the new size. */
+    private fun applyScaleChange() {
+        if (!VenusScale.enter()) return
+        width = minecraft.window.guiScaledWidth
+        height = minecraft.window.guiScaledHeight
+        layoutShell()
+        layoutActiveModules()
+        updateChildVisibility()
         popup?.let { it.layout(popupBounds(it)) }
         navHighlight.snap(navigationTargetPosition())
     }
@@ -417,6 +439,7 @@ class ModularVenusScreen(
         partialTick: Float,
     ) {
         Motion.frame()
+        if (VenusScale.takeChange()) applyScaleChange()
         refreshHiddenModules()
         syncInputFocus()
         openAnim.tickFrame()
@@ -750,7 +773,7 @@ class ModularVenusScreen(
         itemCount: Int,
     ) {
         // Session status: a green dot while authenticated, red otherwise.
-        val itemsBottom = nav.y + geometry.navigationLead + NAV_TOP + itemCount * NAV_STEP
+        val itemsBottom = nav.y + geometry.navigationLead + NAV_TOP + itemCount * navigationStep(itemCount)
         val cy = nav.bottom - 14
         if (cy - 6 < itemsBottom) return
         val active = SessionState.sessionActive
@@ -780,11 +803,19 @@ class ModularVenusScreen(
         return if (profile.shell.navigationPlacement.isVertical()) bounds.y.toFloat() else bounds.x.toFloat()
     }
 
+    /** Space per side navigation item: the full step, squeezed on a short panel so every page stays reachable. */
+    private fun navigationStep(count: Int): Int {
+        val top = geometry.navigation.y + geometry.navigationLead + NAV_TOP
+        val room = geometry.navigation.bottom - 6 - top
+        return (room / count.coerceAtLeast(1)).coerceIn(MIN_NAV_STEP, NAV_STEP)
+    }
+
     private fun navigationItemBounds(index: Int): Bounds {
         val pages = visiblePages()
         return if (profile.shell.navigationPlacement.isVertical()) {
             val top = geometry.navigation.y + geometry.navigationLead + NAV_TOP
-            Bounds(geometry.navigation.x + 8, top + index * NAV_STEP, geometry.navigation.width - 16, 24)
+            val step = navigationStep(pages.size)
+            Bounds(geometry.navigation.x + 8, top + index * step, geometry.navigation.width - 16, minOf(24, step - 2))
         } else {
             val inner = geometry.navigation.inset(8, 0)
             val itemWidth = inner.width / pages.size.coerceAtLeast(1)
@@ -835,6 +866,11 @@ class ModularVenusScreen(
         }
         if (visibleModules().any { it.mouseClicked(event.x(), event.y(), button) }) return true
         return super.mouseClicked(event, doubleClick)
+    }
+
+    override fun mouseReleased(event: MouseButtonEvent): Boolean {
+        if (modal == null && popup == null && visibleModules().any { it.mouseReleased(event.x(), event.y(), event.button()) }) return true
+        return super.mouseReleased(event)
     }
 
     override fun mouseScrolled(
@@ -1113,6 +1149,7 @@ class ModularVenusScreen(
     override fun removed() {
         deactivateCurrentPage()
         dataRuntime.clear()
+        VenusScale.leave()
         super.removed()
     }
 
@@ -1146,6 +1183,7 @@ class ModularVenusScreen(
         const val COMPACT_HEIGHT = 320
         const val NAV_TOP = 10
         const val NAV_STEP = 28
+        const val MIN_NAV_STEP = 16
 
         // Odd, so the 9px icons sit exactly centered (an even size leaves them half a pixel off).
         const val CHROME_SIZE = 21

@@ -2,9 +2,13 @@ package dev.ilgax.venus.backend
 
 import dev.ilgax.venus.protocol.EVENT_ACTION_BACKUP
 import dev.ilgax.venus.protocol.EVENT_ACTION_BROADCAST
+import dev.ilgax.venus.protocol.EVENT_ACTION_CHANGE
 import dev.ilgax.venus.protocol.EVENT_ACTION_COMMAND
 import dev.ilgax.venus.protocol.EVENT_ACTION_PROFILE
 import dev.ilgax.venus.protocol.EVENT_ACTION_SCRIPT
+import dev.ilgax.venus.protocol.EVENT_ACTION_SET
+import dev.ilgax.venus.protocol.EVENT_ACTION_STOP
+import dev.ilgax.venus.protocol.EVENT_ACTION_TELL
 import dev.ilgax.venus.protocol.EVENT_ACTION_WAIT
 import dev.ilgax.venus.protocol.EVENT_ACTION_WEBHOOK
 import dev.ilgax.venus.protocol.EVENT_DAYS
@@ -32,6 +36,7 @@ import dev.ilgax.venus.protocol.EventRunPacket
 import dev.ilgax.venus.protocol.MAX_ACTION_MESSAGE_LENGTH
 import dev.ilgax.venus.protocol.MAX_EVENT_HISTORY
 import dev.ilgax.venus.protocol.MAX_EVENT_RULES
+import dev.ilgax.venus.protocol.MAX_EVENT_RUN_STEPS
 import dev.ilgax.venus.protocol.MAX_EVENT_SCRIPT_LOG_LINE
 import dev.ilgax.venus.protocol.MAX_EVENT_SCRIPT_LOG_LINES
 import dev.ilgax.venus.protocol.MAX_PACKET_SIZE
@@ -39,6 +44,7 @@ import dev.ilgax.venus.protocol.PROFILE_STATE_DONE
 import dev.ilgax.venus.protocol.StatsPacket
 import dev.ilgax.venus.protocol.eventRuleProblem
 import dev.ilgax.venus.protocol.isEventRuleId
+import dev.ilgax.venus.protocol.isEventVariable
 import dev.ilgax.venus.protocol.parseEventTime
 import dev.ilgax.venus.protocol.splitEventScriptArgs
 import kotlinx.serialization.KSerializer
@@ -77,9 +83,13 @@ class BackendEventsHandler(
     private val profiler: BackendProfilerHandler? = null,
     /** Runs the "backup" action; without it that action fails. */
     private val backups: BackendBackupsHandler? = null,
+    /** For "chance" conditions: a number from 0 up to (not including) 100. */
+    private val random: () -> Double = { kotlin.random.Random.nextDouble(100.0) },
     private val webhooks: EventWebhookSender = HttpEventWebhookSender(),
 ) {
     private val store by lazy { EventStore(platform.dataDirectory.resolve(EventStore.FILE_NAME), platform.logger) }
+    private val variablesLazy = lazy { EventVariables(platform.dataDirectory.resolve(EventVariables.FILE_NAME), platform.logger) }
+    private val variables by variablesLazy
     private val lock = Any()
 
     private var rules: List<EventRule> = emptyList()
@@ -109,6 +119,7 @@ class BackendEventsHandler(
     fun shutdown() {
         tickTask?.cancel()
         tickTask = null
+        if (variablesLazy.isInitialized()) variables.flush()
         synchronized(lock) {
             running.values.forEach { it.task?.cancel() }
             running.clear()
@@ -133,6 +144,7 @@ class BackendEventsHandler(
     internal fun tick() {
         try {
             if (++samples % RELOAD_EVERY_SECONDS == 0) reload()
+            if (variablesLazy.isInitialized()) variables.flush()
             checkSchedules(clock())
             checkThresholds()
         } catch (e: Exception) {
@@ -262,7 +274,7 @@ class BackendEventsHandler(
                         "link" to "",
                         "backup" to "",
                     ) + values.mapValues { clean(it.value) }
-                Run(rule.id, rule.name, now, reason, rule.actions, placeholders.toMutableMap()).also {
+                Run(rule.id, rule.name, now, reason, EventProgram.compile(rule.actions), placeholders.toMutableMap()).also {
                     running[rule.id] = it
                     history.addFirst(it)
                     while (history.size > MAX_EVENT_HISTORY) history.removeLast()
@@ -273,44 +285,101 @@ class BackendEventsHandler(
         return null
     }
 
-    /** Runs [run]'s actions from where it stopped until the next wait, or to the end. */
+    /** Runs [run]'s blocks from where it stopped until the next wait (or backup, profile, script), or to the end. */
     private fun advance(run: Run) {
         while (true) {
-            val index: Int
+            val op: EventProgram.Op
+            val at: Int
             synchronized(lock) {
                 if (run.stopped != null) return
-                index = run.step
-                if (index >= run.actions.size) {
-                    run.finished = true
-                    run.task = null
-                    if (running[run.ruleId] === run) running.remove(run.ruleId)
+                at = run.pc
+                if (at >= run.program.ops.size) {
+                    finish(run)
                     return
                 }
-                run.step = index + 1
+                if (++run.executed > MAX_EVENT_RUN_STEPS) {
+                    run.failures += "Stopped after $MAX_EVENT_RUN_STEPS blocks: check the repeat blocks."
+                    finish(run)
+                    return
+                }
+                op = run.program.ops[at]
+                run.pc = at + 1
+                run.current = op.number
             }
-            val action = run.actions[index]
-            if (action.kind == EVENT_ACTION_WAIT) {
+            when (op) {
+                is EventProgram.Branch -> {
+                    val holds =
+                        try {
+                            EventProgram.holds(op.condition, { fill(it, run) }, platform::isOperator, random)
+                        } catch (e: Exception) {
+                            platform.logger.warning("Venus event \"${run.ruleName}\" block ${op.number} failed", e)
+                            synchronized(lock) { run.failures += "Block ${op.number}: ${e.message ?: e.javaClass.simpleName}" }
+                            false
+                        }
+                    synchronized(lock) {
+                        run.done++
+                        if (!holds) run.pc = op.elseAt
+                    }
+                }
+                is EventProgram.Jump -> synchronized(lock) { run.pc = op.to }
+                is EventProgram.Loop ->
+                    synchronized(lock) {
+                        run.done++
+                        run.counters[at] = op.times
+                        if (op.times <= 0) run.pc = op.endAt
+                    }
+                is EventProgram.Next ->
+                    synchronized(lock) {
+                        run.counters[op.loopAt]--
+                        if (run.counters[op.loopAt] > 0) run.pc = op.loopAt + 1
+                    }
+                is EventProgram.Do -> if (!perform(run, op)) return
+            }
+        }
+    }
+
+    /** Does one plain block; returns false when the run now waits (or ended) and [advance] must stop. */
+    private fun perform(
+        run: Run,
+        op: EventProgram.Do,
+    ): Boolean {
+        val action = op.action
+        val index = op.number - 1
+        synchronized(lock) { run.done++ }
+        when (action.kind) {
+            EVENT_ACTION_WAIT -> {
                 synchronized(lock) {
-                    if (run.stopped != null) return
+                    if (run.stopped != null) return false
                     run.waitingSeconds = action.seconds
                     run.task = platform.scheduler.runLater(action.seconds * TICKS_PER_SECOND) { advance(run) }
                 }
-                return
+                return false
             }
-            synchronized(lock) { run.waitingSeconds = 0 }
-            if (action.kind == EVENT_ACTION_PROFILE || action.kind == EVENT_ACTION_BACKUP || action.kind == EVENT_ACTION_SCRIPT) {
-                if (startAndWait(run, index, action)) return
-                continue
+            EVENT_ACTION_STOP -> {
+                synchronized(lock) { finish(run) }
+                return false
             }
-            val problem =
-                try {
-                    perform(run, action)
-                } catch (e: Exception) {
-                    platform.logger.warning("Venus event \"${run.ruleName}\" action ${index + 1} failed", e)
-                    e.message ?: e.javaClass.simpleName
-                }
-            if (problem != null) synchronized(lock) { run.failures += "Step ${index + 1}: $problem" }
         }
+        synchronized(lock) { run.waitingSeconds = 0 }
+        if (action.kind == EVENT_ACTION_PROFILE || action.kind == EVENT_ACTION_BACKUP || action.kind == EVENT_ACTION_SCRIPT) {
+            return !startAndWait(run, index, action)
+        }
+        val problem =
+            try {
+                performNow(run, action)
+            } catch (e: Exception) {
+                platform.logger.warning("Venus event \"${run.ruleName}\" block ${op.number} failed", e)
+                e.message ?: e.javaClass.simpleName
+            }
+        if (problem != null) synchronized(lock) { run.failures += "Block ${op.number}: $problem" }
+        return true
+    }
+
+    /** Ends [run] normally; call with [lock] held. */
+    private fun finish(run: Run) {
+        run.finished = true
+        run.task = null
+        if (running[run.ruleId] === run) running.remove(run.ruleId)
     }
 
     /**
@@ -385,7 +454,7 @@ class BackendEventsHandler(
                 ?: return noteRefusal(run, index, "Minekt isn't installed on this server.")
         val name = action.script
         // Split before filling, so a placeholder's value stays one argument whatever it contains.
-        val args = splitEventScriptArgs(action.text).map { fill(it, run.placeholders) }
+        val args = splitEventScriptArgs(action.text).map { fill(it, run) }
         synchronized(lock) {
             run.waitingOn = "Starting script $name"
             run.script = name
@@ -423,13 +492,29 @@ class BackendEventsHandler(
         return false
     }
 
-    /** Does one action; returns what went wrong, or null. */
-    private fun perform(
+    /** Does one action that finishes right away; returns what went wrong, or null. */
+    private fun performNow(
         run: Run,
         action: EventAction,
     ): String? {
-        val text = fill(action.text, run.placeholders)
+        val text = fill(action.text, run)
         return when (action.kind) {
+            EVENT_ACTION_TELL -> {
+                val target = fill(action.target, run).trim()
+                if (platform.tell(target, text)) null else "${target.ifEmpty { "Nobody" }} isn't online."
+            }
+            EVENT_ACTION_SET -> variables.set(action.variable, run.placeholders["player"].orEmpty(), clean(text))
+            EVENT_ACTION_CHANGE -> {
+                val by = text.trim().replace(',', '.').toDoubleOrNull() ?: return "\"$text\" isn't a number."
+                val player = run.placeholders["player"].orEmpty()
+                val current =
+                    variables
+                        .get(action.variable, player)
+                        .trim()
+                        .replace(',', '.')
+                        .toDoubleOrNull() ?: 0.0
+                variables.set(action.variable, player, EventProgram.formatNumber(current + by))
+            }
             EVENT_ACTION_COMMAND -> {
                 val command = text.trim().removePrefix("/")
                 if (platform.runServerCommand(command)) null else "/$command didn't run."
@@ -481,6 +566,15 @@ class BackendEventsHandler(
             body,
         )
     }
+
+    /** [text] with the run's placeholders and the variables filled in; a variable nobody set reads as empty. */
+    private fun fill(
+        text: String,
+        run: Run,
+    ): String =
+        fill(text) { name ->
+            run.placeholders[name] ?: if (isEventVariable(name)) variables.get(name, run.placeholders["player"].orEmpty()) else null
+        }
 
     // ---- Panel requests ----
 
@@ -768,10 +862,21 @@ class BackendEventsHandler(
         val ruleName: String,
         val at: Long,
         val reason: String,
-        val actions: List<EventAction>,
+        val program: EventProgram,
         val placeholders: MutableMap<String, String>,
     ) {
-        var step = 0
+        /** The next op of [program] to run. */
+        var pc = 0
+
+        /** The number of the block running now (or last), as the editor counts them. */
+        var current = 0
+
+        /** Ops run so far, to stop runaway loops; and blocks done (an if or a repeat counts once), for the summary. */
+        var executed = 0
+        var done = 0
+
+        /** Turns left for each repeat, by the index of its loop op. */
+        val counters = IntArray(program.ops.size)
 
         /** What a profile or backup step is waiting for, e.g. "Backing up". */
         var waitingOn: String? = null
@@ -787,21 +892,21 @@ class BackendEventsHandler(
         val failures = mutableListOf<String>()
 
         fun toPacket(): EventRunPacket {
-            val done = finished && pendingWebhooks == 0
+            val complete = finished && pendingWebhooks == 0
             val message =
                 when {
                     stopped != null -> stopped!!
-                    !finished && waitingSeconds > 0 -> "Waiting ${formatSeconds(waitingSeconds)} before step ${step + 1} of ${actions.size}"
-                    !finished && waitingOn != null -> "$waitingOn (step $step of ${actions.size})"
-                    !finished -> "Running step $step of ${actions.size}"
+                    !finished && waitingSeconds > 0 -> "Waiting ${formatSeconds(waitingSeconds)} (block $current of ${program.blocks})"
+                    !finished && waitingOn != null -> "$waitingOn (block $current of ${program.blocks})"
+                    !finished -> "Running block $current of ${program.blocks}"
                     failures.isNotEmpty() -> failures.first() + if (failures.size > 1) " (and ${failures.size - 1} more)" else ""
-                    !done -> "Sending webhook..."
-                    else -> if (actions.size == 1) "Done" else "All ${actions.size} steps done"
+                    !complete -> "Sending webhook..."
+                    else -> if (done == 1) "Done" else "Done, $done blocks run"
                 }
             val success =
                 when {
                     stopped != null -> false
-                    !done -> null
+                    !complete -> null
                     else -> failures.isEmpty()
                 }
             return EventRunPacket(ruleId, ruleName, at, reason.take(MAX_REASON_TEXT), success, message.take(MAX_RUN_MESSAGE), link, script)
@@ -820,13 +925,18 @@ class BackendEventsHandler(
         private const val SCRIPT_LOGS_IN_HISTORY = 3
         private val CLOCK: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
         private val THRESHOLD_TRIGGERS = setOf(EVENT_TRIGGER_TPS_BELOW, EVENT_TRIGGER_MSPT_ABOVE, EVENT_TRIGGER_PLAYERS_REACH)
-        private val PLACEHOLDER = Regex("\\{([a-z]+)\\}")
+        private val PLACEHOLDER = Regex("\\{([a-z][a-z0-9_]*(?:\\.[a-z][a-z0-9_]*)?)\\}")
 
-        /** [text] with each known `{name}` replaced; unknown ones are left as typed. */
+        /** [text] with each `{name}` that [lookup] knows replaced; the rest are left as typed. */
+        internal fun fill(
+            text: String,
+            lookup: (String) -> String?,
+        ): String = PLACEHOLDER.replace(text) { match -> lookup(match.groupValues[1]) ?: match.value }
+
         internal fun fill(
             text: String,
             values: Map<String, String>,
-        ): String = PLACEHOLDER.replace(text) { match -> values[match.groupValues[1]] ?: match.value }
+        ): String = fill(text) { values[it] }
 
         /** Player-typed text keeps to one line, so it can't add lines to a command or a message. */
         private fun clean(value: String): String = value.filterNot { it.isISOControl() }

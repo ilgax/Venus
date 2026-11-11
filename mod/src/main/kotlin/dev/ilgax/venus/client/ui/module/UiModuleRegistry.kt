@@ -42,6 +42,12 @@ interface UiModule {
         horizontalAmount: Double,
         verticalAmount: Double,
     ): Boolean = false
+
+    fun mouseReleased(
+        mouseX: Double,
+        mouseY: Double,
+        button: Int,
+    ): Boolean = false
 }
 
 data class UiModuleDescriptor(

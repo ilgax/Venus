@@ -95,6 +95,8 @@ internal object VenusEffects {
         val uiFont: UiFace = UiFace.MONA_SANS,
         /** The console typeface. */
         val consoleFont: ConsoleFace = ConsoleFace.NEON,
+        /** Venus' own GUI scale while its screens are open; 0 follows Minecraft's. */
+        val guiScale: Int = 0,
     )
 
     private val json =
@@ -124,6 +126,10 @@ internal object VenusEffects {
     var consoleFont: ConsoleFace = ConsoleFace.NEON
         private set
 
+    /** Venus' own GUI scale while its screens are open, 0 to follow Minecraft. Saved for this PC. */
+    var guiScale: Int = 0
+        private set
+
     val corners: CornerQuality get() = config.corners
     val smoothGraphs: Boolean get() = config.smoothGraphs
     val shadowLayers: Int get() = config.shadows.layers
@@ -139,6 +145,7 @@ internal object VenusEffects {
         fonts = saved.fonts
         consoleFont = saved.consoleFont
         uiFont = saved.uiFont
+        guiScale = saved.guiScale.coerceIn(0, MAX_GUI_SCALE)
     }
 
     fun applyPreset(level: EffectsLevel) = set(EffectsConfig.of(level))
@@ -178,11 +185,22 @@ internal object VenusEffects {
         save()
     }
 
+    fun setGuiScale(next: Int) {
+        loaded = true
+        val value = next.coerceIn(0, MAX_GUI_SCALE)
+        if (value == guiScale) return
+        guiScale = value
+        save()
+    }
+
     private fun save() {
         runCatching {
             val target = file()
             Files.createDirectories(target.parent)
-            Files.writeString(target, json.encodeToString(Settings.serializer(), Settings(config, palette, fonts, uiFont, consoleFont)))
+            Files.writeString(
+                target,
+                json.encodeToString(Settings.serializer(), Settings(config, palette, fonts, uiFont, consoleFont, guiScale)),
+            )
         }
     }
 
@@ -194,7 +212,10 @@ internal object VenusEffects {
         fonts = true
         consoleFont = ConsoleFace.NEON
         uiFont = UiFace.MONA_SANS
+        guiScale = 0
     }
+
+    private const val MAX_GUI_SCALE = 4
 
     private fun file(): Path =
         UiRuntime

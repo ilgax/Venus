@@ -49,4 +49,11 @@ interface VenusPageContract {
         mouseY: Double,
         button: Int,
     ): Boolean = false
+
+    /** A mouse button let go, e.g. to drop something dragged. */
+    fun mouseReleased(
+        mouseX: Double,
+        mouseY: Double,
+        button: Int,
+    ): Boolean = false
 }

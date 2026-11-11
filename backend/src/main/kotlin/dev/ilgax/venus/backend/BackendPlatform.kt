@@ -141,6 +141,18 @@ interface BackendPlatform {
     /** Where this server keeps its plugins or mods, or null when the page isn't supported here. */
     fun addons(): BackendAddonEnvironment? = null
 
+    /**
+     * Sends [message] to the online player called [name] (any case), with `&` color codes like [broadcast].
+     * Returns false when nobody of that name is online.
+     */
+    fun tell(
+        name: String,
+        message: String,
+    ): Boolean = false
+
+    /** Whether the player called [name] is a server operator. */
+    fun isOperator(name: String): Boolean = false
+
     /** Minekt's scripts, or null when Minekt isn't installed (it only exists for Fabric). */
     fun minekt(): BackendMinekt? = null
 }

@@ -33,7 +33,7 @@ class VenusTextField(
         EditBox(font, x, y, width, height, Component.literal(placeholder)).apply {
             setMaxLength(256)
             setBordered(false)
-            setSuggestion("")
+            setSuggestion(null)
             setTextColor(VenusTheme.TEXT)
             setTextColorUneditable(VenusTheme.TEXT_MUTED)
             setTextShadow(false)
@@ -48,11 +48,9 @@ class VenusTextField(
     private val hover = Animation(VenusDimensions.ANIM_HOVER_MS)
     private val focus = Animation(VenusDimensions.ANIM_HOVER_MS)
 
+    // Drawn in renderBackground, clipped to the box and only while it's empty. EditBox's own
+    // suggestion would trail the typed text and spill past the box, so it stays off.
     var placeholder: String = placeholder
-        set(value) {
-            field = value
-            updateSuggestion()
-        }
 
     val value: String get() = editBox.value
 
@@ -149,7 +147,7 @@ class VenusTextField(
             VenusDraw.blendColor(idle, VenusTheme.ACCENT, f * 0.85f),
             r,
         )
-        if (value.isEmpty() && !isFocused && placeholder.isNotEmpty()) {
+        if (value.isEmpty() && placeholder.isNotEmpty()) {
             VenusDraw.textTruncated(
                 g,
                 font,
@@ -164,10 +162,6 @@ class VenusTextField(
     }
 
     private fun textBaseline(): Int = bounds.centerY - font.lineHeight / 2 + 1
-
-    private fun updateSuggestion() {
-        editBox.setSuggestion(if (value.isEmpty()) placeholder else null)
-    }
 
     private companion object {
         const val INSET = 6

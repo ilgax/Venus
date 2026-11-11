@@ -13,6 +13,7 @@ import dev.ilgax.venus.client.ui.core.ShadowLevel
 import dev.ilgax.venus.client.ui.core.UiThemeRuntime
 import dev.ilgax.venus.client.ui.core.VenusEffects
 import dev.ilgax.venus.client.ui.core.VenusPalette
+import dev.ilgax.venus.client.ui.core.VenusScale
 import dev.ilgax.venus.client.ui.core.VenusTheme
 import dev.ilgax.venus.client.ui.render.ScissorStack
 import dev.ilgax.venus.client.ui.render.VenusDraw
@@ -100,6 +101,8 @@ class SettingsOverviewPage(
     private var fontSegments: List<Bounds> = emptyList()
     private val fontThumb = SegmentThumb()
     private var fontGearBounds = Bounds(0, 0, 0, 0)
+    private var scaleSegments: List<Bounds> = emptyList()
+    private val scaleThumb = SegmentThumb()
     private val presetThumb = SegmentThumb()
     private val hovers = HoverSet()
     private var advancedOpen = false
@@ -144,7 +147,7 @@ class SettingsOverviewPage(
     private fun cardHeight(
         width: Int,
         compact: Boolean,
-    ): Int = pickersTop(compact) + (20 + ROW_STEP) + (if (compact) 0 else 10 + 22) + 14
+    ): Int = pickersTop(compact) + (20 + ROW_STEP * 2) + (if (compact) 0 else 10 + 22) + 14
 
     /** Top of the Theme row: below the header, plus the status lines unless [compact]. */
     private fun pickersTop(compact: Boolean): Int = if (compact) HEADER_HEIGHT else HEADER_HEIGHT + DETAILS_HEIGHT
@@ -259,6 +262,22 @@ class SettingsOverviewPage(
         // The gear opens the font settings popup, where the console's typeface is picked.
         fontGearBounds = Bounds(x + 48 + pickerWidth(card.width) + GEAR_GAP, y, GEAR_SIZE, 20)
         renderGear(g, fontGearBounds, hovers.value("font_gear", fontGearBounds.contains(mouseX, mouseY)))
+
+        // Scale: Venus' own GUI scale while the panel is open, or Auto to follow Minecraft's. Saved for this PC.
+        y += ROW_STEP
+        VenusDraw.text(g, font, "Scale", x, y + 6, VenusTheme.TEXT_MUTED, false)
+        scaleSegments =
+            VenusControls.segmented(
+                g,
+                font,
+                Bounds(x + 48, y, pickerWidth(card.width), 20),
+                SCALE_CHOICES,
+                VenusEffects.guiScale,
+                scaleThumb,
+                hovers,
+                mouseX,
+                mouseY,
+            )
 
         VenusControls.button(
             g,
@@ -394,6 +413,13 @@ class SettingsOverviewPage(
                 return true
             }
         }
+        scaleSegments.forEachIndexed { i, b ->
+            if (card.width > 0 && b.contains(mouseX, mouseY)) {
+                VenusEffects.setGuiScale(i)
+                VenusScale.reapply()
+                return true
+            }
+        }
         if (card.width > 0 && fontGearBounds.contains(mouseX, mouseY)) {
             onFontSettings()
             return true
@@ -448,6 +474,7 @@ class SettingsOverviewPage(
         const val GEAR_SIZE = 20
         const val GEAR_GAP = 4
         const val ROW_STEP = 26
+        val SCALE_CHOICES = listOf("Auto") + VenusScale.CHOICES.map { it.toString() }
         const val EFFECTS_HEIGHT = 92
         const val SWITCH_STEP = 26
         const val EFFECTS_MIN_WIDTH = 240

@@ -9,6 +9,7 @@ import dev.ilgax.venus.client.ui.core.Bounds
 import dev.ilgax.venus.client.ui.core.Motion
 import dev.ilgax.venus.client.ui.core.UiRuntime
 import dev.ilgax.venus.client.ui.core.UiThemeRuntime
+import dev.ilgax.venus.client.ui.core.VenusScale
 import dev.ilgax.venus.client.ui.core.VenusTheme
 import dev.ilgax.venus.client.ui.module.UiModuleRegistry
 import dev.ilgax.venus.client.ui.module.UiScreenServices
@@ -89,7 +90,17 @@ class UiEditorScreen(
     private lateinit var nameField: VenusTextField
     private lateinit var hexField: VenusTextField
 
+    override fun removed() {
+        VenusScale.leave()
+        super.removed()
+    }
+
     override fun init() {
+        // The editor runs at Venus' own GUI scale too, so it lays out like the panel it edits.
+        if (VenusScale.enter()) {
+            width = minecraft.window.guiScaledWidth
+            height = minecraft.window.guiScaledHeight
+        }
         UiThemeRuntime.activate(session.draft.theme)
         if (!modeChosen) {
             // Edit the layout the panel is actually showing at this window size, not always the normal one.

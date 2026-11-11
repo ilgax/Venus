@@ -29,8 +29,9 @@ data class EventTrigger(
 )
 
 /**
- * One step of a rule. [text] is the command, broadcast or webhook message, or a script's arguments;
- * [seconds] is a wait's or a profile's length.
+ * One block of a rule. [text] is the command, broadcast, webhook or player message, a script's arguments
+ * or the value a variable is set to (or changed by); [seconds] is a wait's or a profile's length. "if"
+ * and "repeat" blocks hold more blocks in [body] (and [otherwise] for an if's else).
  */
 @Serializable
 data class EventAction(
@@ -43,6 +44,32 @@ data class EventAction(
     @SerialName("only_spikes") val onlySpikes: Boolean = false,
     /** Script actions: the Minekt script's name, without .kts. */
     val script: String = "",
+    /** If blocks: what decides between [body] and [otherwise]. */
+    val condition: EventCondition? = null,
+    /** If blocks: what runs when [condition] holds. Repeat blocks: what repeats. */
+    val body: List<EventAction> = emptyList(),
+    /** If blocks: what runs when [condition] doesn't hold. */
+    @SerialName("else") val otherwise: List<EventAction> = emptyList(),
+    /** Repeat blocks: how many times. */
+    val times: Int = 0,
+    /** Set and change blocks: the variable, e.g. `coins`, or `player.coins` for one per player. */
+    val variable: String = "",
+    /** Tell blocks: who gets the message; usually {player}. */
+    val target: String = "",
+)
+
+/**
+ * The test of an "if" block. [EVENT_CONDITION_COMPARE] compares [left] and [right] with [op], as numbers
+ * when both are numbers and as text (ignoring case) otherwise; both sides take placeholders.
+ * [EVENT_CONDITION_OP] holds when the player named by [left] is an operator; [EVENT_CONDITION_CHANCE]
+ * holds [right] percent of the time.
+ */
+@Serializable
+data class EventCondition(
+    val kind: String = EVENT_CONDITION_COMPARE,
+    val left: String = "",
+    val op: String = "=",
+    val right: String = "",
 )
 
 @Serializable
@@ -215,6 +242,32 @@ const val EVENT_ACTION_BACKUP = "backup"
  * separate them and "double quotes" keep one together. Placeholders are filled in per argument.
  */
 const val EVENT_ACTION_SCRIPT = "script"
+
+/** Sends a message to one online player ([EventAction.target]); & color codes like broadcasts. */
+const val EVENT_ACTION_TELL = "tell"
+
+/** Runs [EventAction.body] or [EventAction.otherwise] depending on [EventAction.condition]. */
+const val EVENT_ACTION_IF = "if"
+
+/** Runs [EventAction.body] [EventAction.times] times. */
+const val EVENT_ACTION_REPEAT = "repeat"
+
+/** Sets a variable to [EventAction.text] (placeholders filled in). Variables are kept across restarts. */
+const val EVENT_ACTION_SET = "set"
+
+/** Adds the number [EventAction.text] to a variable (a variable that isn't a number counts as 0). */
+const val EVENT_ACTION_CHANGE = "change"
+
+/** Ends the run here; the rest of the rule's blocks are skipped. */
+const val EVENT_ACTION_STOP = "stop"
+
+/** Blocks that hold other blocks. */
+val EVENT_CONTROL_KINDS: Set<String> = setOf(EVENT_ACTION_IF, EVENT_ACTION_REPEAT)
+
+/** Blocks only servers with [VenusProtocol.EVENT_BLOCKS] understand. */
+val EVENT_BLOCK_KINDS: Set<String> =
+    setOf(EVENT_ACTION_TELL, EVENT_ACTION_IF, EVENT_ACTION_REPEAT, EVENT_ACTION_SET, EVENT_ACTION_CHANGE, EVENT_ACTION_STOP)
+
 val EVENT_ACTION_KINDS: List<String> =
     listOf(
         EVENT_ACTION_COMMAND,
@@ -224,7 +277,19 @@ val EVENT_ACTION_KINDS: List<String> =
         EVENT_ACTION_PROFILE,
         EVENT_ACTION_BACKUP,
         EVENT_ACTION_SCRIPT,
+        EVENT_ACTION_TELL,
+        EVENT_ACTION_IF,
+        EVENT_ACTION_REPEAT,
+        EVENT_ACTION_SET,
+        EVENT_ACTION_CHANGE,
+        EVENT_ACTION_STOP,
     )
+
+const val EVENT_CONDITION_COMPARE = "compare"
+const val EVENT_CONDITION_OP = "is_op"
+const val EVENT_CONDITION_CHANCE = "chance"
+val EVENT_CONDITION_KINDS: List<String> = listOf(EVENT_CONDITION_COMPARE, EVENT_CONDITION_OP, EVENT_CONDITION_CHANCE)
+val EVENT_COMPARE_OPS: List<String> = listOf("=", "!=", ">", "<", ">=", "<=", "contains")
 
 val EVENT_RULE_ACTIONS: Set<String> = setOf("delete", "enable", "disable", "run")
 
@@ -233,7 +298,18 @@ val EVENT_PLACEHOLDERS: List<String> =
     listOf("{player}", "{message}", "{tps}", "{mspt}", "{online}", "{time}", "{rule}", "{link}", "{backup}")
 
 const val MAX_EVENT_RULES: Int = 64
+
+/** Top-level blocks the old list editor showed; the block editor counts every block against [MAX_EVENT_BLOCKS]. */
 const val MAX_EVENT_ACTIONS: Int = 8
+const val MAX_EVENT_BLOCKS: Int = 32
+
+/** How deep if and repeat blocks may nest. */
+const val MAX_EVENT_DEPTH: Int = 4
+const val MAX_EVENT_REPEAT: Int = 100
+
+/** Blocks one run may do in total, so loops can't run away. */
+const val MAX_EVENT_RUN_STEPS: Int = 2_000
+const val MAX_EVENT_VARIABLE_LENGTH: Int = 32
 const val MAX_EVENT_RULE_ID_LENGTH: Int = 32
 const val MAX_EVENT_RULE_NAME_LENGTH: Int = 64
 const val MAX_EVENT_TEXT_LENGTH: Int = 256
@@ -253,6 +329,9 @@ private val WEBHOOK_NAME = Regex("[A-Za-z0-9_-]{1,32}")
 
 /** What `/mks run` accepts as a script name (Brigadier's unquoted word). */
 private val SCRIPT_NAME = Regex("[0-9A-Za-z_.+-]{1,$MAX_EVENT_SCRIPT_NAME_LENGTH}")
+
+/** `coins`, or `player.coins` for a value kept per player; never one of [EVENT_PLACEHOLDERS]' names. */
+private val VARIABLE = Regex("(player\\.)?[a-z][a-z0-9_]{0,23}")
 private val SCRIPT_ARG = Regex("\"([^\"]*)\"|(\\S+)")
 private val TIME_OF_DAY = Regex("([01]?\\d|2[0-3]):[0-5]\\d")
 
@@ -261,6 +340,17 @@ fun isEventRuleId(id: String): Boolean = RULE_ID.matches(id)
 fun isEventWebhookName(name: String): Boolean = WEBHOOK_NAME.matches(name)
 
 fun isEventScriptName(name: String): Boolean = SCRIPT_NAME.matches(name)
+
+fun isEventVariable(name: String): Boolean =
+    name.length <= MAX_EVENT_VARIABLE_LENGTH && VARIABLE.matches(name) && "{$name}" !in EVENT_PLACEHOLDERS
+
+/** Every block of [actions], depth first, in the order they appear in the editor. */
+fun flattenEventActions(actions: List<EventAction>): List<EventAction> =
+    actions.flatMap { listOf(it) + flattenEventActions(it.body) + flattenEventActions(it.otherwise) }
+
+/** How many if / repeat blocks deep [actions] go. */
+private fun eventDepth(actions: List<EventAction>): Int =
+    actions.maxOfOrNull { if (it.kind in EVENT_CONTROL_KINDS) 1 + maxOf(eventDepth(it.body), eventDepth(it.otherwise)) else 0 } ?: 0
 
 /**
  * A script action's argument line split into arguments the way Minekt splits `/mks run`: on spaces, with
@@ -293,11 +383,15 @@ fun eventRuleProblem(
     if (rule.cooldownSeconds !in 0..MAX_EVENT_COOLDOWN_SECONDS) return "The cooldown must be 0 to $MAX_EVENT_COOLDOWN_SECONDS seconds."
     triggerProblem(rule.trigger)?.let { return it }
     if (rule.actions.isEmpty()) return "Add at least one action."
-    if (rule.actions.size > MAX_EVENT_ACTIONS) return "A rule can have at most $MAX_EVENT_ACTIONS actions."
-    rule.actions.forEachIndexed { index, action ->
-        actionProblem(action, webhooks, minekt)?.let { return "Action ${index + 1}: $it" }
+    val blocks = flattenEventActions(rule.actions)
+    if (blocks.size > MAX_EVENT_BLOCKS) return "A rule can have at most $MAX_EVENT_BLOCKS blocks."
+    if (eventDepth(rule.actions) > MAX_EVENT_DEPTH) return "Blocks can be nested at most $MAX_EVENT_DEPTH deep."
+    blocks.forEachIndexed { index, action ->
+        actionProblem(action, webhooks, minekt)?.let { return "Block ${index + 1}: $it" }
     }
-    if (rule.actions.all { it.kind == EVENT_ACTION_WAIT }) return "Add an action that does something besides waiting."
+    if (blocks.all { it.kind == EVENT_ACTION_WAIT || it.kind in EVENT_CONTROL_KINDS }) {
+        return "Add an action that does something besides waiting."
+    }
     return null
 }
 
@@ -338,6 +432,11 @@ private fun actionProblem(
     minekt: Boolean?,
 ): String? {
     if (action.text.length > MAX_EVENT_TEXT_LENGTH) return "the text is longer than $MAX_EVENT_TEXT_LENGTH characters."
+    if (action.target.length > MAX_EVENT_TEXT_LENGTH) return "the player is longer than $MAX_EVENT_TEXT_LENGTH characters."
+    if (action.kind !in EVENT_CONTROL_KINDS && (action.body.isNotEmpty() || action.otherwise.isNotEmpty())) {
+        return "only if and repeat blocks can hold blocks."
+    }
+    if (action.kind != EVENT_ACTION_IF && action.otherwise.isNotEmpty()) return "only if blocks have an else."
     return when (action.kind) {
         EVENT_ACTION_COMMAND -> if (action.text.isBlank()) "enter a command." else null
         EVENT_ACTION_BROADCAST -> if (action.text.isBlank()) "enter a message." else null
@@ -363,6 +462,39 @@ private fun actionProblem(
             } else {
                 null
             }
+        EVENT_ACTION_TELL ->
+            when {
+                action.target.isBlank() -> "say who gets the message, e.g. {player}."
+                action.text.isBlank() -> "enter a message."
+                else -> null
+            }
+        EVENT_ACTION_IF -> if (action.condition == null) "pick a condition." else conditionProblem(action.condition)
+        EVENT_ACTION_REPEAT -> if (action.times !in 1..MAX_EVENT_REPEAT) "repeat 1 to $MAX_EVENT_REPEAT times." else null
+        EVENT_ACTION_SET, EVENT_ACTION_CHANGE ->
+            when {
+                !isEventVariable(action.variable) -> "name the variable with a-z, 0-9 and _, e.g. coins or player.coins."
+                action.kind == EVENT_ACTION_CHANGE && action.text.trim().isEmpty() -> "enter a number to add, e.g. 1 or -1."
+                else -> null
+            }
+        EVENT_ACTION_STOP -> null
         else -> "unknown action."
+    }
+}
+
+private fun conditionProblem(condition: EventCondition): String? {
+    if (condition.left.length > MAX_EVENT_TEXT_LENGTH || condition.right.length > MAX_EVENT_TEXT_LENGTH) return "the condition is too long."
+    return when (condition.kind) {
+        EVENT_CONDITION_COMPARE ->
+            when {
+                condition.op !in EVENT_COMPARE_OPS -> "pick a comparison."
+                condition.left.isBlank() -> "fill in what to compare, e.g. {online}."
+                else -> null
+            }
+        EVENT_CONDITION_OP -> if (condition.left.isBlank()) "say which player, e.g. {player}." else null
+        EVENT_CONDITION_CHANCE -> {
+            val percent = condition.right.trim().toDoubleOrNull()
+            if (percent == null || percent <= 0 || percent > 100) "the chance must be a percent from 1 to 100." else null
+        }
+        else -> "unknown condition."
     }
 }

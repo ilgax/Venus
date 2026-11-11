@@ -740,6 +740,12 @@ class PageWorkflowModule(
         button: Int,
     ): Boolean = page.mouseClicked(mouseX, mouseY, button)
 
+    override fun mouseReleased(
+        mouseX: Double,
+        mouseY: Double,
+        button: Int,
+    ): Boolean = page.mouseReleased(mouseX, mouseY, button)
+
     override fun mouseScrolled(
         mouseX: Double,
         mouseY: Double,

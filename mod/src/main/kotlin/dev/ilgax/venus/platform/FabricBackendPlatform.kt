@@ -153,6 +153,25 @@ class FabricBackendPlatform(
         server.playerList.broadcastSystemMessage(Component.literal(colored), false)
     }
 
+    override fun tell(
+        name: String,
+        message: String,
+    ): Boolean {
+        val player = onlinePlayer(name) ?: return false
+        val colored = LEGACY_COLOR.replace(message) { "\u00A7${it.groupValues[1].lowercase()}" }
+        player.sendSystemMessage(Component.literal(colored))
+        return true
+    }
+
+    override fun isOperator(name: String): Boolean {
+        val playerList = serverProvider()?.playerList ?: return false
+        val player = onlinePlayer(name) ?: return false
+        return playerList.isOp(player.nameAndId())
+    }
+
+    private fun onlinePlayer(name: String): ServerPlayer? =
+        serverProvider()?.playerList?.players?.firstOrNull { it.name.string.equals(name, ignoreCase = true) }
+
     override fun saveFileRoots(update: (List<BackendFileRoot>) -> List<BackendFileRoot>) = rootSaver(update)
 
     override fun buildStatsJson(requestedStats: List<String>): String =

@@ -20,12 +20,19 @@ import dev.ilgax.venus.client.ui.widget.VenusTextField
 import dev.ilgax.venus.client.ui.widget.scrollbarForList
 import dev.ilgax.venus.protocol.EVENT_ACTION_BACKUP
 import dev.ilgax.venus.protocol.EVENT_ACTION_BROADCAST
+import dev.ilgax.venus.protocol.EVENT_ACTION_CHANGE
 import dev.ilgax.venus.protocol.EVENT_ACTION_COMMAND
+import dev.ilgax.venus.protocol.EVENT_ACTION_IF
 import dev.ilgax.venus.protocol.EVENT_ACTION_KINDS
 import dev.ilgax.venus.protocol.EVENT_ACTION_PROFILE
+import dev.ilgax.venus.protocol.EVENT_ACTION_REPEAT
 import dev.ilgax.venus.protocol.EVENT_ACTION_SCRIPT
+import dev.ilgax.venus.protocol.EVENT_ACTION_SET
+import dev.ilgax.venus.protocol.EVENT_ACTION_STOP
+import dev.ilgax.venus.protocol.EVENT_ACTION_TELL
 import dev.ilgax.venus.protocol.EVENT_ACTION_WAIT
 import dev.ilgax.venus.protocol.EVENT_ACTION_WEBHOOK
+import dev.ilgax.venus.protocol.EVENT_BLOCK_KINDS
 import dev.ilgax.venus.protocol.EVENT_DAYS
 import dev.ilgax.venus.protocol.EVENT_PLACEHOLDERS
 import dev.ilgax.venus.protocol.EVENT_SCHEDULES
@@ -80,19 +87,6 @@ class EventsPage(
         HISTORY("History"),
     }
 
-    /** An action being edited; text fields write straight into it. */
-    private class ActionDraft(
-        var kind: String,
-        var text: String = "",
-        var webhook: String = "",
-        var seconds: String = "",
-        var onlySpikes: Boolean = false,
-        var script: String = "",
-    ) {
-        /** Waits and profiles take a number of seconds; the rest take text. */
-        val timed: Boolean get() = kind == EVENT_ACTION_WAIT || kind == EVENT_ACTION_PROFILE
-    }
-
     private var contentBounds = Bounds(0, 0, 0, 0)
     private var tab = Tab.RULES
 
@@ -122,27 +116,17 @@ class EventsPage(
 
     /** What the trigger field holds for each trigger (and schedule), so switching back keeps it. */
     private val triggerValues = mutableMapOf<String, String>()
-    private val actions = mutableListOf<ActionDraft>()
-    private var actionScroll = 0
-    private var actionArea = Bounds(0, 0, 0, 0)
+    private val blocks = EventBlockEditor(toast)
 
     private val nameField = field("Name, e.g. Nightly restart", MAX_EVENT_RULE_NAME_LENGTH)
     private val cooldownField = field("0", 6)
     private val triggerField = field("", MAX_EVENT_TEXT_LENGTH)
-    private val actionFields = List(MAX_EVENT_ACTIONS) { field("", MAX_EVENT_TEXT_LENGTH) }
 
     init {
         triggerField.editBox.setResponder { triggerValues[triggerKey()] = it }
-        actionFields.forEachIndexed { index, field ->
-            field.editBox.setResponder { value ->
-                val draft = actions.getOrNull(index) ?: return@setResponder
-                if (draft.timed) draft.seconds = value else draft.text = value
-            }
-        }
     }
 
-    fun widgets(): List<AbstractWidget> =
-        listOf(nameField.editBox, cooldownField.editBox, triggerField.editBox) + actionFields.map { it.editBox }
+    fun widgets(): List<AbstractWidget> = listOf(nameField.editBox, cooldownField.editBox, triggerField.editBox) + blocks.widgets()
 
     private fun field(
         placeholder: String,
@@ -205,6 +189,7 @@ class EventsPage(
                 EVENT_ACTION_PROFILE -> SessionState.serverProtocol.supports(VenusProtocol.PROFILER)
                 EVENT_ACTION_BACKUP -> SessionState.serverProtocol.supports(VenusProtocol.BACKUPS)
                 EVENT_ACTION_SCRIPT -> EventState.rules.scripts != null
+                in EVENT_BLOCK_KINDS -> SessionState.serverProtocol.supports(VenusProtocol.EVENT_BLOCKS)
                 else -> true
             }
         }
@@ -367,6 +352,7 @@ class EventsPage(
         val textRight = toggleBounds.x - 8
         val top = rb.y + 5
         var nameRight = textRight
+        var summaryX = textX
         if (lastRun != null) {
             val label = "${if (lastRun.success == false) "failed" else "ran"} ${formatWhen(lastRun.at)}"
             val color =
@@ -375,8 +361,15 @@ class EventsPage(
                     false -> VenusTheme.DANGER
                     null -> VenusTheme.ACCENT
                 }
-            VenusDraw.textRight(g, font, label, textRight, top, color)
-            nameRight = textRight - font.width(label) - 8
+            val labelW = font.width(label)
+            if (textRight - labelW - 8 - textX >= MIN_NAME_W) {
+                VenusDraw.textRight(g, font, label, textRight, top, color)
+                nameRight = textRight - labelW - 8
+            } else {
+                // A narrow row keeps the name whole and moves the last run to the start of the second line.
+                VenusDraw.text(g, font, label, textX, top + font.lineHeight + 3, color)
+                summaryX = textX + labelW + 6
+            }
         }
         VenusDraw.textTruncated(
             g,
@@ -392,9 +385,9 @@ class EventsPage(
             g,
             font,
             summary,
-            textX,
+            summaryX,
             top + font.lineHeight + 3,
-            textRight - textX,
+            textRight - summaryX,
             if (problem != null) VenusTheme.DANGER else VenusTheme.TEXT_DISABLED,
         )
 
@@ -568,12 +561,7 @@ class EventsPage(
                 triggerValues[triggerKind] = formatNumber(trigger.threshold)
             EVENT_TRIGGER_CHAT -> triggerValues[triggerKind] = trigger.text
         }
-        actions.clear()
-        (rule?.actions ?: listOf(EventAction(EVENT_ACTION_BROADCAST, "&eRestarting in 5 minutes"))).take(MAX_EVENT_ACTIONS).forEach {
-            actions +=
-                ActionDraft(it.kind, it.text, it.webhook, if (it.seconds > 0) it.seconds.toString() else "", it.onlySpikes, it.script)
-        }
-        actionScroll = 0
+        blocks.load(rule?.actions ?: listOf(EventAction(EVENT_ACTION_BROADCAST, "&eRestarting in 5 minutes")))
         nameField.setValue(rule?.name.orEmpty())
         cooldownField.setValue(
             rule
@@ -583,7 +571,6 @@ class EventsPage(
                 .orEmpty(),
         )
         syncTriggerField()
-        syncActionFields()
     }
 
     private fun closeEditor() {
@@ -596,22 +583,6 @@ class EventsPage(
     private fun syncTriggerField() {
         triggerField.setValue(triggerValues[triggerKey()].orEmpty())
         triggerField.placeholder = TRIGGER_PLACEHOLDERS[triggerKey()].orEmpty()
-    }
-
-    private fun syncActionFields() {
-        actionFields.forEachIndexed { index, field ->
-            val draft = actions.getOrNull(index)
-            field.setValue(
-                if (draft == null) {
-                    ""
-                } else if (draft.timed) {
-                    draft.seconds
-                } else {
-                    draft.text
-                },
-            )
-            field.placeholder = draft?.let { ACTION_PLACEHOLDERS[it.kind] }.orEmpty()
-        }
     }
 
     private fun renderEditor(
@@ -715,22 +686,31 @@ class EventsPage(
         VenusDraw.fadedSeparator(g, inner.x + 8, y, inner.width - 16)
         y += 6
 
-        // Then: the actions.
-        label(g, font, "Then", x, y)
+        // Then: the blocks. A narrow panel gives the blocks the label column too.
+        val wideThen = right - fieldX >= WIDE_THEN_W
+        if (wideThen) label(g, font, "Then", x, y)
+        val blocksX = if (wideThen) fieldX else x
         val footerY = inner.bottom - PAD - BUTTON_H
         val hintY = footerY - font.lineHeight - 6
-        actionArea = Bounds(fieldX, y, right - fieldX, (hintY - 4 - y).coerceAtLeast(ACTION_ROW))
-        renderActions(g, font, mouseX, mouseY)
+        blocks.kinds = actionKinds()
+        blocks.webhooks = EventState.rules.webhooks
+        blocks.scripts = EventState.rules.scripts.orEmpty()
+        // When space is short the hint line goes, and the blocks never reach into the footer.
+        val showHint = hintY - 4 - y >= MIN_BLOCKS_H
+        val blocksBottom = if (showHint) hintY - 4 else footerY - 6
+        blocks.render(g, font, Bounds(blocksX, y, right - blocksX, (blocksBottom - y).coerceAtLeast(0)), mouseX, mouseY)
 
-        VenusDraw.textTruncated(
-            g,
-            font,
-            "Placeholders: ${EVENT_PLACEHOLDERS.joinToString(" ")}  ·  &a-style colors in broadcasts",
-            x,
-            hintY,
-            right - x,
-            VenusTheme.TEXT_DISABLED,
-        )
+        if (showHint) {
+            VenusDraw.textTruncated(
+                g,
+                font,
+                "Placeholders: ${EVENT_PLACEHOLDERS.joinToString(" ")}  ·  variables: {name}, {player.name}  ·  &a colors",
+                x,
+                hintY,
+                right - x,
+                VenusTheme.TEXT_DISABLED,
+            )
+        }
 
         // Footer.
         val save = Bounds(right - 76, footerY, 76, BUTTON_H)
@@ -748,127 +728,6 @@ class EventsPage(
                     ModalKind.DANGER,
                 )
             }
-        }
-    }
-
-    private fun renderActions(
-        g: GuiGraphicsExtractor,
-        font: Font,
-        mouseX: Int,
-        mouseY: Int,
-    ) {
-        val area = actionArea
-        val rows = actions.size + if (actions.size < MAX_EVENT_ACTIONS) 1 else 0
-        val visible = (area.height / ACTION_ROW).coerceAtLeast(1)
-        actionScroll = actionScroll.coerceIn(0, (rows - visible).coerceAtLeast(0))
-        val webhooks = EventState.rules.webhooks
-        val scripts = EventState.rules.scripts.orEmpty()
-        actionFields.forEachIndexed { index, field ->
-            val slot = index - actionScroll
-            val draft = actions.getOrNull(index)
-            if (draft == null || slot !in 0 until visible) {
-                field.setVisible(false)
-                return@forEachIndexed
-            }
-            val y = area.y + slot * ACTION_ROW
-            val number = "${index + 1}."
-            VenusDraw.text(g, font, number, area.x - font.width(number) - 4, textY(font, y), VenusTheme.TEXT_DISABLED)
-            val kindRight =
-                stepper(g, font, area.x, y, ACTION_KIND_W, ACTION_LABELS.getValue(draft.kind), "action$index", mouseX, mouseY) { step ->
-                    // The field shows seconds for a wait and text otherwise, so it swaps with the kind.
-                    draft.kind = cycle(actionKinds(), draft.kind, step)
-                    if (draft.kind == EVENT_ACTION_WEBHOOK && draft.webhook.isEmpty()) draft.webhook = webhooks.firstOrNull().orEmpty()
-                    if (draft.kind == EVENT_ACTION_PROFILE && draft.seconds.isBlank()) draft.seconds = "60"
-                    if (draft.kind == EVENT_ACTION_SCRIPT && draft.script.isEmpty()) draft.script = scripts.firstOrNull().orEmpty()
-                    syncActionFields()
-                }
-            var controlsRight = area.right
-            val remove = Bounds(controlsRight - SMALL_BUTTON, y + 1, SMALL_BUTTON, FIELD_H - 2)
-            iconButton(g, remove, "close", "remove$index", mouseX, mouseY) {
-                actions.removeAt(index)
-                syncActionFields()
-            }
-            controlsRight = remove.x - 3
-            if (index > 0) {
-                val up = Bounds(controlsRight - SMALL_BUTTON, y + 1, SMALL_BUTTON, FIELD_H - 2)
-                button(g, font, up, "^", "up$index", mouseX, mouseY, VenusControls.Style.GHOST) {
-                    actions.add(index - 1, actions.removeAt(index))
-                    syncActionFields()
-                }
-                controlsRight = up.x - 3
-            } else {
-                controlsRight -= SMALL_BUTTON + 3
-            }
-            val fieldX = kindRight + 6
-            when (draft.kind) {
-                EVENT_ACTION_WAIT -> {
-                    showField(field, Bounds(fieldX, y, NUMBER_W, FIELD_H), g, mouseX, mouseY)
-                    val seconds = draft.seconds.trim().toIntOrNull()
-                    val caption = if (seconds != null && seconds >= 60) "seconds (${formatSeconds(seconds)})" else "seconds"
-                    VenusDraw.text(g, font, caption, fieldX + NUMBER_W + 6, textY(font, y), VenusTheme.TEXT_MUTED)
-                }
-                EVENT_ACTION_PROFILE -> {
-                    showField(field, Bounds(fieldX, y, NUMBER_W, FIELD_H), g, mouseX, mouseY)
-                    val captionX = fieldX + NUMBER_W + 6
-                    VenusDraw.text(g, font, "s, then {link}", captionX, textY(font, y), VenusTheme.TEXT_MUTED)
-                    val spikes = "Lag spikes only"
-                    val chipX = captionX + font.width("s, then {link}") + 8
-                    if (chipX + VenusDraw.chipWidth(font, spikes) <= controlsRight) {
-                        val color = if (draft.onlySpikes) VenusTheme.ACCENT else VenusTheme.TEXT_DISABLED
-                        val width = VenusDraw.chip(g, font, spikes, chipX, y + (FIELD_H - DAY_H) / 2, color, DAY_H)
-                        buttons += Bounds(chipX, y + (FIELD_H - DAY_H) / 2, width, DAY_H) to { draft.onlySpikes = !draft.onlySpikes }
-                    }
-                }
-                EVENT_ACTION_BACKUP -> {
-                    field.setVisible(false)
-                    VenusDraw.text(g, font, "the picks on the Backups page, then {backup}", fieldX, textY(font, y), VenusTheme.TEXT_MUTED)
-                }
-                EVENT_ACTION_WEBHOOK -> {
-                    val hookW = WEBHOOK_W
-                    val hookX = controlsRight - hookW - SMALL_BUTTON * 2
-                    showField(field, Bounds(fieldX, y, (hookX - 6 - fieldX).coerceAtLeast(30), FIELD_H), g, mouseX, mouseY)
-                    val name = draft.webhook.ifEmpty { "no webhook" }
-                    stepper(g, font, hookX, y, hookW, name, "hook$index", mouseX, mouseY, enabled = webhooks.isNotEmpty()) { step ->
-                        draft.webhook = if (draft.webhook in webhooks) cycle(webhooks, draft.webhook, step) else webhooks.first()
-                    }
-                }
-                EVENT_ACTION_SCRIPT -> {
-                    // The script on the left, since the arguments only make sense after it.
-                    val name = draft.script.ifEmpty { if (scripts.isEmpty()) "no scripts" else "pick a script" }
-                    val scriptRight =
-                        stepper(
-                            g,
-                            font,
-                            fieldX,
-                            y,
-                            SCRIPT_W,
-                            name,
-                            "script$index",
-                            mouseX,
-                            mouseY,
-                            enabled = scripts.isNotEmpty(),
-                        ) { step ->
-                            draft.script = if (draft.script in scripts) cycle(scripts, draft.script, step) else scripts.first()
-                        }
-                    val argsX = scriptRight + 6
-                    showField(field, Bounds(argsX, y, (controlsRight - 6 - argsX).coerceAtLeast(30), FIELD_H), g, mouseX, mouseY)
-                }
-                else -> showField(field, Bounds(fieldX, y, (controlsRight - 6 - fieldX).coerceAtLeast(30), FIELD_H), g, mouseX, mouseY)
-            }
-        }
-        val addSlot = actions.size - actionScroll
-        if (actions.size < MAX_EVENT_ACTIONS && addSlot in 0 until visible) {
-            val y = area.y + addSlot * ACTION_ROW
-            val add = Bounds(area.x, y + 1, font.width("Add action") + 22, FIELD_H - 2)
-            button(g, font, add, "Add action", "add", mouseX, mouseY, VenusControls.Style.GHOST) {
-                actions += ActionDraft(EVENT_ACTION_COMMAND)
-                syncActionFields()
-                actionScroll = (actions.size + 1 - visible).coerceAtLeast(0)
-            }
-        }
-        if (rows > visible) {
-            val more = "${actionScroll + 1}-${minOf(rows, actionScroll + visible)} of $rows, scroll for more"
-            VenusDraw.textRight(g, font, more, area.right, area.y - font.lineHeight - 2, VenusTheme.TEXT_DISABLED)
         }
     }
 
@@ -915,27 +774,7 @@ class EventsPage(
                 EVENT_TRIGGER_CHAT -> EventTrigger(triggerKind, text = value)
                 else -> EventTrigger(triggerKind)
             }
-        val built =
-            actions.mapIndexed { index, draft ->
-                if (draft.timed) {
-                    val seconds = draft.seconds.trim().toIntOrNull()
-                    if (seconds == null) {
-                        val what = if (draft.kind == EVENT_ACTION_WAIT) "a wait" else "a profile"
-                        toast(ToastKind.WARN, "Can't save yet", "Action ${index + 1}: $what needs a number of seconds.")
-                        return null
-                    }
-                    EventAction(draft.kind, seconds = seconds, onlySpikes = draft.kind == EVENT_ACTION_PROFILE && draft.onlySpikes)
-                } else if (draft.kind == EVENT_ACTION_BACKUP) {
-                    EventAction(EVENT_ACTION_BACKUP)
-                } else {
-                    EventAction(
-                        draft.kind,
-                        draft.text.trim(),
-                        if (draft.kind == EVENT_ACTION_WEBHOOK) draft.webhook else "",
-                        script = if (draft.kind == EVENT_ACTION_SCRIPT) draft.script else "",
-                    )
-                }
-            }
+        val built = blocks.toActions() ?: return null
         return EventRule(editingId, nameField.value.trim(), editingEnabled, trigger, built, cooldown)
     }
 
@@ -1124,6 +963,7 @@ class EventsPage(
         if (button != InputConstants.MOUSE_BUTTON_LEFT) return false
         val x = mouseX.toInt()
         val y = mouseY.toInt()
+        if (editing && blocks.mouseClicked(x, y)) return true
         // Buttons drawn later sit on top (row buttons over the row itself).
         buttons.lastOrNull { it.first.contains(x, y) }?.let {
             it.second()
@@ -1131,6 +971,12 @@ class EventsPage(
         }
         return false
     }
+
+    override fun mouseReleased(
+        mouseX: Double,
+        mouseY: Double,
+        button: Int,
+    ): Boolean = editing && button == InputConstants.MOUSE_BUTTON_LEFT && blocks.mouseReleased(mouseX.toInt(), mouseY.toInt())
 
     override fun mouseScrolled(
         mouseX: Double,
@@ -1140,11 +986,7 @@ class EventsPage(
     ): Boolean {
         val x = mouseX.toInt()
         val y = mouseY.toInt()
-        if (editing) {
-            if (!actionArea.contains(x, y)) return false
-            actionScroll += if (scrollY > 0) -1 else 1
-            return true
-        }
+        if (editing) return blocks.mouseScrolled(x, y, scrollY)
         val list = this.list ?: return false
         if (!list.bounds.contains(x, y)) return false
         val count = if (tab == Tab.RULES) EventState.rules.rules.size else EventState.history.runs.size
@@ -1156,19 +998,18 @@ class EventsPage(
 
     internal companion object {
         const val HEADER_HEIGHT = 22
+        const val MIN_NAME_W = 80
+        const val MIN_BLOCKS_H = 90
+        const val WIDE_THEN_W = 320
         const val LINE_HEIGHT = 12
         const val ROW_HEIGHT = 32
         const val BUTTON_H = 18
         const val FIELD_H = 18
         const val DAY_H = 14
-        const val ACTION_ROW = 22
         const val PAD = 12
         const val LABEL_W = 40
         const val KIND_W = 104
-        const val ACTION_KIND_W = 78
         const val NUMBER_W = 52
-        const val WEBHOOK_W = 56
-        const val SCRIPT_W = 96
         const val SMALL_BUTTON = 14
         const val LINK_W = 44
         const val LOAD_TIMEOUT_MS = 6_000L
@@ -1186,16 +1027,6 @@ class EventsPage(
                 EVENT_TRIGGER_CHAT to "Chat contains",
             )
         val SCHEDULE_LABELS = mapOf(EVENT_SCHEDULE_DAILY to "Daily at", EVENT_SCHEDULE_INTERVAL to "Every", EVENT_SCHEDULE_CRON to "Cron")
-        val ACTION_LABELS =
-            mapOf(
-                EVENT_ACTION_COMMAND to "Command",
-                EVENT_ACTION_BROADCAST to "Broadcast",
-                EVENT_ACTION_WEBHOOK to "Webhook",
-                EVENT_ACTION_WAIT to "Wait",
-                EVENT_ACTION_PROFILE to "Profile",
-                EVENT_ACTION_BACKUP to "Backup",
-                EVENT_ACTION_SCRIPT to "Script",
-            )
         val TRIGGER_PLACEHOLDERS =
             mapOf(
                 EVENT_SCHEDULE_DAILY to "HH:MM",
@@ -1220,16 +1051,6 @@ class EventsPage(
                 EVENT_TRIGGER_TPS_BELOW to "15",
                 EVENT_TRIGGER_MSPT_ABOVE to "100",
                 EVENT_TRIGGER_PLAYERS_REACH to "10",
-            )
-        val ACTION_PLACEHOLDERS =
-            mapOf(
-                EVENT_ACTION_COMMAND to "Command, e.g. say Hi {player}",
-                EVENT_ACTION_BROADCAST to "Message, e.g. &eRestarting in 5 minutes",
-                EVENT_ACTION_WEBHOOK to "Message, e.g. {player} joined",
-                EVENT_ACTION_WAIT to "300",
-                EVENT_ACTION_PROFILE to "60",
-                EVENT_ACTION_BACKUP to "",
-                EVENT_ACTION_SCRIPT to "Arguments, e.g. {player} \"{message}\"",
             )
         private val CLOCK: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
         private val DATE_CLOCK: DateTimeFormatter = DateTimeFormatter.ofPattern("MMM d HH:mm")
@@ -1273,6 +1094,14 @@ class EventsPage(
         fun actionsSummary(actions: List<EventAction>): String =
             actions.joinToString(", ") { action ->
                 when (action.kind) {
+                    EVENT_ACTION_IF ->
+                        "if (${actionsSummary(action.body)})" +
+                            if (action.otherwise.isNotEmpty()) " else (${actionsSummary(action.otherwise)})" else ""
+                    EVENT_ACTION_REPEAT -> "${action.times}× (${actionsSummary(action.body)})"
+                    EVENT_ACTION_TELL -> "tell ${action.target}"
+                    EVENT_ACTION_SET -> "set ${action.variable}"
+                    EVENT_ACTION_CHANGE -> "change ${action.variable}"
+                    EVENT_ACTION_STOP -> "stop"
                     EVENT_ACTION_COMMAND -> "/${action.text.removePrefix("/")}"
                     EVENT_ACTION_BROADCAST -> "broadcast"
                     EVENT_ACTION_WEBHOOK -> "webhook ${action.webhook}"

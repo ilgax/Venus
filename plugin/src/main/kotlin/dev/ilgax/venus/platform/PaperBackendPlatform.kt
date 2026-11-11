@@ -188,6 +188,17 @@ class PaperBackendPlatform(
         plugin.server.broadcast(LegacyComponentSerializer.legacyAmpersand().deserialize(message))
     }
 
+    override fun tell(
+        name: String,
+        message: String,
+    ): Boolean {
+        val player = plugin.server.onlinePlayers.firstOrNull { it.name.equals(name, ignoreCase = true) } ?: return false
+        player.sendMessage(LegacyComponentSerializer.legacyAmpersand().deserialize(message))
+        return true
+    }
+
+    override fun isOperator(name: String): Boolean = plugin.server.operators.any { it.name.equals(name, ignoreCase = true) }
+
     override fun buildStatsJson(requestedStats: List<String>): String =
         StatsCollector
             .buildStatsJson(plugin.server, requestedStats)

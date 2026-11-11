@@ -39,8 +39,11 @@ object VenusProtocol {
     /** The Plugins / Mods tab of Server Settings: config files as forms. */
     const val CONFIG_FILES = "config_files"
 
+    /** Events rules made of blocks: if / repeat, variables, tell and stop. */
+    const val EVENT_BLOCKS = "event_blocks"
+
     val CAPABILITIES: List<String> =
-        listOf(FILE_LIST_CURSOR, FILE_ROOT_SETUP, REQUEST_ERROR, EVENTS, PROFILER, BACKUPS, SERVER_SETTINGS, CONFIG_FILES)
+        listOf(FILE_LIST_CURSOR, FILE_ROOT_SETUP, REQUEST_ERROR, EVENTS, PROFILER, BACKUPS, SERVER_SETTINGS, CONFIG_FILES, EVENT_BLOCKS)
 }
 
 /** What a peer announced about itself; [LEGACY] for one that announced nothing. */

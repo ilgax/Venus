@@ -1,10 +1,19 @@
 package dev.ilgax.venus.backend
 
 import dev.ilgax.venus.protocol.EVENT_ACTION_BROADCAST
+import dev.ilgax.venus.protocol.EVENT_ACTION_CHANGE
 import dev.ilgax.venus.protocol.EVENT_ACTION_COMMAND
+import dev.ilgax.venus.protocol.EVENT_ACTION_IF
+import dev.ilgax.venus.protocol.EVENT_ACTION_REPEAT
 import dev.ilgax.venus.protocol.EVENT_ACTION_SCRIPT
+import dev.ilgax.venus.protocol.EVENT_ACTION_SET
+import dev.ilgax.venus.protocol.EVENT_ACTION_STOP
+import dev.ilgax.venus.protocol.EVENT_ACTION_TELL
 import dev.ilgax.venus.protocol.EVENT_ACTION_WAIT
 import dev.ilgax.venus.protocol.EVENT_ACTION_WEBHOOK
+import dev.ilgax.venus.protocol.EVENT_CONDITION_CHANCE
+import dev.ilgax.venus.protocol.EVENT_CONDITION_COMPARE
+import dev.ilgax.venus.protocol.EVENT_CONDITION_OP
 import dev.ilgax.venus.protocol.EVENT_SCHEDULE_CRON
 import dev.ilgax.venus.protocol.EVENT_SCHEDULE_DAILY
 import dev.ilgax.venus.protocol.EVENT_SCHEDULE_INTERVAL
@@ -15,6 +24,7 @@ import dev.ilgax.venus.protocol.EVENT_TRIGGER_SCHEDULE
 import dev.ilgax.venus.protocol.EVENT_TRIGGER_SERVER_START
 import dev.ilgax.venus.protocol.EVENT_TRIGGER_TPS_BELOW
 import dev.ilgax.venus.protocol.EventAction
+import dev.ilgax.venus.protocol.EventCondition
 import dev.ilgax.venus.protocol.EventHistoryGetPacket
 import dev.ilgax.venus.protocol.EventHistoryPacket
 import dev.ilgax.venus.protocol.EventResultPacket
@@ -53,6 +63,9 @@ class BackendEventsHandlerTest {
     private val hooks = mutableListOf<Pair<String, String>>()
     private val scheduler = ManualScheduler()
     private var hookResult: String? = null
+    private val told = mutableListOf<Pair<String, String>>()
+    private val operators = mutableSetOf<String>()
+    private var roll = 50.0
     private var tps = 20.0
     private var online = 0
     private var now = ZonedDateTime.of(2026, 10, 23, 3, 59, 30, 0, ZoneId.of("Europe/Istanbul"))
@@ -89,9 +102,14 @@ class BackendEventsHandlerTest {
             Unit
         }
         every { platform.minekt() } returns null
+        every { platform.tell(any(), any()) } answers {
+            told += firstArg<String>() to secondArg<String>()
+            firstArg<String>() != "Nobody"
+        }
+        every { platform.isOperator(any()) } answers { firstArg<String>() in operators }
         every { platform.buildStatsJson(any()) } answers { """{"type":"stats","tps":$tps,"mspt":50.0,"online_players":$online}""" }
         handler =
-            BackendEventsHandler(platform, json, { now }) { url, body, done ->
+            BackendEventsHandler(platform, json, { now }, random = { roll }) { url, body, done ->
                 hooks += url to body
                 done(hookResult)
             }
@@ -443,6 +461,176 @@ class BackendEventsHandlerTest {
         val run = history().runs.single()
         assertEquals(false, run.success)
         assertTrue(run.message.contains("No script named 'missing'"), run.message)
+    }
+
+    private fun cond(
+        left: String,
+        op: String,
+        right: String,
+    ) = EventCondition(EVENT_CONDITION_COMPARE, left, op, right)
+
+    private fun ifBlock(
+        condition: EventCondition,
+        body: List<EventAction>,
+        otherwise: List<EventAction> = emptyList(),
+    ) = EventAction(EVENT_ACTION_IF, condition = condition, body = body, otherwise = otherwise)
+
+    private fun set(
+        variable: String,
+        value: String,
+    ) = EventAction(EVENT_ACTION_SET, value, variable = variable)
+
+    private fun change(
+        variable: String,
+        by: String,
+    ) = EventAction(EVENT_ACTION_CHANGE, by, variable = variable)
+
+    @Test
+    fun `if blocks pick their branch and per-player variables remember first joins`() {
+        save(
+            rule(
+                EventTrigger(EVENT_TRIGGER_PLAYER_JOIN),
+                ifBlock(
+                    cond("{player.joins}", "=", ""),
+                    listOf(EventAction(EVENT_ACTION_TELL, "Welcome, new player!", target = "{player}"), command("give {player} bread")),
+                    listOf(EventAction(EVENT_ACTION_TELL, "Welcome back, visit {player.joins}", target = "{player}")),
+                ),
+                change("player.joins", "1"),
+                change("joins", "1"),
+                command("say {joins} joins so far"),
+            ),
+        )
+        handler.onPlayerJoin("Steve")
+        scheduler.advance(0)
+        handler.onPlayerJoin("Steve")
+        scheduler.advance(0)
+        handler.onPlayerJoin("Alex")
+        scheduler.advance(0)
+
+        assertEquals(
+            listOf(
+                "Steve" to "Welcome, new player!",
+                "Steve" to "Welcome back, visit 1",
+                "Alex" to "Welcome, new player!",
+            ),
+            told,
+        )
+        assertEquals(
+            listOf("give Steve bread", "say 1 joins so far", "say 2 joins so far", "give Alex bread", "say 3 joins so far"),
+            commands,
+        )
+        assertTrue(history().runs.all { it.success == true })
+
+        // Kept across restarts.
+        handler.shutdown()
+        val variables = Files.readString(dir.resolve("event_variables.json"))
+        assertTrue(variables.contains("\"joins\": \"3\""), variables)
+        assertTrue(variables.contains("\"steve\""), variables)
+    }
+
+    @Test
+    fun `repeat blocks loop with waits inside and stop ends the run`() {
+        val id =
+            save(
+                rule(
+                    EventTrigger(EVENT_TRIGGER_SERVER_START),
+                    set("count", "3"),
+                    EventAction(
+                        EVENT_ACTION_REPEAT,
+                        times = 3,
+                        body =
+                            listOf(
+                                EventAction(EVENT_ACTION_BROADCAST, "Restart in {count}"),
+                                change("count", "-1"),
+                                EventAction(EVENT_ACTION_WAIT, seconds = 1),
+                            ),
+                    ),
+                    ifBlock(cond("{count}", "<=", "0"), listOf(EventAction(EVENT_ACTION_STOP))),
+                    command("never"),
+                ),
+            ).ruleId!!
+        handler.handleAction(player, EventRuleActionPacket("event_rule_action", "run", "run", id))
+        scheduler.advance(0)
+        assertEquals(listOf("Restart in 3"), broadcasts)
+        assertTrue(
+            history()
+                .runs
+                .single()
+                .message
+                .startsWith("Waiting 1s (block 5 of 8)"),
+            history().runs.single().message,
+        )
+        scheduler.advance(20)
+        scheduler.advance(20)
+        scheduler.advance(20)
+
+        assertEquals(listOf("Restart in 3", "Restart in 2", "Restart in 1"), broadcasts)
+        assertTrue(commands.isEmpty())
+        val run = history().runs.single()
+        assertEquals(true, run.success)
+    }
+
+    @Test
+    fun `runaway loops are cut off`() {
+        val inner = EventAction(EVENT_ACTION_REPEAT, times = 100, body = listOf(change("n", "1")))
+        val id =
+            save(
+                rule(EventTrigger(EVENT_TRIGGER_SERVER_START), EventAction(EVENT_ACTION_REPEAT, times = 100, body = listOf(inner))),
+            ).ruleId!!
+        handler.handleAction(player, EventRuleActionPacket("event_rule_action", "run", "run", id))
+        scheduler.advance(0)
+        val run = history().runs.single()
+        assertEquals(false, run.success)
+        assertTrue(run.message.contains("Stopped after"), run.message)
+    }
+
+    @Test
+    fun `operator and chance conditions`() {
+        operators += "Steve"
+        save(
+            rule(
+                EventTrigger(EVENT_TRIGGER_PLAYER_JOIN),
+                ifBlock(EventCondition(EVENT_CONDITION_OP, "{player}"), listOf(command("say op {player}"))),
+                ifBlock(EventCondition(EVENT_CONDITION_CHANCE, right = "25"), listOf(command("say lucky {player}"))),
+            ),
+        )
+        roll = 10.0
+        handler.onPlayerJoin("Steve")
+        scheduler.advance(0)
+        roll = 90.0
+        handler.onPlayerJoin("Alex")
+        scheduler.advance(0)
+        assertEquals(listOf("say op Steve", "say lucky Steve"), commands)
+    }
+
+    @Test
+    fun `tell reports a player who isn't online and bad blocks are refused`() {
+        val id = save(rule(EventTrigger(EVENT_TRIGGER_SERVER_START), EventAction(EVENT_ACTION_TELL, "hi", target = "Nobody"))).ruleId!!
+        handler.handleAction(player, EventRuleActionPacket("event_rule_action", "run", "run", id))
+        scheduler.advance(0)
+        assertTrue(
+            history()
+                .runs
+                .single()
+                .message
+                .contains("Nobody isn't online"),
+        )
+
+        assertFalse(save(rule(EventTrigger(EVENT_TRIGGER_SERVER_START), set("tps", "1"))).success)
+        assertFalse(
+            save(
+                rule(EventTrigger(EVENT_TRIGGER_SERVER_START), EventAction(EVENT_ACTION_REPEAT, times = 0, body = listOf(command("x")))),
+            ).success,
+        )
+        assertFalse(save(rule(EventTrigger(EVENT_TRIGGER_SERVER_START), ifBlock(cond("", "=", "1"), listOf(command("x"))))).success)
+        assertFalse(
+            save(
+                rule(EventTrigger(EVENT_TRIGGER_SERVER_START), EventAction(EVENT_ACTION_BROADCAST, "x", body = listOf(command("x")))),
+            ).success,
+        )
+        var deep = listOf(command("x"))
+        repeat(5) { deep = listOf(EventAction(EVENT_ACTION_REPEAT, times = 1, body = deep)) }
+        assertFalse(save(rule(EventTrigger(EVENT_TRIGGER_SERVER_START), *deep.toTypedArray())).success)
     }
 
     @Test
