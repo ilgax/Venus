@@ -373,6 +373,7 @@ class BackendEventsHandlerTest {
         val runs = mutableListOf<Pair<String, List<String>>>()
         val began = mutableListOf<(String?) -> Unit>()
         val ended = mutableListOf<(String, String?) -> Unit>()
+        val jobs = mutableListOf<(Int) -> Unit>()
         var log = listOf("2026-11-11 19:00:00 INFO  #1 Started", "2026-11-11 19:00:01 INFO  #1 hi")
 
         override fun scripts() = listOf("greet", "reset-end")
@@ -382,10 +383,12 @@ class BackendEventsHandlerTest {
             args: List<String>,
             began: (String?) -> Unit,
             ended: (reason: String, error: String?) -> Unit,
+            job: (Int) -> Unit,
         ) {
             runs += name to args
             this.began += began
             this.ended += ended
+            this.jobs += job
         }
 
         override fun logTail(
@@ -431,13 +434,23 @@ class BackendEventsHandlerTest {
         assertNull(starting.success)
         assertTrue(starting.message.startsWith("Starting script greet"), starting.message)
 
+        // Another run of the same script shares the log file; only this run's lines (job 2) are shown.
+        minekt.log =
+            listOf(
+                "2026-11-11 19:00:00 INFO  #1 Started",
+                "2026-11-11 19:00:05 INFO  #2 Started",
+                "2026-11-11 19:00:06 ERROR #2 boom",
+                "    at greet(greet.kts:3)",
+                "2026-11-11 19:00:07 INFO  #1 hi",
+            )
+        minekt.jobs.single()(2)
         minekt.began.single()(null)
         scheduler.advance(0)
         assertEquals(listOf("say after"), commands)
         val done = history().runs.single()
         assertEquals(true, done.success)
         assertEquals("greet", done.script)
-        assertEquals(minekt.log, done.log)
+        assertEquals(minekt.log.subList(1, 4), done.log)
 
         // It keeps running on its own; an error later turns the run red.
         minekt.ended.single()("error", "[greet:3] boom")

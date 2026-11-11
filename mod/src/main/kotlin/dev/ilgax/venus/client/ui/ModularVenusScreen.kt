@@ -91,10 +91,13 @@ class ModularVenusScreen(
 
     private lateinit var geometry: UiShellGeometry
     private var activePageId =
-        profile.pages
-            .filter { it.visible }
-            .minByOrNull { it.order }
-            ?.id ?: profile.pages.first().id
+        pageAfterEditor
+            .also { pageAfterEditor = null }
+            ?.takeIf { id -> profile.pages.any { it.id == id && it.visible } }
+            ?: profile.pages
+                .filter { it.visible }
+                .minByOrNull { it.order }
+                ?.id ?: profile.pages.first().id
     private var compact = false
     private var pageContentHeight = 0
     private var modal: VenusModalRequest? = null
@@ -928,6 +931,8 @@ class ModularVenusScreen(
     }
 
     private fun openEditor() {
+        // Saving or cancelling in the editor comes back to this page rather than the first one.
+        pageAfterEditor = activePageId
         services.openEditor(profile)
     }
 
@@ -1172,6 +1177,9 @@ class ModularVenusScreen(
     internal fun moduleBoundsForTest(id: String): Bounds? = (modules[id] as? BaseUiModule)?.layoutBounds
 
     internal companion object {
+        /** The page the UI editor was opened from, for the panel it reopens. */
+        private var pageAfterEditor: String? = null
+
         /** The layout mode a window of this GUI size uses; the editor opens on the same one. */
         internal fun isCompact(
             width: Int,

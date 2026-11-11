@@ -626,15 +626,26 @@ class EventsPage(
         var paramX = kindRight + 8
         if (triggerKind == EVENT_TRIGGER_SCHEDULE) {
             val labels = EVENT_SCHEDULES.map { SCHEDULE_LABELS.getValue(it) }
-            val segBounds = Bounds(paramX, y, VenusControls.segmentedWidth(font, labels), FIELD_H)
-            val picked = EVENT_SCHEDULES.indexOf(schedule).coerceAtLeast(0)
-            VenusControls.segmented(g, font, segBounds, labels, picked, scheduleThumb, hovers, mouseX, mouseY).forEachIndexed { i, b ->
-                buttons += b to {
-                    schedule = EVENT_SCHEDULES[i]
-                    syncTriggerField()
+            val segW = VenusControls.segmentedWidth(font, labels)
+            if (paramX + segW + 8 + MIN_TRIGGER_FIELD_W <= right) {
+                val segBounds = Bounds(paramX, y, segW, FIELD_H)
+                val picked = EVENT_SCHEDULES.indexOf(schedule).coerceAtLeast(0)
+                VenusControls.segmented(g, font, segBounds, labels, picked, scheduleThumb, hovers, mouseX, mouseY).forEachIndexed { i, b ->
+                    buttons += b to {
+                        schedule = EVENT_SCHEDULES[i]
+                        syncTriggerField()
+                    }
                 }
+                paramX = segBounds.right + 8
+            } else {
+                // A narrow panel cycles the schedule kind instead of showing all three side by side.
+                val stepW = labels.maxOf { font.width(it) } + 12
+                paramX =
+                    stepper(g, font, paramX, y, stepW, SCHEDULE_LABELS.getValue(schedule), "schedule", mouseX, mouseY) { step ->
+                        schedule = cycle(EVENT_SCHEDULES, schedule, step)
+                        syncTriggerField()
+                    } + 8
             }
-            paramX = segBounds.right + 8
         }
         val unit = TRIGGER_UNITS[triggerKey()]
         when (triggerKind) {
@@ -651,11 +662,14 @@ class EventsPage(
 
         // The line under the trigger: days for a daily schedule, otherwise what the trigger means.
         if (triggerKey() == EVENT_SCHEDULE_DAILY) {
-            var dayX = fieldX
+            // Full names when they fit beside the label column, otherwise two letters, then the label column too.
+            val full = EVENT_DAYS.sumOf { font.width(it.replaceFirstChar { c -> c.uppercase() }) + 16 } <= right - fieldX
+            val short = EVENT_DAYS.sumOf { font.width(it.take(2).replaceFirstChar { c -> c.uppercase() }) + 12 }
+            var dayX = if (full || short <= right - fieldX) fieldX else x
             EVENT_DAYS.forEach { day ->
-                val label = day.replaceFirstChar { it.uppercase() }
+                val label = (if (full) day else day.take(2)).replaceFirstChar { it.uppercase() }
                 val on = day in days
-                val bounds = Bounds(dayX, y, font.width(label) + 12, DAY_H)
+                val bounds = Bounds(dayX, y, font.width(label) + if (full) 12 else 8, DAY_H)
                 val color = if (on) VenusTheme.ACCENT else VenusTheme.TEXT_DISABLED
                 VenusDraw.chip(g, font, label, bounds.x, bounds.y, color, DAY_H)
                 buttons += bounds to { if (!days.remove(day)) days += day }
@@ -1000,6 +1014,7 @@ class EventsPage(
         const val HEADER_HEIGHT = 22
         const val MIN_NAME_W = 80
         const val MIN_BLOCKS_H = 90
+        const val MIN_TRIGGER_FIELD_W = 60
         const val WIDE_THEN_W = 320
         const val LINE_HEIGHT = 12
         const val ROW_HEIGHT = 32

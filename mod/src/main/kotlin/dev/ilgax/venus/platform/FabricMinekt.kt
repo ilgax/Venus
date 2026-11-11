@@ -22,6 +22,7 @@ internal class FabricMinekt private constructor(
         args: List<String>,
         began: (String?) -> Unit,
         ended: (reason: String, error: String?) -> Unit,
+        job: (Int) -> Unit,
     ) {
         val start = host["run"] as BiFunction<String, List<String>, CompletableFuture<Map<String, Any?>>>
         start.apply(name, args.toList()).whenComplete { result, failure ->
@@ -33,6 +34,7 @@ internal class FabricMinekt private constructor(
                 began(result["error"] as? String ?: "Minekt didn't say why")
                 return@whenComplete
             }
+            (result["job"] as? Number)?.let { job(it.toInt()) }
             began(null)
             (result["ended"] as? CompletableFuture<Map<String, Any?>>)?.whenComplete { end, _ ->
                 if (end != null) ended(end["reason"] as? String ?: "finished", end["error"] as? String)
