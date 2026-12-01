@@ -117,6 +117,9 @@ class SessionManager {
 
     fun isActive(uuid: UUID) = activeSessions.containsKey(uuid)
 
+    /** The key the player's active session signed in with. */
+    fun publicKey(uuid: UUID): PublicKey? = activeSessions[uuid]
+
     fun revokeByPublicKey(publicKey: PublicKey): RevokedSessions =
         RevokedSessions(
             active = activeSessions.removeMatching { it == publicKey },

@@ -1,5 +1,6 @@
 package dev.ilgax.venus.channel
 
+import dev.ilgax.venus.protocol.ActivityListPacket
 import dev.ilgax.venus.protocol.AddonActionResultPacket
 import dev.ilgax.venus.protocol.AddonErrorPacket
 import dev.ilgax.venus.protocol.AddonInfoPacket
@@ -37,6 +38,7 @@ import dev.ilgax.venus.protocol.ServerSettingsPacket
 import dev.ilgax.venus.protocol.ServerSettingsResultPacket
 import dev.ilgax.venus.protocol.StatSubscribePacket
 import dev.ilgax.venus.protocol.StatsPacket
+import dev.ilgax.venus.state.ActivityState
 import dev.ilgax.venus.state.AddonState
 import dev.ilgax.venus.state.BackupState
 import dev.ilgax.venus.state.ConfigState
@@ -125,6 +127,7 @@ class PacketHandler(
             "profiler_result" -> decodeInto(data, ProfilerResultPacket.serializer(), ProfilerState::updateResult)
             "backup_status" -> decodeInto(data, BackupStatusPacket.serializer(), BackupState::updateStatus)
             "backup_result" -> decodeInto(data, BackupResultPacket.serializer(), BackupState::updateResult)
+            "activity_list" -> decodeInto(data, ActivityListPacket.serializer(), ActivityState::update)
             "server_settings" -> decodeInto(data, ServerSettingsPacket.serializer(), ServerSettingsState::updateStatus)
             "server_settings_result" -> decodeInto(data, ServerSettingsResultPacket.serializer(), ServerSettingsState::updateResult)
             "config_files" -> decodeInto(data, ConfigFilesPacket.serializer(), ConfigState::updateFiles)
@@ -296,6 +299,8 @@ class PacketHandler(
                     ConfigState.updateError(requestId, message.take(MAX_ACTION_MESSAGE_LENGTH))
                 } else if (packet.requestType.startsWith("server_settings_")) {
                     ServerSettingsState.updateError(requestId, message.take(MAX_ACTION_MESSAGE_LENGTH))
+                } else if (packet.requestType == "activity_get") {
+                    ActivityState.updateError(requestId, message.take(MAX_ACTION_MESSAGE_LENGTH))
                 } else if (packet.requestType.startsWith("backup_")) {
                     BackupState.updateError(requestId, message.take(MAX_ACTION_MESSAGE_LENGTH))
                 } else if (packet.requestType.startsWith("profiler_")) {

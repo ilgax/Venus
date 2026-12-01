@@ -31,6 +31,7 @@ data class UiScreenServices(
     val events: EventServices = EventServices(),
     val profiler: ProfilerServices = ProfilerServices(),
     val backups: BackupServices = BackupServices(),
+    val activity: ActivityServices = ActivityServices(),
     val serverSettings: ServerSettingsServices = ServerSettingsServices(),
     val configFiles: ConfigFileServices = ConfigFileServices(),
 )
@@ -68,6 +69,12 @@ data class BackupServices(
     val saveSettings: (BackupSettings) -> String = { "" },
     /** action (start, delete, keep, unkeep), backup file name */
     val action: (String, String) -> String = { _, _ -> "" },
+)
+
+/** Requests for the Activity page. */
+data class ActivityServices(
+    /** before id (null for the newest), search text, categories separated by commas (empty for all); returns the request id */
+    val request: (Long?, String, String) -> String = { _, _, _ -> "" },
 )
 
 /** Requests for the Server Settings page. Each returns the request id it sent. */

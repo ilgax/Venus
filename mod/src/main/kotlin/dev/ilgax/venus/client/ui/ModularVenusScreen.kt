@@ -32,6 +32,7 @@ import dev.ilgax.venus.client.ui.module.UiDataActions
 import dev.ilgax.venus.client.ui.module.UiModule
 import dev.ilgax.venus.client.ui.module.UiModuleRuntime
 import dev.ilgax.venus.client.ui.module.UiScreenServices
+import dev.ilgax.venus.client.ui.page.ActivityPage
 import dev.ilgax.venus.client.ui.page.AddonsPage
 import dev.ilgax.venus.client.ui.page.AuthPage
 import dev.ilgax.venus.client.ui.page.BackupsPage
@@ -239,6 +240,7 @@ class ModularVenusScreen(
             UiModuleType.EVENTS_WORKFLOW -> eventsModule(instance)
             UiModuleType.PROFILER_WORKFLOW -> profilerModule(instance)
             UiModuleType.BACKUPS_WORKFLOW -> backupsModule(instance)
+            UiModuleType.ACTIVITY_WORKFLOW -> activityModule(instance)
             UiModuleType.SERVER_SETTINGS_WORKFLOW -> serverSettingsModule(instance)
         }
 
@@ -250,6 +252,11 @@ class ModularVenusScreen(
                 { title, message, action, kind -> showConfirm(title, message, action, kind) },
                 { kind, title, message -> showToast(message, kind, title) },
             )
+        return PageWorkflowModule(instance, page, page::widgets)
+    }
+
+    private fun activityModule(instance: UiModuleInstance): UiModule {
+        val page = ActivityPage(services.activity) { instance.settings.showPlayerHeads }
         return PageWorkflowModule(instance, page, page::widgets)
     }
 

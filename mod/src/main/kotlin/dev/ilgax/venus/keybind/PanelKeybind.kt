@@ -4,6 +4,7 @@ import com.mojang.blaze3d.platform.InputConstants
 import dev.ilgax.venus.channel.ChannelClient
 import dev.ilgax.venus.client.ui.ModularVenusScreen
 import dev.ilgax.venus.client.ui.editor.UiEditorScreen
+import dev.ilgax.venus.client.ui.module.ActivityServices
 import dev.ilgax.venus.client.ui.module.AddonServices
 import dev.ilgax.venus.client.ui.module.BackupServices
 import dev.ilgax.venus.client.ui.module.ConfigFileServices
@@ -140,6 +141,7 @@ object PanelKeybind {
                         request = channelClient::requestServerSettings,
                         save = channelClient::saveServerSettings,
                     ),
+                activity = ActivityServices(request = channelClient::requestActivity),
                 backups =
                     BackupServices(
                         requestStatus = channelClient::requestBackupStatus,

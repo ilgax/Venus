@@ -6,6 +6,7 @@ import dev.ilgax.venus.auth.KeyManager
 import dev.ilgax.venus.auth.PendingApproval
 import dev.ilgax.venus.auth.PendingSession
 import dev.ilgax.venus.auth.SessionManager
+import dev.ilgax.venus.protocol.ACTIVITY_ACCESS
 import dev.ilgax.venus.protocol.AuthChallengePacket
 import dev.ilgax.venus.protocol.AuthResponsePacket
 import dev.ilgax.venus.protocol.ClientKeyPacket
@@ -26,6 +27,7 @@ class BackendAuthHandler(
     private val keyManager: KeyManager,
     private val subscriptions: BackendStatSubscriptionManager,
     private val sessionManager: SessionManager,
+    private val activityLog: BackendActivityLog? = null,
 ) {
     private val sessionTimeoutTasks = ConcurrentHashMap<UUID, BackendTask>()
     private val approvalTimeoutTasks = ConcurrentHashMap<UUID, BackendTask>()
@@ -203,6 +205,7 @@ class BackendAuthHandler(
                 ReadyPacket(type = "ready"),
             )
         platform.sendReady(player, ready)
+        activityLog?.record(player, ACTIVITY_ACCESS, "started a Venus session")
     }
 
     fun handleClientError(

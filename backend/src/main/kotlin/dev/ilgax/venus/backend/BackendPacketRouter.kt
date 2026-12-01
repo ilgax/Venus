@@ -1,6 +1,7 @@
 package dev.ilgax.venus.backend
 
 import dev.ilgax.venus.auth.SessionManager
+import dev.ilgax.venus.protocol.ActivityGetPacket
 import dev.ilgax.venus.protocol.AddonActionPacket
 import dev.ilgax.venus.protocol.AddonInfoGetPacket
 import dev.ilgax.venus.protocol.AddonInstalledGetPacket
@@ -76,6 +77,7 @@ enum class BackendCommandRoute(
     CONFIG_FILES_GET("config_files_get"),
     CONFIG_READ("config_read"),
     CONFIG_SAVE("config_save"),
+    ACTIVITY_GET("activity_get"),
     ;
 
     companion object {
@@ -98,8 +100,12 @@ class BackendPacketRouter(
     private val backupsHandler: BackendBackupsHandler? = null,
     private val serverSettingsHandler: BackendServerSettingsHandler? = null,
     private val configFilesHandler: BackendConfigFilesHandler? = null,
+    private val activityHandler: BackendActivityHandler? = null,
+    private val activityLog: BackendActivityLog? = null,
     private val errors: BackendRequestErrors = BackendRequestErrors(platform, json),
 ) {
+    private val summaries = BackendActivitySummaries(platform) { id -> eventsHandler?.ruleName(id) }
+
     fun handleCommand(
         player: BackendPlayer,
         data: String,
@@ -208,6 +214,7 @@ class BackendPacketRouter(
                     ) { it::handleList }
                 BackendCommandRoute.CONFIG_READ -> configFiles(player, type, fields, ConfigReadPacket.serializer()) { it::handleRead }
                 BackendCommandRoute.CONFIG_SAVE -> configFiles(player, type, fields, ConfigSavePacket.serializer()) { it::handleSave }
+                BackendCommandRoute.ACTIVITY_GET -> activity(player, type, fields, ActivityGetPacket.serializer()) { it::handleGet }
                 null -> {
                     platform.logger.warning("${player.name} sent unknown cmd packet type: $type")
                     errors.send(player, fields, "unsupported", "This server's Venus version doesn't support that request.")
@@ -315,6 +322,37 @@ class BackendPacketRouter(
         dispatch(player, type, fields, serializer, handler(configs))
     }
 
+    /** Like [dispatch] for the Activity page. */
+    private fun <T> activity(
+        player: BackendPlayer,
+        type: String,
+        fields: JsonObject,
+        serializer: KSerializer<T>,
+        handler: (BackendActivityHandler) -> (BackendPlayer, T) -> Unit,
+    ) {
+        val activity = activityHandler
+        if (activity == null) {
+            errors.send(player, fields, "unsupported", "This server's Venus doesn't have the Activity page.")
+            return
+        }
+        dispatch(player, type, fields, serializer, handler(activity))
+    }
+
+    /** Writes the activity line for a decoded packet; reading routes have none. Logging must never stop a request. */
+    private fun <T> recordActivity(
+        player: BackendPlayer,
+        type: String,
+        packet: T,
+    ) {
+        val log = activityLog ?: return
+        try {
+            val summary = summaries.summarize(player, type, packet as Any) ?: return
+            log.record(player, summary.category, summary.text)
+        } catch (e: Exception) {
+            platform.logger.warning("Could not log activity for ${player.name} ($type)", e)
+        }
+    }
+
     /** Turns the already parsed [fields] into the route's packet once, so handlers never see raw JSON. */
     private fun <T> dispatch(
         player: BackendPlayer,
@@ -331,6 +369,7 @@ class BackendPacketRouter(
                 errors.send(player, fields, "invalid_request", "The server could not read this request.")
                 return
             }
+        recordActivity(player, type, packet)
         handle(player, packet)
     }
 }

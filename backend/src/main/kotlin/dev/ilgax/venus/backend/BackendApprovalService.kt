@@ -3,6 +3,7 @@ package dev.ilgax.venus.backend
 import dev.ilgax.venus.auth.AuthorizedKeys
 import dev.ilgax.venus.auth.Handshake
 import dev.ilgax.venus.auth.SessionManager
+import dev.ilgax.venus.protocol.ACTIVITY_ACCESS
 
 data class BackendApprovalResult(
     val success: Boolean,
@@ -14,6 +15,7 @@ class BackendApprovalService(
     private val authHandler: BackendAuthHandler,
     private val sessionManager: SessionManager,
     private val cleanupActiveSession: (java.util.UUID) -> Unit = {},
+    private val activityLog: BackendActivityLog? = null,
 ) {
     fun allowNextPending(): BackendApprovalResult {
         while (true) {
@@ -46,6 +48,7 @@ class BackendApprovalService(
             authHandler.cancelPendingApproval(uuid)
             authHandler.startApprovedChallenge(player, approval.clientPublicKey)
             platform.logger.info("${player.name} (key $fingerprint) authorized via console.")
+            activityLog?.record(CONSOLE_ACTOR, null, null, ACTIVITY_ACCESS, "approved ${player.name} (key ${shortKey(fingerprint)})")
             return BackendApprovalResult(success = true, message = "${player.name} (key $fingerprint) authorized.")
         }
     }
@@ -65,6 +68,7 @@ class BackendApprovalService(
             }
             authHandler.notifyDenied(player)
             val fingerprint = Handshake.fingerprint(approval.clientPublicKey)
+            activityLog?.record(CONSOLE_ACTOR, null, null, ACTIVITY_ACCESS, "denied ${player.name} (key ${shortKey(fingerprint)})")
             return BackendApprovalResult(success = true, message = "${player.name} (key $fingerprint) denied.")
         }
     }
@@ -96,6 +100,7 @@ class BackendApprovalService(
                 ?: return BackendApprovalResult(success = false, message = "No authorized Venus key found for $fingerprint.")
         val deactivated = deactivateSessionsForKey(removed.publicKeyBase64)
         platform.logger.info("Venus key revoked by $actor: $fingerprint; deactivated $deactivated active session(s)")
+        activityLog?.record(actor, null, null, ACTIVITY_ACCESS, "revoked key ${shortKey(fingerprint)}")
         return BackendApprovalResult(success = true, message = "Revoked Venus key $fingerprint.")
     }
 
@@ -112,5 +117,11 @@ class BackendApprovalService(
         // Without this the client still thinks it's connected and every request goes unanswered.
         revoked.affected.forEach { uuid -> platform.player(uuid)?.let(authHandler::notifyRevoked) }
         return revoked.active.size
+    }
+
+    private fun shortKey(fingerprint: String) = BackendActivityLog.shortFingerprint(fingerprint)
+
+    private companion object {
+        const val CONSOLE_ACTOR = "console"
     }
 }

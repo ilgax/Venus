@@ -19,6 +19,7 @@ class BackendRuntime private constructor(
     private val addons: BackendAddonsHandler,
     private val players: BackendPlayersHandler,
     private val history: PlayerHistoryStore,
+    private val activity: BackendActivityLog,
     private val sessionManager: SessionManager,
     private val endSession: (UUID) -> Unit,
 ) {
@@ -47,6 +48,7 @@ class BackendRuntime private constructor(
         events.shutdown()
         profiler.shutdown()
         backups.shutdown()
+        activity.shutdown()
         sessionManager.clearAll()
     }
 
@@ -59,6 +61,7 @@ class BackendRuntime private constructor(
             val sessionManager = SessionManager()
             val statSubscriptions = BackendStatSubscriptionManager(platform, sessionManager)
             val logHandler = BackendLogHandler(platform, json, sessionManager)
+            val activityLog = BackendActivityLog(platform, json, sessionManager)
             val authHandler =
                 BackendAuthHandler(
                     platform,
@@ -66,6 +69,7 @@ class BackendRuntime private constructor(
                     keyManager,
                     statSubscriptions,
                     sessionManager,
+                    activityLog,
                 )
             val filesHandler = BackendFilesHandler(platform, json, sessionManager)
             val history = PlayerHistoryStore(platform.dataDirectory.resolve(PlayerHistoryStore.FILE_NAME), platform.logger)
@@ -103,13 +107,15 @@ class BackendRuntime private constructor(
                     backupsHandler,
                     BackendServerSettingsHandler(platform, json),
                     BackendConfigFilesHandler(platform, json),
+                    BackendActivityHandler(platform, json, activityLog),
+                    activityLog,
                 )
             return BackendRuntime(
                 authHandler = authHandler,
                 channelHandler = BackendChannelHandler(authHandler, packetRouter, filesHandler, sessionManager, platform.logger),
                 logHandler = logHandler,
                 statSubscriptions = statSubscriptions,
-                approvals = BackendApprovalService(platform, authHandler, sessionManager, endSession),
+                approvals = BackendApprovalService(platform, authHandler, sessionManager, endSession, activityLog),
                 files = filesHandler,
                 events = eventsHandler,
                 profiler = profilerHandler,
@@ -117,6 +123,7 @@ class BackendRuntime private constructor(
                 addons = addonsHandler,
                 players = playersHandler,
                 history = history,
+                activity = activityLog,
                 sessionManager = sessionManager,
                 endSession = endSession,
             )

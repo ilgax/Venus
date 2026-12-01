@@ -12,6 +12,8 @@ object FactoryUiProfile {
 
     const val BACKUPS_PAGE_ID = "backups"
 
+    const val ACTIVITY_PAGE_ID = "activity"
+
     const val SERVER_SETTINGS_PAGE_ID = "server_settings"
 
     private fun create(): UiProfile {
@@ -24,10 +26,11 @@ object FactoryUiProfile {
                 page("console", "Console", "console", 4),
                 page(EVENTS_PAGE_ID, "Events", "events", 5),
                 page(BACKUPS_PAGE_ID, "Backups", "backups", 6),
-                page(PROFILER_PAGE_ID, "Profiler", "profiler", 7),
-                page("access", "Access", "access", 8),
-                page(SERVER_SETTINGS_PAGE_ID, "Server Settings", "server", 9),
-                page("settings", "Settings", "settings", 10),
+                page(ACTIVITY_PAGE_ID, "Activity", "activity", 7),
+                page(PROFILER_PAGE_ID, "Profiler", "profiler", 8),
+                page("access", "Access", "access", 9),
+                page(SERVER_SETTINGS_PAGE_ID, "Server Settings", "server", 10),
+                page("settings", "Settings", "settings", 11),
             )
         val modules =
             listOf(
@@ -50,6 +53,7 @@ object FactoryUiProfile {
                 module("events_workflow", UiModuleType.EVENTS_WORKFLOW, "Events"),
                 module("profiler_workflow", UiModuleType.PROFILER_WORKFLOW, "Profiler"),
                 module("backups_workflow", UiModuleType.BACKUPS_WORKFLOW, "Backups"),
+                module("activity_workflow", UiModuleType.ACTIVITY_WORKFLOW, "Activity"),
                 module("server_settings_workflow", UiModuleType.SERVER_SETTINGS_WORKFLOW, "Server Settings"),
             )
         return UiProfile(
@@ -80,6 +84,7 @@ object FactoryUiProfile {
             place("events_workflow", EVENTS_PAGE_ID, 0, 0, 12, 12),
             place("profiler_workflow", PROFILER_PAGE_ID, 0, 0, 12, 12),
             place("backups_workflow", BACKUPS_PAGE_ID, 0, 0, 12, 12),
+            place("activity_workflow", ACTIVITY_PAGE_ID, 0, 0, 12, 12),
             place("server_settings_workflow", SERVER_SETTINGS_PAGE_ID, 0, 0, 12, 12),
             place("auth_workflow", "access", 0, 0, 12, 12),
             place("settings_profile", "settings", 0, 0, 6, 8),
@@ -104,6 +109,7 @@ object FactoryUiProfile {
             place("events_workflow", EVENTS_PAGE_ID, 0, 0, 6, 16),
             place("profiler_workflow", PROFILER_PAGE_ID, 0, 0, 6, 16),
             place("backups_workflow", BACKUPS_PAGE_ID, 0, 0, 6, 16),
+            place("activity_workflow", ACTIVITY_PAGE_ID, 0, 0, 6, 16),
             place("server_settings_workflow", SERVER_SETTINGS_PAGE_ID, 0, 0, 6, 16),
             place("auth_workflow", "access", 0, 0, 6, 16),
             place("settings_profile", "settings", 0, 0, 6, 8),

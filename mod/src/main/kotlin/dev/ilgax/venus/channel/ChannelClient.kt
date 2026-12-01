@@ -14,6 +14,7 @@ import dev.ilgax.venus.network.VenusRawAuthPayload
 import dev.ilgax.venus.network.VenusRawDataPayload
 import dev.ilgax.venus.network.VenusRawPayload
 import dev.ilgax.venus.network.VenusRawReadyPayload
+import dev.ilgax.venus.protocol.ActivityGetPacket
 import dev.ilgax.venus.protocol.AddonActionPacket
 import dev.ilgax.venus.protocol.AddonInfoGetPacket
 import dev.ilgax.venus.protocol.AddonInstalledGetPacket
@@ -45,6 +46,7 @@ import dev.ilgax.venus.protocol.FileListGetPacket
 import dev.ilgax.venus.protocol.FileRootSavePacket
 import dev.ilgax.venus.protocol.FileRootsGetPacket
 import dev.ilgax.venus.protocol.FileUploadStartPacket
+import dev.ilgax.venus.protocol.MAX_ACTIVITY_QUERY_LENGTH
 import dev.ilgax.venus.protocol.PlayerActionPacket
 import dev.ilgax.venus.protocol.PlayerAddPacket
 import dev.ilgax.venus.protocol.PlayerDetailGetPacket
@@ -55,6 +57,7 @@ import dev.ilgax.venus.protocol.ServerKeyPacket
 import dev.ilgax.venus.protocol.ServerSettingsGetPacket
 import dev.ilgax.venus.protocol.ServerSettingsSavePacket
 import dev.ilgax.venus.protocol.VenusProtocol
+import dev.ilgax.venus.state.ActivityState
 import dev.ilgax.venus.state.AddonState
 import dev.ilgax.venus.state.BackupState
 import dev.ilgax.venus.state.ConfigState
@@ -262,6 +265,26 @@ class ChannelClient(
                 ServerSettingsSavePacket("server_settings_save", requestId, changes, modifiedAt),
             ),
         )
+        return requestId
+    }
+
+    /** Asks for a page of the activity log; [beforeId] continues the list the panel shows, null starts it over. */
+    fun requestActivity(
+        beforeId: Long?,
+        query: String,
+        categories: String,
+    ): String {
+        val requestId = UUID.randomUUID().toString()
+        ActivityState.begin(requestId, append = beforeId != null)
+        val packet =
+            ActivityGetPacket(
+                "activity_get",
+                requestId,
+                beforeId,
+                query.takeIf { it.isNotBlank() }?.take(MAX_ACTIVITY_QUERY_LENGTH),
+                categories.takeIf { it.isNotBlank() },
+            )
+        sendCommand(json.encodeToString(ActivityGetPacket.serializer(), packet))
         return requestId
     }
 

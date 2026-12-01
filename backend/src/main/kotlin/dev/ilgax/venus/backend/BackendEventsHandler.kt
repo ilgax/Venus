@@ -612,6 +612,9 @@ class BackendEventsHandler(
         send(player, page, EventRulesPacket.serializer())
     }
 
+    /** The name of the loaded rule [id], for the activity log. */
+    fun ruleName(id: String): String? = synchronized(lock) { rules.firstOrNull { it.id == id }?.name }
+
     fun handleSave(
         player: BackendPlayer,
         packet: EventRuleSavePacket,

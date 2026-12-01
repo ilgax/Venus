@@ -153,6 +153,9 @@ enum class UiModuleType(
     // Zips of the worlds and configs, made now or by an event rule.
     BACKUPS_WORKFLOW(true),
 
+    // Who did what through Venus.
+    ACTIVITY_WORKFLOW(true),
+
     // server.properties as a form.
     SERVER_SETTINGS_WORKFLOW(true),
 }

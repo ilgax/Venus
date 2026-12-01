@@ -1000,6 +1000,7 @@ class UiEditorScreen(
                 UiModuleType.EVENTS_WORKFLOW to "Events",
                 UiModuleType.PROFILER_WORKFLOW to "Profiler",
                 UiModuleType.BACKUPS_WORKFLOW to "Backups",
+                UiModuleType.ACTIVITY_WORKFLOW to "Activity",
                 UiModuleType.SERVER_SETTINGS_WORKFLOW to "Server Settings",
             )
 

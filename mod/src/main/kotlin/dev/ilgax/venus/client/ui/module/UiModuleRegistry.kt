@@ -102,6 +102,7 @@ class UiModuleRegistry private constructor(
                     descriptor(UiModuleType.EVENTS_WORKFLOW, "Events", 8, 8, 6, 10),
                     descriptor(UiModuleType.PROFILER_WORKFLOW, "Profiler", 8, 8, 6, 10),
                     descriptor(UiModuleType.BACKUPS_WORKFLOW, "Backups", 8, 8, 6, 10),
+                    descriptor(UiModuleType.ACTIVITY_WORKFLOW, "Activity", 8, 8, 6, 10),
                     descriptor(UiModuleType.SERVER_SETTINGS_WORKFLOW, "Server Settings", 8, 8, 6, 10),
                 ).associateBy(UiModuleDescriptor::type),
             )

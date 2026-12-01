@@ -45,6 +45,9 @@ object VenusProtocol {
     /** The Players page: history, known offline players, ban details, temp bans and adding by name. */
     const val PLAYER_HISTORY = "player_history"
 
+    /** The Activity page: who did what through Venus. */
+    const val ACTIVITY = "activity"
+
     val CAPABILITIES: List<String> =
         listOf(
             FILE_LIST_CURSOR,
@@ -57,6 +60,7 @@ object VenusProtocol {
             CONFIG_FILES,
             EVENT_BLOCKS,
             PLAYER_HISTORY,
+            ACTIVITY,
         )
 }
 
