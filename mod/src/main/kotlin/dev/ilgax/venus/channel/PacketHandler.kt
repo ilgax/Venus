@@ -277,7 +277,7 @@ class PacketHandler(
             "console_cmd" -> SessionState.addConsoleLines(listOf("Venus: $message"))
             else -> {
                 val requestId = packet.requestId ?: return
-                if (packet.requestType == "player_action") {
+                if (packet.requestType == "player_action" || packet.requestType == "player_add") {
                     SessionState.updatePlayerActionResult(
                         PlayerActionResultPacket("player_action_result", requestId, "", "", success = false, message = message),
                     )

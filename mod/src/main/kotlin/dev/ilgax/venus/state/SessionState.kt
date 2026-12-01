@@ -163,6 +163,7 @@ object SessionState {
             request.onlinePlayers += page.onlinePlayers
             request.whitelistedPlayers += page.whitelistedPlayers
             request.blockedPlayers += page.blockedPlayers
+            request.knownPlayers += page.knownPlayers
             latestPlayerList =
                 PlayerListPacket(
                     type = page.type,
@@ -172,6 +173,7 @@ object SessionState {
                     onlinePlayers = request.onlinePlayers.toList(),
                     whitelistedPlayers = request.whitelistedPlayers.toList(),
                     blockedPlayers = request.blockedPlayers.toList(),
+                    knownPlayers = request.knownPlayers.toList(),
                     nextCursor = page.nextCursor,
                 )
             request.expectedCursor = page.nextCursor
@@ -290,6 +292,7 @@ private data class PlayerListRequest(
     val onlinePlayers: MutableList<PlayerSummaryPacket> = mutableListOf(),
     val whitelistedPlayers: MutableList<PlayerSummaryPacket> = mutableListOf(),
     val blockedPlayers: MutableList<PlayerSummaryPacket> = mutableListOf(),
+    val knownPlayers: MutableList<PlayerSummaryPacket> = mutableListOf(),
 )
 
 data class FileTransferView(

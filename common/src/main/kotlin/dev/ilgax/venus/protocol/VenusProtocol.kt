@@ -42,8 +42,22 @@ object VenusProtocol {
     /** Events rules made of blocks: if / repeat, variables, tell and stop. */
     const val EVENT_BLOCKS = "event_blocks"
 
+    /** The Players page: history, known offline players, ban details, temp bans and adding by name. */
+    const val PLAYER_HISTORY = "player_history"
+
     val CAPABILITIES: List<String> =
-        listOf(FILE_LIST_CURSOR, FILE_ROOT_SETUP, REQUEST_ERROR, EVENTS, PROFILER, BACKUPS, SERVER_SETTINGS, CONFIG_FILES, EVENT_BLOCKS)
+        listOf(
+            FILE_LIST_CURSOR,
+            FILE_ROOT_SETUP,
+            REQUEST_ERROR,
+            EVENTS,
+            PROFILER,
+            BACKUPS,
+            SERVER_SETTINGS,
+            CONFIG_FILES,
+            EVENT_BLOCKS,
+            PLAYER_HISTORY,
+        )
 }
 
 /** What a peer announced about itself; [LEGACY] for one that announced nothing. */

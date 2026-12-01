@@ -17,16 +17,29 @@ class BackendRuntime private constructor(
     private val profiler: BackendProfilerHandler,
     private val backups: BackendBackupsHandler,
     private val addons: BackendAddonsHandler,
+    private val players: BackendPlayersHandler,
+    private val history: PlayerHistoryStore,
     private val sessionManager: SessionManager,
     private val endSession: (UUID) -> Unit,
 ) {
+    /** A player joined: Venus's player history and the Events rules both hear of it. */
+    fun onPlayerJoin(player: BackendPlayer) {
+        history.onJoin(player.uuid, player.name)
+        events.onPlayerJoin(player.name)
+    }
+
+    /** A player left: ends their Venus session, notes the visit in the player history and fires Events rules. */
     fun onPlayerQuit(player: BackendPlayer) {
         authHandler.onPlayerQuit(player)
         channelHandler.cleanupPlayer(player.uuid)
         endSession(player.uuid)
+        history.onLeave(player.uuid, player.name)
+        events.onPlayerLeave(player.name)
     }
 
     fun shutdown() {
+        players.shutdown()
+        history.shutdown()
         authHandler.cancelAllTimeouts()
         statSubscriptions.cancelAll()
         files.shutdown()
@@ -55,7 +68,9 @@ class BackendRuntime private constructor(
                     sessionManager,
                 )
             val filesHandler = BackendFilesHandler(platform, json, sessionManager)
-            val playersHandler = BackendPlayersHandler(platform, json)
+            val history = PlayerHistoryStore(platform.dataDirectory.resolve(PlayerHistoryStore.FILE_NAME), platform.logger)
+            platform.players().setKnownNames(history::nameOf)
+            val playersHandler = BackendPlayersHandler(platform, json, history = history)
             val addonsHandler = BackendAddonsHandler(platform, json, sessionManager)
             val profilerHandler = BackendProfilerHandler(platform, json)
             // spark's late answers (the upload link) may only reach the console, so the profiler reads the log too.
@@ -100,6 +115,8 @@ class BackendRuntime private constructor(
                 profiler = profilerHandler,
                 backups = backupsHandler,
                 addons = addonsHandler,
+                players = playersHandler,
+                history = history,
                 sessionManager = sessionManager,
                 endSession = endSession,
             )

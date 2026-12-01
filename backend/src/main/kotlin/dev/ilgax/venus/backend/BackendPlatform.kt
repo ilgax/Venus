@@ -53,7 +53,31 @@ interface BackendPlayers {
         viewer: BackendPlayer,
         packet: PlayerActionPacket,
     ): PlayerActionResultPacket
+
+    /** Gives the platform a way to name players Venus has seen but the server's own lists don't hold. */
+    fun setKnownNames(lookup: (UUID) -> String?) {}
+
+    /** The player called [name], or null when there is none. May call Mojang, so never run it on the main thread. */
+    fun lookupProfile(name: String): BackendPlayerProfile? = null
+
+    /** Puts [profile] on [list] (`whitelist`, `ban` or `operator`). Runs on the main thread. */
+    fun addToList(
+        viewer: BackendPlayer,
+        profile: BackendPlayerProfile,
+        list: String,
+        reason: String?,
+    ): BackendActionOutcome = BackendActionOutcome(false, "This server can't add players by name.")
 }
+
+data class BackendPlayerProfile(
+    val uuid: UUID,
+    val name: String,
+)
+
+data class BackendActionOutcome(
+    val success: Boolean,
+    val message: String,
+)
 
 data class BackendPlayerListSnapshot(
     val onlineCount: Int,
@@ -61,6 +85,8 @@ data class BackendPlayerListSnapshot(
     val onlinePlayers: List<PlayerSummaryPacket>,
     val whitelistedPlayers: List<PlayerSummaryPacket>,
     val blockedPlayers: List<PlayerSummaryPacket>,
+    /** Offline players the platform knows besides the lists above (operators, players with saved data). */
+    val knownPlayers: List<PlayerSummaryPacket> = emptyList(),
 )
 
 interface BackendPlatform {

@@ -20,6 +20,7 @@ class BackendRuntimeTest {
         every { platform.config } returns BackendConfig()
         every { platform.logger } returns mockk(relaxed = true)
         every { platform.serverDirectory } returns Path.of(".").toAbsolutePath()
+        every { platform.dataDirectory } returns kotlin.io.path.createTempDirectory("venus-runtime")
         every { platform.players() } returns mockk(relaxed = true)
         every { scheduler.runRepeating(any(), any(), any()) } returns timeoutTask
 

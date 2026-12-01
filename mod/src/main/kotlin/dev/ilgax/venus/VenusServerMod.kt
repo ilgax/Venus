@@ -83,11 +83,10 @@ class VenusServerMod : DedicatedServerModInitializer {
         }
         ServerPlayConnectionEvents.JOIN.register { handler, _, _ ->
             LOGGER.info("Venus player joined: ${handler.player.name.string}; waiting for hello")
-            runtime.events.onPlayerJoin(handler.player.name.string)
+            runtime.onPlayerJoin(handler.player.toBackendPlayer())
         }
         ServerPlayConnectionEvents.DISCONNECT.register { handler, _ ->
             runtime.onPlayerQuit(handler.player.toBackendPlayer())
-            runtime.events.onPlayerLeave(handler.player.name.string)
         }
         ServerMessageEvents.CHAT_MESSAGE.register { message, sender, _ ->
             runtime.events.onChat(sender.name.string, message.signedContent())

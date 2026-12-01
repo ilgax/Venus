@@ -80,13 +80,12 @@ class VenusPlugin :
 
     @EventHandler
     fun onPlayerJoin(event: PlayerJoinEvent) {
-        runtime?.events?.onPlayerJoin(event.player.name)
+        runtime?.onPlayerJoin(event.player.toBackendPlayer())
     }
 
     @EventHandler
     fun onPlayerQuit(event: PlayerQuitEvent) {
         runtime?.onPlayerQuit(event.player.toBackendPlayer())
-        runtime?.events?.onPlayerLeave(event.player.name)
     }
 
     /** Runs on a chat thread; the events engine moves the actions onto the server thread. */

@@ -181,6 +181,23 @@ data class PlayerActionPacket(
     val value: JsonElement? = null,
 )
 
+/** Adds the player called [name] to a list: [list] is one of [PLAYER_ADD_LISTS]; [reason] is only used for bans. */
+@Serializable
+data class PlayerAddPacket(
+    val type: String,
+    @SerialName("request_id") val requestId: String,
+    val name: String,
+    val list: String,
+    val reason: String? = null,
+) {
+    init {
+        require(requestId.isNotBlank() && requestId.length <= MAX_REQUEST_ID_LENGTH) { "request_id is invalid" }
+        require(name.isNotBlank() && name.length <= MAX_PLAYER_NAME_LENGTH) { "name is invalid" }
+        require(list in PLAYER_ADD_LISTS) { "list is invalid" }
+        require(reason == null || reason.length <= MAX_REASON_LENGTH) { "reason must be at most $MAX_REASON_LENGTH chars" }
+    }
+}
+
 @Serializable
 data class PlayerActionResultPacket(
     val type: String,
@@ -217,6 +234,12 @@ data class PlayerListPacket(
     @SerialName("blocked_players") val blockedPlayers: List<PlayerSummaryPacket>,
     val cursor: String? = null,
     @SerialName("next_cursor") val nextCursor: String? = null,
+    /**
+     * Offline players on no list: seen by Venus before, or known to the server. Older servers send none.
+     * Not size-limited like the lists above because the client joins every page into one packet; a page stays
+     * under [MAX_PACKET_SIZE] anyway.
+     */
+    @SerialName("known_players") val knownPlayers: List<PlayerSummaryPacket> = emptyList(),
 ) {
     init {
         require(requestId.isNotBlank() && requestId.length <= MAX_REQUEST_ID_LENGTH) { "request_id is invalid" }
@@ -253,6 +276,19 @@ data class PlayerDetail(
     val x: Double? = null,
     val y: Double? = null,
     val z: Double? = null,
+    /** Epoch milliseconds Venus first saw the player join. */
+    @SerialName("first_seen") val firstSeen: Long? = null,
+    /** Epoch milliseconds of the player's last visit (now, while online). */
+    @SerialName("last_seen") val lastSeen: Long? = null,
+    @SerialName("playtime_seconds") val playtimeSeconds: Long? = null,
+    /** Earlier names, newest first. */
+    @SerialName("past_names") val pastNames: List<String> = emptyList(),
+    @SerialName("ban_reason") val banReason: String? = null,
+    @SerialName("ban_source") val banSource: String? = null,
+    /** Epoch milliseconds the ban was made. */
+    @SerialName("ban_created") val banCreated: Long? = null,
+    /** Epoch milliseconds the ban ends; null for a permanent one. */
+    @SerialName("ban_expires") val banExpires: Long? = null,
 )
 
 @Serializable
@@ -275,6 +311,10 @@ const val MAX_STATS_ENTRIES: Int = 32
 const val MAX_COMMAND_LENGTH: Int = 256
 const val MAX_LINES_PER_PACKET: Int = 100
 const val MAX_PLAYERS_PER_LIST: Int = 200
+const val MAX_PLAYER_NAME_LENGTH: Int = 32
+
+/** The lists a `player_add` can put someone on. */
+val PLAYER_ADD_LISTS: Set<String> = setOf("whitelist", "ban", "operator")
 const val MAX_KEY_FIELD_LENGTH: Int = 512
 const val MAX_REASON_LENGTH: Int = 256
 const val MAX_ACTION_MESSAGE_LENGTH: Int = 256

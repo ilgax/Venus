@@ -1,17 +1,21 @@
 package dev.ilgax.venus.platform
 
+import dev.ilgax.venus.backend.BackendActionOutcome
 import dev.ilgax.venus.backend.BackendAddonEnvironment
 import dev.ilgax.venus.backend.BackendAddonKind
+import dev.ilgax.venus.backend.BackendBanRequest
 import dev.ilgax.venus.backend.BackendConfig
 import dev.ilgax.venus.backend.BackendFileRoot
 import dev.ilgax.venus.backend.BackendLogger
 import dev.ilgax.venus.backend.BackendPlatform
 import dev.ilgax.venus.backend.BackendPlayer
 import dev.ilgax.venus.backend.BackendPlayerListSnapshot
+import dev.ilgax.venus.backend.BackendPlayerProfile
 import dev.ilgax.venus.backend.BackendPlayers
 import dev.ilgax.venus.backend.BackendScheduler
 import dev.ilgax.venus.backend.BackendTask
 import dev.ilgax.venus.config.VenusConfig
+import dev.ilgax.venus.protocol.MAX_REASON_LENGTH
 import dev.ilgax.venus.protocol.PlayerActionPacket
 import dev.ilgax.venus.protocol.PlayerActionResultPacket
 import dev.ilgax.venus.protocol.PlayerDetail
@@ -25,6 +29,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import net.kyori.adventure.text.Component
 import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer
+import org.bukkit.BanEntry
 import org.bukkit.GameMode
 import org.bukkit.OfflinePlayer
 import org.bukkit.attribute.Attribute
@@ -231,9 +236,17 @@ class PaperBackendPlatform(
 
 fun Player.toBackendPlayer(): BackendPlayer = BackendPlayer(uniqueId, name)
 
+/** How many offline players with saved data the list offers at most. */
+private const val MAX_KNOWN_OFFLINE = 3000
+
 private class PaperBackendPlayers(
     private val plugin: JavaPlugin,
 ) : BackendPlayers {
+    // Names for players the server has no name on file for: Venus's history, and profiles just looked up.
+    @Volatile
+    private var knownNames: (UUID) -> String? = { null }
+    private val lookedUp = java.util.concurrent.ConcurrentHashMap<UUID, String>()
+
     override fun list(viewer: BackendPlayer): BackendPlayerListSnapshot {
         val bannedUuids =
             plugin.server.bannedPlayers
@@ -252,13 +265,103 @@ private class PaperBackendPlayers(
                 .mapNotNull { offlinePlayer -> offlinePlayer.toSummary(blocked = true) }
                 .sortedWith(playerSummaryComparator())
 
+        // Operators and everyone with saved player data; a failure here only costs the extra rows.
+        val knownPlayers =
+            try {
+                (plugin.server.operators + plugin.server.offlinePlayers)
+                    .filter { !it.isOnline }
+                    .distinctBy { it.uniqueId }
+                    .mapNotNull { it.toSummary(blocked = it.uniqueId in bannedUuids) }
+                    .take(MAX_KNOWN_OFFLINE)
+            } catch (_: Exception) {
+                emptyList()
+            }
+
         return BackendPlayerListSnapshot(
             onlineCount = plugin.server.onlinePlayers.size,
             maxPlayers = plugin.server.maxPlayers,
             onlinePlayers = onlinePlayers,
             whitelistedPlayers = whitelistedPlayers,
             blockedPlayers = blockedPlayers,
+            knownPlayers = knownPlayers,
         )
+    }
+
+    override fun setKnownNames(lookup: (UUID) -> String?) {
+        knownNames = lookup
+    }
+
+    override fun lookupProfile(name: String): BackendPlayerProfile? {
+        val server = plugin.server
+        val cached = server.getOfflinePlayerIfCached(name)
+        if (cached != null) return BackendPlayerProfile(cached.uniqueId, cached.name ?: name).also { lookedUp[it.uuid] = it.name }
+        if (!server.onlineMode) {
+            // Offline servers derive the uuid from the name, as the login does.
+            val uuid = UUID.nameUUIDFromBytes("OfflinePlayer:$name".toByteArray(Charsets.UTF_8))
+            return BackendPlayerProfile(uuid, name).also { lookedUp[it.uuid] = it.name }
+        }
+        val profile = server.createProfile(name)
+        if (!profile.complete(false)) return null
+        val id = profile.id ?: return null
+        return BackendPlayerProfile(id, profile.name ?: name).also { lookedUp[it.uuid] = it.name }
+    }
+
+    override fun addToList(
+        viewer: BackendPlayer,
+        profile: BackendPlayerProfile,
+        list: String,
+        reason: String?,
+    ): BackendActionOutcome {
+        lookedUp[profile.uuid] = profile.name
+        val server = plugin.server
+        val cached = server.getOfflinePlayerIfCached(profile.name)
+        return when (list) {
+            "ban" -> {
+                val request = BackendBanRequest(true, reason?.trim()?.takeIf { it.isNotEmpty() })
+                ban(server.getOfflinePlayer(profile.uuid), profile.name, request)
+                BackendActionOutcome(true, "${profile.name} banned.")
+            }
+            // A player the server has never cached has no name on file, so the vanilla commands do the adding.
+            "whitelist" ->
+                if (cached != null) {
+                    cached.isWhitelisted = true
+                    BackendActionOutcome(true, "${profile.name} whitelisted.")
+                } else {
+                    runConsole("whitelist add ${profile.name}", "${profile.name} whitelisted.")
+                }
+            "operator" ->
+                if (cached != null) {
+                    cached.isOp = true
+                    BackendActionOutcome(true, "${profile.name} is now an operator.")
+                } else {
+                    runConsole("op ${profile.name}", "${profile.name} is now an operator.")
+                }
+            else -> BackendActionOutcome(false, "Unknown list.")
+        }
+    }
+
+    private fun runConsole(
+        command: String,
+        done: String,
+    ): BackendActionOutcome =
+        if (plugin.server.dispatchCommand(plugin.server.consoleSender, command)) {
+            BackendActionOutcome(true, done)
+        } else {
+            BackendActionOutcome(false, "The server refused that.")
+        }
+
+    /** Bans [target] (known as [name]) for the length [request] asks and kicks them if they are online. */
+    private fun ban(
+        target: OfflinePlayer,
+        name: String?,
+        request: BackendBanRequest,
+    ) {
+        val message = request.reasonOrDefault()
+        val expires = request.expiresAt(System.currentTimeMillis())?.let { Date(it) }
+        val profile =
+            if (target.name == null && name != null) plugin.server.createProfile(target.uniqueId, name) else target.playerProfile
+        profileBanList().addBan(profile, message, expires, "Venus")
+        target.player?.kick(Component.text(message))
     }
 
     override fun detail(
@@ -323,10 +426,9 @@ private class PaperBackendPlayers(
                 ActionResult.success(if (value) "Player whitelisted." else "Player removed from whitelist.")
             }
             "set_blocked" -> {
-                val value = packet.booleanValue() ?: return ActionResult.failure("Invalid blocked value.")
-                if (value) {
-                    profileBanList().addBan(target.playerProfile, "Banned by Venus.", null as Date?, "Venus")
-                    target.player?.kick(Component.text("Banned by Venus."))
+                val request = BackendBanRequest.parse(packet.value) ?: return ActionResult.failure("Invalid blocked value.")
+                if (request.banned) {
+                    ban(target, target.playerName(), request)
                     ActionResult.success("Player banned.")
                 } else {
                     pardon(target)
@@ -431,6 +533,7 @@ private class PaperBackendPlayers(
     private fun OfflinePlayer.toDetail(blocked: Boolean): PlayerDetail {
         val playerName = playerName() ?: uniqueId.toString()
         val onlinePlayer = player
+        val ban = if (blocked) banDetails(this) else null
         return PlayerDetail(
             uuid = uniqueId.toString(),
             name = playerName,
@@ -449,10 +552,22 @@ private class PaperBackendPlayers(
             x = onlinePlayer?.location?.x,
             y = onlinePlayer?.location?.y,
             z = onlinePlayer?.location?.z,
+            banReason = ban?.reason?.take(MAX_REASON_LENGTH),
+            banSource = ban?.source?.take(MAX_REASON_LENGTH),
+            banCreated = ban?.created?.time,
+            banExpires = ban?.expiration?.time,
         )
     }
 
-    private fun OfflinePlayer.playerName(): String? = name ?: player?.name
+    private fun OfflinePlayer.playerName(): String? = name ?: player?.name ?: lookedUp[uniqueId] ?: knownNames(uniqueId)
+
+    /** The ban on [player] with its reason, source and times, or null when they aren't banned. */
+    private fun banDetails(player: OfflinePlayer): BanEntry<*>? =
+        try {
+            profileBanList().getBanEntry(player.playerProfile)
+        } catch (_: Exception) {
+            null
+        }
 
     private fun Player.maxHealthValue(): Double =
         try {

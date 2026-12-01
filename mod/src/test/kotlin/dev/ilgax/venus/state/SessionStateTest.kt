@@ -113,6 +113,41 @@ class SessionStateTest {
     }
 
     @Test
+    fun `known players from every page are kept`() {
+        SessionState.beginPlayerListRequest("request-2")
+        SessionState.mergePlayerList(
+            PlayerListPacket(
+                "player_list",
+                "request-2",
+                0,
+                20,
+                emptyList(),
+                emptyList(),
+                emptyList(),
+                null,
+                "next",
+                listOf(playerSummary("k1")),
+            ),
+        )
+        SessionState.mergePlayerList(
+            PlayerListPacket(
+                "player_list",
+                "request-2",
+                0,
+                20,
+                emptyList(),
+                emptyList(),
+                emptyList(),
+                "next",
+                null,
+                listOf(playerSummary("k2")),
+            ),
+        )
+
+        assertEquals(listOf("k1", "k2"), SessionState.latestPlayerList?.knownPlayers?.map { it.uuid })
+    }
+
+    @Test
     fun `setServerInfo stores address and name`() {
         SessionState.setServerInfo("play.venustest.com", "My Server")
         assertEquals("play.venustest.com", SessionState.serverAddress)

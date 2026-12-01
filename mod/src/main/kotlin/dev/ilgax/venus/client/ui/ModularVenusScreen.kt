@@ -302,9 +302,10 @@ class ModularVenusScreen(
                 services.sendPlayerAction,
                 { instance.settings.showPlayerHeads },
                 { title, message, action -> showConfirm(title, message, action, ModalKind.DANGER) },
+                services.sendPlayerAdd,
             )
         playersPage = page
-        return PageWorkflowModule(instance, page, { listOfNotNull(page.searchField()?.editBox()) })
+        return PageWorkflowModule(instance, page, page::widgets, page::keyPressed)
     }
 
     private fun filesModule(instance: UiModuleInstance): UiModule {
@@ -908,6 +909,8 @@ class ModularVenusScreen(
                 modal = null
             } else if (popup != null) {
                 closePopup()
+            } else if (playersPage?.dismissModal() == true) {
+                // A dialog on the Players page closed; the panel stays.
             } else {
                 onClose()
             }

@@ -13,6 +13,8 @@ data class UiScreenServices(
     val requestPlayerList: () -> Unit,
     val requestPlayerDetail: (String) -> Unit,
     val sendPlayerAction: (String, String, Any?) -> String,
+    /** name, list (whitelist, ban or operator), reason */
+    val sendPlayerAdd: (String, String, String?) -> String = { _, _, _ -> "" },
     val subscribeStats: () -> Unit,
     val requestFileRoots: () -> String,
     val saveFileRoot: (String, String?, String, String, Boolean) -> String = { _, _, _, _, _ -> error("Root setup is unavailable") },

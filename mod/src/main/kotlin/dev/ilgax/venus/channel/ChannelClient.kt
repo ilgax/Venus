@@ -46,6 +46,7 @@ import dev.ilgax.venus.protocol.FileRootSavePacket
 import dev.ilgax.venus.protocol.FileRootsGetPacket
 import dev.ilgax.venus.protocol.FileUploadStartPacket
 import dev.ilgax.venus.protocol.PlayerActionPacket
+import dev.ilgax.venus.protocol.PlayerAddPacket
 import dev.ilgax.venus.protocol.PlayerDetailGetPacket
 import dev.ilgax.venus.protocol.PlayerListGetPacket
 import dev.ilgax.venus.protocol.ProfilerActionPacket
@@ -535,6 +536,22 @@ class ChannelClient(
                 ),
             )
         sendCommand(data)
+        return requestId
+    }
+
+    /** Asks the server to put the player called [name] on [list] (whitelist, ban or operator); returns the request id. */
+    fun sendPlayerAdd(
+        name: String,
+        list: String,
+        reason: String?,
+    ): String {
+        val requestId = UUID.randomUUID().toString()
+        sendCommand(
+            json.encodeToString(
+                PlayerAddPacket.serializer(),
+                PlayerAddPacket(type = "player_add", requestId = requestId, name = name, list = list, reason = reason),
+            ),
+        )
         return requestId
     }
 

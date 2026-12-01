@@ -1,7 +1,9 @@
 package dev.ilgax.venus.platform
 
+import dev.ilgax.venus.backend.BackendActionOutcome
 import dev.ilgax.venus.backend.BackendAddonEnvironment
 import dev.ilgax.venus.backend.BackendAddonKind
+import dev.ilgax.venus.backend.BackendBanRequest
 import dev.ilgax.venus.backend.BackendConfig
 import dev.ilgax.venus.backend.BackendFileRoot
 import dev.ilgax.venus.backend.BackendLogger
@@ -9,6 +11,7 @@ import dev.ilgax.venus.backend.BackendMinekt
 import dev.ilgax.venus.backend.BackendPlatform
 import dev.ilgax.venus.backend.BackendPlayer
 import dev.ilgax.venus.backend.BackendPlayerListSnapshot
+import dev.ilgax.venus.backend.BackendPlayerProfile
 import dev.ilgax.venus.backend.BackendPlayers
 import dev.ilgax.venus.backend.BackendScheduler
 import dev.ilgax.venus.backend.BackendTask
@@ -18,6 +21,7 @@ import dev.ilgax.venus.network.VenusRawAuthPayload
 import dev.ilgax.venus.network.VenusRawDataPayload
 import dev.ilgax.venus.network.VenusRawPayload
 import dev.ilgax.venus.network.VenusRawReadyPayload
+import dev.ilgax.venus.protocol.MAX_REASON_LENGTH
 import dev.ilgax.venus.protocol.PlayerActionPacket
 import dev.ilgax.venus.protocol.PlayerActionResultPacket
 import dev.ilgax.venus.protocol.PlayerDetail
@@ -276,6 +280,83 @@ private class FabricBackendScheduler : BackendScheduler {
 private class FabricBackendPlayers(
     private val serverProvider: () -> MinecraftServer?,
 ) : BackendPlayers {
+    // Names for players the server's lists don't hold: Venus's history, and profiles just looked up.
+    @Volatile
+    private var knownNames: (UUID) -> String? = { null }
+    private val lookedUp = java.util.concurrent.ConcurrentHashMap<UUID, NameAndId>()
+
+    override fun setKnownNames(lookup: (UUID) -> String?) {
+        knownNames = lookup
+    }
+
+    override fun lookupProfile(name: String): BackendPlayerProfile? {
+        val server = serverProvider() ?: return null
+        val identity =
+            if (!server.usesAuthentication()) {
+                // Offline servers derive the uuid from the name, as the login does.
+                NameAndId.createOffline(name)
+            } else {
+                server
+                    .services()
+                    .nameToIdCache()
+                    .get(name)
+                    .orElse(null)
+                    ?: server
+                        .services()
+                        .profileResolver()
+                        .fetchByName(name)
+                        .map { NameAndId(it) }
+                        .orElse(null)
+            } ?: return null
+        lookedUp[identity.id()] = identity
+        return BackendPlayerProfile(identity.id(), identity.name())
+    }
+
+    override fun addToList(
+        viewer: BackendPlayer,
+        profile: BackendPlayerProfile,
+        list: String,
+        reason: String?,
+    ): BackendActionOutcome {
+        val playerList = serverProvider()?.playerList ?: return BackendActionOutcome(false, "Server unavailable.")
+        val identity = NameAndId(profile.uuid, profile.name)
+        lookedUp[profile.uuid] = identity
+        val result =
+            when (list) {
+                "whitelist" -> setWhitelisted(playerList, identity, true)
+                "ban" -> {
+                    val request = BackendBanRequest(true, reason?.trim()?.takeIf { it.isNotEmpty() })
+                    setBanned(playerList, identity, playerList.getPlayer(profile.uuid), request)
+                }
+                "operator" -> setOperator(playerList, identity, true)
+                else -> ActionResult.failure("Unknown list.")
+            }
+        return BackendActionOutcome(result.success, result.message)
+    }
+
+    /** The name and id of [uuid]: online, on a server list, just looked up or remembered by Venus. */
+    private fun identityOf(
+        playerList: net.minecraft.server.players.PlayerList,
+        uuid: UUID,
+    ): NameAndId? =
+        playerList.getPlayer(uuid)?.nameAndId()
+            ?: playerList.whiteList.entries
+                .firstOrNull { it.user?.id() == uuid }
+                ?.user
+            ?: playerList.bans.entries
+                .firstOrNull { it.user?.id() == uuid }
+                ?.user
+            ?: operatorIdentities(playerList).firstOrNull { it.id() == uuid }
+            ?: lookedUp[uuid]
+            ?: knownNames(uuid)?.let { NameAndId(uuid, it) }
+
+    private fun operatorIdentities(playerList: net.minecraft.server.players.PlayerList): List<NameAndId> =
+        try {
+            playerList.ops.entries.mapNotNull { it.user }
+        } catch (_: Exception) {
+            emptyList()
+        }
+
     override fun list(viewer: BackendPlayer): BackendPlayerListSnapshot {
         val server = serverProvider()
         val playerList = server?.playerList
@@ -315,12 +396,20 @@ private class FabricBackendPlayers(
                     }
                 }?.sortedWith(playerSummaryComparator())
                 ?: emptyList()
+        val knownPlayers =
+            playerList
+                ?.let { list ->
+                    operatorIdentities(list).mapNotNull {
+                        it.toSummary(online = false, whitelisted = list.isWhiteListed(it), operator = true, blocked = isBlocked(it))
+                    }
+                }.orEmpty()
         return BackendPlayerListSnapshot(
             onlineCount = onlinePlayers.size,
             maxPlayers = server?.maxPlayers ?: 0,
             onlinePlayers = onlinePlayers,
             whitelistedPlayers = whitelistedPlayers,
             blockedPlayers = blockedPlayers,
+            knownPlayers = knownPlayers,
         )
     }
 
@@ -330,15 +419,10 @@ private class FabricBackendPlayers(
     ): PlayerDetailPacket? {
         val playerList = serverProvider()?.playerList ?: return null
         val onlineTarget = playerList.getPlayer(uuid)
-        val identity =
-            onlineTarget?.nameAndId()
-                ?: playerList.whiteList.entries
-                    .firstOrNull { it.user?.id() == uuid }
-                    ?.user
-                ?: playerList.bans.entries
-                    .firstOrNull { it.user?.id() == uuid }
-                    ?.user
-                ?: return null
+        val identity = identityOf(playerList, uuid) ?: return null
+        val blocked = isBlocked(identity)
+        val ban =
+            if (blocked) playerList.bans.entries.firstOrNull { it.user?.id() == uuid } else null
         return PlayerDetailPacket(
             type = "player_detail",
             player =
@@ -349,7 +433,11 @@ private class FabricBackendPlayers(
                     online = onlineTarget != null,
                     operator = playerList.isOp(identity),
                     whitelisted = playerList.isWhiteListed(identity),
-                    blocked = isBlocked(identity),
+                    blocked = blocked,
+                    banReason = ban?.reason?.take(MAX_REASON_LENGTH),
+                    banSource = ban?.source?.take(MAX_REASON_LENGTH),
+                    banCreated = ban?.created?.time,
+                    banExpires = ban?.expires?.time,
                     gameMode =
                         onlineTarget
                             ?.gameMode
@@ -386,15 +474,7 @@ private class FabricBackendPlayers(
                 return packet.toResult(false, "Invalid player uuid.")
             }
         val viewerPlayer = playerList.getPlayer(viewer.uuid) ?: return packet.toResult(false, "Player not found.")
-        val targetIdentity =
-            playerList.getPlayer(uuid)?.nameAndId()
-                ?: playerList.whiteList.entries
-                    .firstOrNull { it.user?.id() == uuid }
-                    ?.user
-                ?: playerList.bans.entries
-                    .firstOrNull { it.user?.id() == uuid }
-                    ?.user
-                ?: return packet.toResult(false, "Player not found.")
+        val targetIdentity = identityOf(playerList, uuid) ?: return packet.toResult(false, "Player not found.")
         val result = executeAction(playerList, viewerPlayer, targetIdentity, packet)
         return packet.toResult(result.success, result.message)
     }
@@ -429,23 +509,12 @@ private class FabricBackendPlayers(
                 }
             "set_whitelisted" -> {
                 val value = packet.booleanValue() ?: return ActionResult.failure("Invalid whitelist value.")
-                if (value) {
-                    playerList.whiteList.add(UserWhiteListEntry(targetIdentity))
-                    persistWhitelist(playerList) ?: return ActionResult.failure("Failed to save whitelist.")
-                    ActionResult.success("Player whitelisted.")
-                } else {
-                    playerList.whiteList.remove(targetIdentity)
-                    persistWhitelist(playerList) ?: return ActionResult.failure("Failed to save whitelist.")
-                    ActionResult.success("Player removed from whitelist.")
-                }
+                setWhitelisted(playerList, targetIdentity, value)
             }
             "set_blocked" -> {
-                val value = packet.booleanValue() ?: return ActionResult.failure("Invalid blocked value.")
-                if (value) {
-                    playerList.bans.add(UserBanListEntry(targetIdentity, Date(), "Venus", null, "Banned by Venus."))
-                    persistBans(playerList) ?: return ActionResult.failure("Failed to save ban list.")
-                    targetPlayer?.connection?.disconnect(Component.literal("Banned by Venus."))
-                    ActionResult.success("Player banned.")
+                val request = BackendBanRequest.parse(packet.value) ?: return ActionResult.failure("Invalid blocked value.")
+                if (request.banned) {
+                    setBanned(playerList, targetIdentity, targetPlayer, request)
                 } else {
                     playerList.bans.remove(targetIdentity)
                     persistBans(playerList) ?: return ActionResult.failure("Failed to save ban list.")
@@ -454,15 +523,7 @@ private class FabricBackendPlayers(
             }
             "set_operator" -> {
                 val value = packet.booleanValue() ?: return ActionResult.failure("Invalid operator value.")
-                if (value) {
-                    playerList.op(targetIdentity, java.util.Optional.of(LevelBasedPermissionSet.ADMIN), java.util.Optional.of(false))
-                    persistOps(playerList) ?: return ActionResult.failure("Failed to save operator list.")
-                    ActionResult.success("Player made operator.")
-                } else {
-                    playerList.deop(targetIdentity)
-                    persistOps(playerList) ?: return ActionResult.failure("Failed to save operator list.")
-                    ActionResult.success("Player removed from operators.")
-                }
+                setOperator(playerList, targetIdentity, value)
             }
             "set_game_mode" -> {
                 val gameMode = packet.gameModeValue() ?: return ActionResult.failure("Invalid game mode.")
@@ -504,6 +565,49 @@ private class FabricBackendPlayers(
                 }
             else -> ActionResult.failure("Unknown player action.")
         }
+    }
+
+    private fun setWhitelisted(
+        playerList: net.minecraft.server.players.PlayerList,
+        identity: NameAndId,
+        value: Boolean,
+    ): ActionResult {
+        if (value) {
+            playerList.whiteList.add(UserWhiteListEntry(identity))
+        } else {
+            playerList.whiteList.remove(identity)
+        }
+        persistWhitelist(playerList) ?: return ActionResult.failure("Failed to save whitelist.")
+        return ActionResult.success(if (value) "Player whitelisted." else "Player removed from whitelist.")
+    }
+
+    private fun setBanned(
+        playerList: net.minecraft.server.players.PlayerList,
+        identity: NameAndId,
+        online: ServerPlayer?,
+        request: BackendBanRequest,
+    ): ActionResult {
+        val now = System.currentTimeMillis()
+        val reason = request.reasonOrDefault()
+        val expires = request.expiresAt(now)?.let { Date(it) }
+        playerList.bans.add(UserBanListEntry(identity, Date(now), "Venus", expires, reason))
+        persistBans(playerList) ?: return ActionResult.failure("Failed to save ban list.")
+        online?.connection?.disconnect(Component.literal(reason))
+        return ActionResult.success("Player banned.")
+    }
+
+    private fun setOperator(
+        playerList: net.minecraft.server.players.PlayerList,
+        identity: NameAndId,
+        value: Boolean,
+    ): ActionResult {
+        if (value) {
+            playerList.op(identity, java.util.Optional.of(LevelBasedPermissionSet.ADMIN), java.util.Optional.of(false))
+        } else {
+            playerList.deop(identity)
+        }
+        persistOps(playerList) ?: return ActionResult.failure("Failed to save operator list.")
+        return ActionResult.success(if (value) "Player made operator." else "Player removed from operators.")
     }
 
     private fun executeServerCommand(command: String) {

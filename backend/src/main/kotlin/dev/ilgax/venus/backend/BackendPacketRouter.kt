@@ -25,6 +25,7 @@ import dev.ilgax.venus.protocol.FileRootSavePacket
 import dev.ilgax.venus.protocol.FileRootsGetPacket
 import dev.ilgax.venus.protocol.FileUploadStartPacket
 import dev.ilgax.venus.protocol.PlayerActionPacket
+import dev.ilgax.venus.protocol.PlayerAddPacket
 import dev.ilgax.venus.protocol.PlayerDetailGetPacket
 import dev.ilgax.venus.protocol.PlayerListGetPacket
 import dev.ilgax.venus.protocol.ProfilerActionPacket
@@ -49,6 +50,7 @@ enum class BackendCommandRoute(
     PLAYER_LIST_GET("player_list_get"),
     PLAYER_DETAIL_GET("player_detail_get"),
     PLAYER_ACTION("player_action"),
+    PLAYER_ADD("player_add"),
     FILE_ROOTS_GET("file_roots_get"),
     FILE_ROOT_SAVE("file_root_save"),
     FILE_LIST_GET("file_list_get"),
@@ -141,6 +143,8 @@ class BackendPacketRouter(
                     dispatch(player, type, fields, PlayerDetailGetPacket.serializer(), playersHandler::handleDetailGet)
                 BackendCommandRoute.PLAYER_ACTION ->
                     dispatch(player, type, fields, PlayerActionPacket.serializer(), playersHandler::handleAction)
+                BackendCommandRoute.PLAYER_ADD ->
+                    dispatch(player, type, fields, PlayerAddPacket.serializer(), playersHandler::handleAdd)
                 BackendCommandRoute.FILE_ROOTS_GET ->
                     dispatch(
                         player,

@@ -333,6 +333,30 @@ class PacketsTest {
     }
 
     @Test
+    fun `player history fields are optional on the wire`() {
+        val old =
+            """{"type":"player_list","request_id":"l","online_count":0,"max_players":1,"online_players":[],"whitelisted_players":[],"blocked_players":[]}"""
+        assertEquals(emptyList(), json.decodeFromString<PlayerListPacket>(old).knownPlayers)
+
+        val detail =
+            json.decodeFromString<PlayerDetail>(
+                """{"uuid":"u","name":"n","display_name":"n","online":false,"operator":true,"whitelisted":false,"blocked":true,""" +
+                    """"first_seen":5,"ban_reason":"why","ban_expires":9,"past_names":["a"]}""",
+            )
+        assertEquals(5L, detail.firstSeen)
+        assertEquals("why", detail.banReason)
+        assertEquals(9L, detail.banExpires)
+        assertEquals(listOf("a"), detail.pastNames)
+
+        val add = PlayerAddPacket("player_add", "r", "Steve", "ban", "spam")
+        assertEquals(
+            """{"type":"player_add","request_id":"r","name":"Steve","list":"ban","reason":"spam"}""",
+            json.encodeToString(add),
+        )
+        assertTrue(VenusProtocol.PLAYER_HISTORY in VenusProtocol.CAPABILITIES)
+    }
+
+    @Test
     fun `PlayerListPacket rejects too many online players`() {
         val players =
             List(MAX_PLAYERS_PER_LIST + 1) {

@@ -96,9 +96,11 @@ object PanelKeybind {
                     when (value) {
                         is Boolean -> channelClient.sendPlayerAction(uuid, action, value)
                         is String -> channelClient.sendPlayerAction(uuid, action, value)
+                        is kotlinx.serialization.json.JsonElement -> channelClient.sendPlayerAction(uuid, action, value)
                         else -> channelClient.sendPlayerAction(uuid, action, null)
                     }
                 },
+                sendPlayerAdd = channelClient::sendPlayerAdd,
                 subscribeStats = channelClient::sendStatSubscribe,
                 requestFileRoots = channelClient::requestFileRoots,
                 saveFileRoot = channelClient::saveFileRoot,
