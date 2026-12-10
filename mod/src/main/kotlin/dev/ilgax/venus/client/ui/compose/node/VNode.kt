@@ -74,8 +74,26 @@ abstract class VNode {
     /** The pointer entered (true) or left (false) this node, being the deepest hover target. */
     var onHoverChange: ((hovered: Boolean) -> Unit)? = null
 
+    /** Mouse button pressed on this node, with the pointer's absolute position (for controls with parts). */
+    var onPointer: ((x: Int, y: Int, button: Int) -> Unit)? = null
+
+    /**
+     * A key went down while this node, or a descendant, has focus, or (when [keyGlobal]) with no focused
+     * node taking it. Arguments are the GLFW key code and modifier bits; return true when consumed.
+     */
+    var onKey: ((key: Int, modifiers: Int) -> Boolean)? = null
+
+    /** Let [onKey] see keys even when this node is not focused; the topmost such node asks first. */
+    var keyGlobal: Boolean = false
+
     /** Wheel movement over this node (positive = up); return true when consumed. */
     var onScroll: ((dy: Double) -> Boolean)? = null
+
+    /** Pixels a wheel notch scrolls this container; 0 uses the dispatcher's default. */
+    var scrollStep: Int = 0
+
+    /** Draw a scrollbar while this container has somewhere to scroll. */
+    var showScrollbar: Boolean = true
 
     /** A scroll container's offset changed through wheel input or clamping, so state can follow. */
     var onScrollChange: ((scrollY: Int) -> Unit)? = null
@@ -86,14 +104,29 @@ abstract class VNode {
     /** Takes part in Tab cycling and can hold keyboard focus. */
     var focusable: Boolean = false
 
+    /** Wants hover tracking even without a handler, for nodes that draw their own hover look. */
+    var hoverable: Boolean = false
+
+    /**
+     * Input here belongs to a native widget laid over the node (a text box), so clicks are left
+     * unhandled and reach the widget through the screen.
+     */
+    var nativeInput: Boolean = false
+
     var hovered: Boolean = false
+        internal set
+
+    /** Last pointer position seen while this node was the hover target. */
+    var pointerX: Int = 0
+        internal set
+    var pointerY: Int = 0
         internal set
 
     var focused: Boolean = false
         internal set
 
-    internal val wantsHover: Boolean get() = onHoverChange != null || hoverColor != 0
-    internal val wantsPointer: Boolean get() = onClick != null || onPress != null
+    internal val wantsHover: Boolean get() = onHoverChange != null || hoverColor != 0 || hoverable
+    internal val wantsPointer: Boolean get() = onClick != null || onPress != null || onPointer != null
 
     // ---- Tree editing ----
 

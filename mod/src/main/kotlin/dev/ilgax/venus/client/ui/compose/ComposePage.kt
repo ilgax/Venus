@@ -3,32 +3,46 @@ package dev.ilgax.venus.client.ui.compose
 import androidx.compose.runtime.Composable
 import dev.ilgax.venus.client.ui.compose.node.VenusNodeCanvas
 import dev.ilgax.venus.client.ui.compose.runtime.ComposeHost
+import dev.ilgax.venus.client.ui.compose.runtime.NativeFieldHost
 import dev.ilgax.venus.client.ui.compose.runtime.NodeRenderer
+import dev.ilgax.venus.client.ui.compose.runtime.TextFieldSpec
 import dev.ilgax.venus.client.ui.core.Bounds
+import dev.ilgax.venus.client.ui.core.UiRuntime
 import dev.ilgax.venus.client.ui.core.VenusTheme
 import dev.ilgax.venus.client.ui.page.VenusPageContract
 import net.minecraft.client.gui.Font
 import net.minecraft.client.gui.GuiGraphicsExtractor
+import net.minecraft.client.gui.components.AbstractWidget
 
 /**
  * A Venus page whose body is a Compose [content] tree. It sits next to the hand-written pages:
  * the screen treats it like any [VenusPageContract], while a [ComposeHost] recomposes the content,
  * lays it out with the flex engine, and the nodes draw through `VenusDraw`.
  *
+ * Text input stays with Minecraft's own `EditBox`: declare the boxes in [fields], put
+ * `TextField(key = ...)` where one belongs, and add [widgets] to the screen. The page keeps each
+ * box on top of its node. Keys go to [keyPressed], which routes them to the focused node or the
+ * tree's key handlers.
+ *
  * The page must be [dispose]d when it is thrown away (the page contract has no such hook), or
  * its composition and the global snapshot observer stay registered.
  */
 class ComposePage(
     content: @Composable () -> Unit,
+    fields: List<TextFieldSpec> = emptyList(),
 ) : VenusPageContract {
     private val canvas = VenusNodeCanvas()
     private val host = ComposeHost(canvas)
+    private val nativeFields = if (fields.isEmpty()) null else NativeFieldHost(fields, UiRuntime.font())
     private var bounds = Bounds(0, 0, 0, 0)
     private var paused = false
 
     init {
         host.setContent(content)
     }
+
+    /** The native text boxes, for the screen to add; empty when the page declares none. */
+    fun widgets(): List<AbstractWidget> = nativeFields?.widgets().orEmpty()
 
     override fun layout(contentBounds: Bounds) {
         bounds = contentBounds
@@ -44,6 +58,7 @@ class ComposePage(
     ) {
         canvas.begin(g, font)
         host.frame(System.nanoTime())
+        if (!paused) nativeFields?.sync(host.root, bounds, g, mouseX, mouseY)
         host.input.mouseMoved(mouseX, mouseY, !paused && bounds.contains(mouseX, mouseY))
         NodeRenderer.draw(host.root, canvas, VenusTheme.ACCENT)
     }
@@ -54,8 +69,16 @@ class ComposePage(
 
     override fun onLeave() {
         paused = true
+        nativeFields?.hideAll()
         host.input.mouseMoved(0, 0, inside = false)
     }
+
+    /** A key went down: the focused node and then the tree's key handlers see it. True when one consumed it. */
+    fun keyPressed(
+        key: Int,
+        scanCode: Int,
+        modifiers: Int,
+    ): Boolean = host.input.keyPressed(key, modifiers)
 
     override fun mouseScrolled(
         mouseX: Double,

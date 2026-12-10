@@ -8,13 +8,20 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import dev.ilgax.venus.client.ui.compose.node.Align
 import dev.ilgax.venus.client.ui.compose.node.BoxNode
+import dev.ilgax.venus.client.ui.compose.node.CanvasNode
+import dev.ilgax.venus.client.ui.compose.node.Dimension
 import dev.ilgax.venus.client.ui.compose.node.Direction
+import dev.ilgax.venus.client.ui.compose.node.DrawScope
+import dev.ilgax.venus.client.ui.compose.node.Insets
 import dev.ilgax.venus.client.ui.compose.node.Justify
 import dev.ilgax.venus.client.ui.compose.node.NodeStyle
 import dev.ilgax.venus.client.ui.compose.node.SpacerNode
 import dev.ilgax.venus.client.ui.compose.node.TextAlign
+import dev.ilgax.venus.client.ui.compose.node.TextFieldNode
+import dev.ilgax.venus.client.ui.compose.node.TextMeasurer
 import dev.ilgax.venus.client.ui.compose.node.TextNode
 import dev.ilgax.venus.client.ui.compose.runtime.VenusApplier
+import dev.ilgax.venus.client.ui.core.VenusDimensions
 import dev.ilgax.venus.client.ui.core.VenusTheme
 
 /**
@@ -98,13 +105,16 @@ fun Spacer(mod: Mod = Mod) {
 /**
  * A vertical scroll container: children keep their full height and the mouse wheel moves them
  * under the clipped viewport. The offset lives in `remember`, so it survives recomposition and
- * the node clamps it when the content shrinks.
+ * the node clamps it when the content shrinks. [scrollStep] is the pixels one wheel notch moves
+ * (0 for the default) and [scrollbar] turns the scrollbar off.
  */
 @Composable
 fun ScrollColumn(
     mod: Mod = Mod,
     gap: Int = 0,
     align: Align = Align.Start,
+    scrollStep: Int = 0,
+    scrollbar: Boolean = true,
     content: @Composable () -> Unit,
 ) {
     var scroll by remember { mutableIntStateOf(0) }
@@ -117,9 +127,111 @@ fun ScrollColumn(
         update = {
             set(style) { this.style = it }
             set(mod.spec) { it.applyTo(this) }
+            set(scrollStep) { this.scrollStep = it }
+            set(scrollbar) { this.showScrollbar = it }
             set(scroll) { this.scrollY = it }
             set(Unit) { this.onScrollChange = { value -> scroll = value } }
         },
         content = content,
     )
 }
+
+/**
+ * A node that draws itself: [onDraw] runs every frame with the canvas and the node's bounds, so a
+ * control can reuse the Venus drawing helpers or animate. [measureWidth] and [measureHeight] give
+ * the content size when `mod` does not fix it; [layoutKey] names whatever they depend on so a
+ * change relays the tree out. [content] is laid out like a [Box], which makes cards.
+ */
+@Composable
+fun Canvas(
+    mod: Mod = Mod,
+    layoutKey: Any? = null,
+    measureWidth: ((TextMeasurer) -> Int)? = null,
+    measureHeight: ((TextMeasurer) -> Int)? = null,
+    direction: Direction = Direction.Column,
+    gap: Int = 0,
+    justify: Justify = Justify.Start,
+    align: Align = Align.Start,
+    onDraw: (DrawScope) -> Unit,
+    content: @Composable () -> Unit = {},
+) {
+    val style = mod.spec.toStyle(NodeStyle(direction = direction, gap = gap, justify = justify, alignItems = align))
+    ComposeNode<CanvasNode, VenusApplier>(
+        factory = ::CanvasNode,
+        update = {
+            set(style) { this.style = it }
+            set(mod.spec) { it.applyTo(this) }
+            set(layoutKey) { this.layoutKey = it }
+            set(measureWidth) { this.measureWidth = it }
+            set(measureHeight) { this.measureHeight = it }
+            set(onDraw) { this.onDraw = it }
+        },
+        content = content,
+    )
+}
+
+/**
+ * Room for a native text box. The page that owns the box (`ComposePage`, given a field named [key])
+ * lays it over this node, shows [value] in it and reports typing through [onValueChange]. The
+ * height is a Venus input's unless `mod` sets one; give it a width.
+ */
+@Composable
+fun TextField(
+    key: String,
+    value: String,
+    onValueChange: (String) -> Unit,
+    mod: Mod = Mod,
+) {
+    val spec = if (mod.spec.height == Dimension.Wrap) mod.spec.copy(height = Dimension.Fixed(VenusDimensions.INPUT_HEIGHT)) else mod.spec
+    val style = spec.toStyle(NodeStyle())
+    ComposeNode<TextFieldNode, VenusApplier>(
+        factory = ::TextFieldNode,
+        update = {
+            set(style) { this.style = it }
+            set(spec) { it.applyTo(this) }
+            set(key) { this.key = it }
+            set(value) { this.value = it }
+            set(onValueChange) { this.onValueChange = it }
+        },
+    )
+}
+
+/**
+ * A page-local dialog layer: a scrim over the whole page with [content] centered on it, sitting
+ * above everything declared before it. The scrim takes clicks, hover and the wheel, so nothing
+ * underneath reacts while it is open; leave it out of the composition to close the dialog.
+ * [onKey], if given, sees every key while the overlay is up (return true to consume), so a
+ * dialog can handle Escape and Enter. Text boxes outside the overlay are hidden by their page.
+ */
+@Composable
+fun Overlay(
+    onKey: ((key: Int, modifiers: Int) -> Boolean)? = null,
+    content: @Composable () -> Unit,
+) {
+    val style =
+        NodeStyle(
+            direction = Direction.Column,
+            justify = Justify.Center,
+            alignItems = Align.Center,
+            padding = Insets.symmetric(horizontal = OVERLAY_MARGIN),
+            absolute = true,
+        )
+    val base =
+        Mod
+            .background(VenusTheme.MODAL_SCRIM, radius = 0)
+            .clickable { }
+            .onScroll { true }
+            .onHover { }
+    val spec = (if (onKey != null) base.onKey(global = true, onKey) else base).spec
+    ComposeNode<BoxNode, VenusApplier>(
+        factory = ::BoxNode,
+        update = {
+            set(style) { this.style = it }
+            set(spec) { it.applyTo(this) }
+        },
+        content = content,
+    )
+}
+
+/** Space kept free at each side of the page around a dialog. */
+private const val OVERLAY_MARGIN = 8

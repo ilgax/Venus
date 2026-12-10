@@ -55,8 +55,9 @@ object FlexLayout {
         measurer: TextMeasurer,
     ) {
         if (!node.layoutDirty) return
-        val kids = node.children
-        for (i in kids.indices) measure(kids[i], measurer)
+        val all = node.children
+        for (i in all.indices) measure(all[i], measurer)
+        val kids = flowChildren(all)
         val s = node.style
         val row = s.direction == Direction.Row
         var contentW: Int
@@ -100,11 +101,13 @@ object FlexLayout {
         val old = node.bounds
         if (!node.layoutDirty && old.x == x && old.y == y && old.width == width && old.height == height) return
         node.bounds = Bounds(x, y, width, height)
-        val kids = node.children
+        val all = node.children
+        val kids = flowChildren(all)
         val s = node.style
         val pad = s.padding
         if (kids.isEmpty()) {
             node.contentHeight = height
+            placeAbsolute(all, x, y, width, height)
             node.layoutDirty = false
             return
         }
@@ -243,7 +246,22 @@ object FlexLayout {
             }
             pos += main[i] + between
         }
+        placeAbsolute(all, x, y, width, height)
         node.layoutDirty = false
+    }
+
+    /** The children that take part in flex flow: all but the overlay (absolute) ones. */
+    private fun flowChildren(all: List<VNode>): List<VNode> = if (all.none { it.style.absolute }) all else all.filter { !it.style.absolute }
+
+    /** Overlay children cover the parent's whole rectangle. */
+    private fun placeAbsolute(
+        all: List<VNode>,
+        x: Int,
+        y: Int,
+        width: Int,
+        height: Int,
+    ) {
+        for (i in all.indices) if (all[i].style.absolute) place(all[i], x, y, width, height)
     }
 
     /**

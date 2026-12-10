@@ -1,0 +1,354 @@
+package dev.ilgax.venus.client.ui.compose.ui
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import dev.ilgax.venus.client.ui.component.SegmentMath
+import dev.ilgax.venus.client.ui.compose.node.Align
+import dev.ilgax.venus.client.ui.compose.node.ButtonStyle
+import dev.ilgax.venus.client.ui.compose.node.Colors
+import dev.ilgax.venus.client.ui.compose.node.DrawScope
+import dev.ilgax.venus.client.ui.compose.node.Justify
+import dev.ilgax.venus.client.ui.compose.node.NodeCanvas
+import dev.ilgax.venus.client.ui.compose.node.eyebrowWidth
+import dev.ilgax.venus.client.ui.core.Animation
+import dev.ilgax.venus.client.ui.core.Bounds
+import dev.ilgax.venus.client.ui.core.Spring
+import dev.ilgax.venus.client.ui.core.VenusDimensions
+import dev.ilgax.venus.client.ui.core.VenusTheme
+import kotlin.math.ceil
+import kotlin.math.roundToInt
+
+/** The left mouse button, the only one controls react to. */
+private const val LEFT_BUTTON = 0
+
+/** Height of a segmented control, as on the classic pages. */
+private const val SEGMENT_HEIGHT = 22
+
+/** Eases a 0..1 hover amount toward the pointer, like `HoverSet` does for the classic pages. */
+internal class HoverFade {
+    private val animation = Animation(VenusDimensions.ANIM_HOVER_MS)
+
+    /** Moves one frame toward hovered (1) or not (0) and returns the eased amount. */
+    fun update(hovered: Boolean): Float {
+        animation.target = if (hovered) 1f else 0f
+        animation.tickFrame()
+        return animation.eased()
+    }
+}
+
+/**
+ * A Venus button in one of the [ButtonStyle] looks. Disabled buttons draw dimmed and ignore
+ * clicks. Its natural size is the label plus [horizontalPadding] each side; set a size in `mod` to
+ * override it. [hoverEffect] turns the hover glow off without dimming the button.
+ */
+@Composable
+fun Button(
+    label: String,
+    onClick: () -> Unit,
+    mod: Mod = Mod,
+    style: ButtonStyle = ButtonStyle.Secondary,
+    enabled: Boolean = true,
+    icon: String? = null,
+    horizontalPadding: Int = 14,
+    hoverEffect: Boolean = enabled,
+) {
+    val fade = remember { HoverFade() }
+    val clickable = if (enabled) mod.clickable { if (it == LEFT_BUTTON) onClick() } else mod
+    Canvas(
+        mod = clickable.hoverable(),
+        layoutKey = label to icon,
+        measureWidth = { it.width(label) + (if (icon != null) NodeCanvas.ICON_SIZE + 5 else 0) + horizontalPadding * 2 },
+        measureHeight = { VenusDimensions.BUTTON_HEIGHT },
+        onDraw = { scope ->
+            val b = scope.bounds
+            val hover = fade.update(scope.hovered && hoverEffect && enabled)
+            scope.canvas.button(b.x, b.y, b.width, b.height, label, hover, style, enabled, icon)
+        },
+    )
+}
+
+/** Slide, hover and hit state of one segmented control. */
+internal class SegmentedState {
+    /** Where the segments were drawn last, for hit testing clicks. */
+    var segments: List<Bounds> = emptyList()
+        private set
+
+    private val thumbX = Spring(stiffness = 380f, damping = 30f)
+    private val thumbWidth = Spring(stiffness = 380f, damping = 30f)
+    private var hovers: List<Animation> = emptyList()
+
+    fun draw(
+        scope: DrawScope,
+        labels: List<String>,
+        selected: Int,
+    ) {
+        val canvas = scope.canvas
+        val b = scope.bounds
+        val segs = SegmentMath.bounds(b, labels.map { canvas.width(it) })
+        segments = segs
+        if (hovers.size != labels.size) hovers = labels.map { Animation(VenusDimensions.ANIM_HOVER_MS) }
+        canvas.box(
+            b.x,
+            b.y,
+            b.width,
+            b.height,
+            VenusTheme.RADIUS,
+            Colors.withAlpha(VenusTheme.BACKGROUND, 0.55f),
+            border = VenusTheme.BORDER,
+        )
+        val target = segs.getOrNull(selected)
+        if (target != null) {
+            thumbX.target = target.x.toFloat()
+            thumbWidth.target = target.width.toFloat()
+            val w = thumbWidth.tick()
+            // Kept inside the track while the spring overshoots.
+            val x = thumbX.tick().coerceIn(b.x + 2f, (b.right - 2f - w).coerceAtLeast(b.x + 2f))
+            canvas.box(
+                x.roundToInt(),
+                target.y,
+                w.roundToInt(),
+                target.height,
+                VenusTheme.RADIUS - 1,
+                Colors.withAlpha(VenusTheme.ACCENT, 0.22f),
+                Colors.withAlpha(VenusTheme.ACCENT, 0.12f),
+                Colors.withAlpha(VenusTheme.ACCENT, 0.45f),
+            )
+        }
+        labels.forEachIndexed { i, label ->
+            val seg = segs[i]
+            val anim = hovers[i]
+            anim.target = if (scope.hovered && i != selected && seg.contains(scope.pointerX, scope.pointerY)) 1f else 0f
+            anim.tickFrame()
+            val color = if (i == selected) VenusTheme.ACCENT else Colors.blend(VenusTheme.TEXT_MUTED, VenusTheme.TEXT, anim.eased())
+            val shown = minOf(canvas.width(label), seg.width)
+            canvas.text(label, seg.x + (seg.width - shown) / 2, seg.y + (seg.height - canvas.lineHeight) / 2 + 1, color, seg.width)
+        }
+    }
+}
+
+/**
+ * A row of labelled options with a thumb that glides to the chosen one. Its natural width fits the
+ * labels; give it less (a [shrink]able child of a row, say) and the segments tighten.
+ */
+@Composable
+fun SegmentedControl(
+    labels: List<String>,
+    selected: Int,
+    onSelect: (Int) -> Unit,
+    mod: Mod = Mod,
+) {
+    val state = remember { SegmentedState() }
+    val pointer =
+        mod
+            .onPointerDown { x, y, button ->
+                if (button == LEFT_BUTTON) {
+                    val index = state.segments.indexOfFirst { it.contains(x, y) }
+                    if (index >= 0) onSelect(index)
+                }
+            }.hoverable()
+    Canvas(
+        mod = pointer,
+        layoutKey = labels,
+        measureWidth = { measurer -> SegmentMath.width(labels.map { measurer.width(it) }) },
+        measureHeight = { SEGMENT_HEIGHT },
+        onDraw = { state.draw(it, labels, selected) },
+    )
+}
+
+/** A rounded frame with [content] inside; [glass] adds the lit top edge used for primary containers. */
+@Composable
+fun Card(
+    mod: Mod = Mod,
+    fill: Int = VenusTheme.SURFACE,
+    border: Int = VenusTheme.BORDER,
+    glass: Boolean = false,
+    gap: Int = 0,
+    justify: Justify = Justify.Start,
+    align: Align = Align.Start,
+    content: @Composable () -> Unit,
+) {
+    Canvas(
+        mod = mod,
+        gap = gap,
+        justify = justify,
+        align = align,
+        onDraw = { scope ->
+            val b = scope.bounds
+            if (glass) {
+                scope.canvas.glassCard(b.x, b.y, b.width, b.height, fill, border, VenusTheme.RADIUS)
+            } else {
+                scope.canvas.box(b.x, b.y, b.width, b.height, VenusTheme.RADIUS, fill, fill, border)
+            }
+        },
+        content = content,
+    )
+}
+
+/**
+ * A small label-and-value box, as on a player's profile. A [meter] (0..1) draws a thin bar along
+ * the bottom in [meterColor].
+ */
+@Composable
+fun Tile(
+    label: String,
+    value: String,
+    mod: Mod = Mod,
+    meter: Float? = null,
+    meterColor: Int = VenusTheme.ACCENT,
+) {
+    Canvas(
+        mod = mod.padding(left = TILE_PAD_X, top = TILE_PAD_TOP, right = TILE_PAD_X, bottom = TILE_PAD_BOTTOM),
+        gap = 2,
+        onDraw = { scope ->
+            val b = scope.bounds
+            val fill = Colors.withAlpha(VenusTheme.RAISED, 0.6f)
+            scope.canvas.box(b.x, b.y, b.width, b.height, VenusTheme.RADIUS, fill, fill, VenusTheme.BORDER)
+            if (meter != null) scope.canvas.progress(b.x + TILE_PAD_X, b.bottom - 4, b.width - TILE_PAD_X * 2, 2, meter, meterColor)
+        },
+    ) {
+        Eyebrow(label, VenusTheme.TEXT_DISABLED)
+        Text(value)
+    }
+}
+
+private const val TILE_PAD_X = 8
+private const val TILE_PAD_TOP = 6
+private const val TILE_PAD_BOTTOM = 6
+
+/** Small spaced-out uppercase label, for section and tile headings. */
+@Composable
+fun Eyebrow(
+    text: String,
+    color: Int = VenusTheme.TEXT_MUTED,
+    mod: Mod = Mod,
+) {
+    Canvas(
+        mod = mod,
+        layoutKey = text,
+        measureWidth = { it.eyebrowWidth(text) },
+        measureHeight = { it.lineHeight },
+        onDraw = { scope -> scope.canvas.eyebrow(text, scope.inner.x, scope.inner.y, color) },
+    )
+}
+
+/** Text drawn larger by [scale], for headlines such as a player's name. */
+@Composable
+fun ScaledText(
+    text: String,
+    scale: Float,
+    color: Int = VenusTheme.TEXT,
+    mod: Mod = Mod,
+) {
+    Canvas(
+        mod = mod,
+        layoutKey = text to scale,
+        measureWidth = { ceil(it.width(text) * scale).toInt() },
+        measureHeight = { ceil(it.lineHeight * scale).toInt() },
+        onDraw = { scope -> scope.canvas.scaledText(text, scope.inner.x, scope.inner.y, scale, color) },
+    )
+}
+
+/** A pill-shaped tag tinted with [color]. */
+@Composable
+fun Chip(
+    label: String,
+    color: Int,
+    mod: Mod = Mod,
+) {
+    Canvas(
+        mod = mod,
+        layoutKey = label,
+        measureWidth = { it.width(label) + CHIP_PAD * 2 },
+        measureHeight = { it.lineHeight + 5 },
+        onDraw = { scope -> scope.canvas.chip(label, scope.bounds.x, scope.bounds.y, color) },
+    )
+}
+
+private const val CHIP_PAD = 6
+
+/** A one pixel line that fades out at both ends, inside the padding in `mod`; give it a width. */
+@Composable
+fun Separator(mod: Mod = Mod) {
+    Canvas(
+        mod = mod,
+        measureHeight = { 1 },
+        onDraw = { scope -> scope.canvas.separator(scope.inner.x, scope.inner.y, scope.inner.width) },
+    )
+}
+
+/** A player's avatar: a generated colour tile, or a plain square when [showHeads] is off; [shadow] lifts it off the card. */
+@Composable
+fun PlayerHead(
+    uuid: String,
+    showHeads: Boolean,
+    size: Int = VenusDimensions.PLAYER_HEAD_SIZE,
+    shadow: Boolean = false,
+    mod: Mod = Mod,
+) {
+    Canvas(
+        mod = mod.size(size, size),
+        onDraw = { scope ->
+            val b = scope.bounds
+            if (shadow) {
+                scope.canvas.shadow(
+                    b.x,
+                    b.y,
+                    size,
+                    size,
+                    spread = 5,
+                    strength = 0.4f,
+                    color = 0xFF000000.toInt(),
+                    radius = 8,
+                    offsetY = 2,
+                )
+            }
+            scope.canvas.playerHead(b.x, b.y, size, uuid, showHeads)
+        },
+    )
+}
+
+/** One line of the player list; clicking it runs [onClick]. */
+@Composable
+fun PlayerRow(
+    name: String,
+    uuid: String,
+    online: Boolean,
+    operator: Boolean,
+    showHeads: Boolean,
+    onClick: () -> Unit,
+    mod: Mod = Mod,
+) {
+    Canvas(
+        mod = mod.clickable { if (it == LEFT_BUTTON) onClick() }.hoverable(),
+        onDraw = { scope ->
+            val b = scope.bounds.inset(0, 1)
+            scope.canvas.playerRow(b.x, b.y, b.width, b.height, name, uuid, online, operator, scope.hovered, showHeads)
+        },
+    )
+}
+
+/** Centered icon, message and optional subtext for an area with nothing to show; it fills what it is given. */
+@Composable
+fun EmptyState(
+    message: String,
+    mod: Mod = Mod,
+    icon: String = "dot",
+    subtext: String? = null,
+) {
+    Canvas(
+        mod = mod,
+        onDraw = { scope ->
+            val b = scope.bounds
+            scope.canvas.emptyState(b.x, b.y, b.width, b.height, icon, message, subtext)
+        },
+    )
+}
+
+/** A short status line in muted text, such as "Steve whitelisted." after an add. */
+@Composable
+fun Notice(
+    text: String,
+    mod: Mod = Mod,
+) {
+    Text(text, mod, VenusTheme.TEXT_MUTED)
+}

@@ -55,8 +55,13 @@ class InputDispatcher(
         y: Double,
         button: Int,
     ): Boolean {
-        val target = hitTest(x.toInt(), y.toInt()) { it.wantsPointer || it.focusable }
+        val target = hitTest(x.toInt(), y.toInt()) { it.wantsPointer || it.focusable || it.nativeInput }
         if (target == null) {
+            clearFocus()
+            return false
+        }
+        if (target.nativeInput) {
+            // A native widget sits over this node; let the click through to it.
             clearFocus()
             return false
         }
@@ -64,6 +69,7 @@ class InputDispatcher(
         if (!target.wantsPointer) return target.focusable
         pressTarget = target
         target.onPress?.invoke(button)
+        target.onPointer?.invoke(x.toInt(), y.toInt(), button)
         target.onClick?.invoke(button)
         return true
     }
@@ -88,6 +94,10 @@ class InputDispatcher(
     ) {
         val old = hoverTarget
         val target = if (inside) hitTest(x, y) { it.wantsHover } else null
+        if (target != null) {
+            target.pointerX = x
+            target.pointerY = y
+        }
         if (target === old && (old == null || old.root() === root)) return
         if (old != null) {
             old.hovered = false
@@ -114,7 +124,8 @@ class InputDispatcher(
         while (node != null) {
             if (node.onScroll?.invoke(dy) == true) return true
             if (node.style.scrollable && node.maxScrollY > 0) {
-                val next = (node.scrollY - dy * SCROLL_STEP).roundToInt().coerceIn(0, node.maxScrollY)
+                val step = node.scrollStep.takeIf { it > 0 } ?: SCROLL_STEP
+                val next = (node.scrollY - dy * step).roundToInt().coerceIn(0, node.maxScrollY)
                 if (next != node.scrollY) {
                     node.scrollY = next
                     node.onScrollChange?.invoke(next)
@@ -124,6 +135,34 @@ class InputDispatcher(
             node = node.parent
         }
         return false
+    }
+
+    // ---- Keys ----
+
+    /**
+     * A key went down. The focused node and its ancestors see it first (innermost first), then the
+     * nodes marked [VNode.keyGlobal], topmost first. Returns true when a handler consumed it.
+     */
+    fun keyPressed(
+        key: Int,
+        modifiers: Int = 0,
+    ): Boolean {
+        var node = if (focusedId == NO_FOCUS) null else findById(root, focusedId)
+        while (node != null) {
+            if (node.onKey?.invoke(key, modifiers) == true) return true
+            node = node.parent
+        }
+        return globalKey(root, key, modifiers)
+    }
+
+    private fun globalKey(
+        node: VNode,
+        key: Int,
+        modifiers: Int,
+    ): Boolean {
+        val kids = node.children
+        for (i in kids.indices.reversed()) if (globalKey(kids[i], key, modifiers)) return true
+        return node.keyGlobal && node.onKey?.invoke(key, modifiers) == true
     }
 
     // ---- Focus ----
@@ -195,4 +234,15 @@ class InputDispatcher(
         /** Pixels moved per wheel notch. */
         const val SCROLL_STEP = 18
     }
+}
+
+/** GLFW key codes the page logic cares about, so it does not need Minecraft's `InputConstants`. */
+object Keys {
+    const val ESCAPE = 256
+    const val ENTER = 257
+    const val TAB = 258
+    const val KEYPAD_ENTER = 335
+
+    /** Enter on the main keyboard or the keypad. */
+    fun isEnter(key: Int): Boolean = key == ENTER || key == KEYPAD_ENTER
 }

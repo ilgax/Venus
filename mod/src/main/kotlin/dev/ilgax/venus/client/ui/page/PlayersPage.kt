@@ -13,9 +13,14 @@ import dev.ilgax.venus.client.ui.core.VenusDimensions
 import dev.ilgax.venus.client.ui.core.VenusEffects
 import dev.ilgax.venus.client.ui.core.VenusSpacing
 import dev.ilgax.venus.client.ui.core.VenusTheme
+import dev.ilgax.venus.client.ui.page.players.ActionRoute
+import dev.ilgax.venus.client.ui.page.players.AddCheck
+import dev.ilgax.venus.client.ui.page.players.PlayerAction
+import dev.ilgax.venus.client.ui.page.players.PlayersModel
+import dev.ilgax.venus.client.ui.page.players.PlayersPageHandle
+import dev.ilgax.venus.client.ui.page.players.TileMeter
 import dev.ilgax.venus.client.ui.render.ScissorStack
 import dev.ilgax.venus.client.ui.render.VenusDraw
-import dev.ilgax.venus.client.ui.widget.SearchFilter
 import dev.ilgax.venus.client.ui.widget.VenusList
 import dev.ilgax.venus.client.ui.widget.VenusSearchField
 import dev.ilgax.venus.client.ui.widget.VenusTextField
@@ -24,8 +29,6 @@ import dev.ilgax.venus.protocol.PlayerDetail
 import dev.ilgax.venus.protocol.PlayerSummaryPacket
 import dev.ilgax.venus.protocol.VenusProtocol
 import dev.ilgax.venus.state.SessionState
-import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.put
 import net.minecraft.client.gui.Font
 import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.gui.components.AbstractWidget
@@ -53,7 +56,8 @@ class PlayersPage(
     private val sendPlayerAdd: (String, String, String?) -> String = { _, _, _ -> "" },
     /** Whether the server keeps player history: gates the extra filters, tiles, actions and the Add player button. */
     private val historySupported: () -> Boolean = { SessionState.serverProtocol.supports(VenusProtocol.PLAYER_HISTORY) },
-) : VenusPageContract {
+) : VenusPageContract,
+    PlayersPageHandle {
     private var contentBounds: Bounds = Bounds(0, 0, 0, 0)
 
     // The ban and add-player dialogs are drawn by the page itself, since they hold text fields.
@@ -100,6 +104,8 @@ class PlayersPage(
             visiblePlayerUuids = filteredPlayers().map { it.uuid },
             modalOpen = modal != null,
         )
+
+    override fun selectedPlayerUuid(): String? = selectedUuid
 
     internal fun setFilterForTest(value: PlayerFilter) {
         filter = value
@@ -164,7 +170,7 @@ class PlayersPage(
     fun widgets(): List<AbstractWidget> = listOfNotNull(searchField()?.editBox(), nameField.editBox, reasonField.editBox)
 
     /** Escape closes the dialog before it closes the panel. Returns whether there was one to close. */
-    fun dismissModal(): Boolean {
+    override fun dismissModal(): Boolean {
         if (modal == null) return false
         closeModal()
         return true
@@ -219,7 +225,7 @@ class PlayersPage(
         }
     }
 
-    fun selectAndNavigate(uuid: String) {
+    override fun selectAndNavigate(uuid: String) {
         selectedUuid = uuid
         detailScroll = 0
         SessionState.clearPlayerDetailError()
@@ -312,13 +318,7 @@ class PlayersPage(
         }
 
         val scrollbar = scrollbarForList(list) { players.size }
-        val emptyText =
-            when {
-                players.isNotEmpty() -> null
-                SessionState.playerListError != null -> SessionState.playerListError
-                query.isBlank() -> "No players here yet"
-                else -> "No players match \"$query\""
-            }
+        val emptyText = PlayersModel.emptyListText(players, SessionState.playerListError, query)
         list.render(g, mouseX, mouseY, players.size, scrollbar, emptyText) { index, rb, hovered ->
             val p = players[index]
             VenusPlayerRow(rb.inset(0, 1), p.displayName, p.uuid, p.online, p.operator)
@@ -326,21 +326,13 @@ class PlayersPage(
         }
     }
 
-    private fun filteredPlayers(): List<PlayerSummaryPacket> {
-        val list = SessionState.latestPlayerList ?: return emptyList()
-        val seen = HashSet<String>()
-        val all = (list.onlinePlayers + list.whitelistedPlayers + list.blockedPlayers + list.knownPlayers).filter { seen.add(it.uuid) }
-        val byFilter =
-            when (filter) {
-                PlayerFilter.ALL -> all
-                PlayerFilter.ONLINE -> all.filter { it.online }
-                PlayerFilter.OFFLINE -> all.filter { !it.online }
-                PlayerFilter.WHITELIST -> all.filter { it.whitelisted }
-                PlayerFilter.OPERATORS -> all.filter { it.operator }
-                PlayerFilter.BANNED -> list.blockedPlayers
-            }
-        return SearchFilter.apply(byFilter, query) { it.displayName }
-    }
+    private fun filteredPlayers(): List<PlayerSummaryPacket> =
+        PlayersModel.visiblePlayers(
+            SessionState.latestPlayerList,
+            dev.ilgax.venus.client.ui.page.players.PlayerFilter
+                .valueOf(filter.name),
+            query,
+        )
 
     private fun renderDetail(
         g: GuiGraphicsExtractor,
@@ -351,11 +343,7 @@ class PlayersPage(
     ) {
         val uuid = selectedUuid ?: return
         val list = SessionState.latestPlayerList
-        val summary =
-            list?.onlinePlayers?.find { it.uuid == uuid }
-                ?: list?.whitelistedPlayers?.find { it.uuid == uuid }
-                ?: list?.blockedPlayers?.find { it.uuid == uuid }
-                ?: list?.knownPlayers?.find { it.uuid == uuid }
+        val summary = PlayersModel.findSummary(list, uuid)
         val detail = SessionState.latestPlayerDetail?.takeIf { it.uuid == uuid }
 
         VenusDraw.glassCard(g, inner, VenusTheme.SURFACE, VenusTheme.BORDER)
@@ -449,56 +437,7 @@ class PlayersPage(
         mouseX: Int,
         mouseY: Int,
     ) {
-        data class Tile(
-            val label: String,
-            val value: String,
-            val meter: Float? = null,
-            val meterColor: Int = VenusTheme.ACCENT,
-        )
-
-        val tiles =
-            buildList {
-                add(Tile("Game Mode", (detail.gameMode ?: "Unknown").replaceFirstChar { it.uppercase() }))
-                if (detail.online) {
-                    val health = detail.health ?: 0.0
-                    val maxHealth = (detail.maxHealth ?: 20.0).coerceAtLeast(1.0)
-                    add(
-                        Tile(
-                            "Health",
-                            "${String.format("%.1f", health)} / ${String.format("%.1f", maxHealth)}",
-                            (health / maxHealth).toFloat(),
-                            VenusTheme.DANGER,
-                        ),
-                    )
-                    val food = detail.foodLevel ?: 20
-                    add(Tile("Food", "$food / 20", food / 20f, VenusTheme.WARNING))
-                    add(Tile("Level", "${detail.level ?: 0}"))
-                    add(Tile("World", detail.world ?: "Unknown"))
-                    if (detail.x != null && detail.y != null && detail.z != null) {
-                        add(Tile("Position", "${detail.x!!.toInt()}, ${detail.y!!.toInt()}, ${detail.z!!.toInt()}"))
-                    }
-                }
-                add(Tile("Whitelisted", if (detail.whitelisted) "Yes" else "No"))
-                add(Tile("Banned", if (detail.blocked) "Yes" else "No"))
-                if (historyOn()) {
-                    val now = System.currentTimeMillis()
-                    add(Tile("Operator", if (detail.operator) "Yes" else "No"))
-                    detail.firstSeen?.let { add(Tile("First Seen", PlayerTimes.ago(now, it))) }
-                    if (detail.online) {
-                        add(Tile("Last Seen", "Now"))
-                    } else {
-                        detail.lastSeen?.let { add(Tile("Last Seen", PlayerTimes.ago(now, it))) }
-                    }
-                    detail.playtimeSeconds?.let { add(Tile("Playtime", PlayerTimes.duration(it))) }
-                    if (detail.pastNames.isNotEmpty()) add(Tile("Past Names", detail.pastNames.joinToString(", ")))
-                    if (detail.blocked) {
-                        add(Tile("Ban Reason", detail.banReason ?: "None given"))
-                        detail.banSource?.let { add(Tile("Banned By", it)) }
-                        detail.banCreated?.let { add(Tile("Banned", PlayerTimes.ago(now, it))) }
-                        add(Tile("Ban Expires", detail.banExpires?.let { PlayerTimes.until(now, it) } ?: "Never"))
-                    }
-                }
-            }
+        val tiles = PlayersModel.detailTiles(detail, historyOn(), System.currentTimeMillis())
 
         val columns = if (body.width >= 420) 3 else 2
         val gap = VenusSpacing.SM
@@ -510,7 +449,8 @@ class PlayersPage(
             VenusDraw.eyebrow(g, font, tile.label, tb.x + 8, tb.y + 6, VenusTheme.TEXT_DISABLED)
             VenusDraw.textTruncated(g, font, tile.value, tb.x + 8, tb.y + 8 + font.lineHeight, tb.width - 16, VenusTheme.TEXT)
             if (tile.meter != null) {
-                VenusDraw.progressBar(g, Bounds(tb.x + 8, tb.bottom - 4, tb.width - 16, 2), tile.meter, tile.meterColor)
+                val color = if (tile.meterKind == TileMeter.HEALTH) VenusTheme.DANGER else VenusTheme.WARNING
+                VenusDraw.progressBar(g, Bounds(tb.x + 8, tb.bottom - 4, tb.width - 16, 2), tile.meter, color)
             }
         }
         val rows = (tiles.size + columns - 1) / columns
@@ -557,24 +497,8 @@ class PlayersPage(
         return y + buttonRows * (btnH + gap) - gap
     }
 
-    private data class PlayerAction(
-        val id: String,
-        val label: String,
-        val danger: Boolean = false,
-    )
-
     private fun availableActions(detail: dev.ilgax.venus.protocol.PlayerDetail): List<PlayerAction> =
-        buildList {
-            if (detail.online) {
-                add(PlayerAction("heal", "Heal"))
-                add(PlayerAction("feed", "Feed"))
-                add(PlayerAction("teleport_admin_to_player", "Teleport"))
-                if (historyOn()) add(PlayerAction("kick", "Kick", danger = true))
-            }
-            add(PlayerAction("set_whitelisted", if (detail.whitelisted) "Unwhitelist" else "Whitelist"))
-            if (historyOn()) add(PlayerAction("set_operator", if (detail.operator) "Deop" else "Op"))
-            add(PlayerAction("set_blocked", if (detail.blocked) "Unban" else "Ban", danger = true))
-        }
+        PlayersModel.availableActions(detail, historyOn())
 
     override fun mouseScrolled(
         mouseX: Double,
@@ -620,27 +544,20 @@ class PlayersPage(
             if (detail != null && detail.uuid == uuid && pendingRequestId == null && detailBody.contains(mouseX, mouseY)) {
                 for ((bounds, action) in actionButtonBounds) {
                     if (bounds.contains(mouseX, mouseY)) {
-                        val value =
-                            when (action.id) {
-                                "set_whitelisted" -> !detail.whitelisted
-                                "set_blocked" -> !detail.blocked
-                                "set_operator" -> !detail.operator
-                                else -> null
-                            }
+                        val value = PlayersModel.actionValue(action.id, detail)
                         val send = {
                             pendingRequestId = sendPlayerAction(uuid, action.id, value)
                             pendingAction = action.id
                         }
-                        if (action.id == "set_blocked" && value == true && historyOn()) {
+                        when (PlayersModel.route(action.id, value, historyOn())) {
                             // A ban asks for a reason and a length first.
-                            openModal(PlayerModal.BAN)
-                        } else if (action.id == "set_blocked" && value == true) {
+                            ActionRoute.BAN_DIALOG -> openModal(PlayerModal.BAN)
                             // Banning kicks the player straight away, so ask first; everything else is easy to undo.
-                            confirm("Ban ${detail.name}?", "They will be kicked and blocked from joining until unbanned.", send)
-                        } else if (action.id == "kick") {
-                            confirm("Kick ${detail.name}?", "They are disconnected now and can rejoin straight away.", send)
-                        } else {
-                            send()
+                            ActionRoute.CONFIRM_BAN ->
+                                confirm("Ban ${detail.name}?", "They will be kicked and blocked from joining until unbanned.", send)
+                            ActionRoute.CONFIRM_KICK ->
+                                confirm("Kick ${detail.name}?", "They are disconnected now and can rejoin straight away.", send)
+                            ActionRoute.SEND -> send()
                         }
                         return true
                     }
@@ -703,7 +620,7 @@ class PlayersPage(
         val confirm: Bounds,
     )
 
-    private fun showsReason(): Boolean = modal == PlayerModal.BAN || (modal == PlayerModal.ADD && ADD_LISTS[addList].first == "ban")
+    private fun showsReason(): Boolean = modal != null && PlayersModel.showsReason(modal == PlayerModal.BAN, addList)
 
     private fun modalLayout(font: Font): ModalLayout {
         val w = minOf(MODAL_WIDTH, contentBounds.width - 16).coerceAtLeast(160)
@@ -721,7 +638,7 @@ class PlayersPage(
             nameLabelY = y
             name = Bounds(MODAL_PAD, y + line + 3, innerW, inputH)
             y += line + 3 + inputH + 8
-            val segW = minOf(innerW, VenusControls.segmentedWidth(font, ADD_LISTS.map { it.second }))
+            val segW = minOf(innerW, VenusControls.segmentedWidth(font, ADD_LABELS))
             list = Bounds(MODAL_PAD, y, segW, HEADER_HEIGHT)
             y += HEADER_HEIGHT + 8
         }
@@ -813,11 +730,21 @@ class PlayersPage(
         textField("Reason (optional)", layout.reasonLabelY, reasonField, layout.reason)
 
         layout.list?.let {
-            VenusControls.segmented(g, font, it, ADD_LISTS.map { l -> l.second }, addList, addListThumb, hovers, mouseX, mouseY)
+            VenusControls.segmented(g, font, it, ADD_LABELS, addList, addListThumb, hovers, mouseX, mouseY)
         }
         layout.duration?.let {
             VenusDraw.text(g, font, "Length", x, layout.durationLabelY, VenusTheme.TEXT_MUTED)
-            VenusControls.segmented(g, font, it, BAN_DURATIONS.map { d -> d.first }, banDuration, durationThumb, hovers, mouseX, mouseY)
+            VenusControls.segmented(
+                g,
+                font,
+                it,
+                DURATION_LABELS,
+                banDuration,
+                durationThumb,
+                hovers,
+                mouseX,
+                mouseY,
+            )
         }
         val error = modalError
         if (error != null) {
@@ -857,7 +784,7 @@ class PlayersPage(
         addRequestId = null
         if (result.success) {
             notice = result.message
-            noticeUntil = System.currentTimeMillis() + NOTICE_MS
+            noticeUntil = System.currentTimeMillis() + PlayersModel.NOTICE_MS
             nameField.clear()
             closeModal()
         } else {
@@ -883,7 +810,7 @@ class PlayersPage(
             return true
         }
         layout.list?.let { bounds ->
-            VenusControls.segmentBounds(font, bounds, ADD_LISTS.map { it.second }).forEachIndexed { i, b ->
+            VenusControls.segmentBounds(font, bounds, ADD_LABELS).forEachIndexed { i, b ->
                 if (b.contains(mouseX, mouseY)) {
                     addList = i
                     modalError = null
@@ -892,7 +819,7 @@ class PlayersPage(
             }
         }
         layout.duration?.let { bounds ->
-            VenusControls.segmentBounds(font, bounds, BAN_DURATIONS.map { it.first }).forEachIndexed { i, b ->
+            VenusControls.segmentBounds(font, bounds, DURATION_LABELS).forEachIndexed { i, b ->
                 if (b.contains(mouseX, mouseY)) {
                     banDuration = i
                     return true
@@ -906,32 +833,18 @@ class PlayersPage(
         when (modal) {
             PlayerModal.ADD -> {
                 if (addRequestId != null) return
-                val name = nameField.value.trim()
-                if (name.isEmpty()) {
-                    modalError = "Enter a player name."
-                    return
+                when (val check = PlayersModel.checkAdd(nameField.value, addList, reasonField.value)) {
+                    is AddCheck.Invalid -> modalError = check.message
+                    is AddCheck.Ready -> {
+                        modalError = null
+                        addRequestId = sendPlayerAdd(check.name, check.list, check.reason).ifBlank { null }
+                    }
                 }
-                if (!PLAYER_NAME.matches(name)) {
-                    modalError = "That isn't a valid player name."
-                    return
-                }
-                val list = ADD_LISTS[addList].first
-                val reason = if (list == "ban") reasonField.value.trim().ifEmpty { null } else null
-                modalError = null
-                addRequestId = sendPlayerAdd(name, list, reason).ifBlank { null }
             }
             PlayerModal.BAN -> {
                 val uuid = selectedUuid ?: return
                 if (pendingRequestId != null) return
-                val reason = reasonField.value.trim().ifEmpty { null }
-                val minutes = BAN_DURATIONS[banDuration].second
-                val value =
-                    buildJsonObject {
-                        put("banned", true)
-                        if (reason != null) put("reason", reason)
-                        if (minutes != null) put("duration_minutes", minutes)
-                    }
-                pendingRequestId = sendPlayerAction(uuid, "set_blocked", value)
+                pendingRequestId = sendPlayerAction(uuid, "set_blocked", PlayersModel.banValue(reasonField.value, banDuration))
                 pendingAction = "set_blocked"
                 closeModal()
             }
@@ -940,14 +853,11 @@ class PlayersPage(
     }
 
     private companion object {
+        val ADD_LABELS = PlayersModel.ADD_LISTS.map { it.label }
+        val DURATION_LABELS = PlayersModel.BAN_DURATIONS.map { it.label }
         const val MODAL_WIDTH = 300
         const val MODAL_PAD = 14
         const val COMPACT_HEADER_WIDTH = 300
-        const val NOTICE_MS = 5000L
-        val PLAYER_NAME = Regex("[A-Za-z0-9_.\\-]{1,32}")
-        val ADD_LISTS = listOf("whitelist" to "Whitelist", "ban" to "Ban", "operator" to "Operator")
-        val BAN_DURATIONS =
-            listOf<Pair<String, Long?>>("Forever" to null, "1 hour" to 60L, "1 day" to 1440L, "7 days" to 10_080L, "30 days" to 43_200L)
         const val HEADER_HEIGHT = 22
         const val HERO_HEIGHT = 60
         const val BACK_WIDTH = 64

@@ -1,5 +1,8 @@
 package dev.ilgax.venus.client.ui.compose.node
 
+/** Look of a [NodeCanvas.button], matching the classic `VenusControls.Style`. */
+enum class ButtonStyle { Primary, Secondary, Ghost, Danger }
+
 /** Measures text for the layout engine; the only font knowledge layout needs. */
 interface TextMeasurer {
     /** Width in GUI pixels of [text] drawn on a single line. */
@@ -50,4 +53,146 @@ interface NodeCanvas : TextMeasurer {
     )
 
     fun popClip()
+
+    // The shapes below map onto the shared Venus drawing helpers, so composables look like the
+    // classic pages. They default to drawing nothing, which keeps test canvases small.
+
+    /** A soft drop shadow or glow behind a rectangle. */
+    fun shadow(
+        x: Int,
+        y: Int,
+        width: Int,
+        height: Int,
+        spread: Int,
+        strength: Float,
+        color: Int,
+        radius: Int,
+        offsetY: Int,
+    ) {}
+
+    /** A rounded card with a faint lit top edge, for primary containers. */
+    fun glassCard(
+        x: Int,
+        y: Int,
+        width: Int,
+        height: Int,
+        fill: Int,
+        border: Int,
+        radius: Int,
+    ) {}
+
+    /** A one pixel line that fades out at both ends. */
+    fun separator(
+        x: Int,
+        y: Int,
+        width: Int,
+    ) {}
+
+    /** A thin horizontal progress bar; [progress] runs from 0 to 1. */
+    fun progress(
+        x: Int,
+        y: Int,
+        width: Int,
+        height: Int,
+        progress: Float,
+        color: Int,
+    ) {}
+
+    /** A pill tag with a tinted fill; it is `width(label) + 12` wide. */
+    fun chip(
+        label: String,
+        x: Int,
+        y: Int,
+        color: Int,
+    ) {}
+
+    /** Small spaced-out uppercase label (see [eyebrowWidth] for its width). */
+    fun eyebrow(
+        text: String,
+        x: Int,
+        y: Int,
+        color: Int,
+    ) {}
+
+    /** Text drawn larger by [scale], with its top left at [x] and [y]. */
+    fun scaledText(
+        text: String,
+        x: Int,
+        y: Int,
+        scale: Float,
+        color: Int,
+    ) {}
+
+    /** A Venus button: [hover] (0..1) is how far the hover fade has got. */
+    fun button(
+        x: Int,
+        y: Int,
+        width: Int,
+        height: Int,
+        label: String,
+        hover: Float,
+        style: ButtonStyle,
+        enabled: Boolean,
+        icon: String?,
+    ) {}
+
+    /** A player avatar: the generated colour tile, or a plain square when [showHeads] is off. */
+    fun playerHead(
+        x: Int,
+        y: Int,
+        size: Int,
+        uuid: String,
+        showHeads: Boolean,
+    ) {}
+
+    /** A line of the player list: head, name, operator chip and online status. */
+    fun playerRow(
+        x: Int,
+        y: Int,
+        width: Int,
+        height: Int,
+        name: String,
+        uuid: String,
+        online: Boolean,
+        operator: Boolean,
+        hovered: Boolean,
+        showHeads: Boolean,
+    ) {}
+
+    /** Centered icon, message and optional subtext for an area with nothing to list. */
+    fun emptyState(
+        x: Int,
+        y: Int,
+        width: Int,
+        height: Int,
+        icon: String,
+        message: String,
+        subtext: String?,
+    ) {}
+
+    /** A small Venus glyph, [ICON_SIZE] pixels square. */
+    fun icon(
+        name: String,
+        x: Int,
+        y: Int,
+        color: Int,
+    ) {}
+
+    /** A scrollbar for a scroll container of [contentHeight] pixels scrolled down by [scroll]. */
+    fun scrollbar(
+        x: Int,
+        y: Int,
+        width: Int,
+        height: Int,
+        scroll: Int,
+        contentHeight: Int,
+    ) {}
+
+    companion object {
+        /** Side of a Venus icon in GUI pixels. */
+        const val ICON_SIZE = 9
+    }
 }
+
+/** Width of [text] drawn as an eyebrow label: uppercase, one pixel between letters. */
+fun TextMeasurer.eyebrowWidth(text: String): Int = text.uppercase().sumOf { width(it.toString()) + 1 }

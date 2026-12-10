@@ -36,6 +36,7 @@ import dev.ilgax.venus.client.ui.page.ActivityPage
 import dev.ilgax.venus.client.ui.page.AddonsPage
 import dev.ilgax.venus.client.ui.page.AuthPage
 import dev.ilgax.venus.client.ui.page.BackupsPage
+import dev.ilgax.venus.client.ui.page.ComposePlayersPage
 import dev.ilgax.venus.client.ui.page.ConsolePage
 import dev.ilgax.venus.client.ui.page.ConsoleParts
 import dev.ilgax.venus.client.ui.page.EventsPage
@@ -46,6 +47,7 @@ import dev.ilgax.venus.client.ui.page.ProfilerPage
 import dev.ilgax.venus.client.ui.page.ServerSettingsPage
 import dev.ilgax.venus.client.ui.page.SettingsOverviewPage
 import dev.ilgax.venus.client.ui.page.SettingsParts
+import dev.ilgax.venus.client.ui.page.players.PlayersPageHandle
 import dev.ilgax.venus.client.ui.profile.FactoryUiProfile
 import dev.ilgax.venus.client.ui.profile.NavigationPlacement
 import dev.ilgax.venus.client.ui.profile.UiLayoutMode
@@ -106,7 +108,8 @@ class ModularVenusScreen(
     /** The floating popup over the panel: a metric's history or the font settings. */
     private var popup: VenusPopup? = null
     private var hiddenModuleIds: Set<String> = emptySet()
-    private var playersPage: PlayersPage? = null
+    private var playersPage: PlayersPageHandle? = null
+    private val composePlayersPages = mutableListOf<ComposePlayersPage>()
     private var toast: ToastState? = null
     private var activated = false
 
@@ -301,19 +304,42 @@ class ModularVenusScreen(
         return PageWorkflowModule(instance, page, page::widgets)
     }
 
+    /** The Players page is built with Compose; `-Dvenus.legacyPlayers=true` brings back the classic one. */
     private fun playersModule(instance: UiModuleInstance): UiModule {
+        val showHeads = { instance.settings.showPlayerHeads }
+        val confirm = ::confirmDanger
+        if (java.lang.Boolean.getBoolean(LEGACY_PLAYERS_PROPERTY)) {
+            val page =
+                PlayersPage(
+                    services.requestPlayerList,
+                    services.requestPlayerDetail,
+                    services.sendPlayerAction,
+                    showHeads,
+                    confirm,
+                    services.sendPlayerAdd,
+                )
+            playersPage = page
+            return PageWorkflowModule(instance, page, page::widgets, page::keyPressed)
+        }
         val page =
-            PlayersPage(
+            ComposePlayersPage(
                 services.requestPlayerList,
                 services.requestPlayerDetail,
                 services.sendPlayerAction,
-                { instance.settings.showPlayerHeads },
-                { title, message, action -> showConfirm(title, message, action, ModalKind.DANGER) },
+                showHeads,
+                confirm,
                 services.sendPlayerAdd,
             )
         playersPage = page
+        composePlayersPages += page
         return PageWorkflowModule(instance, page, page::widgets, page::keyPressed)
     }
+
+    private fun confirmDanger(
+        title: String,
+        message: String,
+        action: () -> Unit,
+    ) = showConfirm(title, message, action, ModalKind.DANGER)
 
     private fun filesModule(instance: UiModuleInstance): UiModule {
         val page =
@@ -1164,6 +1190,9 @@ class ModularVenusScreen(
     override fun removed() {
         deactivateCurrentPage()
         dataRuntime.clear()
+        // Compose pages hold a composition and a global snapshot observer until disposed.
+        composePlayersPages.forEach(ComposePlayersPage::dispose)
+        composePlayersPages.clear()
         VenusScale.leave()
         super.removed()
     }
@@ -1180,7 +1209,7 @@ class ModularVenusScreen(
 
     internal fun popupForTest(): VenusPopup? = popup
 
-    internal fun selectedPlayerForTest(): String? = playersPage?.currentUiState()?.selectedUuid
+    internal fun selectedPlayerForTest(): String? = playersPage?.selectedPlayerUuid()
 
     internal fun hiddenModulesForTest(): Set<String> = hiddenModuleIds
 
@@ -1212,5 +1241,8 @@ class ModularVenusScreen(
         const val MIN_FITTED_ROW = 8
         const val TOAST_WIDTH = 236
         const val TOAST_MS = 4200L
+
+        /** Set this JVM property to `true` to use the classic Players page instead of the Compose one. */
+        const val LEGACY_PLAYERS_PROPERTY = "venus.legacyPlayers"
     }
 }

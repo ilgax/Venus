@@ -95,4 +95,10 @@ data class NodeStyle(
      * node's scroll offset. Only meaningful for [Direction.Column]; implies [clip].
      */
     val scrollable: Boolean = false,
+    /**
+     * Takes no part in its parent's flow and instead covers the parent's whole rectangle (padding
+     * included), like an overlay. Its own children are laid out by its own rules, so a centered
+     * column makes a dialog. Drawn and hit-tested in child order, so a later one sits on top.
+     */
+    val absolute: Boolean = false,
 )

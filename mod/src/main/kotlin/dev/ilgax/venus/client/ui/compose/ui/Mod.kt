@@ -39,6 +39,10 @@ data class ModSpec(
     val onRelease: ((Int) -> Unit)? = null,
     val onHover: ((Boolean) -> Unit)? = null,
     val onScroll: ((Double) -> Boolean)? = null,
+    val onPointer: ((Int, Int, Int) -> Unit)? = null,
+    val onKey: ((Int, Int) -> Boolean)? = null,
+    val keyGlobal: Boolean = false,
+    val hoverable: Boolean = false,
 )
 
 /**
@@ -155,6 +159,21 @@ fun Mod.onHover(onHover: (hovered: Boolean) -> Unit): Mod = with { it.copy(onHov
 /** Wheel handler (positive = up); return true to consume the event. */
 fun Mod.onScroll(onScroll: (dy: Double) -> Boolean): Mod = with { it.copy(onScroll = onScroll) }
 
+/** Like [clickable] but also tells where the pointer was, for controls made of several parts. */
+fun Mod.onPointerDown(onPointer: (x: Int, y: Int, button: Int) -> Unit): Mod = with { it.copy(onPointer = onPointer) }
+
+/**
+ * Key handler: runs for keys while this node or a descendant has focus and, with [global], also
+ * when nothing focused took the key (topmost global handler first). Return true to consume.
+ */
+fun Mod.onKey(
+    global: Boolean = false,
+    onKey: (key: Int, modifiers: Int) -> Boolean,
+): Mod = with { it.copy(onKey = onKey, keyGlobal = global) }
+
+/** Tracks the pointer over this node even without a click or hover handler, so it can draw its own hover look. */
+fun Mod.hoverable(): Mod = with { it.copy(hoverable = true) }
+
 /** The layout half of a [ModSpec], combined with what the composable itself decides. */
 internal fun ModSpec.toStyle(base: NodeStyle): NodeStyle =
     base.copy(
@@ -178,6 +197,10 @@ internal fun ModSpec.applyTo(node: VNode) {
     node.onRelease = onRelease
     node.onHoverChange = onHover
     node.onScroll = onScroll
+    node.onPointer = onPointer
+    node.onKey = onKey
+    node.keyGlobal = keyGlobal
+    node.hoverable = hoverable
     node.hoverColor = hoverBackground
     node.focusable = focusable
     if (node is BoxNode) {

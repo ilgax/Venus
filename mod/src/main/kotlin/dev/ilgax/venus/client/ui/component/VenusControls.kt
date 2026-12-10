@@ -190,29 +190,12 @@ object VenusControls {
         font: Font,
         bounds: Bounds,
         labels: List<String>,
-    ): List<Bounds> {
-        if (labels.isEmpty()) return emptyList()
-        val available = (bounds.width - 4).coerceAtLeast(labels.size)
-        val textWidths = labels.map { font.width(it) }
-        // Shrink the per-label padding when the labels don't fit, so segments never spill out of the control.
-        val padding = ((available - textWidths.sum()) / labels.size).coerceIn(2, 16)
-        val widths = textWidths.map { it + padding }
-        val extra = ((available - widths.sum()) / labels.size).coerceAtLeast(0)
-        var x = bounds.x + 2
-        val right = bounds.x + 2 + available
-        return widths.mapIndexed { i, w ->
-            // The last segment ends exactly at the control's inner edge, absorbing rounding.
-            val width = if (i == labels.lastIndex) right - x else (w + extra).coerceAtMost(right - x)
-            val b = Bounds(x, bounds.y + 2, width.coerceAtLeast(0), bounds.height - 4)
-            x += width
-            b
-        }
-    }
+    ): List<Bounds> = SegmentMath.bounds(bounds, labels.map { font.width(it) })
 
     fun segmentedWidth(
         font: Font,
         labels: List<String>,
-    ): Int = labels.sumOf { font.width(it) + 16 } + 4
+    ): Int = SegmentMath.width(labels.map { font.width(it) })
 
     /** Section header: eyebrow title with an optional muted caption after it. */
     fun sectionHeader(

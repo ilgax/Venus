@@ -1,0 +1,343 @@
+package dev.ilgax.venus.client.ui.page.players
+
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.referentialEqualityPolicy
+import androidx.compose.runtime.setValue
+import dev.ilgax.venus.protocol.PlayerActionResultPacket
+import dev.ilgax.venus.protocol.PlayerDetail
+import dev.ilgax.venus.protocol.PlayerListPacket
+import dev.ilgax.venus.protocol.PlayerSummaryPacket
+
+/**
+ * What the Players page reads from the live session. In the game this is `SessionState`; tests
+ * use a fake. Reads must be cheap: [PlayersState.poll] makes them every frame.
+ */
+interface PlayersSession {
+    /** Whether the Venus session is authenticated and live. */
+    val active: Boolean
+    val playerList: PlayerListPacket?
+    val playerDetail: PlayerDetail?
+    val playerListError: String?
+    val playerDetailError: String?
+
+    /** The newest answer to a player action or add request. */
+    val actionResult: PlayerActionResultPacket?
+
+    /** Forgets an old detail error so a new profile starts clean. */
+    fun clearDetailError()
+}
+
+/** The two dialogs the page can show. */
+enum class PlayersDialog { ADD, BAN }
+
+/** A plain copy of the page's state, for tests and the screen's checks. */
+data class PlayersUiSnapshot(
+    val query: String,
+    val filter: PlayerFilter,
+    val selectedUuid: String?,
+    val pendingAction: String?,
+    val pendingRequestId: String?,
+    val requestedList: Boolean,
+    val visiblePlayerUuids: List<String>,
+    val dialog: PlayersDialog?,
+)
+
+/**
+ * Everything the Compose Players page knows and does, apart from drawing it: the search and
+ * filter, which profile is open, the action in flight, the Ban and Add player dialogs and the
+ * notice after an add. The fields are Compose state, so the composables read them and recompose
+ * when they change; the methods are what clicks and keys call.
+ *
+ * The session is not Compose state, so [poll] copies what the page shows from it each frame
+ * (a handful of reference checks), and also resolves answers that arrive for the request in
+ * flight. Callbacks are injected like the classic page's; the state has no Minecraft in it.
+ */
+class PlayersState(
+    private val session: PlayersSession,
+    private val requestPlayerList: () -> Unit,
+    private val requestPlayerDetail: (String) -> Unit,
+    private val sendPlayerAction: (String, String, Any?) -> String,
+    /** Asks before a destructive action (title, message, action). */
+    private val confirm: (String, String, () -> Unit) -> Unit,
+    /** name, list (whitelist, ban or operator), reason */
+    private val sendPlayerAdd: (String, String, String?) -> String,
+    private val historySupported: () -> Boolean,
+    private val showPlayerHeads: () -> Boolean = { true },
+    private val glowEnabled: () -> Boolean = { true },
+    private val clock: () -> Long = System::currentTimeMillis,
+) {
+    // ---- What the session says (refreshed by poll) ----
+    var sessionActive by mutableStateOf(false)
+        private set
+    var playerList by mutableStateOf<PlayerListPacket?>(null, referentialEqualityPolicy())
+        private set
+    var playerDetail by mutableStateOf<PlayerDetail?>(null, referentialEqualityPolicy())
+        private set
+    var playerListError by mutableStateOf<String?>(null)
+        private set
+    var playerDetailError by mutableStateOf<String?>(null)
+        private set
+
+    /** Whether the server keeps player history (more filters, tiles and actions, and the Add player button). */
+    var history by mutableStateOf(false)
+        private set
+    var showHeads by mutableStateOf(true)
+        private set
+    var glow by mutableStateOf(true)
+        private set
+
+    /** Wall clock in whole seconds, so times on a profile ("3 minutes ago") move on while it is open. */
+    var clockSeconds by mutableLongStateOf(0L)
+        private set
+
+    // ---- The page itself ----
+    var query by mutableStateOf("")
+        private set
+    var filter by mutableStateOf(PlayerFilter.ALL)
+        private set
+    var selectedUuid by mutableStateOf<String?>(null)
+        private set
+    var pendingAction by mutableStateOf<String?>(null)
+        private set
+    var pendingRequestId by mutableStateOf<String?>(null)
+        private set
+    var notice by mutableStateOf<String?>(null)
+        private set
+    var requestedList = false
+        private set
+
+    // ---- Dialogs ----
+    var dialog by mutableStateOf<PlayersDialog?>(null)
+        private set
+    var nameInput by mutableStateOf("")
+        private set
+    var reasonInput by mutableStateOf("")
+        private set
+    var addListIndex by mutableIntStateOf(0)
+        private set
+    var banDurationIndex by mutableIntStateOf(0)
+        private set
+    var dialogError by mutableStateOf<String?>(null)
+        private set
+
+    /** True while an add request waits for the server's answer. */
+    var addPending by mutableStateOf(false)
+        private set
+
+    private var addRequestId: String? = null
+    private val noticeTimer = PlayersNotice()
+
+    private val visible = derivedStateOf { PlayersModel.visiblePlayers(playerList, effectiveFilter(), query) }
+
+    /** The players the list shows for the current filter and search. */
+    val visiblePlayers: List<PlayerSummaryPacket> get() = visible.value
+
+    /** The filters on offer for this server. */
+    val filters: List<PlayerFilter> get() = PlayersModel.filters(history)
+
+    /** The filter in force: the chosen one, unless it needs history the server does not keep. */
+    val activeFilter: PlayerFilter get() = effectiveFilter()
+
+    private fun effectiveFilter(): PlayerFilter = filter.takeIf { !it.needsHistory || history } ?: PlayerFilter.ALL
+
+    init {
+        poll()
+    }
+
+    // ---- Per frame ----
+
+    /** Copies the session into state and settles requests whose answer has come. Call once per frame. */
+    fun poll() {
+        val now = clock()
+        if (session.active != sessionActive) sessionActive = session.active
+        if (session.playerList !== playerList) playerList = session.playerList
+        if (session.playerDetail !== playerDetail) playerDetail = session.playerDetail
+        if (session.playerListError != playerListError) playerListError = session.playerListError
+        if (session.playerDetailError != playerDetailError) playerDetailError = session.playerDetailError
+        val supported = historySupported()
+        if (supported != history) history = supported
+        val heads = showPlayerHeads()
+        if (heads != showHeads) showHeads = heads
+        val glowing = glowEnabled()
+        if (glowing != glow) glow = glowing
+        if (now / 1000 != clockSeconds) clockSeconds = now / 1000
+        val text = noticeTimer.current(now)
+        if (text != notice) notice = text
+
+        val result = session.actionResult
+        val pending = pendingRequestId
+        if (pending != null && result?.requestId == pending) {
+            pendingAction = null
+            pendingRequestId = null
+        }
+        resolveAdd(result)
+    }
+
+    /** Closes the add dialog once the server has answered it, or shows why it refused. */
+    private fun resolveAdd(result: PlayerActionResultPacket?) {
+        val id = addRequestId ?: return
+        if (result == null || result.requestId != id) return
+        addRequestId = null
+        addPending = false
+        if (result.success) {
+            noticeTimer.show(result.message, clock())
+            notice = result.message
+            nameInput = ""
+            closeDialog()
+        } else {
+            dialogError = result.message
+        }
+    }
+
+    // ---- Page lifecycle ----
+
+    /** The page became active: ask for the player list once, as soon as the session is live. */
+    fun onEnter() {
+        if (session.active && !requestedList) {
+            requestPlayerList()
+            requestedList = true
+        }
+    }
+
+    // ---- List ----
+
+    fun updateQuery(value: String) {
+        query = value
+    }
+
+    fun selectFilter(value: PlayerFilter) {
+        filter = value
+    }
+
+    /** Opens [uuid]'s profile and asks the server for its details. */
+    fun select(uuid: String) {
+        selectedUuid = uuid
+        session.clearDetailError()
+        requestPlayerDetail(uuid)
+    }
+
+    /** Leaves the profile for the list. */
+    fun back() {
+        selectedUuid = null
+        pendingAction = null
+        pendingRequestId = null
+    }
+
+    // ---- Profile ----
+
+    /** The profile of the open player, once the server has sent it. */
+    fun openDetail(): PlayerDetail? = selectedUuid?.let { uuid -> playerDetail?.takeIf { it.uuid == uuid } }
+
+    /** What a click on [action] does: sends it, asks first, or opens the ban dialog. */
+    fun runAction(action: PlayerAction) {
+        val uuid = selectedUuid ?: return
+        val detail = session.playerDetail?.takeIf { it.uuid == uuid } ?: return
+        if (pendingRequestId != null) return
+        val value = PlayersModel.actionValue(action.id, detail)
+        val send = {
+            val id = sendPlayerAction(uuid, action.id, value)
+            // A blank id means nothing was sent, so there is nothing to wait for.
+            pendingRequestId = id.ifBlank { null }
+            pendingAction = if (id.isBlank()) null else action.id
+        }
+        when (PlayersModel.route(action.id, value, historySupported())) {
+            ActionRoute.BAN_DIALOG -> openDialog(PlayersDialog.BAN)
+            ActionRoute.CONFIRM_BAN ->
+                confirm("Ban ${detail.name}?", "They will be kicked and blocked from joining until unbanned.", send)
+            ActionRoute.CONFIRM_KICK ->
+                confirm("Kick ${detail.name}?", "They are disconnected now and can rejoin straight away.", send)
+            ActionRoute.SEND -> send()
+        }
+    }
+
+    // ---- Dialogs ----
+
+    fun openDialog(kind: PlayersDialog) {
+        dialog = kind
+        dialogError = null
+        addRequestId = null
+        addPending = false
+        banDurationIndex = 0
+        reasonInput = ""
+        if (kind == PlayersDialog.ADD) {
+            addListIndex = 0
+            nameInput = ""
+        }
+    }
+
+    /** Closes the dialog and forgets what it was waiting for. */
+    fun closeDialog() {
+        dialog = null
+        addRequestId = null
+        addPending = false
+        dialogError = null
+    }
+
+    fun updateName(value: String) {
+        nameInput = value
+    }
+
+    fun updateReason(value: String) {
+        reasonInput = value
+    }
+
+    fun chooseAddList(index: Int) {
+        addListIndex = index
+        dialogError = null
+    }
+
+    fun chooseBanDuration(index: Int) {
+        banDurationIndex = index
+    }
+
+    /** The dialog's title: "Add player", or "Ban <name>" for the open profile. */
+    fun dialogTitle(): String =
+        when (dialog) {
+            PlayersDialog.ADD -> "Add player"
+            PlayersDialog.BAN -> "Ban ${openDetail()?.name ?: "player"}"
+            null -> ""
+        }
+
+    /** Sends the open dialog: checks an add and asks the server, or bans the open player. */
+    fun submitDialog() {
+        when (dialog) {
+            PlayersDialog.ADD -> {
+                if (addRequestId != null) return
+                when (val check = PlayersModel.checkAdd(nameInput, addListIndex, reasonInput)) {
+                    is AddCheck.Invalid -> dialogError = check.message
+                    is AddCheck.Ready -> {
+                        dialogError = null
+                        addRequestId = sendPlayerAdd(check.name, check.list, check.reason).ifBlank { null }
+                        addPending = addRequestId != null
+                    }
+                }
+            }
+            PlayersDialog.BAN -> {
+                val uuid = selectedUuid ?: return
+                if (pendingRequestId != null) return
+                val id = sendPlayerAction(uuid, "set_blocked", PlayersModel.banValue(reasonInput, banDurationIndex))
+                pendingRequestId = id.ifBlank { null }
+                pendingAction = if (id.isBlank()) null else "set_blocked"
+                closeDialog()
+            }
+            null -> Unit
+        }
+    }
+
+    /** A plain copy of the page's state. */
+    fun snapshot(): PlayersUiSnapshot =
+        PlayersUiSnapshot(
+            query = query,
+            filter = activeFilter,
+            selectedUuid = selectedUuid,
+            pendingAction = pendingAction,
+            pendingRequestId = pendingRequestId,
+            requestedList = requestedList,
+            visiblePlayerUuids = visiblePlayers.map { it.uuid },
+            dialog = dialog,
+        )
+}
