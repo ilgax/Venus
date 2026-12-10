@@ -1,6 +1,7 @@
 plugins {
     kotlin("jvm")
     kotlin("plugin.serialization")
+    kotlin("plugin.compose")
     id("org.jlleitschuh.gradle.ktlint")
     id("net.fabricmc.fabric-loom") version "1.18.3"
     id("maven-publish")
@@ -10,6 +11,8 @@ plugins {
 repositories {
     mavenCentral()
     maven("https://maven.fabricmc.net/")
+    // androidx artifacts (the Compose runtime) are only published here.
+    google()
 }
 
 val minecraftVersion = "26.3"
@@ -17,6 +20,7 @@ val fabricLoaderVersion = "0.19.5"
 val fabricApiVersion = "0.162.0+26.3"
 val fabricLanguageKotlinVersion = "1.14.1+kotlin.2.4.20"
 val twelveMonkeysVersion = "3.15.2"
+val composeRuntimeVersion = "1.13.0"
 
 dependencies {
     minecraft("com.mojang:minecraft:$minecraftVersion")
@@ -40,6 +44,20 @@ dependencies {
         "com.twelvemonkeys.common:common-io",
         "com.twelvemonkeys.common:common-image",
     ).forEach { include("$it:$twelveMonkeysVersion") }
+    // Compose runtime only (no Compose UI): drives the node tree behind ComposePage. Kotlin's stdlib and
+    // coroutines come from Fabric Language Kotlin at runtime, so they are excluded here. Its small
+    // support jars are bundled explicitly because include isn't transitive.
+    implementation("androidx.compose.runtime:runtime-desktop:$composeRuntimeVersion") {
+        exclude(group = "org.jetbrains.kotlin", module = "kotlin-stdlib")
+        exclude(group = "org.jetbrains.kotlinx")
+    }
+    listOf(
+        "androidx.compose.runtime:runtime-desktop:$composeRuntimeVersion",
+        "androidx.compose.runtime:runtime-annotation-jvm:$composeRuntimeVersion",
+        "androidx.collection:collection-jvm:1.6.0",
+        "androidx.annotation:annotation-jvm:1.9.1",
+        "org.jspecify:jspecify:1.0.0",
+    ).forEach { include(it) }
     testImplementation(kotlin("test"))
     testImplementation("io.mockk:mockk:1.13.10")
 }

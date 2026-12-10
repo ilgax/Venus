@@ -1,0 +1,191 @@
+package dev.ilgax.venus.client.ui.compose.ui
+
+import androidx.compose.runtime.Immutable
+import dev.ilgax.venus.client.ui.compose.node.Align
+import dev.ilgax.venus.client.ui.compose.node.BoxNode
+import dev.ilgax.venus.client.ui.compose.node.Dimension
+import dev.ilgax.venus.client.ui.compose.node.Insets
+import dev.ilgax.venus.client.ui.compose.node.NodeStyle
+import dev.ilgax.venus.client.ui.compose.node.VNode
+import dev.ilgax.venus.client.ui.core.VenusTheme
+
+/**
+ * Everything a [Mod] chain can say about a node, flattened. Later calls overwrite earlier
+ * ones for the same property, so `Mod.padding(4).padding(8)` pads by 8.
+ */
+@Immutable
+data class ModSpec(
+    val width: Dimension = Dimension.Wrap,
+    val height: Dimension = Dimension.Wrap,
+    val minWidth: Int = 0,
+    val minHeight: Int = 0,
+    val maxWidth: Int = Int.MAX_VALUE,
+    val maxHeight: Int = Int.MAX_VALUE,
+    val padding: Insets = Insets.None,
+    val weight: Float = 0f,
+    val shrink: Float = 0f,
+    val alignSelf: Align? = null,
+    val clip: Boolean = false,
+    val background: Int = 0,
+    val backgroundEnd: Int = 0,
+    val radius: Int = 0,
+    val borderColor: Int = 0,
+    val borderWidth: Int = 1,
+    val glass: Float = 0f,
+    val hoverBackground: Int = 0,
+    val focusable: Boolean = false,
+    val onClick: ((Int) -> Unit)? = null,
+    val onPress: ((Int) -> Unit)? = null,
+    val onRelease: ((Int) -> Unit)? = null,
+    val onHover: ((Boolean) -> Unit)? = null,
+    val onScroll: ((Double) -> Boolean)? = null,
+)
+
+/**
+ * Venus's own modifier chain: an immutable bag of layout, look and input settings handed to
+ * the composables in place of androidx's `Modifier`. Start from the [Mod] companion itself:
+ * `Mod.fillWidth().padding(8).background(VenusTheme.SURFACE).clickable { ... }`.
+ *
+ * Sizes are GUI pixels, colours ARGB ints.
+ */
+@Immutable
+interface Mod {
+    val spec: ModSpec
+
+    companion object : Mod {
+        override val spec: ModSpec = ModSpec()
+    }
+}
+
+private class ModImpl(
+    override val spec: ModSpec,
+) : Mod {
+    override fun equals(other: Any?): Boolean = other is Mod && other.spec == spec
+
+    override fun hashCode(): Int = spec.hashCode()
+}
+
+private inline fun Mod.with(change: (ModSpec) -> ModSpec): Mod = ModImpl(change(spec))
+
+fun Mod.width(px: Int): Mod = with { it.copy(width = Dimension.Fixed(px)) }
+
+fun Mod.height(px: Int): Mod = with { it.copy(height = Dimension.Fixed(px)) }
+
+fun Mod.size(
+    width: Int,
+    height: Int,
+): Mod = width(width).height(height)
+
+/** Fills the parent's width: the whole row on the cross axis, a [weight] share on the main axis. */
+fun Mod.fillWidth(weight: Float = 1f): Mod = with { it.copy(width = Dimension.Fill(weight)) }
+
+fun Mod.fillHeight(weight: Float = 1f): Mod = with { it.copy(height = Dimension.Fill(weight)) }
+
+fun Mod.fillMaxSize(): Mod = fillWidth().fillHeight()
+
+/** [fraction] (0..1) of the parent's inner width. */
+fun Mod.widthPercent(fraction: Float): Mod = with { it.copy(width = Dimension.Percent(fraction)) }
+
+fun Mod.heightPercent(fraction: Float): Mod = with { it.copy(height = Dimension.Percent(fraction)) }
+
+fun Mod.minWidth(px: Int): Mod = with { it.copy(minWidth = px) }
+
+fun Mod.minHeight(px: Int): Mod = with { it.copy(minHeight = px) }
+
+fun Mod.maxWidth(px: Int): Mod = with { it.copy(maxWidth = px) }
+
+fun Mod.maxHeight(px: Int): Mod = with { it.copy(maxHeight = px) }
+
+fun Mod.padding(all: Int): Mod = with { it.copy(padding = Insets.all(all)) }
+
+fun Mod.padding(
+    horizontal: Int = 0,
+    vertical: Int = 0,
+): Mod = with { it.copy(padding = Insets.symmetric(horizontal, vertical)) }
+
+fun Mod.padding(
+    left: Int,
+    top: Int,
+    right: Int,
+    bottom: Int,
+): Mod = with { it.copy(padding = Insets(left, top, right, bottom)) }
+
+/** Share of the parent's free main-axis space, like Compose's `weight`. */
+fun Mod.weight(weight: Float): Mod = with { it.copy(weight = weight) }
+
+/** Lets this node give up main-axis size, proportionally to [factor], when siblings overflow. */
+fun Mod.shrink(factor: Float = 1f): Mod = with { it.copy(shrink = factor) }
+
+fun Mod.alignSelf(align: Align): Mod = with { it.copy(alignSelf = align) }
+
+/** Clips children to this node's bounds. */
+fun Mod.clip(): Mod = with { it.copy(clip = true) }
+
+/** Rounded background; give [colorEnd] for a top-to-bottom gradient. Only boxes draw it. */
+fun Mod.background(
+    color: Int,
+    radius: Int = VenusTheme.RADIUS,
+    colorEnd: Int = 0,
+): Mod = with { it.copy(background = color, radius = radius, backgroundEnd = colorEnd) }
+
+fun Mod.border(
+    color: Int,
+    width: Int = 1,
+): Mod = with { it.copy(borderColor = color, borderWidth = width) }
+
+/** Frosted-highlight amount (0..1) on the background. */
+fun Mod.glass(amount: Float): Mod = with { it.copy(glass = amount) }
+
+/** Background colour shown while the pointer is over this node. */
+fun Mod.hoverBackground(color: Int): Mod = with { it.copy(hoverBackground = color) }
+
+fun Mod.focusable(): Mod = with { it.copy(focusable = true) }
+
+/** Runs [onClick] when a mouse button goes down on this node; the argument is the button. */
+fun Mod.clickable(onClick: (button: Int) -> Unit): Mod = with { it.copy(onClick = onClick) }
+
+/** Raw press/release, for drags: [onRelease] arrives wherever the pointer is let go. */
+fun Mod.pointer(
+    onPress: ((button: Int) -> Unit)? = null,
+    onRelease: ((button: Int) -> Unit)? = null,
+): Mod = with { it.copy(onPress = onPress, onRelease = onRelease) }
+
+fun Mod.onHover(onHover: (hovered: Boolean) -> Unit): Mod = with { it.copy(onHover = onHover) }
+
+/** Wheel handler (positive = up); return true to consume the event. */
+fun Mod.onScroll(onScroll: (dy: Double) -> Boolean): Mod = with { it.copy(onScroll = onScroll) }
+
+/** The layout half of a [ModSpec], combined with what the composable itself decides. */
+internal fun ModSpec.toStyle(base: NodeStyle): NodeStyle =
+    base.copy(
+        width = width,
+        height = height,
+        minWidth = minWidth,
+        minHeight = minHeight,
+        maxWidth = maxWidth,
+        maxHeight = maxHeight,
+        padding = padding,
+        weight = weight,
+        shrink = shrink,
+        alignSelf = alignSelf,
+        clip = clip,
+    )
+
+/** The look and input half of a [ModSpec], written onto a live node. */
+internal fun ModSpec.applyTo(node: VNode) {
+    node.onClick = onClick
+    node.onPress = onPress
+    node.onRelease = onRelease
+    node.onHoverChange = onHover
+    node.onScroll = onScroll
+    node.hoverColor = hoverBackground
+    node.focusable = focusable
+    if (node is BoxNode) {
+        node.background = background
+        node.gradientEnd = backgroundEnd
+        node.cornerRadius = radius
+        node.borderColor = borderColor
+        node.borderWidth = borderWidth
+        node.glass = glass
+    }
+}

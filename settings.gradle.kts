@@ -1,6 +1,7 @@
 pluginManagement {
     plugins {
         kotlin("plugin.serialization") version "2.3.21"
+        kotlin("plugin.compose") version "2.3.21"
         id("org.jlleitschuh.gradle.ktlint") version "14.2.0"
     }
     repositories {
