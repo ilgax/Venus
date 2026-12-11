@@ -1,5 +1,7 @@
 package dev.ilgax.venus.client.ui.compose.node
 
+import dev.ilgax.venus.client.ui.component.ConsoleLineParser
+
 /** Look of a [NodeCanvas.button], matching the classic `VenusControls.Style`. */
 enum class ButtonStyle { Primary, Secondary, Ghost, Danger }
 
@@ -176,6 +178,29 @@ interface NodeCanvas : TextMeasurer {
         x: Int,
         y: Int,
         color: Int,
+    ) {}
+
+    /**
+     * One log line of the console, in the console font: dim timestamp, `[logger/LEVEL]` tag and the
+     * message coloured by level, with a stripe and wash behind warnings and errors. [selected]
+     * tints it as chosen; [hovered] (when not selected) as under the pointer.
+     */
+    fun consoleLine(
+        x: Int,
+        y: Int,
+        width: Int,
+        height: Int,
+        line: ConsoleLineParser.Parsed,
+        selected: Boolean,
+        hovered: Boolean,
+    ) {}
+
+    /** A small status dot with a halo that pulses while [live]; [x] and [y] are its centre. */
+    fun pulseDot(
+        x: Int,
+        y: Int,
+        color: Int,
+        live: Boolean,
     ) {}
 
     /** A scrollbar for a scroll container of [contentHeight] pixels scrolled down by [scroll]. */

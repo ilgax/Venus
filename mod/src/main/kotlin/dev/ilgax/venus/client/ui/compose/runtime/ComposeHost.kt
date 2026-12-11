@@ -25,7 +25,7 @@ import kotlin.coroutines.CoroutineContext
  *
  * A frame does, in order: publish pending state writes, let the recomposer see them, deliver the
  * frame clock tick (recomposition + node edits happen here), drain follow-up work, and relayout
- * if any node is dirty. Tests drive it with fake nanoseconds, so it is fully deterministic.
+ * if any node is dirty. State that layout itself writes is settled with up to two more passes. Tests drive it with fake nanoseconds, so it is fully deterministic.
  */
 class ComposeHost(
     private val measurer: TextMeasurer,
@@ -74,6 +74,19 @@ class ComposeHost(
      */
     fun frame(nanos: Long): Boolean {
         if (disposed) return false
+        var laidOut = false
+        var passes = 0
+        do {
+            settle(nanos)
+            laidOut = layoutIfNeeded() || laidOut
+            passes++
+            // Layout can write state (a list learning its viewport height); recompose and lay out
+            // again at once so that does not show a frame late, but never spin.
+        } while ((writesPending || recomposer.hasPendingWork) && passes < MAX_PASSES)
+        return laidOut
+    }
+
+    private fun settle(nanos: Long) {
         var rounds = 0
         do {
             if (writesPending) {
@@ -86,7 +99,6 @@ class ComposeHost(
             rounds++
             // Effects may write state again; settle that within the same frame, but never spin.
         } while ((writesPending || recomposer.hasPendingWork) && rounds < MAX_ROUNDS)
-        return layoutIfNeeded()
     }
 
     /** Runs layout now when something changed. Returns true if it did. */
@@ -129,5 +141,6 @@ class ComposeHost(
 
     private companion object {
         const val MAX_ROUNDS = 8
+        const val MAX_PASSES = 3
     }
 }

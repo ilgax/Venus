@@ -3,6 +3,9 @@ package dev.ilgax.venus.client.ui.compose.runtime
 import dev.ilgax.venus.client.ui.compose.node.TextFieldNode
 import dev.ilgax.venus.client.ui.compose.node.VNode
 import dev.ilgax.venus.client.ui.core.Bounds
+import dev.ilgax.venus.client.ui.core.UiRuntime
+import dev.ilgax.venus.client.ui.core.VenusTheme
+import dev.ilgax.venus.client.ui.render.VenusDraw
 import dev.ilgax.venus.client.ui.widget.VenusSearchField
 import dev.ilgax.venus.client.ui.widget.VenusTextField
 import net.minecraft.client.gui.Font
@@ -12,13 +15,17 @@ import net.minecraft.client.gui.components.EditBox
 
 /**
  * Declares a native text box a Compose page owns. [key] is what the page's `TextField(key = ...)`
- * composable refers to. With [search] the box gets the search icon and style.
+ * composable refers to. With [search] the box gets the search icon and style. With [prompt] it
+ * is a command line: a prompt glyph before the text and an "Enter" hint while there is something to send;
+ * [consoleFont] sets its text in the console font.
  */
 data class TextFieldSpec(
     val key: String,
     val placeholder: String = "",
     val maxLength: Int = 256,
     val search: Boolean = false,
+    val prompt: Boolean = false,
+    val consoleFont: Boolean = false,
 )
 
 /**
@@ -63,6 +70,17 @@ class NativeFieldHost(
         }
     }
 
+    /** Whether the box named [key] has keyboard focus. */
+    fun isFocused(key: String): Boolean = entries.firstOrNull { it.spec.key == key }?.editBox?.isFocused == true
+
+    /** Gives the box named [key] keyboard focus, or takes it away. */
+    fun setFocused(
+        key: String,
+        focused: Boolean,
+    ) {
+        entries.firstOrNull { it.spec.key == key }?.editBox?.setFocused(focused)
+    }
+
     /** Hides every box, for when the page is left. */
     fun hideAll() {
         entries.forEach {
@@ -78,6 +96,7 @@ class NativeFieldHost(
         var node: TextFieldNode? = null
         private val search: VenusSearchField?
         private val plain: VenusTextField?
+        private val labelFont = font
         val editBox: EditBox
 
         init {
@@ -88,7 +107,9 @@ class NativeFieldHost(
                 plain = null
                 editBox = field.editBox()
             } else {
-                val field = VenusTextField(font, 0, 0, 100, placeholder = spec.placeholder)
+                val field =
+                    VenusTextField(if (spec.consoleFont) UiRuntime.consoleFont() else font, 0, 0, 100, placeholder = spec.placeholder)
+                if (spec.prompt) field.leadingInset = PROMPT_INSET
                 search = null
                 plain = field
                 editBox = field.editBox
@@ -119,6 +140,27 @@ class NativeFieldHost(
             mouseY: Int,
         ) {
             if (search != null) search.render(g, mouseX, mouseY) else plain?.renderBackground(g, mouseX, mouseY)
+            if (spec.prompt) plain?.let { paintPrompt(g, it) }
         }
+
+        private fun paintPrompt(
+            g: GuiGraphicsExtractor,
+            field: VenusTextField,
+        ) {
+            val b = field.bounds
+            val y = b.centerY - labelFont.lineHeight / 2 + 1
+            VenusDraw.text(g, labelFont, "\u203A", b.x + 8, y, if (field.isFocused) VenusTheme.ACCENT else VenusTheme.TEXT_MUTED, false)
+            if (field.isFocused && field.value.isNotEmpty() && b.width > HINT_MIN_WIDTH) {
+                VenusDraw.textRight(g, labelFont, "Enter \u21B5", b.right - 8, y, VenusTheme.TEXT_DISABLED, false)
+            }
+        }
+    }
+
+    private companion object {
+        /** Room left of a command line's text for its prompt glyph. */
+        const val PROMPT_INSET = 10
+
+        /** Narrower command lines leave out the Enter hint. */
+        const val HINT_MIN_WIDTH = 240
     }
 }

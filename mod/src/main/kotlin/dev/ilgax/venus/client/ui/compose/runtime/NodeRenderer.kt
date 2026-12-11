@@ -9,7 +9,7 @@ import dev.ilgax.venus.client.ui.core.Bounds
  * top), clipping children of nodes that clip or scroll. Children of a clipping node that lie
  * entirely outside it (a long list scrolled far away) are skipped; ones that merely poke out are
  * drawn and the canvas scissor discards what falls outside. A scroll container that has somewhere
- * to scroll also gets a scrollbar.
+ * to scroll also gets a scrollbar. A node's own [VNode.drawOver] comes after its children and scrollbar.
  */
 object NodeRenderer {
     fun draw(
@@ -32,6 +32,7 @@ object NodeRenderer {
         if (node.style.scrollable && node.showScrollbar && node.maxScrollY > 0) {
             canvas.scrollbar(b.x, b.y, b.width, b.height, node.scrollY, node.contentHeight)
         }
+        node.drawOver(canvas)
         if (node.focused) {
             canvas.box(b.x, b.y, b.width, b.height, node.cornerRadius, 0, 0, focusColor, 1)
         }

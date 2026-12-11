@@ -242,6 +242,12 @@ object Keys {
     const val ENTER = 257
     const val TAB = 258
     const val KEYPAD_ENTER = 335
+    const val UP = 265
+    const val DOWN = 264
+    const val C = 67
+
+    /** The Control modifier bit in a key event's modifiers. */
+    const val MOD_CONTROL = 2
 
     /** Enter on the main keyboard or the keypad. */
     fun isEnter(key: Int): Boolean = key == ENTER || key == KEYPAD_ENTER

@@ -39,7 +39,8 @@ internal class HoverFade {
 /**
  * A Venus button in one of the [ButtonStyle] looks. Disabled buttons draw dimmed and ignore
  * clicks. Its natural size is the label plus [horizontalPadding] each side; set a size in `mod` to
- * override it. [hoverEffect] turns the hover glow off without dimming the button.
+ * override it. [hoverEffect] turns the hover glow off without dimming the button; [outline], when
+ * not zero, draws a border of that colour over it (a toggle that is switched on).
  */
 @Composable
 fun Button(
@@ -51,6 +52,7 @@ fun Button(
     icon: String? = null,
     horizontalPadding: Int = 14,
     hoverEffect: Boolean = enabled,
+    outline: Int = 0,
 ) {
     val fade = remember { HoverFade() }
     val clickable = if (enabled) mod.clickable { if (it == LEFT_BUTTON) onClick() } else mod
@@ -63,6 +65,7 @@ fun Button(
             val b = scope.bounds
             val hover = fade.update(scope.hovered && hoverEffect && enabled)
             scope.canvas.button(b.x, b.y, b.width, b.height, label, hover, style, enabled, icon)
+            if (outline != 0) scope.canvas.box(b.x, b.y, b.width, b.height, VenusTheme.RADIUS, 0, 0, outline)
         },
     )
 }

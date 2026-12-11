@@ -73,6 +73,17 @@ class ComposePage(
         host.input.mouseMoved(0, 0, inside = false)
     }
 
+    /** Whether the declared text box named [key] has keyboard focus. */
+    fun isFieldFocused(key: String): Boolean = nativeFields?.isFocused(key) == true
+
+    /** Gives the declared text box named [key] keyboard focus, or takes it away. */
+    fun setFieldFocused(
+        key: String,
+        focused: Boolean,
+    ) {
+        nativeFields?.setFocused(key, focused)
+    }
+
     /** A key went down: the focused node and then the tree's key handlers see it. True when one consumed it. */
     fun keyPressed(
         key: Int,

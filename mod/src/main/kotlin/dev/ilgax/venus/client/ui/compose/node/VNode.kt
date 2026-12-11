@@ -98,6 +98,12 @@ abstract class VNode {
     /** A scroll container's offset changed through wheel input or clamping, so state can follow. */
     var onScrollChange: ((scrollY: Int) -> Unit)? = null
 
+    /**
+     * The layout gave this node a new size. Runs during layout, so it may only write state that
+     * the host settles afterwards (a lazy list learning how tall its viewport is).
+     */
+    var onResize: ((width: Int, height: Int) -> Unit)? = null
+
     /** Fill colour used instead of the normal one while hovered; 0 for no hover effect. */
     var hoverColor: Int = 0
 
@@ -196,6 +202,9 @@ abstract class VNode {
 
     /** Draws this node's own visuals at [bounds]; children are drawn by the renderer. */
     open fun draw(canvas: NodeCanvas) {}
+
+    /** Draws on top of the children and the scrollbar (a fade or a badge over a list). */
+    open fun drawOver(canvas: NodeCanvas) {}
 
     private companion object {
         val nextId = AtomicInteger()

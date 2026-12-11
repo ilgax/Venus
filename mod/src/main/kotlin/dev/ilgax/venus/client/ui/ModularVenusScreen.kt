@@ -36,6 +36,7 @@ import dev.ilgax.venus.client.ui.page.ActivityPage
 import dev.ilgax.venus.client.ui.page.AddonsPage
 import dev.ilgax.venus.client.ui.page.AuthPage
 import dev.ilgax.venus.client.ui.page.BackupsPage
+import dev.ilgax.venus.client.ui.page.ComposeConsolePage
 import dev.ilgax.venus.client.ui.page.ComposePlayersPage
 import dev.ilgax.venus.client.ui.page.ConsolePage
 import dev.ilgax.venus.client.ui.page.ConsoleParts
@@ -110,6 +111,7 @@ class ModularVenusScreen(
     private var hiddenModuleIds: Set<String> = emptySet()
     private var playersPage: PlayersPageHandle? = null
     private val composePlayersPages = mutableListOf<ComposePlayersPage>()
+    private val composeConsolePages = mutableListOf<ComposeConsolePage>()
     private var toast: ToastState? = null
     private var activated = false
 
@@ -359,11 +361,18 @@ class ModularVenusScreen(
         return PageWorkflowModule(instance, page, page::widgets)
     }
 
+    /** The Console page is built with Compose; `-Dvenus.legacyConsole=true` brings back the classic one. */
     private fun consoleModule(
         instance: UiModuleInstance,
         parts: ConsoleParts = ConsoleParts.FULL,
     ): UiModule {
-        val page = ConsolePage(services.sendConsoleCommand, services.subscribeLogs, { instance.settings.consoleHistoryLimit }, parts)
+        val historyLimit = { instance.settings.consoleHistoryLimit }
+        if (!java.lang.Boolean.getBoolean(LEGACY_CONSOLE_PROPERTY)) {
+            val page = ComposeConsolePage(services.sendConsoleCommand, services.subscribeLogs, historyLimit, parts)
+            composeConsolePages += page
+            return PageWorkflowModule(instance, page, page::widgets, page::keyPressed)
+        }
+        val page = ConsolePage(services.sendConsoleCommand, services.subscribeLogs, historyLimit, parts)
         return PageWorkflowModule(
             instance,
             page,
@@ -1193,6 +1202,8 @@ class ModularVenusScreen(
         // Compose pages hold a composition and a global snapshot observer until disposed.
         composePlayersPages.forEach(ComposePlayersPage::dispose)
         composePlayersPages.clear()
+        composeConsolePages.forEach(ComposeConsolePage::dispose)
+        composeConsolePages.clear()
         VenusScale.leave()
         super.removed()
     }
@@ -1244,5 +1255,8 @@ class ModularVenusScreen(
 
         /** Set this JVM property to `true` to use the classic Players page instead of the Compose one. */
         const val LEGACY_PLAYERS_PROPERTY = "venus.legacyPlayers"
+
+        /** Set this JVM property to `true` to use the classic Console page instead of the Compose one. */
+        const val LEGACY_CONSOLE_PROPERTY = "venus.legacyConsole"
     }
 }

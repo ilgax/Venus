@@ -101,6 +101,7 @@ object FlexLayout {
         val old = node.bounds
         if (!node.layoutDirty && old.x == x && old.y == y && old.width == width && old.height == height) return
         node.bounds = Bounds(x, y, width, height)
+        if (old.width != width || old.height != height) node.onResize?.invoke(width, height)
         val all = node.children
         val kids = flowChildren(all)
         val s = node.style

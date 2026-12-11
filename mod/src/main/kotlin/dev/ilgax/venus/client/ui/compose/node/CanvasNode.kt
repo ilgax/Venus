@@ -31,6 +31,9 @@ class DrawScope internal constructor() {
 class CanvasNode : VNode() {
     var onDraw: ((DrawScope) -> Unit)? = null
 
+    /** Draws after the children and the scrollbar, on top of them. */
+    var onDrawOver: ((DrawScope) -> Unit)? = null
+
     /** Content width of a childless node, from the text measurer; null for zero. */
     var measureWidth: ((TextMeasurer) -> Int)? = null
 
@@ -53,7 +56,14 @@ class CanvasNode : VNode() {
     override fun intrinsicHeight(measurer: TextMeasurer): Int = measureHeight?.invoke(measurer) ?: 0
 
     override fun draw(canvas: NodeCanvas) {
-        val draw = onDraw ?: return
+        onDraw?.let { draw -> draw(prepared(canvas)) }
+    }
+
+    override fun drawOver(canvas: NodeCanvas) {
+        onDrawOver?.let { draw -> draw(prepared(canvas)) }
+    }
+
+    private fun prepared(canvas: NodeCanvas): DrawScope {
         val pad = style.padding
         scope.canvas = canvas
         scope.bounds = bounds
@@ -61,7 +71,7 @@ class CanvasNode : VNode() {
         scope.hovered = hovered
         scope.pointerX = pointerX
         scope.pointerY = pointerY
-        draw(scope)
+        return scope
     }
 }
 

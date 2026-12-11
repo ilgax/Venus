@@ -1,10 +1,13 @@
 package dev.ilgax.venus.client.ui.compose.node
 
+import dev.ilgax.venus.client.ui.component.ConsoleLineParser
+import dev.ilgax.venus.client.ui.component.VenusConsoleLine
 import dev.ilgax.venus.client.ui.component.VenusControls
 import dev.ilgax.venus.client.ui.component.VenusEmptyState
 import dev.ilgax.venus.client.ui.component.VenusPlayerHead
 import dev.ilgax.venus.client.ui.component.VenusPlayerRow
 import dev.ilgax.venus.client.ui.core.Bounds
+import dev.ilgax.venus.client.ui.core.Motion
 import dev.ilgax.venus.client.ui.core.UiRuntime
 import dev.ilgax.venus.client.ui.core.VenusDimensions
 import dev.ilgax.venus.client.ui.core.VenusTheme
@@ -256,6 +259,39 @@ class VenusNodeCanvas(
         VenusIcons.draw(g, name, x, y, color)
     }
 
+    override fun consoleLine(
+        x: Int,
+        y: Int,
+        width: Int,
+        height: Int,
+        line: ConsoleLineParser.Parsed,
+        selected: Boolean,
+        hovered: Boolean,
+    ) {
+        val g = graphics ?: return
+        val bounds = Bounds(x, y, width, height)
+        if (hovered && !selected) VenusDraw.rect(g, bounds, VenusDraw.withAlpha(VenusTheme.HOVER, 0.6f))
+        // The console font, not the page font: Monaspace with its texture healing.
+        VenusConsoleLine(
+            bounds,
+            line.timestamp,
+            line.level,
+            line.text,
+            line.logger,
+            line.message,
+        ).render(g, UiRuntime.consoleFont(), selected)
+    }
+
+    override fun pulseDot(
+        x: Int,
+        y: Int,
+        color: Int,
+        live: Boolean,
+    ) {
+        val g = graphics ?: return
+        VenusDraw.pulseDot(g, x, y, color, if (live) Motion.phase(PULSE_MS) else 0f, 2)
+    }
+
     override fun scrollbar(
         x: Int,
         y: Int,
@@ -274,3 +310,6 @@ class VenusNodeCanvas(
         VenusDraw.roundRect(g, metrics.x, thumbY, w, metrics.thumbHeight, VenusTheme.TEXT_DISABLED, w / 2)
     }
 }
+
+/** Length of one pulse of a live status dot's halo. */
+private const val PULSE_MS = 1600f
