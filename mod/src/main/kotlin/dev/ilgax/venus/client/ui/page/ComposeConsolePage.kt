@@ -33,9 +33,9 @@ class ComposeConsolePage(
     /** Which part this instance draws: the whole page, or one dashboard-style card of it. */
     parts: ConsoleParts = ConsoleParts.FULL,
 ) : VenusPageContract {
-    private val state =
+    private val state: ConsoleState =
         ConsoleState(
-            session = SessionStateView,
+            session = ConsoleSessionView,
             sendCommand = sendConsoleCommand,
             subscribeLogs = subscribeLogs,
             copyToClipboard = UiRuntime::copyToClipboard,
@@ -45,7 +45,7 @@ class ComposeConsolePage(
             blurInput = { page.setFieldFocused(ConsoleFields.INPUT, false) },
         )
     private val lineHeight = ConsoleModel.lineHeight(UiRuntime.font().lineHeight)
-    private val page =
+    private val page: ComposePage =
         ComposePage(
             { ConsoleContent(state, lineHeight) },
             if (state.hasInput) {
@@ -118,7 +118,7 @@ class ComposeConsolePage(
 }
 
 /** The session as the Console page reads it: straight from [SessionState]. */
-private object SessionStateView : ConsoleSession {
+private object ConsoleSessionView : ConsoleSession {
     override val active: Boolean get() = SessionState.sessionActive
     override val lines: List<String> get() = SessionState.consoleLines
 
