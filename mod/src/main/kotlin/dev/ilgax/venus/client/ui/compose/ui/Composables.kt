@@ -201,11 +201,13 @@ fun TextField(
  * above everything declared before it. The scrim takes clicks, hover and the wheel, so nothing
  * underneath reacts while it is open; leave it out of the composition to close the dialog.
  * [onKey], if given, sees every key while the overlay is up (return true to consume), so a
- * dialog can handle Escape and Enter. Text boxes outside the overlay are hidden by their page.
+ * dialog can handle Escape and Enter. A click on the scrim, or on [content] that handles none of its
+ * own, runs [onClick] (nothing by default). Text boxes outside the overlay are hidden by their page.
  */
 @Composable
 fun Overlay(
     onKey: ((key: Int, modifiers: Int) -> Boolean)? = null,
+    onClick: () -> Unit = {},
     content: @Composable () -> Unit,
 ) {
     val style =
@@ -219,7 +221,7 @@ fun Overlay(
     val base =
         Mod
             .background(VenusTheme.MODAL_SCRIM, radius = 0)
-            .clickable { }
+            .clickable { onClick() }
             .onScroll { true }
             .onHover { }
     val spec = (if (onKey != null) base.onKey(global = true, onKey) else base).spec

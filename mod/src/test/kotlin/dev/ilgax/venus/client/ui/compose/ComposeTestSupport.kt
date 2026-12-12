@@ -15,7 +15,7 @@ object FakeMeasurer : TextMeasurer {
 }
 
 /** Records every drawing call as a readable string. */
-class RecordingCanvas : NodeCanvas {
+open class RecordingCanvas : NodeCanvas {
     val calls = ArrayList<String>()
 
     override fun width(text: String): Int = FakeMeasurer.width(text)

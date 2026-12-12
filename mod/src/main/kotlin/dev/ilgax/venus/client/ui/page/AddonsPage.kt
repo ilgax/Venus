@@ -14,15 +14,15 @@ import dev.ilgax.venus.client.ui.core.VenusDimensions
 import dev.ilgax.venus.client.ui.core.VenusSpacing
 import dev.ilgax.venus.client.ui.core.VenusTheme
 import dev.ilgax.venus.client.ui.module.AddonServices
+import dev.ilgax.venus.client.ui.page.addons.AddonsModel
+import dev.ilgax.venus.client.ui.page.addons.AddonsTab
 import dev.ilgax.venus.client.ui.render.TextRenderUtil
 import dev.ilgax.venus.client.ui.render.VenusDraw
 import dev.ilgax.venus.client.ui.render.image.ImageDecoding
 import dev.ilgax.venus.client.ui.render.image.RemoteImages
-import dev.ilgax.venus.client.ui.widget.SearchFilter
 import dev.ilgax.venus.client.ui.widget.VenusList
 import dev.ilgax.venus.client.ui.widget.VenusSearchField
 import dev.ilgax.venus.client.ui.widget.scrollbarForList
-import dev.ilgax.venus.protocol.ADDON_SOURCE_HANGAR
 import dev.ilgax.venus.protocol.ADDON_SOURCE_MODRINTH
 import dev.ilgax.venus.protocol.AddonGalleryImagePacket
 import dev.ilgax.venus.protocol.AddonInstalledEntryPacket
@@ -46,16 +46,9 @@ class AddonsPage(
     private val confirm: (String, String, () -> Unit, ModalKind) -> Unit = { _, _, action, _ -> action() },
     private val toast: (ToastKind, String, String) -> Unit = { _, _, _ -> },
 ) : VenusPageContract {
-    enum class Tab(
-        val label: String,
-    ) {
-        BROWSE("Browse"),
-        INSTALLED("Installed"),
-    }
-
     private var contentBounds = Bounds(0, 0, 0, 0)
     private var font: Font? = null
-    private var tab = Tab.BROWSE
+    private var tab = AddonsTab.BROWSE
     private val searchField =
         VenusSearchField(UiRuntime.font(), width = 200, placeholder = "Search Modrinth...") { query ->
             this.query = query
@@ -148,7 +141,7 @@ class AddonsPage(
         if (info == null) {
             searchField.setVisible(false)
             val error = AddonState.infoError
-            val tooOld = System.currentTimeMillis() - infoRequestedAt > INFO_TIMEOUT_MS
+            val tooOld = System.currentTimeMillis() - infoRequestedAt > AddonsModel.INFO_TIMEOUT_MS
             when {
                 error != null -> emptyCard(g, font, inner, "plugins", error, null)
                 tooOld ->
@@ -180,7 +173,7 @@ class AddonsPage(
         searchField.setVisible(true)
         renderHeader(g, font, inner, mouseX, mouseY)
         searchField.render(g, mouseX, mouseY)
-        if (tab == Tab.BROWSE) {
+        if (tab == AddonsTab.BROWSE) {
             searchIfQueryChanged()
             renderBrowse(g, font, mouseX, mouseY)
         } else {
@@ -202,14 +195,14 @@ class AddonsPage(
         mouseY: Int,
     ) {
         val installedCount = AddonState.installed.entries.size
-        val labels = listOf(Tab.BROWSE.label, if (installedCount > 0) "Installed ($installedCount)" else Tab.INSTALLED.label)
+        val labels = AddonsModel.tabLabels(installedCount)
         val tabsBounds = Bounds(inner.x, inner.y, VenusControls.segmentedWidth(font, labels), HEADER_HEIGHT)
         val segments = VenusControls.segmented(g, font, tabsBounds, labels, tab.ordinal, tabThumb, hovers, mouseX, mouseY)
-        segments.forEachIndexed { i, b -> buttons += b to { switchTab(Tab.entries[i]) } }
+        segments.forEachIndexed { i, b -> buttons += b to { switchTab(AddonsTab.entries[i]) } }
         var left = tabsBounds.right
 
         val sources = AddonState.info?.sources.orEmpty()
-        if (tab == Tab.BROWSE && sources.size > 1) {
+        if (tab == AddonsTab.BROWSE && sources.size > 1) {
             val sourceLabels = sources.map(::sourceName)
             val sourceBounds = Bounds(left + VenusSpacing.SM, inner.y, VenusControls.segmentedWidth(font, sourceLabels), HEADER_HEIGHT)
             val picked = sources.indexOf(source).coerceAtLeast(0)
@@ -219,8 +212,8 @@ class AddonsPage(
         }
 
         var right = inner.right
-        if (tab == Tab.BROWSE) {
-            val versionLabel = if (allVersions) "All versions" else "${AddonState.info?.gameVersion ?: ""} only"
+        if (tab == AddonsTab.BROWSE) {
+            val versionLabel = AddonsModel.versionFilterLabel(allVersions, AddonState.info?.gameVersion)
             val versionW = font.width(versionLabel) + 18
             val versionBounds = Bounds(right - versionW, inner.y, versionW, HEADER_HEIGHT)
             button(g, font, versionBounds, versionLabel, "versions", mouseX, mouseY, VenusControls.Style.GHOST) {
@@ -228,12 +221,12 @@ class AddonsPage(
                 runSearch(append = false)
             }
             right = versionBounds.x - VenusSpacing.SM
-            val sortLabel = "Sort: ${SORT_LABELS.getValue(sort)}"
+            val sortLabel = AddonsModel.sortLabel(sort)
             val sortW = font.width(sortLabel) + 18
             val sortBounds = Bounds(right - sortW, inner.y, sortW, HEADER_HEIGHT)
             if (sortBounds.x > left + VenusSpacing.SM) {
                 button(g, font, sortBounds, sortLabel, "sort", mouseX, mouseY, VenusControls.Style.GHOST) {
-                    sort = SORTS[(SORTS.indexOf(sort) + 1) % SORTS.size]
+                    sort = AddonsModel.nextSort(sort)
                     runSearch(append = false)
                 }
             }
@@ -247,43 +240,12 @@ class AddonsPage(
         // Status line: what is being browsed, the restart reminder, and whether installs are allowed.
         val info = AddonState.info ?: return
         val y = searchField.bounds.bottom + VenusSpacing.SM
-        val pending = AddonState.pendingChanges
         var x = inner.x
-        if (pending > 0) {
-            x +=
-                VenusDraw.chip(g, font, "Restart to apply $pending change${if (pending == 1) "" else "s"}", x, y - 2, VenusTheme.WARNING) +
-                6
+        AddonsModel.restartLabel(AddonState.pendingChanges)?.let { label ->
+            x += VenusDraw.chip(g, font, label, x, y - 2, VenusTheme.WARNING) + 6
         }
-        val caption =
-            when {
-                !info.canInstall -> "Browsing only: installing is off in Venus's config.yml (addons.install)"
-                tab == Tab.BROWSE -> browseCaption()
-                else -> AddonState.installed.notice ?: installedCaption()
-            }
+        val caption = AddonsModel.statusCaption(info, tab, AddonState.search, AddonState.installed, source, allVersions)
         VenusDraw.textTruncated(g, font, caption, x, y + 1, inner.right - x, VenusTheme.TEXT_DISABLED)
-    }
-
-    private fun browseCaption(): String {
-        val info = AddonState.info ?: return ""
-        val search = AddonState.search
-        val what = "${info.loaders.firstOrNull()?.replaceFirstChar { it.uppercase() } ?: ""} ${noun(plural = true)}"
-        val where = if (allVersions) "any version" else info.gameVersion
-        return when {
-            search.loading && search.hits.isEmpty() -> "Searching ${sourceName()}..."
-            search.error != null -> search.error
-            else -> "$what for $where on ${sourceName()} - ${formatCount(search.total.toLong())} found"
-        }
-    }
-
-    private fun installedCaption(): String {
-        val view = AddonState.installed
-        val updates = view.entries.count { it.updateVersionId != null }
-        return when {
-            view.error != null -> view.error
-            !view.loaded -> "Reading the ${noun(plural = true)} folder..."
-            updates > 0 -> "${view.entries.size} installed, $updates with updates"
-            else -> "${view.entries.size} installed"
-        }
     }
 
     private fun switchSource(next: String) {
@@ -292,13 +254,13 @@ class AddonsPage(
         runSearch(append = false)
     }
 
-    private fun sourceName(id: String = source): String = if (id == ADDON_SOURCE_HANGAR) "Hangar" else "Modrinth"
+    private fun sourceName(id: String = source): String = AddonsModel.sourceName(id)
 
-    private fun switchTab(next: Tab) {
+    private fun switchTab(next: AddonsTab) {
         if (tab == next) return
         tab = next
         list?.scrollOffset = 0
-        if (next == Tab.INSTALLED) services.requestInstalled(false)
+        if (next == AddonsTab.INSTALLED) services.requestInstalled(false)
     }
 
     // ---- Browse ----
@@ -306,7 +268,7 @@ class AddonsPage(
     private fun searchIfQueryChanged() {
         val search = AddonState.search
         if (query.trim() == search.query.trim()) return
-        if (System.currentTimeMillis() - queryChangedAt < SEARCH_DEBOUNCE_MS) return
+        if (System.currentTimeMillis() - queryChangedAt < AddonsModel.SEARCH_DEBOUNCE_MS) return
         runSearch(append = false)
     }
 
@@ -326,13 +288,7 @@ class AddonsPage(
         val hits = search.hits
         val more = search.nextOffset != null
         val count = hits.size + if (more) 1 else 0
-        val empty =
-            when {
-                search.loading -> "Searching..."
-                search.error != null -> search.error
-                query.isNotBlank() -> "Nothing on ${sourceName()} matches \"${query.trim()}\""
-                else -> "Nothing found"
-            }
+        val empty = AddonsModel.browseEmptyText(search, query, source)
         list.render(g, mouseX, mouseY, count, scrollbarForList(list) { count }, empty) { index, row, hovered ->
             if (index >= hits.size) {
                 // Reaching the end of the results asks for the next page.
@@ -362,11 +318,7 @@ class AddonsPage(
         val top = rb.y + 5
         val titleW = font.width(project.title).coerceAtMost(textW)
         VenusDraw.textTruncated(g, font, project.title, textX, top, textW, VenusTheme.TEXT)
-        val byline =
-            buildString {
-                if (project.author.isNotBlank()) append("by ${project.author}  ")
-                append("${formatCount(project.downloads)} downloads")
-            }
+        val byline = AddonsModel.projectByline(project.author, project.downloads)
         if (titleW + 8 <
             textW
         ) {
@@ -426,16 +378,11 @@ class AddonsPage(
         tile(g, font, inner.x + 14, inner.y + 14, project.projectId, project.title, project.iconUrl, size = 32)
         val textX = inner.x + 58
         VenusDraw.scaledText(g, font, project.title, textX, inner.y + 15, 1.5f, VenusTheme.TEXT)
-        val byline =
-            listOfNotNull(
-                project.author.takeIf { it.isNotBlank() }?.let { "by $it" },
-                "${formatCount(project.downloads)} downloads",
-                "${formatCount(project.follows)} followers",
-            ).joinToString("  ·  ")
+        val byline = AddonsModel.detailByline(project.author, project.downloads, project.follows)
         VenusDraw.textTruncated(g, font, byline, textX, inner.y + 31, back.x - textX - 8, VenusTheme.TEXT_MUTED)
         var chipX = textX
         project.categories.forEach { category ->
-            val label = category.replace('-', ' ').replaceFirstChar { it.uppercase() }
+            val label = AddonsModel.categoryLabel(category)
             if (chipX + VenusDraw.chipWidth(font, label) < inner.right - 12) {
                 chipX += VenusDraw.chip(g, font, label, chipX, inner.y + 43, VenusTheme.ACCENT_2) + 4
             }
@@ -453,9 +400,9 @@ class AddonsPage(
         }
         VenusDraw.fadedSeparator(g, inner.x + 8, sectionY - 4, inner.width - 16)
         val info = AddonState.info
-        val versionsTitle = if (view.allVersions) "All versions" else "Versions for ${info?.gameVersion ?: ""}"
+        val versionsTitle = AddonsModel.versionsTitle(view, info)
         VenusControls.sectionHeader(g, font, versionsTitle, inner.x + 14, sectionY + 4)
-        val toggleLabel = if (view.allVersions) "Only ${info?.gameVersion ?: ""}" else "Show all"
+        val toggleLabel = AddonsModel.versionsToggleLabel(view, info)
         val toggleW = font.width(toggleLabel) + 18
         val toggle = Bounds(inner.right - 14 - toggleW, sectionY, toggleW, BUTTON_H)
         button(g, font, toggle, toggleLabel, "allversions", mouseX, mouseY, VenusControls.Style.GHOST) {
@@ -469,13 +416,7 @@ class AddonsPage(
         if (versionList?.bounds != listBounds) versionList = VenusList(listBounds, rowHeight = VERSION_ROW_HEIGHT)
         val rows = versionList ?: return
         val versions = view.versions
-        val empty =
-            when {
-                view.loading -> "Loading versions..."
-                view.error != null -> view.error
-                view.allVersions -> "No ${info?.loaders?.firstOrNull() ?: ""} versions on ${sourceName(project.source)}"
-                else -> "Nothing for ${info?.gameVersion ?: "this version"} yet; try Show all"
-            }
+        val empty = AddonsModel.versionsEmptyText(view, info)
         val saveArea = listArea
         listArea = listBounds
         rows.render(g, mouseX, mouseY, versions.size, scrollbarForList(rows) { versions.size }, empty) { index, row, hovered ->
@@ -593,17 +534,9 @@ class AddonsPage(
                 "beta" -> VenusTheme.WARNING
                 else -> VenusTheme.DANGER
             }
-        x += VenusDraw.chip(g, font, version.channel.replaceFirstChar { it.uppercase() }, x, rb.centerY - 7, channelColor) + 8
+        x += VenusDraw.chip(g, font, AddonsModel.channelLabel(version.channel), x, rb.centerY - 7, channelColor) + 8
         val buttonBounds = Bounds(rb.right - 62 - 6, rb.centerY - BUTTON_H / 2, 62, BUTTON_H)
-        val details =
-            buildList {
-                add(version.published)
-                if (version.gameVersions.isNotEmpty()) add(version.gameVersions.joinToString(", "))
-                if (version.requiredDependencies > 0) {
-                    add("needs ${version.requiredDependencies} more")
-                }
-                add(formatBytes(version.sizeBytes))
-            }.joinToString("  ·  ")
+        val details = AddonsModel.versionDetails(version)
         VenusDraw.textTruncated(g, font, details, x, textY, buttonBounds.x - x - 8, VenusTheme.TEXT_DISABLED)
 
         if (!listArea.contains(buttonBounds.centerX, buttonBounds.centerY)) return
@@ -642,20 +575,13 @@ class AddonsPage(
         val list = this.list ?: return
         val view = AddonState.installed
         val entries = installedEntries()
-        val empty =
-            when {
-                !view.loaded && view.error == null -> "Reading the ${noun(plural = true)} folder..."
-                view.error != null -> view.error
-                query.isNotBlank() -> "No installed ${noun(plural = true)} match \"${query.trim()}\""
-                else -> "No ${noun(plural = true)} installed yet"
-            }
+        val empty = AddonsModel.installedEmptyText(view, query, AddonState.info?.kind)
         list.render(g, mouseX, mouseY, entries.size, scrollbarForList(list) { entries.size }, empty) { index, row, hovered ->
             renderInstalledRow(g, font, row.inset(0, 1), entries[index], hovered, mouseX, mouseY)
         }
     }
 
-    private fun installedEntries(): List<AddonInstalledEntryPacket> =
-        SearchFilter.apply(AddonState.installed.entries, query) { "${it.name} ${it.file} ${it.projectTitle.orEmpty()}" }
+    private fun installedEntries(): List<AddonInstalledEntryPacket> = AddonsModel.filterInstalled(AddonState.installed.entries, query)
 
     private fun renderInstalledRow(
         g: GuiGraphicsExtractor,
@@ -693,24 +619,18 @@ class AddonsPage(
             VenusDraw.text(g, font, version, x, top, VenusTheme.TEXT_MUTED)
             x += font.width(version) + 6
         }
-        pendingLabel(entry.pending)?.let { label ->
+        AddonsModel.pendingLabel(entry.pending)?.let { label ->
             if (x + VenusDraw.chipWidth(font, label) < textRight) VenusDraw.chip(g, font, label, x, top - 3, VenusTheme.WARNING)
         }
-        val source =
-            entry.projectTitle?.let { "${sourceName(entry.source ?: ADDON_SOURCE_MODRINTH)}: $it" }
-                ?: if (AddonState.info
-                        ?.sources
-                        .orEmpty()
-                        .size > 1
-                ) {
-                    "Not on Modrinth or Hangar"
-                } else {
-                    "Not from Modrinth"
-                }
+        val manySources =
+            AddonState.info
+                ?.sources
+                .orEmpty()
+                .size > 1
         VenusDraw.textTruncated(
             g,
             font,
-            "${entry.file}  ·  $source",
+            AddonsModel.installedSubtitle(entry, manySources),
             textX,
             top + font.lineHeight + 3,
             textRight - textX,
@@ -753,14 +673,6 @@ class AddonsPage(
             )
         }
     }
-
-    private fun pendingLabel(pending: String?): String? =
-        when (pending) {
-            "installed" -> "Loads on restart"
-            "updated" -> "Updates on restart"
-            "removed" -> "Removed on restart"
-            else -> null
-        }
 
     // ---- Actions ----
 
@@ -874,10 +786,7 @@ class AddonsPage(
         )
     }
 
-    private fun noun(plural: Boolean): String {
-        val base = if (AddonState.info?.kind == "mod") "mod" else "plugin"
-        return if (plural) "${base}s" else base
-    }
+    private fun noun(plural: Boolean): String = AddonsModel.noun(AddonState.info?.kind, plural)
 
     // ---- Input ----
 
@@ -915,7 +824,7 @@ class AddonsPage(
         val list = this.list ?: return false
         if (!list.bounds.contains(x, y)) return false
         val count =
-            if (tab == Tab.BROWSE) {
+            if (tab == AddonsTab.BROWSE) {
                 AddonState.search.hits.size + if (AddonState.search.nextOffset != null) 1 else 0
             } else {
                 installedEntries().size
@@ -924,7 +833,7 @@ class AddonsPage(
         return true
     }
 
-    internal fun currentTab(): Tab = tab
+    internal fun currentTab(): AddonsTab = tab
 
     private fun Bounds.clipTo(area: Bounds): Bounds {
         val top = maxOf(y, area.y)
@@ -947,30 +856,5 @@ class AddonsPage(
         /** Room the detail card needs below the description to show the gallery and still list versions. */
         const val GALLERY_MIN_SPACE = 170
         const val BUTTON_H = 18
-        const val SEARCH_DEBOUNCE_MS = 350L
-        const val INFO_TIMEOUT_MS = 6_000L
-        val SORTS = listOf("relevance", "downloads", "follows", "newest", "updated")
-        val SORT_LABELS =
-            mapOf(
-                "relevance" to "Relevance",
-                "downloads" to "Downloads",
-                "follows" to "Follows",
-                "newest" to "Newest",
-                "updated" to "Updated",
-            )
-
-        fun formatCount(value: Long): String =
-            when {
-                value >= 1_000_000 -> String.format("%.1fM", value / 1_000_000.0)
-                value >= 1_000 -> String.format("%.1fk", value / 1_000.0)
-                else -> value.toString()
-            }
-
-        fun formatBytes(bytes: Long): String =
-            when {
-                bytes >= 1024 * 1024 -> String.format("%.1f MB", bytes / (1024.0 * 1024.0))
-                bytes >= 1024 -> "${bytes / 1024} KB"
-                else -> "$bytes B"
-            }
     }
 }

@@ -7,6 +7,7 @@ import dev.ilgax.venus.client.ui.compose.node.Align
 import dev.ilgax.venus.client.ui.compose.node.ButtonStyle
 import dev.ilgax.venus.client.ui.compose.node.Colors
 import dev.ilgax.venus.client.ui.compose.node.DrawScope
+import dev.ilgax.venus.client.ui.compose.node.ImageFit
 import dev.ilgax.venus.client.ui.compose.node.Justify
 import dev.ilgax.venus.client.ui.compose.node.NodeCanvas
 import dev.ilgax.venus.client.ui.compose.node.eyebrowWidth
@@ -326,6 +327,28 @@ fun PlayerRow(
         onDraw = { scope ->
             val b = scope.bounds.inset(0, 1)
             scope.canvas.playerRow(b.x, b.y, b.width, b.height, name, uuid, online, operator, scope.hovered, showHeads)
+        },
+    )
+}
+
+/**
+ * An image from a URL (an addon's icon or gallery picture) filling its box, which `mod` must size.
+ * It loads in the background; until it is ready, and when there is no [url], [placeholder] draws
+ * in its place.
+ */
+@Composable
+fun RemoteImage(
+    url: String?,
+    mod: Mod = Mod,
+    radius: Int = 0,
+    fit: ImageFit = ImageFit.Cover,
+    placeholder: (DrawScope) -> Unit = {},
+) {
+    Canvas(
+        mod = mod,
+        onDraw = { scope ->
+            val b = scope.bounds
+            if (!scope.canvas.remoteImage(url, b.x, b.y, b.width, b.height, radius, fit)) placeholder(scope)
         },
     )
 }

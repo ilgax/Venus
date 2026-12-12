@@ -1,0 +1,650 @@
+package dev.ilgax.venus.client.ui.page.addons
+
+import androidx.compose.runtime.Composable
+import dev.ilgax.venus.client.ui.compose.node.Align
+import dev.ilgax.venus.client.ui.compose.node.ButtonStyle
+import dev.ilgax.venus.client.ui.compose.node.Direction
+import dev.ilgax.venus.client.ui.compose.node.ImageFit
+import dev.ilgax.venus.client.ui.compose.node.Justify
+import dev.ilgax.venus.client.ui.compose.node.TextAlign
+import dev.ilgax.venus.client.ui.compose.ui.Box
+import dev.ilgax.venus.client.ui.compose.ui.Button
+import dev.ilgax.venus.client.ui.compose.ui.Canvas
+import dev.ilgax.venus.client.ui.compose.ui.Card
+import dev.ilgax.venus.client.ui.compose.ui.Chip
+import dev.ilgax.venus.client.ui.compose.ui.Column
+import dev.ilgax.venus.client.ui.compose.ui.EmptyState
+import dev.ilgax.venus.client.ui.compose.ui.Eyebrow
+import dev.ilgax.venus.client.ui.compose.ui.LazyColumn
+import dev.ilgax.venus.client.ui.compose.ui.Mod
+import dev.ilgax.venus.client.ui.compose.ui.Overlay
+import dev.ilgax.venus.client.ui.compose.ui.RemoteImage
+import dev.ilgax.venus.client.ui.compose.ui.Row
+import dev.ilgax.venus.client.ui.compose.ui.ScaledText
+import dev.ilgax.venus.client.ui.compose.ui.SegmentedControl
+import dev.ilgax.venus.client.ui.compose.ui.Separator
+import dev.ilgax.venus.client.ui.compose.ui.Spacer
+import dev.ilgax.venus.client.ui.compose.ui.Text
+import dev.ilgax.venus.client.ui.compose.ui.TextField
+import dev.ilgax.venus.client.ui.compose.ui.clickable
+import dev.ilgax.venus.client.ui.compose.ui.clip
+import dev.ilgax.venus.client.ui.compose.ui.fillMaxSize
+import dev.ilgax.venus.client.ui.compose.ui.fillWidth
+import dev.ilgax.venus.client.ui.compose.ui.height
+import dev.ilgax.venus.client.ui.compose.ui.hoverable
+import dev.ilgax.venus.client.ui.compose.ui.maxWidth
+import dev.ilgax.venus.client.ui.compose.ui.minHeight
+import dev.ilgax.venus.client.ui.compose.ui.padding
+import dev.ilgax.venus.client.ui.compose.ui.shrink
+import dev.ilgax.venus.client.ui.compose.ui.size
+import dev.ilgax.venus.client.ui.compose.ui.weight
+import dev.ilgax.venus.client.ui.compose.ui.width
+import dev.ilgax.venus.client.ui.core.VenusDimensions
+import dev.ilgax.venus.client.ui.core.VenusSpacing
+import dev.ilgax.venus.client.ui.core.VenusTheme
+import dev.ilgax.venus.protocol.ADDON_SOURCE_HANGAR
+import dev.ilgax.venus.protocol.AddonGalleryImagePacket
+import dev.ilgax.venus.protocol.AddonInfoPacket
+import dev.ilgax.venus.protocol.AddonInstalledEntryPacket
+import dev.ilgax.venus.protocol.AddonProjectPacket
+import dev.ilgax.venus.protocol.AddonVersionPacket
+import dev.ilgax.venus.state.AddonVersionsView
+
+/** The names of the page's native text boxes: what `TextField` asks for and what the page declares. */
+object AddonsFields {
+    /** The search box while Browse looks at Modrinth (or the page lists installed jars). */
+    const val SEARCH_MODRINTH = "search_modrinth"
+
+    /** The search box while Browse looks at Hangar; a second box only so its placeholder can differ. */
+    const val SEARCH_HANGAR = "search_hangar"
+
+    /** The search box that belongs to [source]. */
+    fun search(source: String): String = if (source == ADDON_SOURCE_HANGAR) SEARCH_HANGAR else SEARCH_MODRINTH
+}
+
+private const val LEFT_BUTTON = 0
+private const val HEADER_HEIGHT = 22
+private const val STATUS_HEIGHT = 14
+private const val ROW_HEIGHT = 32
+private const val VERSION_ROW_HEIGHT = 24
+private const val TILE = 22
+private const val DETAIL_TILE = 32
+private const val BUTTON_H = 18
+private const val ROW_BUTTON_WIDTH = 62
+private const val BACK_WIDTH = 64
+private const val REFRESH_WIDTH = 70
+private const val GALLERY_RADIUS = 4
+private const val LIGHTBOX_RADIUS = 6
+private const val MAX_VERSION_NUMBER_WIDTH = 110
+private const val MAX_VERSION_TEXT_WIDTH = 70
+private const val MAX_EXTERNAL_HOST_WIDTH = 120
+
+/**
+ * The Plugins / Mods page as Compose: the Browse and Installed lists with their tabs, source,
+ * sort and search, a project's detail card with its gallery, large image and versions, and the
+ * empty, loading and signed-out states. It looks and behaves like the classic `AddonsPage`;
+ * every decision comes from [state]. [width] and [height] are the page's size in GUI pixels and
+ * [lineHeight] the font's, which decide how a description wraps and whether the gallery fits.
+ */
+@Composable
+fun AddonsContent(
+    state: AddonsState,
+    width: Int,
+    height: Int,
+    lineHeight: Int,
+) {
+    val pad = VenusDimensions.CONTENT_PADDING
+    Box(Mod.fillMaxSize().padding(pad)) {
+        val noun = AddonsModel.noun(state.info?.kind, plural = true)
+        when (state.view) {
+            AddonsView.INACTIVE -> MessageCard("Authenticate to manage $noun", "access", "Your session is not active yet")
+            AddonsView.ERROR -> MessageCard(state.infoError.orEmpty(), "plugins", null)
+            AddonsView.UNSUPPORTED ->
+                MessageCard(
+                    "This server's Venus doesn't have this page",
+                    "plugins",
+                    "Update Venus on the server to browse Modrinth",
+                )
+            AddonsView.LOADING -> MessageCard("Loading...", "plugins", null)
+            AddonsView.LIST -> state.info?.let { ListView(state, it) }
+            AddonsView.DETAIL -> state.versions?.let { DetailView(state, it, width - pad * 2, height - pad * 2, lineHeight) }
+        }
+    }
+}
+
+@Composable
+private fun MessageCard(
+    message: String,
+    icon: String,
+    subtext: String?,
+) {
+    Card(Mod.fillMaxSize()) { EmptyState(message, Mod.fillMaxSize(), icon = icon, subtext = subtext) }
+}
+
+// ---- List ----
+
+@Composable
+private fun ListView(
+    state: AddonsState,
+    info: AddonInfoPacket,
+) {
+    Column(Mod.fillMaxSize()) {
+        HeaderRow(state, info)
+        Spacer(Mod.height(VenusSpacing.SM))
+        TextField(AddonsFields.search(state.source), state.query, state::updateQuery, Mod.fillWidth())
+        Spacer(Mod.height(VenusSpacing.SM))
+        StatusRow(state, info)
+        Spacer(Mod.height(VenusSpacing.SM))
+        Card(Mod.fillWidth().weight(1f).padding(1)) {
+            if (state.tab == AddonsTab.BROWSE) BrowseRows(state, info) else InstalledRows(state, info)
+        }
+    }
+}
+
+@Composable
+private fun HeaderRow(
+    state: AddonsState,
+    info: AddonInfoPacket,
+) {
+    Row(Mod.fillWidth().height(HEADER_HEIGHT), gap = VenusSpacing.SM, align = Align.Center) {
+        SegmentedControl(
+            labels = AddonsModel.tabLabels(state.installed.entries.size),
+            selected = state.tab.ordinal,
+            onSelect = { state.switchTab(AddonsTab.entries[it]) },
+            mod = Mod.shrink(1f),
+        )
+        val sources = info.sources
+        if (state.tab == AddonsTab.BROWSE && sources.size > 1) {
+            SegmentedControl(
+                labels = sources.map(AddonsModel::sourceName),
+                selected = sources.indexOf(state.source).coerceAtLeast(0),
+                onSelect = { state.switchSource(sources[it]) },
+                mod = Mod.shrink(1f),
+            )
+        }
+        Spacer(Mod.weight(1f))
+        if (state.tab == AddonsTab.BROWSE) {
+            Button(
+                AddonsModel.sortLabel(state.sort),
+                state::cycleSort,
+                Mod.height(HEADER_HEIGHT),
+                ButtonStyle.Ghost,
+                horizontalPadding = 9,
+            )
+            Button(
+                AddonsModel.versionFilterLabel(state.allVersions, info.gameVersion),
+                state::toggleAllVersions,
+                Mod.height(HEADER_HEIGHT),
+                ButtonStyle.Ghost,
+                horizontalPadding = 9,
+            )
+        } else {
+            Button("Refresh", state::refreshInstalled, Mod.size(REFRESH_WIDTH, HEADER_HEIGHT), ButtonStyle.Ghost)
+        }
+    }
+}
+
+/** The restart reminder chip, then what is browsed or installed, or why installing is off. */
+@Composable
+private fun StatusRow(
+    state: AddonsState,
+    info: AddonInfoPacket,
+) {
+    Row(Mod.fillWidth().height(STATUS_HEIGHT), gap = 6, align = Align.Center) {
+        AddonsModel.restartLabel(state.pendingChanges)?.let { Chip(it, VenusTheme.WARNING) }
+        val caption = AddonsModel.statusCaption(info, state.tab, state.search, state.installed, state.source, state.allVersions)
+        Text(caption, Mod.weight(1f), VenusTheme.TEXT_DISABLED)
+    }
+}
+
+@Composable
+private fun BrowseRows(
+    state: AddonsState,
+    info: AddonInfoPacket,
+) {
+    val search = state.search
+    val hits = search.hits
+    val count = hits.size + if (state.hasMore) 1 else 0
+    if (count == 0) {
+        EmptyState(AddonsModel.browseEmptyText(search, state.query, state.source), Mod.fillMaxSize())
+        return
+    }
+    LazyColumn(count, ROW_HEIGHT, listInset(), state.list, ROW_HEIGHT * VenusDimensions.SCROLL_LINES) { index ->
+        if (index >= hits.size) {
+            // Reaching this row asks for the next page (see AddonsState.poll).
+            Text("Loading more...", Mod.fillWidth().padding(0, (ROW_HEIGHT - 9) / 2), VenusTheme.TEXT_DISABLED, TextAlign.Center)
+        } else {
+            ProjectRow(state, hits[index], info.canInstall)
+        }
+    }
+}
+
+/** Rows sit inside a little inset, leaving room on the right for the scrollbar. */
+private fun listInset(): Mod = Mod.fillMaxSize().padding(2, 0, 8, 0)
+
+@Composable
+private fun InstalledRows(
+    state: AddonsState,
+    info: AddonInfoPacket,
+) {
+    val entries = state.installedEntries
+    if (entries.isEmpty()) {
+        EmptyState(AddonsModel.installedEmptyText(state.installed, state.query, info.kind), Mod.fillMaxSize())
+        return
+    }
+    val manySources = info.sources.size > 1
+    LazyColumn(entries.size, ROW_HEIGHT, listInset(), state.installedList, ROW_HEIGHT * VenusDimensions.SCROLL_LINES) { index ->
+        InstalledRow(state, entries[index], manySources)
+    }
+}
+
+/** One row of a list: a hover wash behind [content], laid out left to right. A click runs [onClick] when there is one. */
+@Composable
+private fun RowFrame(
+    onClick: (() -> Unit)?,
+    content: @Composable () -> Unit,
+) {
+    val base = Mod.fillMaxSize().padding(6, 0, 6, 0)
+    val mod = if (onClick != null) base.clickable { if (it == LEFT_BUTTON) onClick() }.hoverable() else base.hoverable()
+    Canvas(
+        mod = mod,
+        direction = Direction.Row,
+        gap = 8,
+        align = Align.Center,
+        onDraw = { scope ->
+            if (scope.hovered) {
+                val b = scope.bounds.inset(0, 1)
+                scope.canvas.box(b.x, b.y, b.width, b.height, VenusTheme.RADIUS, VenusTheme.HOVER)
+            }
+        },
+        content = content,
+    )
+}
+
+@Composable
+private fun ProjectRow(
+    state: AddonsState,
+    project: AddonProjectPacket,
+    canInstall: Boolean,
+) {
+    RowFrame({ state.openProject(project) }) {
+        ProjectTile(project.projectId, project.title, project.iconUrl, TILE)
+        Column(Mod.weight(1f).clip(), gap = 3) {
+            Row(Mod.fillWidth(), gap = 8) {
+                Text(project.title, Mod.shrink(1f))
+                Text(AddonsModel.projectByline(project.author, project.downloads), Mod.shrink(1f), VenusTheme.TEXT_DISABLED)
+            }
+            Text(project.description, Mod.fillWidth(), VenusTheme.TEXT_MUTED)
+        }
+        // The button area takes clicks even while its button is disabled, so they do not open the project.
+        Row(Mod.width(ROW_BUTTON_WIDTH).clickable { }, justify = Justify.Center) {
+            when {
+                project.installed -> Chip("Installed", VenusTheme.SUCCESS)
+                state.allVersions || !canInstall ->
+                    Button("View", { state.openProject(project) }, Mod.size(ROW_BUTTON_WIDTH, BUTTON_H), horizontalPadding = 0)
+                else ->
+                    ActionButton(
+                        state,
+                        "install:${project.projectId}",
+                        "Install",
+                        ButtonStyle.Primary,
+                        true,
+                        { state.install(project) },
+                        Mod.size(ROW_BUTTON_WIDTH, BUTTON_H),
+                    )
+            }
+        }
+    }
+}
+
+@Composable
+private fun InstalledRow(
+    state: AddonsState,
+    entry: AddonInstalledEntryPacket,
+    manySources: Boolean,
+) {
+    RowFrame(null) {
+        ProjectTile(entry.projectId ?: entry.file, entry.projectTitle ?: entry.name, entry.iconUrl, TILE)
+        Column(Mod.weight(1f).clip(), gap = 3) {
+            Row(Mod.fillWidth(), gap = 6, align = Align.Center) {
+                Text(entry.name, Mod.shrink(1f))
+                if (entry.version.isNotBlank()) Text(entry.version, Mod.maxWidth(MAX_VERSION_TEXT_WIDTH).shrink(1f), VenusTheme.TEXT_MUTED)
+                AddonsModel.pendingLabel(entry.pending)?.let { Chip(it, VenusTheme.WARNING) }
+            }
+            Text(AddonsModel.installedSubtitle(entry, manySources), Mod.fillWidth(), VenusTheme.TEXT_DISABLED)
+        }
+        entry.updateVersion?.let { version ->
+            ActionButton(
+                state,
+                "update:${entry.file}",
+                AddonsModel.updateLabel(version),
+                ButtonStyle.Primary,
+                state.canChange,
+                { state.update(entry) },
+                Mod.height(BUTTON_H),
+                horizontalPadding = 9,
+            )
+        }
+        ActionButton(
+            state,
+            "remove:${entry.file}",
+            "Remove",
+            ButtonStyle.Danger,
+            state.canChange && !entry.protected,
+            { state.remove(entry) },
+            Mod.size(ROW_BUTTON_WIDTH, BUTTON_H),
+        )
+    }
+}
+
+/** A button for a server action: disabled while another action runs, "..." while its own does. */
+@Composable
+private fun ActionButton(
+    state: AddonsState,
+    key: String,
+    label: String,
+    style: ButtonStyle,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    mod: Mod,
+    horizontalPadding: Int = 0,
+) {
+    val running = state.pendingKey == key
+    Button(
+        label = if (running) "..." else label,
+        onClick = onClick,
+        mod = mod,
+        style = style,
+        enabled = enabled && state.pendingRequestId == null,
+        horizontalPadding = horizontalPadding,
+    )
+}
+
+/** The project's icon, or a colored square with its first letter until the icon loads. */
+@Composable
+private fun ProjectTile(
+    seed: String,
+    title: String,
+    iconUrl: String?,
+    size: Int,
+) {
+    RemoteImage(iconUrl, Mod.size(size, size), radius = (size / 4).coerceAtLeast(2)) { scope ->
+        val b = scope.bounds
+        val canvas = scope.canvas
+        canvas.playerHead(b.x, b.y, size, seed, true)
+        val letter = AddonsModel.tileLetter(title)
+        canvas.text(letter, b.x + (size - canvas.width(letter)) / 2, b.y + (size - canvas.lineHeight) / 2 + 1, VenusTheme.WINDOW, size)
+    }
+}
+
+// ---- Project detail ----
+
+@Composable
+private fun DetailView(
+    state: AddonsState,
+    view: AddonVersionsView,
+    innerWidth: Int,
+    innerHeight: Int,
+    lineHeight: Int,
+) {
+    val project = view.project
+    val info = state.info
+    val bodyWidth = innerWidth - 28
+    Card(Mod.fillMaxSize(), glass = true) {
+        DetailHead(state, project)
+        if (project.description.isNotEmpty()) Description(project.description, bodyWidth)
+        if (view.gallery.isNotEmpty() && AddonsModel.galleryFits(innerHeight, lineHeight)) {
+            GalleryStrip(state, view.gallery, bodyWidth)
+        }
+        Separator(Mod.fillWidth().padding(8, 6))
+        Row(Mod.fillWidth().height(BUTTON_H).padding(14, 0, 14, 0), gap = 6, align = Align.Center) {
+            Eyebrow(AddonsModel.versionsTitle(view, info))
+            Spacer(Mod.weight(1f))
+            if (project.installed) Chip("Installed", VenusTheme.SUCCESS)
+            Button(
+                AddonsModel.versionsToggleLabel(view, info),
+                state::toggleProjectVersions,
+                Mod.height(BUTTON_H),
+                ButtonStyle.Ghost,
+                horizontalPadding = 9,
+            )
+        }
+        Box(
+            Mod
+                .fillWidth()
+                .weight(1f)
+                .minHeight(VERSION_ROW_HEIGHT)
+                .padding(10, 6, 10, 10),
+        ) {
+            VersionRows(state, view)
+        }
+        val index = state.lightbox?.takeIf { it in view.gallery.indices }
+        if (index != null) Lightbox(state, view.gallery, index, innerWidth, innerHeight, lineHeight)
+    }
+}
+
+/** The tile, title, byline and categories, with the Back button at the right. */
+@Composable
+private fun DetailHead(
+    state: AddonsState,
+    project: AddonProjectPacket,
+) {
+    Row(Mod.fillWidth().padding(14, 14, 12, 0), gap = 12) {
+        ProjectTile(project.projectId, project.title, project.iconUrl, DETAIL_TILE)
+        Column(Mod.weight(1f).clip(), gap = 2) {
+            ScaledText(project.title, 1.5f)
+            Text(AddonsModel.detailByline(project.author, project.downloads, project.follows), Mod.fillWidth(), VenusTheme.TEXT_MUTED)
+            CategoryChips(project.categories)
+        }
+        Button("Back", state::closeProject, Mod.size(BACK_WIDTH, VenusDimensions.BUTTON_HEIGHT), ButtonStyle.Ghost, icon = "back")
+    }
+}
+
+/** The project's categories as chips, as many as fit the width. */
+@Composable
+private fun CategoryChips(categories: List<String>) {
+    Canvas(
+        mod = Mod.fillWidth(),
+        layoutKey = categories,
+        measureHeight = { it.lineHeight + 5 },
+        onDraw = { scope ->
+            val b = scope.bounds
+            var x = b.x
+            for (category in categories) {
+                val label = AddonsModel.categoryLabel(category)
+                val w = scope.canvas.width(label) + 12
+                if (x + w >= b.right) break
+                scope.canvas.chip(label, x, b.y, VenusTheme.ACCENT_2)
+                x += w + 4
+            }
+        },
+    )
+}
+
+/** The project's description, wrapped to [textWidth] and cut after three lines. */
+@Composable
+private fun Description(
+    text: String,
+    textWidth: Int,
+) {
+    Canvas(
+        mod = Mod.fillWidth().padding(14, 8, 14, 0),
+        layoutKey = text to textWidth,
+        measureHeight = { m -> AddonsModel.wrap(text, textWidth, width = m::width).size * (m.lineHeight + 2) },
+        onDraw = { scope ->
+            val canvas = scope.canvas
+            AddonsModel.wrap(text, textWidth, width = canvas::width).forEachIndexed { i, line ->
+                canvas.text(line, scope.inner.x, scope.inner.y + i * (canvas.lineHeight + 2), VenusTheme.TEXT, textWidth)
+            }
+        },
+    )
+}
+
+/** A row of gallery thumbnails, with arrows when they don't all fit. Clicking one opens it large. */
+@Composable
+private fun GalleryStrip(
+    state: AddonsState,
+    gallery: List<AddonGalleryImagePacket>,
+    areaWidth: Int,
+) {
+    val arrows = AddonsModel.galleryHasArrows(gallery.size, areaWidth)
+    val visible = AddonsModel.galleryVisible(areaWidth, arrows)
+    val offset = AddonsModel.clampGalleryOffset(state.galleryOffset, gallery.size, visible)
+    Box(Mod.fillWidth().padding(14, 8, 14, 0)) {
+        Row(Mod.fillWidth().height(AddonsModel.GALLERY_H), align = Align.Center) {
+            if (arrows) {
+                Button(
+                    "<",
+                    { state.scrollGallery(-1, gallery.size, visible) },
+                    Mod.size(AddonsModel.GALLERY_ARROW_W, BUTTON_H),
+                    ButtonStyle.Ghost,
+                    enabled = offset > 0,
+                    horizontalPadding = 0,
+                )
+                Spacer(Mod.width(4))
+            }
+            gallery.drop(offset).take(visible).forEachIndexed { i, image ->
+                if (i > 0) Spacer(Mod.width(AddonsModel.GALLERY_GAP))
+                GalleryThumb(state, image, offset + i)
+            }
+            Spacer(Mod.weight(1f))
+            if (arrows) {
+                Button(
+                    ">",
+                    { state.scrollGallery(1, gallery.size, visible) },
+                    Mod.size(AddonsModel.GALLERY_ARROW_W, BUTTON_H),
+                    ButtonStyle.Ghost,
+                    enabled = offset + visible < gallery.size,
+                    horizontalPadding = 0,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun GalleryThumb(
+    state: AddonsState,
+    image: AddonGalleryImagePacket,
+    index: Int,
+) {
+    Canvas(
+        mod =
+            Mod
+                .size(AddonsModel.GALLERY_W, AddonsModel.GALLERY_H)
+                .clickable { if (it == LEFT_BUTTON) state.openLightbox(index) }
+                .hoverable(),
+        onDraw = { scope ->
+            val b = scope.bounds
+            val canvas = scope.canvas
+            if (!canvas.remoteImage(image.url, b.x, b.y, b.width, b.height, GALLERY_RADIUS, ImageFit.Cover)) {
+                canvas.box(b.x, b.y, b.width, b.height, GALLERY_RADIUS, VenusTheme.RAISED)
+            }
+            if (scope.hovered && state.lightbox == null) {
+                canvas.box(b.x, b.y, b.width, b.height, GALLERY_RADIUS, 0, 0, VenusTheme.ACCENT)
+            }
+        },
+    )
+}
+
+/** One gallery image filling the detail card. A click anywhere but on a button closes it. */
+@Composable
+private fun Lightbox(
+    state: AddonsState,
+    gallery: List<AddonGalleryImagePacket>,
+    index: Int,
+    innerWidth: Int,
+    innerHeight: Int,
+    lineHeight: Int,
+) {
+    val image = gallery[index]
+    val (boxWidth, boxHeight) = AddonsModel.lightboxSize(innerWidth, innerHeight, lineHeight)
+    Overlay(onClick = state::closeLightbox) {
+        Column(Mod.fillMaxSize()) {
+            Row(Mod.fillWidth().padding(0, 4, 4, 0), justify = Justify.End) {
+                Button("Close", state::closeLightbox, Mod.size(BACK_WIDTH, BUTTON_H), ButtonStyle.Ghost, icon = "close")
+            }
+            Row(Mod.fillWidth().weight(1f), gap = 8, justify = Justify.Center, align = Align.Center) {
+                if (gallery.size > 1) {
+                    Button("<", { state.stepLightbox(-1) }, Mod.size(AddonsModel.GALLERY_ARROW_W, BUTTON_H), horizontalPadding = 0)
+                }
+                RemoteImage(image.url, Mod.size(boxWidth, boxHeight), LIGHTBOX_RADIUS, ImageFit.Contain) { scope ->
+                    val b = scope.bounds
+                    val canvas = scope.canvas
+                    val label = "Loading image..."
+                    canvas.text(
+                        label,
+                        b.x + (b.width - canvas.width(label)) / 2,
+                        b.centerY - canvas.lineHeight / 2,
+                        VenusTheme.TEXT_MUTED,
+                        b.width,
+                    )
+                }
+                if (gallery.size > 1) {
+                    Button(">", { state.stepLightbox(1) }, Mod.size(AddonsModel.GALLERY_ARROW_W, BUTTON_H), horizontalPadding = 0)
+                }
+            }
+            Text(
+                AddonsModel.lightboxCaption(image, index, gallery.size),
+                Mod.fillWidth().padding(12, 0, 12, 6),
+                VenusTheme.TEXT_MUTED,
+                TextAlign.Center,
+            )
+        }
+    }
+}
+
+@Composable
+private fun VersionRows(
+    state: AddonsState,
+    view: AddonVersionsView,
+) {
+    val versions = view.versions
+    if (versions.isEmpty()) {
+        EmptyState(AddonsModel.versionsEmptyText(view, state.info), Mod.fillMaxSize())
+        return
+    }
+    LazyColumn(
+        versions.size,
+        VERSION_ROW_HEIGHT,
+        Mod.fillMaxSize().padding(0, 0, 8, 0),
+        state.versionList,
+        VERSION_ROW_HEIGHT * VenusDimensions.SCROLL_LINES,
+    ) { index ->
+        VersionRow(state, view.project, versions[index])
+    }
+}
+
+@Composable
+private fun VersionRow(
+    state: AddonsState,
+    project: AddonProjectPacket,
+    version: AddonVersionPacket,
+) {
+    val channelColor =
+        when (version.channel) {
+            "release" -> VenusTheme.SUCCESS
+            "beta" -> VenusTheme.WARNING
+            else -> VenusTheme.DANGER
+        }
+    RowFrame(null) {
+        Text(version.number, Mod.maxWidth(MAX_VERSION_NUMBER_WIDTH).shrink(1f))
+        Chip(AddonsModel.channelLabel(version.channel), channelColor)
+        Text(AddonsModel.versionDetails(version), Mod.weight(1f), VenusTheme.TEXT_DISABLED)
+        val externalHost = version.externalHost
+        if (externalHost != null) {
+            // Hangar only links to it, so there is nothing for the server to download.
+            Text("On $externalHost", Mod.maxWidth(MAX_EXTERNAL_HOST_WIDTH), VenusTheme.TEXT_MUTED)
+        } else {
+            ActionButton(
+                state,
+                "install:${version.id}",
+                "Install",
+                ButtonStyle.Primary,
+                state.canChange && !project.installed,
+                { state.installVersion(project, version) },
+                Mod.size(ROW_BUTTON_WIDTH, BUTTON_H),
+            )
+        }
+    }
+}

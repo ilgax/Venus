@@ -36,6 +36,7 @@ import dev.ilgax.venus.client.ui.page.ActivityPage
 import dev.ilgax.venus.client.ui.page.AddonsPage
 import dev.ilgax.venus.client.ui.page.AuthPage
 import dev.ilgax.venus.client.ui.page.BackupsPage
+import dev.ilgax.venus.client.ui.page.ComposeAddonsPage
 import dev.ilgax.venus.client.ui.page.ComposeConsolePage
 import dev.ilgax.venus.client.ui.page.ComposeFilesPage
 import dev.ilgax.venus.client.ui.page.ComposePlayersPage
@@ -115,6 +116,7 @@ class ModularVenusScreen(
     private val composePlayersPages = mutableListOf<ComposePlayersPage>()
     private val composeConsolePages = mutableListOf<ComposeConsolePage>()
     private val composeFilesPages = mutableListOf<ComposeFilesPage>()
+    private val composeAddonsPages = mutableListOf<ComposeAddonsPage>()
     private var toast: ToastState? = null
     private var activated = false
 
@@ -299,13 +301,17 @@ class ModularVenusScreen(
         return PageWorkflowModule(instance, page, page::widgets)
     }
 
+    /** The Addons page is built with Compose; `-Dvenus.legacyAddons=true` brings back the classic one. */
     private fun addonsModule(instance: UiModuleInstance): UiModule {
-        val page =
-            AddonsPage(
-                services.addons,
-                { title, message, action, kind -> showConfirm(title, message, action, kind) },
-                { kind, title, message -> showToast(message, kind, title) },
-            )
+        val addonConfirm: (String, String, () -> Unit, ModalKind) -> Unit =
+            { title, message, action, kind -> showConfirm(title, message, action, kind) }
+        val addonToast: (ToastKind, String, String) -> Unit = { kind, title, message -> showToast(message, kind, title) }
+        if (!java.lang.Boolean.getBoolean(LEGACY_ADDONS_PROPERTY)) {
+            val page = ComposeAddonsPage(services.addons, addonConfirm, addonToast)
+            composeAddonsPages += page
+            return PageWorkflowModule(instance, page, page::widgets)
+        }
+        val page = AddonsPage(services.addons, addonConfirm, addonToast)
         return PageWorkflowModule(instance, page, page::widgets)
     }
 
@@ -1251,6 +1257,8 @@ class ModularVenusScreen(
         composeConsolePages.clear()
         composeFilesPages.forEach(ComposeFilesPage::dispose)
         composeFilesPages.clear()
+        composeAddonsPages.forEach(ComposeAddonsPage::dispose)
+        composeAddonsPages.clear()
         VenusScale.leave()
         super.removed()
     }
@@ -1308,6 +1316,9 @@ class ModularVenusScreen(
 
         /** Set this JVM property to `true` to use the classic Files page instead of the Compose one. */
         const val LEGACY_FILES_PROPERTY = "venus.legacyFiles"
+
+        /** Set this JVM property to `true` to use the classic Addons page instead of the Compose one. */
+        const val LEGACY_ADDONS_PROPERTY = "venus.legacyAddons"
 
         /** Set this JVM property to `true` to edit files in Minecraft's multi-line box instead of Venus's code editor. */
         const val NATIVE_EDITOR_PROPERTY = "venus.mcEditor"

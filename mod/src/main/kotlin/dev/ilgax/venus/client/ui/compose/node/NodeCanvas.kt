@@ -5,6 +5,9 @@ import dev.ilgax.venus.client.ui.component.ConsoleLineParser
 /** Look of a [NodeCanvas.button], matching the classic `VenusControls.Style`. */
 enum class ButtonStyle { Primary, Secondary, Ghost, Danger }
 
+/** How a remote image fills its box: [Cover] crops to fill it, [Contain] shows the whole image centered. */
+enum class ImageFit { Cover, Contain }
+
 /** Measures text for the layout engine; the only font knowledge layout needs. */
 interface TextMeasurer {
     /** Width in GUI pixels of [text] drawn on a single line. */
@@ -219,6 +222,21 @@ interface NodeCanvas : TextMeasurer {
         color: Int,
         live: Boolean,
     ) {}
+
+    /**
+     * An image fetched from a URL (an addon's icon or gallery picture), drawn into the box. It
+     * loads in the background and returns false until it is ready, so the caller can draw a
+     * placeholder meanwhile; true once it was drawn. The default draws nothing and returns false.
+     */
+    fun remoteImage(
+        url: String?,
+        x: Int,
+        y: Int,
+        width: Int,
+        height: Int,
+        radius: Int,
+        fit: ImageFit,
+    ): Boolean = false
 
     /** A scrollbar for a scroll container of [contentHeight] pixels scrolled down by [scroll]. */
     fun scrollbar(

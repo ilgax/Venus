@@ -14,6 +14,8 @@ import dev.ilgax.venus.client.ui.core.VenusTheme
 import dev.ilgax.venus.client.ui.render.ScissorStack
 import dev.ilgax.venus.client.ui.render.VenusDraw
 import dev.ilgax.venus.client.ui.render.VenusIcons
+import dev.ilgax.venus.client.ui.render.image.ImageDecoding
+import dev.ilgax.venus.client.ui.render.image.RemoteImages
 import dev.ilgax.venus.client.ui.widget.ScrollbarMath
 import net.minecraft.client.gui.Font
 import net.minecraft.client.gui.GuiGraphicsExtractor
@@ -305,6 +307,20 @@ class VenusNodeCanvas(
     ) {
         val g = graphics ?: return
         VenusDraw.pulseDot(g, x, y, color, if (live) Motion.phase(PULSE_MS) else 0f, 2)
+    }
+
+    override fun remoteImage(
+        url: String?,
+        x: Int,
+        y: Int,
+        width: Int,
+        height: Int,
+        radius: Int,
+        fit: ImageFit,
+    ): Boolean {
+        val g = graphics ?: return false
+        val mapped = if (fit == ImageFit.Contain) ImageDecoding.Fit.CONTAIN else ImageDecoding.Fit.COVER
+        return RemoteImages.draw(g, url, x, y, width, height, radius, mapped)
     }
 
     override fun scrollbar(
