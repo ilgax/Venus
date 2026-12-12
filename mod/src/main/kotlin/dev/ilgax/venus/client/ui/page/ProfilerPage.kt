@@ -13,18 +13,12 @@ import dev.ilgax.venus.client.ui.core.VenusDimensions
 import dev.ilgax.venus.client.ui.core.VenusSpacing
 import dev.ilgax.venus.client.ui.core.VenusTheme
 import dev.ilgax.venus.client.ui.module.ProfilerServices
+import dev.ilgax.venus.client.ui.page.profiler.ProfilerModel
 import dev.ilgax.venus.client.ui.render.VenusDraw
 import dev.ilgax.venus.client.ui.widget.VenusList
 import dev.ilgax.venus.client.ui.widget.scrollbarForList
 import dev.ilgax.venus.protocol.PROFILE_DURATIONS
-import dev.ilgax.venus.protocol.PROFILE_KIND_HEAP
 import dev.ilgax.venus.protocol.PROFILE_SPIKE_MILLIS
-import dev.ilgax.venus.protocol.PROFILE_STATE_CANCELLED
-import dev.ilgax.venus.protocol.PROFILE_STATE_DONE
-import dev.ilgax.venus.protocol.PROFILE_STATE_FAILED
-import dev.ilgax.venus.protocol.PROFILE_STATE_RUNNING
-import dev.ilgax.venus.protocol.PROFILE_STATE_STARTING
-import dev.ilgax.venus.protocol.PROFILE_STATE_UPLOADING
 import dev.ilgax.venus.protocol.ProfileRunPacket
 import dev.ilgax.venus.protocol.VenusProtocol
 import dev.ilgax.venus.state.ProfilerState
@@ -150,8 +144,8 @@ class ProfilerPage(
         }
         actionButton(g, font, heap, "Heap summary", "heap", mouseX, mouseY, VenusControls.Style.SECONDARY, canStart) {
             confirm(
-                "Take a heap summary?",
-                "spark counts what fills the server's memory. The server can pause for a moment while it does.",
+                ProfilerModel.HEAP_TITLE,
+                ProfilerModel.HEAP_MESSAGE,
                 { send("heap", "heap", 0) },
                 ModalKind.WARN,
             )
@@ -164,19 +158,9 @@ class ProfilerPage(
             renderActive(g, font, card, active, view.receivedAt, mouseX, mouseY)
             y = card.bottom + VenusSpacing.SM
         } else {
-            val (caption, color) =
-                when {
-                    view.error != null -> view.error to VenusTheme.DANGER
-                    packet == null && System.currentTimeMillis() - requestedAt > LOAD_TIMEOUT_MS ->
-                        "The server didn't answer; try Refresh" to VenusTheme.WARNING
-                    packet == null -> "Asking the server about spark..." to VenusTheme.TEXT_DISABLED
-                    !available -> (packet.reason ?: "spark isn't available here.") to VenusTheme.WARNING
-                    saveToFile ->
-                        "spark saves the result in its folder on the server; open it at spark.lucko.me" to
-                            VenusTheme.TEXT_DISABLED
-                    else -> "spark uploads the result and gives a link to its viewer" to VenusTheme.TEXT_DISABLED
-                }
-            VenusDraw.textTruncated(g, font, caption, inner.x, y + 1, inner.width, color)
+            val caption =
+                ProfilerModel.caption(view, packet == null && System.currentTimeMillis() - requestedAt > LOAD_TIMEOUT_MS, saveToFile)
+            VenusDraw.textTruncated(g, font, caption.text, inner.x, y + 1, inner.width, caption.color)
             y += LINE_HEIGHT + VenusSpacing.SM
         }
 
@@ -208,39 +192,23 @@ class ProfilerPage(
         VenusDraw.roundRect(g, Bounds(card.x + 10, card.y + 11, 6, 6), VenusTheme.ACCENT, 3)
         val textX = card.x + 24
         var textRight = card.right - 10
-        val stoppable = run.kind != PROFILE_KIND_HEAP && (run.state == PROFILE_STATE_RUNNING || run.state == PROFILE_STATE_STARTING)
-        if (stoppable) {
-            val stopLabel = if (run.saveToFile || saveToFile) "Stop & save" else "Stop & upload"
+        if (ProfilerModel.stoppable(run)) {
+            val stopLabel = ProfilerModel.stopLabel(run, saveToFile)
             val stopW = font.width(stopLabel) + 22
             val stop = Bounds(card.right - 10 - stopW, card.centerY - BUTTON_H / 2, stopW, BUTTON_H)
             val cancel = Bounds(stop.x - 4 - CANCEL_W, stop.y, CANCEL_W, BUTTON_H)
             actionButton(g, font, stop, stopLabel, "stop", mouseX, mouseY, VenusControls.Style.PRIMARY) { send("stop", "stop", 0) }
             actionButton(g, font, cancel, "Cancel", "cancel", mouseX, mouseY, VenusControls.Style.DANGER) {
                 confirm(
-                    "Cancel the profile?",
-                    "spark throws it away; nothing is uploaded or saved.",
+                    ProfilerModel.CANCEL_TITLE,
+                    ProfilerModel.CANCEL_MESSAGE,
                     { send("cancel", "cancel", 0) },
                     ModalKind.DANGER,
                 )
             }
             textRight = cancel.x - 8
         }
-        val now = System.currentTimeMillis()
-        val remaining = run.remainingSeconds
-        val headline =
-            when (run.state) {
-                PROFILE_STATE_STARTING -> "Starting the ${kindLabel(run)}..."
-                PROFILE_STATE_UPLOADING -> run.message.ifBlank { "Uploading..." }
-                else ->
-                    if (run.kind == PROFILE_KIND_HEAP) {
-                        "Reading the heap..."
-                    } else if (remaining != null) {
-                        val left = (remaining - ((now - receivedAt) / 1000).toInt()).coerceAtLeast(0)
-                        "CPU profile running, ${clock(left)} left"
-                    } else {
-                        "CPU profile running for ${clock(((now - run.startedAt) / 1000).toInt().coerceAtLeast(0))}, until stopped"
-                    }
-            }
+        val headline = ProfilerModel.activeHeadline(run, receivedAt, System.currentTimeMillis())
         VenusDraw.textTruncated(g, font, headline, textX, card.y + 8, textRight - textX, VenusTheme.TEXT)
         VenusDraw.textTruncated(
             g,
@@ -263,14 +231,7 @@ class ProfilerPage(
         mouseY: Int,
     ) {
         if (hovered) VenusDraw.roundRect(g, rb, VenusTheme.HOVER)
-        val color =
-            when (run.state) {
-                PROFILE_STATE_DONE -> VenusTheme.SUCCESS
-                PROFILE_STATE_FAILED -> VenusTheme.DANGER
-                PROFILE_STATE_CANCELLED -> VenusTheme.TEXT_DISABLED
-                else -> VenusTheme.ACCENT
-            }
-        VenusDraw.roundRect(g, Bounds(rb.x + 8, rb.centerY - 3, 6, 6), color, 3)
+        VenusDraw.roundRect(g, Bounds(rb.x + 8, rb.centerY - 3, 6, 6), ProfilerModel.dotColor(run), 3)
         var right = rb.right - 6
         val list = this.list
         val reachable = list != null && list.bounds.contains(rb.centerX, rb.centerY)
@@ -290,34 +251,23 @@ class ProfilerPage(
             val copy = Bounds(right - copyW, rb.centerY - BUTTON_H / 2, copyW, BUTTON_H)
             button(g, font, copy, "Copy path", "copy:${run.id}", mouseX, mouseY, VenusControls.Style.GHOST) {
                 UiRuntime.copyToClipboard(file)
-                toast(ToastKind.SUCCESS, "Path copied", "Download it in Files and open it at spark.lucko.me.")
+                toast(ToastKind.SUCCESS, "Path copied", ProfilerModel.PATH_COPIED_MESSAGE)
             }
             right = copy.x - 8
         }
         val textX = rb.x + 22
         val top = rb.y + 5
-        val time = EventsPage.formatWhen(run.startedAt)
+        val time = ProfilerModel.recentTime(run)
         VenusDraw.textRight(g, font, time, right, top, VenusTheme.TEXT_DISABLED)
-        val title =
-            if (run.kind == PROFILE_KIND_HEAP) {
-                "Heap summary"
-            } else {
-                "CPU profile, ${if (run.durationSeconds > 0) EventsPage.formatSeconds(run.durationSeconds) else "until stopped"}"
-            }
-        VenusDraw.textTruncated(g, font, title, textX, top, right - 8 - font.width(time) - textX, VenusTheme.TEXT)
-        val outcome =
-            when (run.state) {
-                PROFILE_STATE_DONE -> link ?: file?.let { "Saved: $it" } ?: run.message
-                else -> run.message
-            }
+        VenusDraw.textTruncated(g, font, ProfilerModel.recentTitle(run), textX, top, right - 8 - font.width(time) - textX, VenusTheme.TEXT)
         VenusDraw.textTruncated(
             g,
             font,
-            listOf(details(run, withTime = false), outcome).filter { it.isNotBlank() }.joinToString("  ·  "),
+            ProfilerModel.recentDetails(run),
             textX,
             top + font.lineHeight + 3,
             right - textX,
-            if (run.state == PROFILE_STATE_FAILED) VenusTheme.DANGER else VenusTheme.TEXT_DISABLED,
+            ProfilerModel.recentDetailsColor(run),
         )
     }
 
@@ -460,22 +410,17 @@ class ProfilerPage(
         const val ACTIVE_REFRESH_MS = 2_000L
         const val IDLE_REFRESH_MS = 15_000L
 
-        fun durationLabel(seconds: Int): String = if (seconds == 0) "Until stopped" else EventsPage.formatSeconds(seconds)
+        fun durationLabel(seconds: Int): String = ProfilerModel.durationLabel(seconds)
 
-        fun kindLabel(run: ProfileRunPacket): String = if (run.kind == PROFILE_KIND_HEAP) "heap summary" else "CPU profile"
+        fun kindLabel(run: ProfileRunPacket): String = ProfilerModel.kindLabel(run)
 
         /** m:ss */
-        fun clock(seconds: Int): String = "${seconds / 60}:${(seconds % 60).toString().padStart(2, '0')}"
+        fun clock(seconds: Int): String = ProfilerModel.clock(seconds)
 
         /** Who started it, and the options it ran with. */
         fun details(
             run: ProfileRunPacket,
             withTime: Boolean,
-        ): String =
-            listOfNotNull(
-                "by ${run.startedBy}" + if (withTime) " at ${EventsPage.formatWhen(run.startedAt)}" else "",
-                "only lag spikes".takeIf { run.onlySpikes },
-                "to a file".takeIf { run.saveToFile },
-            ).joinToString("  ·  ")
+        ): String = ProfilerModel.details(run, withTime)
     }
 }

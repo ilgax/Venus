@@ -41,6 +41,7 @@ import dev.ilgax.venus.client.ui.page.ComposeBackupsPage
 import dev.ilgax.venus.client.ui.page.ComposeConsolePage
 import dev.ilgax.venus.client.ui.page.ComposeFilesPage
 import dev.ilgax.venus.client.ui.page.ComposePlayersPage
+import dev.ilgax.venus.client.ui.page.ComposeProfilerPage
 import dev.ilgax.venus.client.ui.page.ComposeServerSettingsPage
 import dev.ilgax.venus.client.ui.page.ConsolePage
 import dev.ilgax.venus.client.ui.page.ConsoleParts
@@ -121,6 +122,7 @@ class ModularVenusScreen(
     private val composeAddonsPages = mutableListOf<ComposeAddonsPage>()
     private val composeServerSettingsPages = mutableListOf<ComposeServerSettingsPage>()
     private val composeBackupsPages = mutableListOf<ComposeBackupsPage>()
+    private val composeProfilerPages = mutableListOf<ComposeProfilerPage>()
     private var toast: ToastState? = null
     private var activated = false
 
@@ -291,13 +293,17 @@ class ModularVenusScreen(
         return PageWorkflowModule(instance, page, page::widgets)
     }
 
+    /** The Profiler page is built with Compose; `-Dvenus.legacyProfiler=true` brings back the classic one. */
     private fun profilerModule(instance: UiModuleInstance): UiModule {
-        val page =
-            ProfilerPage(
-                services.profiler,
-                { title, message, action, kind -> showConfirm(title, message, action, kind) },
-                { kind, title, message -> showToast(message, kind, title) },
-            )
+        val profilerConfirm: (String, String, () -> Unit, ModalKind) -> Unit =
+            { title, message, action, kind -> showConfirm(title, message, action, kind) }
+        val profilerToast: (ToastKind, String, String) -> Unit = { kind, title, message -> showToast(message, kind, title) }
+        if (!java.lang.Boolean.getBoolean(LEGACY_PROFILER_PROPERTY)) {
+            val page = ComposeProfilerPage(services.profiler, profilerConfirm, profilerToast)
+            composeProfilerPages += page
+            return PageWorkflowModule(instance, page)
+        }
+        val page = ProfilerPage(services.profiler, profilerConfirm, profilerToast)
         return PageWorkflowModule(instance, page)
     }
 
@@ -1273,6 +1279,8 @@ class ModularVenusScreen(
         composeServerSettingsPages.clear()
         composeBackupsPages.forEach(ComposeBackupsPage::dispose)
         composeBackupsPages.clear()
+        composeProfilerPages.forEach(ComposeProfilerPage::dispose)
+        composeProfilerPages.clear()
         VenusScale.leave()
         super.removed()
     }
@@ -1339,6 +1347,9 @@ class ModularVenusScreen(
 
         /** Set this JVM property to `true` to use the classic Backups page instead of the Compose one. */
         const val LEGACY_BACKUPS_PROPERTY = "venus.legacyBackups"
+
+        /** Set this JVM property to `true` to use the classic Profiler page instead of the Compose one. */
+        const val LEGACY_PROFILER_PROPERTY = "venus.legacyProfiler"
 
         /** Set this JVM property to `true` to edit files in Minecraft's multi-line box instead of Venus's code editor. */
         const val NATIVE_EDITOR_PROPERTY = "venus.mcEditor"
