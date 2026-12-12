@@ -86,6 +86,21 @@ abstract class VNode {
     /** Let [onKey] see keys even when this node is not focused; the topmost such node asks first. */
     var keyGlobal: Boolean = false
 
+    /**
+     * A character was typed while this node, or a descendant, has focus; the argument is the Unicode
+     * code point. Return true when consumed.
+     */
+    var onChar: ((codepoint: Int) -> Boolean)? = null
+
+    /** Mouse button pressed on this node, with the pointer position and the modifier bits held (see `Keys`). */
+    var onMouseDown: ((x: Int, y: Int, button: Int, modifiers: Int) -> Unit)? = null
+
+    /** The pointer moved to an absolute position while the button pressed on this node is still down. */
+    var onDrag: ((x: Int, y: Int) -> Unit)? = null
+
+    /** The node draws its own focus indication, so the renderer adds no outline. */
+    var ownFocusRing: Boolean = false
+
     /** Wheel movement over this node (positive = up); return true when consumed. */
     var onScroll: ((dy: Double) -> Boolean)? = null
 
@@ -132,7 +147,7 @@ abstract class VNode {
         internal set
 
     internal val wantsHover: Boolean get() = onHoverChange != null || hoverColor != 0 || hoverable
-    internal val wantsPointer: Boolean get() = onClick != null || onPress != null || onPointer != null
+    internal val wantsPointer: Boolean get() = onClick != null || onPress != null || onPointer != null || onMouseDown != null
 
     // ---- Tree editing ----
 

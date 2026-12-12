@@ -282,6 +282,21 @@ class VenusNodeCanvas(
         ).render(g, UiRuntime.consoleFont(), selected)
     }
 
+    override val codeAdvance: Float
+        get() = UiRuntime.consoleFont().width(CODE_PROBE).toFloat() / CODE_PROBE.length
+
+    override val codeLineHeight: Int get() = UiRuntime.consoleFont().lineHeight
+
+    override fun codeText(
+        text: String,
+        x: Int,
+        y: Int,
+        color: Int,
+    ) {
+        val g = graphics ?: return
+        VenusDraw.text(g, UiRuntime.consoleFont(), text, x, y, color, false)
+    }
+
     override fun pulseDot(
         x: Int,
         y: Int,
@@ -310,6 +325,9 @@ class VenusNodeCanvas(
         VenusDraw.roundRect(g, metrics.x, thumbY, w, metrics.thumbHeight, VenusTheme.TEXT_DISABLED, w / 2)
     }
 }
+
+/** Text measured to find the console font's advance per character, which is averaged to stay exact for fractional advances. */
+private const val CODE_PROBE = "MMMMMMMMMMMMMMMM"
 
 /** Length of one pulse of a live status dot's halo. */
 private const val PULSE_MS = 1600f

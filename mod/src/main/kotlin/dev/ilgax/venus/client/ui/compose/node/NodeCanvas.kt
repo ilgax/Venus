@@ -195,6 +195,23 @@ interface NodeCanvas : TextMeasurer {
         hovered: Boolean,
     ) {}
 
+    /** Pixels one character advances in the monospace code font (see [codeText]). */
+    val codeAdvance: Float get() = width("0").toFloat()
+
+    /** Height of one line of the code font. */
+    val codeLineHeight: Int get() = lineHeight
+
+    /**
+     * One run of [text] in the monospace code font (the console's), top-left at [x] and [y], not cut
+     * or shaped: character `n` sits `n * codeAdvance` pixels from [x], which the code editor relies on.
+     */
+    fun codeText(
+        text: String,
+        x: Int,
+        y: Int,
+        color: Int,
+    ) {}
+
     /** A small status dot with a halo that pulses while [live]; [x] and [y] are its centre. */
     fun pulseDot(
         x: Int,

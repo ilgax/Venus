@@ -33,7 +33,7 @@ object NodeRenderer {
             canvas.scrollbar(b.x, b.y, b.width, b.height, node.scrollY, node.contentHeight)
         }
         node.drawOver(canvas)
-        if (node.focused) {
+        if (node.focused && !node.ownFocusRing) {
             canvas.box(b.x, b.y, b.width, b.height, node.cornerRadius, 0, 0, focusColor, 1)
         }
     }

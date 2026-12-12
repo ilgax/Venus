@@ -42,7 +42,11 @@ data class ModSpec(
     val onPointer: ((Int, Int, Int) -> Unit)? = null,
     val onKey: ((Int, Int) -> Boolean)? = null,
     val keyGlobal: Boolean = false,
+    val onChar: ((Int) -> Boolean)? = null,
+    val onMouseDown: ((Int, Int, Int, Int) -> Unit)? = null,
+    val onDrag: ((Int, Int) -> Unit)? = null,
     val hoverable: Boolean = false,
+    val ownFocusRing: Boolean = false,
 )
 
 /**
@@ -171,6 +175,18 @@ fun Mod.onKey(
     onKey: (key: Int, modifiers: Int) -> Boolean,
 ): Mod = with { it.copy(onKey = onKey, keyGlobal = global) }
 
+/** Runs for typed characters (Unicode code points) while this node or a descendant has focus; return true to consume. */
+fun Mod.onChar(onChar: (codepoint: Int) -> Boolean): Mod = with { it.copy(onChar = onChar) }
+
+/** Like [onPointerDown] but also gets the modifier bits held (`Keys.MOD_SHIFT`, ...), and drags follow through [onDrag]. */
+fun Mod.onMouseDown(onMouseDown: (x: Int, y: Int, button: Int, modifiers: Int) -> Unit): Mod = with { it.copy(onMouseDown = onMouseDown) }
+
+/** The pointer moved (absolute position) while the button pressed on this node is down. */
+fun Mod.onDrag(onDrag: (x: Int, y: Int) -> Unit): Mod = with { it.copy(onDrag = onDrag) }
+
+/** The node draws its own focus indication, so the renderer adds no outline when it has focus. */
+fun Mod.ownFocusRing(): Mod = with { it.copy(ownFocusRing = true) }
+
 /** Tracks the pointer over this node even without a click or hover handler, so it can draw its own hover look. */
 fun Mod.hoverable(): Mod = with { it.copy(hoverable = true) }
 
@@ -200,6 +216,10 @@ internal fun ModSpec.applyTo(node: VNode) {
     node.onPointer = onPointer
     node.onKey = onKey
     node.keyGlobal = keyGlobal
+    node.onChar = onChar
+    node.ownFocusRing = ownFocusRing
+    node.onMouseDown = onMouseDown
+    node.onDrag = onDrag
     node.hoverable = hoverable
     node.hoverColor = hoverBackground
     node.focusable = focusable

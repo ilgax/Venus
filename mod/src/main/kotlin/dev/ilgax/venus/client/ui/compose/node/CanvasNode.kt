@@ -20,6 +20,10 @@ class DrawScope internal constructor() {
         internal set
     var pointerY: Int = 0
         internal set
+
+    /** Whether the node holds keyboard focus. */
+    var focused: Boolean = false
+        internal set
 }
 
 /**
@@ -69,6 +73,7 @@ class CanvasNode : VNode() {
         scope.bounds = bounds
         scope.inner = Bounds(bounds.x + pad.left, bounds.y + pad.top, bounds.width - pad.horizontal, bounds.height - pad.vertical)
         scope.hovered = hovered
+        scope.focused = focused
         scope.pointerX = pointerX
         scope.pointerY = pointerY
         return scope

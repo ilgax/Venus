@@ -18,6 +18,9 @@ class InputDispatcher(
     private var hoverTarget: VNode? = null
     private var pressTarget: VNode? = null
 
+    /** Modifier bits held right now (see `Keys.MOD_SHIFT`), asked when a press goes down; the page sets it. */
+    var modifiersProvider: () -> Int = { 0 }
+
     /** Id of the node holding keyboard focus, or [NO_FOCUS]. */
     var focusedId: Int = NO_FOCUS
         private set
@@ -70,6 +73,7 @@ class InputDispatcher(
         pressTarget = target
         target.onPress?.invoke(button)
         target.onPointer?.invoke(x.toInt(), y.toInt(), button)
+        target.onMouseDown?.invoke(x.toInt(), y.toInt(), button, modifiersProvider())
         target.onClick?.invoke(button)
         return true
     }
@@ -83,6 +87,17 @@ class InputDispatcher(
         val target = pressTarget ?: return false
         pressTarget = null
         target.onRelease?.invoke(button)
+        return true
+    }
+
+    /** The pointer moved with a button down; the node that received the press gets [VNode.onDrag]. True when it did. */
+    fun mouseDragged(
+        x: Double,
+        y: Double,
+    ): Boolean {
+        val target = pressTarget ?: return false
+        val drag = target.onDrag ?: return false
+        drag(x.toInt(), y.toInt())
         return true
     }
 
@@ -153,6 +168,16 @@ class InputDispatcher(
             node = node.parent
         }
         return globalKey(root, key, modifiers)
+    }
+
+    /** A character was typed: the focused node and its ancestors see it. Returns true when a handler consumed it. */
+    fun charTyped(codepoint: Int): Boolean {
+        var node = if (focusedId == NO_FOCUS) null else findById(root, focusedId)
+        while (node != null) {
+            if (node.onChar?.invoke(codepoint) == true) return true
+            node = node.parent
+        }
+        return false
     }
 
     private fun globalKey(
@@ -245,9 +270,28 @@ object Keys {
     const val UP = 265
     const val DOWN = 264
     const val C = 67
+    const val A = 65
+    const val V = 86
+    const val X = 88
+    const val Y = 89
+    const val Z = 90
+    const val LEFT = 263
+    const val RIGHT = 262
+    const val HOME = 268
+    const val END = 269
+    const val PAGE_UP = 266
+    const val PAGE_DOWN = 267
+    const val BACKSPACE = 259
+    const val DELETE = 261
+
+    /** The Shift modifier bit in a key event's modifiers. */
+    const val MOD_SHIFT = 1
 
     /** The Control modifier bit in a key event's modifiers. */
     const val MOD_CONTROL = 2
+
+    /** The Super (Command on macOS) modifier bit, which acts like Control for shortcuts. */
+    const val MOD_SUPER = 8
 
     /** Enter on the main keyboard or the keypad. */
     fun isEnter(key: Int): Boolean = key == ENTER || key == KEYPAD_ENTER
