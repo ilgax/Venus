@@ -9,6 +9,9 @@ import dev.ilgax.venus.client.ui.core.Motion
 import dev.ilgax.venus.client.ui.core.VenusDimensions
 import dev.ilgax.venus.client.ui.core.VenusSpacing
 import dev.ilgax.venus.client.ui.core.VenusTheme
+import dev.ilgax.venus.client.ui.page.auth.AuthHandshake
+import dev.ilgax.venus.client.ui.page.auth.AuthModel
+import dev.ilgax.venus.client.ui.page.auth.AuthRequest
 import dev.ilgax.venus.client.ui.render.VenusDraw
 import dev.ilgax.venus.client.ui.widget.VenusButton
 import dev.ilgax.venus.state.SessionState
@@ -33,25 +36,19 @@ class AuthPage(
     private var contentBounds: Bounds = Bounds(0, 0, 0, 0)
     private var selectedRequestId: String? = null
 
-    data class AuthRequest(
-        val id: String,
-        val playerName: String,
-        val playerUuid: String,
-        val time: String,
-        val reason: String,
-    )
-
     // Placeholder list — populated when Venus adds a pending-request packet.
     private val pendingRequests: List<AuthRequest> = emptyList()
 
     // Recent auth history derived from handshake state.
     private val recentHistory: List<String>
-        get() =
-            when (SessionState.handshakeState) {
-                SessionState.HandshakeState.ACTIVE -> listOf("Session authenticated and active")
-                SessionState.HandshakeState.EXPECTING_READY -> listOf("Awaiting server ready signal")
-                SessionState.HandshakeState.IDLE -> listOf("No active session")
-            }
+        get() = AuthModel.history(handshake())
+
+    private fun handshake(): AuthHandshake =
+        when (SessionState.handshakeState) {
+            SessionState.HandshakeState.ACTIVE -> AuthHandshake.ACTIVE
+            SessionState.HandshakeState.EXPECTING_READY -> AuthHandshake.EXPECTING_READY
+            SessionState.HandshakeState.IDLE -> AuthHandshake.IDLE
+        }
 
     override fun layout(contentBounds: Bounds) {
         this.contentBounds = contentBounds
@@ -183,13 +180,8 @@ class AuthPage(
     ) {
         var y = bounds.y + 36
         val x = bounds.x + 12
+        val (label, color) = AuthModel.status(handshake())
         val state = SessionState.handshakeState
-        val (label, color) =
-            when (state) {
-                SessionState.HandshakeState.ACTIVE -> "Active" to VenusTheme.SUCCESS
-                SessionState.HandshakeState.EXPECTING_READY -> "Authenticating" to VenusTheme.WARNING
-                SessionState.HandshakeState.IDLE -> "Idle" to VenusTheme.TEXT_MUTED
-            }
         // Status medallion
         val pulse = if (state == SessionState.HandshakeState.IDLE) 0f else Motion.phase(2000f)
         VenusDraw.disc(g, x + 12, y + 12, 12, VenusDraw.withAlpha(color, 0.10f))

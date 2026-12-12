@@ -1,0 +1,98 @@
+package dev.ilgax.venus.client.ui.page
+
+import androidx.compose.runtime.mutableIntStateOf
+import dev.ilgax.venus.client.ui.compose.ComposePage
+import dev.ilgax.venus.client.ui.compose.node.TextMeasurer
+import dev.ilgax.venus.client.ui.core.Bounds
+import dev.ilgax.venus.client.ui.core.UiRuntime
+import dev.ilgax.venus.client.ui.page.auth.AuthContent
+import dev.ilgax.venus.client.ui.page.auth.AuthHandshake
+import dev.ilgax.venus.client.ui.page.auth.AuthPageState
+import dev.ilgax.venus.client.ui.page.auth.AuthSession
+import dev.ilgax.venus.client.ui.page.auth.AuthUiSnapshot
+import dev.ilgax.venus.state.SessionState
+import net.minecraft.client.gui.Font
+import net.minecraft.client.gui.GuiGraphicsExtractor
+
+/**
+ * The Auth page built with Compose: the pending requests list, the picked request with Approve, Deny
+ * and Trust, and the session status with its recent history, as [AuthPage] does and with the same
+ * constructor. All the logic lives in [AuthPageState] and `AuthModel`; `AuthContent` draws it. This
+ * class connects them to the screen: it feeds the handshake state into the state every frame. The
+ * page has no text boxes. Set the JVM property `venus.legacyAuth=true` to get [AuthPage] instead.
+ *
+ * Call [dispose] when the page is thrown away.
+ */
+class ComposeAuthPage(
+    onApprove: (String) -> Unit,
+    onDeny: (String) -> Unit,
+    onTrust: (String) -> Unit,
+) : VenusPageContract {
+    private val state: AuthPageState = AuthPageState(AuthSessionView, onApprove, onDeny, onTrust)
+    private val width = mutableIntStateOf(0)
+    private val measurer: TextMeasurer = AuthFontMeasurer()
+    private val page: ComposePage = ComposePage({ AuthContent(state, width.intValue, measurer) })
+
+    /** A plain copy of the page's state, for tests. */
+    internal fun currentUiState(): AuthUiSnapshot = state.snapshot()
+
+    override fun layout(contentBounds: Bounds) {
+        width.intValue = contentBounds.width
+        page.layout(contentBounds)
+    }
+
+    override fun render(
+        g: GuiGraphicsExtractor,
+        font: Font,
+        mouseX: Int,
+        mouseY: Int,
+        partialTick: Float,
+    ) {
+        state.poll()
+        page.render(g, font, mouseX, mouseY, partialTick)
+    }
+
+    override fun onEnter() = page.onEnter()
+
+    override fun onLeave() = page.onLeave()
+
+    override fun mouseScrolled(
+        mouseX: Double,
+        mouseY: Double,
+        scrollX: Double,
+        scrollY: Double,
+    ): Boolean = page.mouseScrolled(mouseX, mouseY, scrollX, scrollY)
+
+    override fun mouseClicked(
+        mouseX: Double,
+        mouseY: Double,
+        button: Int,
+    ): Boolean = page.mouseClicked(mouseX, mouseY, button)
+
+    override fun mouseReleased(
+        mouseX: Double,
+        mouseY: Double,
+        button: Int,
+    ): Boolean = page.mouseReleased(mouseX, mouseY, button)
+
+    /** Stops the page's composition; it cannot be used afterwards. */
+    fun dispose() = page.dispose()
+}
+
+/** Measures text with the game's font, for the labels that give way to shorter ones. */
+private class AuthFontMeasurer : TextMeasurer {
+    override fun width(text: String): Int = UiRuntime.font().width(text)
+
+    override val lineHeight: Int get() = UiRuntime.font().lineHeight
+}
+
+/** The session as the Auth page reads it: straight from [SessionState]. */
+private object AuthSessionView : AuthSession {
+    override val handshake: AuthHandshake
+        get() =
+            when (SessionState.handshakeState) {
+                SessionState.HandshakeState.ACTIVE -> AuthHandshake.ACTIVE
+                SessionState.HandshakeState.EXPECTING_READY -> AuthHandshake.EXPECTING_READY
+                SessionState.HandshakeState.IDLE -> AuthHandshake.IDLE
+            }
+}

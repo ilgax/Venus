@@ -37,6 +37,7 @@ import dev.ilgax.venus.client.ui.page.AddonsPage
 import dev.ilgax.venus.client.ui.page.AuthPage
 import dev.ilgax.venus.client.ui.page.BackupsPage
 import dev.ilgax.venus.client.ui.page.ComposeAddonsPage
+import dev.ilgax.venus.client.ui.page.ComposeAuthPage
 import dev.ilgax.venus.client.ui.page.ComposeBackupsPage
 import dev.ilgax.venus.client.ui.page.ComposeConsolePage
 import dev.ilgax.venus.client.ui.page.ComposeEventsPage
@@ -125,6 +126,7 @@ class ModularVenusScreen(
     private val composeBackupsPages = mutableListOf<ComposeBackupsPage>()
     private val composeProfilerPages = mutableListOf<ComposeProfilerPage>()
     private val composeEventsPages = mutableListOf<ComposeEventsPage>()
+    private val composeAuthPages = mutableListOf<ComposeAuthPage>()
     private var toast: ToastState? = null
     private var activated = false
 
@@ -231,7 +233,7 @@ class ModularVenusScreen(
             UiModuleType.PLAYERS_WORKFLOW -> playersModule(instance)
             UiModuleType.FILES_WORKFLOW -> filesModule(instance)
             UiModuleType.CONSOLE_WORKFLOW -> consoleModule(instance)
-            UiModuleType.AUTH_WORKFLOW -> PageWorkflowModule(instance, AuthPage({}, {}, {}))
+            UiModuleType.AUTH_WORKFLOW -> authModule(instance)
             UiModuleType.SETTINGS_WORKFLOW ->
                 PageWorkflowModule(
                     instance,
@@ -274,6 +276,16 @@ class ModularVenusScreen(
         }
         val page = ServerSettingsPage(services.serverSettings, services.configFiles, settingsConfirm, settingsToast)
         return PageWorkflowModule(instance, page, page::widgets)
+    }
+
+    /** The Auth page is built with Compose; `-Dvenus.legacyAuth=true` brings back the classic one. */
+    private fun authModule(instance: UiModuleInstance): UiModule {
+        if (!java.lang.Boolean.getBoolean(LEGACY_AUTH_PROPERTY)) {
+            val page = ComposeAuthPage({}, {}, {})
+            composeAuthPages += page
+            return PageWorkflowModule(instance, page)
+        }
+        return PageWorkflowModule(instance, AuthPage({}, {}, {}))
     }
 
     private fun activityModule(instance: UiModuleInstance): UiModule {
@@ -1292,6 +1304,8 @@ class ModularVenusScreen(
         composeProfilerPages.clear()
         composeEventsPages.forEach(ComposeEventsPage::dispose)
         composeEventsPages.clear()
+        composeAuthPages.forEach(ComposeAuthPage::dispose)
+        composeAuthPages.clear()
         VenusScale.leave()
         super.removed()
     }
@@ -1364,6 +1378,9 @@ class ModularVenusScreen(
 
         /** Set this JVM property to `true` to use the classic Events page and block editor instead of the Compose ones. */
         const val LEGACY_EVENTS_PROPERTY = "venus.legacyEvents"
+
+        /** Set this JVM property to `true` to use the classic Auth page instead of the Compose one. */
+        const val LEGACY_AUTH_PROPERTY = "venus.legacyAuth"
 
         /** Set this JVM property to `true` to edit files in Minecraft's multi-line box instead of Venus's code editor. */
         const val NATIVE_EDITOR_PROPERTY = "venus.mcEditor"
