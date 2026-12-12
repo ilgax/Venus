@@ -119,7 +119,7 @@ class ComposePlayersPage(
     ): Boolean = page.keyPressed(key, scanCode, modifiers)
 
     /** Escape closes the dialog before it closes the panel. Returns whether there was one to close. */
-    override fun dismissModal(): Boolean = page.keyPressed(Keys.ESCAPE, 0, 0)
+    override fun dismissModal(): Boolean = page.composeKeyPressed(Keys.ESCAPE)
 
     override fun selectAndNavigate(uuid: String) = state.select(uuid)
 

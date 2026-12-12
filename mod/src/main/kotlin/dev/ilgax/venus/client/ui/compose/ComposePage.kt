@@ -92,11 +92,20 @@ class ComposePage(
         nativeFields?.setFocused(key, focused)
     }
 
-    /** A key went down: the focused node and then the tree's key handlers see it. True when one consumed it. */
+    /**
+     * A key went down, in Minecraft's numbers: it is turned into the [Keys] numbers Compose code
+     * uses, then the focused node and the tree's key handlers see it. True when one consumed it.
+     */
     fun keyPressed(
         key: Int,
         scanCode: Int,
         modifiers: Int,
+    ): Boolean = composeKeyPressed(composeKey(key), composeModifiers(modifiers))
+
+    /** A key already in [Keys] numbers (Escape sent by the screen to close a dialog). True when one consumed it. */
+    fun composeKeyPressed(
+        key: Int,
+        modifiers: Int = 0,
     ): Boolean = host.input.keyPressed(key, modifiers)
 
     /** A character was typed: the focused node (the code editor) takes it. True when one did. */
@@ -159,3 +168,44 @@ private const val COMPOSE_LEFT_BUTTON = 0
 
 /** Added to every other Minecraft button so it never reads as the Compose left button. */
 private const val COMPOSE_OTHER_BUTTONS = 100
+
+/**
+ * Minecraft's key numbers (SDL scancodes in 26.3) mapped to the [Keys] numbers Compose code uses.
+ * Keys not listed are moved out of the way by [COMPOSE_OTHER_KEYS] so none reads as a Compose key.
+ */
+private val composeKeyTable: Map<Int, Int> =
+    mapOf(
+        InputConstants.KEY_ESCAPE to Keys.ESCAPE,
+        InputConstants.KEY_RETURN to Keys.ENTER,
+        InputConstants.KEY_NUMPADENTER to Keys.KEYPAD_ENTER,
+        InputConstants.KEY_TAB to Keys.TAB,
+        InputConstants.KEY_UP to Keys.UP,
+        InputConstants.KEY_DOWN to Keys.DOWN,
+        InputConstants.KEY_LEFT to Keys.LEFT,
+        InputConstants.KEY_RIGHT to Keys.RIGHT,
+        InputConstants.KEY_HOME to Keys.HOME,
+        InputConstants.KEY_END to Keys.END,
+        InputConstants.KEY_PAGEUP to Keys.PAGE_UP,
+        InputConstants.KEY_PAGEDOWN to Keys.PAGE_DOWN,
+        InputConstants.KEY_BACKSPACE to Keys.BACKSPACE,
+        InputConstants.KEY_DELETE to Keys.DELETE,
+        InputConstants.KEY_A to Keys.A,
+        InputConstants.KEY_C to Keys.C,
+        InputConstants.KEY_V to Keys.V,
+        InputConstants.KEY_X to Keys.X,
+        InputConstants.KEY_Y to Keys.Y,
+        InputConstants.KEY_Z to Keys.Z,
+    )
+
+/** Added to every Minecraft key that has no [Keys] name. */
+private const val COMPOSE_OTHER_KEYS = 100_000
+
+private fun composeKey(key: Int): Int = composeKeyTable[key] ?: (COMPOSE_OTHER_KEYS + key)
+
+/** Minecraft's modifier bits turned into the [Keys] ones. */
+private fun composeModifiers(modifiers: Int): Int {
+    var out = 0
+    if (modifiers and InputConstants.MOD_SHIFT != 0) out = out or Keys.MOD_SHIFT
+    if (modifiers and InputConstants.MOD_CONTROL != 0) out = out or Keys.MOD_CONTROL
+    return out
+}

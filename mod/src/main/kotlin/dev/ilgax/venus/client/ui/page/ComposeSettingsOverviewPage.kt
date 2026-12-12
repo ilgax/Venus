@@ -101,7 +101,7 @@ class ComposeSettingsOverviewPage(
     ): Boolean = page.mouseReleased(mouseX, mouseY, button)
 
     /** Escape closes the font popup before it closes the panel. Returns whether there was one to close. */
-    fun dismissOverlay(): Boolean = page.keyPressed(Keys.ESCAPE, 0, 0)
+    fun dismissOverlay(): Boolean = page.composeKeyPressed(Keys.ESCAPE)
 
     /** Stops the page's composition; it cannot be used afterwards. */
     fun dispose() = page.dispose()
