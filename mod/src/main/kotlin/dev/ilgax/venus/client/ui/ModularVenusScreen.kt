@@ -67,6 +67,7 @@ import dev.ilgax.venus.state.SessionState
 import net.minecraft.client.gui.Font
 import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.gui.screens.Screen
+import net.minecraft.client.input.CharacterEvent
 import net.minecraft.client.input.KeyEvent
 import net.minecraft.client.input.MouseButtonEvent
 import net.minecraft.network.chat.Component
@@ -364,9 +365,10 @@ class ModularVenusScreen(
                     fileConfirm,
                     fileToast,
                     services.saveFileRoot,
+                    nativeEditor = java.lang.Boolean.getBoolean(NATIVE_EDITOR_PROPERTY),
                 )
             composeFilesPages += page
-            return PageWorkflowModule(instance, page, page::widgets)
+            return PageWorkflowModule(instance, page, page::widgets, page::keyPressed, page::charTyped, page::mouseDragged)
         }
         val page =
             FilesPage(
@@ -938,6 +940,20 @@ class ModularVenusScreen(
         return super.mouseClicked(event, doubleClick)
     }
 
+    override fun mouseDragged(
+        event: MouseButtonEvent,
+        dragX: Double,
+        dragY: Double,
+    ): Boolean {
+        if (modal == null && popup == null && pageModules().any { it.mouseDragged(event.x(), event.y()) }) return true
+        return super.mouseDragged(event, dragX, dragY)
+    }
+
+    override fun charTyped(event: CharacterEvent): Boolean {
+        if (modal == null && popup == null && pageModules().any { it.charTyped(event.codepoint()) }) return true
+        return super.charTyped(event)
+    }
+
     override fun mouseReleased(event: MouseButtonEvent): Boolean {
         if (modal == null && popup == null && visibleModules().any { it.mouseReleased(event.x(), event.y(), event.button()) }) return true
         return super.mouseReleased(event)
@@ -965,7 +981,7 @@ class ModularVenusScreen(
             minecraft.gui.setScreen(ModularVenusScreen(services, FactoryUiProfile.profile, safeMode = true))
             return true
         }
-        if (PanelKeybind.matches(event, focused is net.minecraft.client.gui.components.EditBox)) {
+        if (PanelKeybind.matches(event, focused is net.minecraft.client.gui.components.EditBox || codeEditorFocused())) {
             onClose()
             return true
         }
@@ -983,11 +999,16 @@ class ModularVenusScreen(
             return true
         }
         if (modal != null || popup != null) return true
-        activeModules().filterIsInstance<PageWorkflowModule>().forEach {
+        pageModules().forEach {
             if (it.keyPressed(event.key(), 0, event.modifiers())) return true
         }
         return super.keyPressed(event)
     }
+
+    private fun pageModules(): List<PageWorkflowModule> = activeModules().filterIsInstance<PageWorkflowModule>()
+
+    /** Whether the Files page's code editor holds keyboard focus, so the panel hotkey must not steal typing. */
+    private fun codeEditorFocused(): Boolean = composeFilesPages.any { it.editorFocused() }
 
     private fun navigate(pageId: String) {
         if (pageId == activePageId) return
@@ -1287,5 +1308,8 @@ class ModularVenusScreen(
 
         /** Set this JVM property to `true` to use the classic Files page instead of the Compose one. */
         const val LEGACY_FILES_PROPERTY = "venus.legacyFiles"
+
+        /** Set this JVM property to `true` to edit files in Minecraft's multi-line box instead of Venus's code editor. */
+        const val NATIVE_EDITOR_PROPERTY = "venus.mcEditor"
     }
 }

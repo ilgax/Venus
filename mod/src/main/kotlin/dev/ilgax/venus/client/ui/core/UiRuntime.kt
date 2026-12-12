@@ -18,6 +18,7 @@ internal object UiRuntime {
     private val defaultFontProvider: () -> Font = { VenusFonts.ui() }
     private val defaultConsoleFontProvider: () -> Font = { VenusFonts.console() }
     private val defaultClipboardWriter: (String) -> Unit = { Minecraft.getInstance().keyboardHandler.setClipboard(it) }
+    private val defaultClipboardReader: () -> String = { Minecraft.getInstance().keyboardHandler.clipboard }
     private val defaultLinkOpener: (String) -> Unit = { url ->
         // Minecraft's own "open this link?" screen, which comes back to the panel afterwards.
         ConfirmLinkScreen.confirmLinkNow(Minecraft.getInstance().gui.screen(), URI.create(url))
@@ -29,6 +30,7 @@ internal object UiRuntime {
     var fontProvider: () -> Font = defaultFontProvider
     var consoleFontProvider: () -> Font = defaultConsoleFontProvider
     var clipboardWriter: (String) -> Unit = defaultClipboardWriter
+    var clipboardReader: () -> String = defaultClipboardReader
     var linkOpener: (String) -> Unit = defaultLinkOpener
     var gameDirectoryProvider: () -> Path = defaultGameDirectoryProvider
     var poseProvider: (GuiGraphicsExtractor) -> Matrix3x2fStack = defaultPoseProvider
@@ -40,6 +42,9 @@ internal object UiRuntime {
     fun consoleFont(): Font = consoleFontProvider()
 
     fun copyToClipboard(text: String) = clipboardWriter(text)
+
+    /** The system clipboard's text. */
+    fun readClipboard(): String = clipboardReader()
 
     /** Opens [url] in the browser, after Minecraft asks to confirm. */
     fun openLink(url: String) = linkOpener(url)
@@ -56,6 +61,7 @@ internal object UiRuntime {
         fontProvider = defaultFontProvider
         consoleFontProvider = defaultConsoleFontProvider
         clipboardWriter = defaultClipboardWriter
+        clipboardReader = defaultClipboardReader
         linkOpener = defaultLinkOpener
         gameDirectoryProvider = defaultGameDirectoryProvider
         poseProvider = defaultPoseProvider

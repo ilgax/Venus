@@ -1,6 +1,7 @@
 package dev.ilgax.venus.client.ui.page.files
 
 import dev.ilgax.venus.client.ui.compose.FakeMeasurer
+import dev.ilgax.venus.client.ui.compose.editor.EditorClipboard
 import dev.ilgax.venus.client.ui.compose.node.BoxNode
 import dev.ilgax.venus.client.ui.compose.node.CanvasNode
 import dev.ilgax.venus.client.ui.compose.node.NodeCanvas
@@ -215,7 +216,14 @@ class FilesHarness(
     height: Int = 340,
     val gameDirectory: Path = Files.createTempDirectory("venus-files-test"),
     active: Boolean = true,
+    val nativeEditor: Boolean = false,
 ) {
+    /** What the code editor's clipboard holds. */
+    val clipboard = FakeClipboard()
+
+    /** The code editor's clock in milliseconds; tests move it to separate typing groups or clicks. */
+    var now = 1_000L
+
     val session = FakeFilesSession().also { it.active = active }
     var rootRequests = 0
     var sequence = 0
@@ -280,6 +288,9 @@ class FilesHarness(
             },
             editorText = { editorText },
             gameDirectory = { gameDirectory },
+            nativeEditor = nativeEditor,
+            clipboard = clipboard,
+            editorClock = { now },
         )
     val host = ComposeHost(FakeMeasurer)
     private var nanos = 0L
@@ -384,5 +395,16 @@ class FilesHarness(
     fun dispose() {
         host.dispose()
         gameDirectory.toFile().deleteRecursively()
+    }
+}
+
+/** A clipboard held in memory. */
+class FakeClipboard : EditorClipboard {
+    var text = ""
+
+    override fun read(): String = text
+
+    override fun write(text: String) {
+        this.text = text
     }
 }

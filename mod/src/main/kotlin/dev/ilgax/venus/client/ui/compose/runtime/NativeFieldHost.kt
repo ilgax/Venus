@@ -92,6 +92,11 @@ class NativeFieldHost(
         entries.firstOrNull { it.spec.key == key }?.widget?.setFocused(focused)
     }
 
+    /** Takes keyboard focus from every box, for when a Compose node (the code editor) takes it. */
+    fun blurAll() {
+        entries.forEach { if (it.widget.isFocused) it.widget.setFocused(false) }
+    }
+
     /** What is in the box named [key] right now, or null when there is no such box. */
     fun text(key: String): String? = entries.firstOrNull { it.spec.key == key }?.value
 

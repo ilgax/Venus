@@ -1,8 +1,11 @@
 package dev.ilgax.venus.client.ui.compose
 
 import androidx.compose.runtime.Composable
+import com.mojang.blaze3d.platform.InputConstants
 import dev.ilgax.venus.client.ui.compose.node.VenusNodeCanvas
 import dev.ilgax.venus.client.ui.compose.runtime.ComposeHost
+import dev.ilgax.venus.client.ui.compose.runtime.InputDispatcher
+import dev.ilgax.venus.client.ui.compose.runtime.Keys
 import dev.ilgax.venus.client.ui.compose.runtime.NativeFieldHost
 import dev.ilgax.venus.client.ui.compose.runtime.NodeRenderer
 import dev.ilgax.venus.client.ui.compose.runtime.TextFieldSpec
@@ -39,6 +42,7 @@ class ComposePage(
 
     init {
         host.setContent(content)
+        host.input.modifiersProvider = { if (shiftDown()) Keys.MOD_SHIFT else 0 }
     }
 
     /** The native text boxes, for the screen to add; empty when the page declares none. */
@@ -70,6 +74,7 @@ class ComposePage(
     override fun onLeave() {
         paused = true
         nativeFields?.hideAll()
+        host.input.clearFocus()
         host.input.mouseMoved(0, 0, inside = false)
     }
 
@@ -94,6 +99,18 @@ class ComposePage(
         modifiers: Int,
     ): Boolean = host.input.keyPressed(key, modifiers)
 
+    /** A character was typed: the focused node (the code editor) takes it. True when one did. */
+    fun charTyped(codepoint: Int): Boolean = !paused && host.input.charTyped(codepoint)
+
+    /** Whether a Compose node (the code editor) holds keyboard focus, so typing belongs to it and not to a text box. */
+    fun hasFocusedNode(): Boolean = host.input.focusedId != InputDispatcher.NO_FOCUS
+
+    /** The pointer moved with a button held: the node that was pressed (a text selection) follows it. */
+    fun mouseDragged(
+        mouseX: Double,
+        mouseY: Double,
+    ): Boolean = host.input.mouseDragged(mouseX, mouseY)
+
     override fun mouseScrolled(
         mouseX: Double,
         mouseY: Double,
@@ -105,7 +122,12 @@ class ComposePage(
         mouseX: Double,
         mouseY: Double,
         button: Int,
-    ): Boolean = bounds.contains(mouseX, mouseY) && host.input.mouseClicked(mouseX, mouseY, button)
+    ): Boolean {
+        val handled = bounds.contains(mouseX, mouseY) && host.input.mouseClicked(mouseX, mouseY, button)
+        // A click that put focus on a Compose node takes it from the native text boxes, and the other way round.
+        if (hasFocusedNode()) nativeFields?.blurAll()
+        return handled
+    }
 
     override fun mouseReleased(
         mouseX: Double,
@@ -118,3 +140,8 @@ class ComposePage(
         host.dispose()
     }
 }
+
+/** Whether either Shift key is held, for clicks that extend a selection. */
+private fun shiftDown(): Boolean =
+    InputConstants.isKeyDown(InputConstants.KEY_LSHIFT) ||
+        InputConstants.isKeyDown(InputConstants.KEY_RSHIFT)

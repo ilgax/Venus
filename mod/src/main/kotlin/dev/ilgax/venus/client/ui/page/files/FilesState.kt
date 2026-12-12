@@ -6,6 +6,9 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.referentialEqualityPolicy
 import androidx.compose.runtime.setValue
+import dev.ilgax.venus.client.ui.compose.editor.CodeEditorState
+import dev.ilgax.venus.client.ui.compose.editor.EditorClipboard
+import dev.ilgax.venus.client.ui.compose.editor.SyntaxLanguage
 import dev.ilgax.venus.client.ui.compose.ui.LazyListState
 import dev.ilgax.venus.client.ui.core.ModalKind
 import dev.ilgax.venus.client.ui.core.ToastKind
@@ -17,6 +20,12 @@ import dev.ilgax.venus.protocol.FileRootsPacket
 import dev.ilgax.venus.state.FileEditorState
 import dev.ilgax.venus.state.FileTransferView
 import java.nio.file.Path
+
+/** How much the file editor takes: the same caps as the classic page's multi-line box. */
+object FilesEditorLimits {
+    const val CHARACTERS = 1_048_576
+    const val LINES = 100_000
+}
 
 /**
  * What the Files page reads from the live session. In the game this is `SessionState`; tests use a
@@ -93,8 +102,10 @@ private data class PageStart(
  *
  * The session is not Compose state, so [poll] copies what the page shows from it each frame and
  * settles answers that arrive for the request in flight. Callbacks are injected like the classic
- * page's, so the state has no Minecraft in it. [editorText] reads the native editor's current text
- * (it is not mirrored into state while typing); [gameDirectory] is where relative local paths start.
+ * page's, so the state has no Minecraft in it. The file editor is Venus's own [code] editor, or with
+ * [nativeEditor] Minecraft's multi-line box, whose current text [editorText] reads (it is not
+ * mirrored into state while typing); [clipboard] serves the code editor's copy and paste.
+ * [gameDirectory] is where relative local paths start.
  */
 class FilesState(
     private val session: FilesSession,
@@ -111,7 +122,14 @@ class FilesState(
     saveRoot: (action: String, id: String?, label: String, path: String, writable: Boolean) -> String,
     private val editorText: () -> String = { "" },
     private val gameDirectory: () -> Path = { Path.of("") },
+    val nativeEditor: Boolean = false,
+    clipboard: EditorClipboard = EditorClipboard.None,
+    editorClock: () -> Long = System::currentTimeMillis,
 ) {
+    /** The code editor's text and caret; loaded whenever a file (or a newer version of it) is opened. */
+    val code: CodeEditorState =
+        CodeEditorState(FilesEditorLimits.CHARACTERS, FilesEditorLimits.LINES, clipboard, editorClock)
+
     // ---- What the session says (refreshed by poll) ----
     var sessionActive by mutableStateOf(false)
         private set
@@ -272,6 +290,7 @@ class FilesState(
             loadedEditorHash = null
         } else if (loadedEditorHash != state.sha256) {
             editorContent = state.content
+            if (!nativeEditor) code.load(state.content, SyntaxLanguage.forFileName(state.path))
             loadedEditorHash = state.sha256
         }
     }
@@ -539,6 +558,6 @@ class FilesState(
 
     private fun sendSave(force: Boolean) {
         val state = session.editor ?: return
-        runRequest { saveFile(state.rootId, state.path, editorText(), state.sha256, force) }
+        runRequest { saveFile(state.rootId, state.path, if (nativeEditor) editorText() else code.text, state.sha256, force) }
     }
 }

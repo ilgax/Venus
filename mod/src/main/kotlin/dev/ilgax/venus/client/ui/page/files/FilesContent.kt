@@ -10,6 +10,7 @@ import dev.ilgax.venus.client.ui.compose.ui.Box
 import dev.ilgax.venus.client.ui.compose.ui.Button
 import dev.ilgax.venus.client.ui.compose.ui.Canvas
 import dev.ilgax.venus.client.ui.compose.ui.Card
+import dev.ilgax.venus.client.ui.compose.ui.CodeEditor
 import dev.ilgax.venus.client.ui.compose.ui.Column
 import dev.ilgax.venus.client.ui.compose.ui.EmptyState
 import dev.ilgax.venus.client.ui.compose.ui.Eyebrow
@@ -83,7 +84,8 @@ private val IGNORE_TEXT: (String) -> Unit = {}
  * The Files page as Compose: the folder list with its breadcrumb, root button, path, destination
  * and local boxes and action buttons, the editor, the root setup, and the empty and signed-out
  * states. It looks and behaves like the classic `FilesPage`; every decision comes from [state].
- * The editor and the text boxes are native widgets the page lays over their `TextField` nodes.
+ * The text boxes are native widgets the page lays over their `TextField` nodes; the file editor is
+ * Venus's own `CodeEditor`, or with [FilesState.nativeEditor] Minecraft's multi-line box likewise.
  */
 @Composable
 fun FilesContent(state: FilesState) {
@@ -341,7 +343,7 @@ private fun EditorView(state: FilesState) {
             Text(state.editor?.path.orEmpty(), Mod.weight(1f))
         }
         Spacer(Mod.height(HEADER_GAP))
-        // The native editor sits on this node; the 2 px around it is for the focus outline.
+        // The editor sits in this frame; the 2 px around it is for the focus outline.
         val frame =
             Mod
                 .fillWidth()
@@ -349,9 +351,13 @@ private fun EditorView(state: FilesState) {
                 .minHeight(MIN_EDITOR_HEIGHT)
                 .padding(2)
         Box(frame) {
-            TextField(FilesFields.EDITOR, state.editorContent, IGNORE_TEXT, Mod.fillMaxSize())
+            if (state.nativeEditor) {
+                TextField(FilesFields.EDITOR, state.editorContent, IGNORE_TEXT, Mod.fillMaxSize())
+            } else {
+                CodeEditor(state.code, Mod.fillMaxSize())
+            }
         }
-        Spacer(Mod.height(EDITOR_FOOTER))
+        if (state.nativeEditor) Spacer(Mod.height(EDITOR_FOOTER)) else EditorStatus(state)
         Row(Mod.fillWidth().height(ACTION_HEIGHT), gap = 4) {
             Button("Close", state::closeEditor, Mod.width(CLOSE_WIDTH).height(ACTION_HEIGHT), ButtonStyle.Ghost)
             Spacer(Mod.weight(1f))
@@ -360,6 +366,25 @@ private fun EditorView(state: FilesState) {
         }
         Spacer(Mod.height(HEADER_GAP))
     }
+}
+
+/** Under the code editor: the language and caret position on the left, the character count against the limit on the right. */
+@Composable
+private fun EditorStatus(state: FilesState) {
+    Canvas(
+        mod = Mod.fillWidth().height(EDITOR_FOOTER),
+        onDraw = { scope ->
+            val code = state.code
+            val b = scope.bounds
+            val y = b.y + (b.height - scope.canvas.lineHeight) / 2 + 1
+            val where = "Ln ${code.head.line + 1}, Col ${code.head.col + 1}"
+            val left = "${code.language.label}  $where" + if (code.dirty) "  Modified" else ""
+            scope.canvas.text(left, b.x + 2, y, VenusTheme.TEXT_MUTED, b.width / 2)
+            val count = "${code.charCount}/${FilesEditorLimits.CHARACTERS}"
+            val color = if (code.charCount >= FilesEditorLimits.CHARACTERS) VenusTheme.DANGER else VenusTheme.TEXT_MUTED
+            scope.canvas.text(count, b.right - scope.canvas.width(count) - 2, y, color, b.width / 2)
+        },
+    )
 }
 
 private const val CLOSE_WIDTH = 64

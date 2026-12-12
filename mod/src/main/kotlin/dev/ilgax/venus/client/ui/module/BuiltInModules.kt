@@ -707,6 +707,8 @@ class PageWorkflowModule(
     private val page: VenusPageContract,
     private val childProvider: () -> List<AbstractWidget> = { emptyList() },
     private val keyHandler: ((Int, Int, Int) -> Boolean)? = null,
+    private val charHandler: ((Int) -> Boolean)? = null,
+    private val dragHandler: ((Double, Double) -> Boolean)? = null,
 ) : BaseUiModule(instance) {
     override fun onLayout(bounds: Bounds) {
         page.layout(bounds)
@@ -758,6 +760,15 @@ class PageWorkflowModule(
         scanCode: Int,
         modifiers: Int,
     ): Boolean = keyHandler?.invoke(key, scanCode, modifiers) == true
+
+    /** A character was typed (a Unicode code point); true when the page took it. */
+    fun charTyped(codepoint: Int): Boolean = charHandler?.invoke(codepoint) == true
+
+    /** The pointer moved with a button held; true when the page is tracking a drag. */
+    fun mouseDragged(
+        mouseX: Double,
+        mouseY: Double,
+    ): Boolean = dragHandler?.invoke(mouseX, mouseY) == true
 }
 
 internal fun formatMetric(metric: String?): String {
