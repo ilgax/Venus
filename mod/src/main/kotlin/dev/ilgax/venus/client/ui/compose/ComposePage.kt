@@ -123,7 +123,7 @@ class ComposePage(
         mouseY: Double,
         button: Int,
     ): Boolean {
-        val handled = bounds.contains(mouseX, mouseY) && host.input.mouseClicked(mouseX, mouseY, button)
+        val handled = bounds.contains(mouseX, mouseY) && host.input.mouseClicked(mouseX, mouseY, composeButton(button))
         // A click that put focus on a Compose node takes it from the native text boxes, and the other way round.
         if (hasFocusedNode()) nativeFields?.blurAll()
         return handled
@@ -133,7 +133,15 @@ class ComposePage(
         mouseX: Double,
         mouseY: Double,
         button: Int,
-    ): Boolean = host.input.mouseReleased(mouseX, mouseY, button)
+    ): Boolean = host.input.mouseReleased(mouseX, mouseY, composeButton(button))
+
+    /**
+     * Minecraft's button number turned into the Compose one: Compose code treats 0 as the left
+     * button, but Minecraft's left button is [InputConstants.MOUSE_BUTTON_LEFT], which is not 0
+     * under SDL. Other buttons move out of the way so none of them reads as left.
+     */
+    private fun composeButton(button: Int): Int =
+        if (button == InputConstants.MOUSE_BUTTON_LEFT) COMPOSE_LEFT_BUTTON else COMPOSE_OTHER_BUTTONS + button
 
     /** Stops recomposition and drops the node tree. The page is unusable afterwards. */
     fun dispose() {
@@ -145,3 +153,9 @@ class ComposePage(
 private fun shiftDown(): Boolean =
     InputConstants.isKeyDown(InputConstants.KEY_LSHIFT) ||
         InputConstants.isKeyDown(InputConstants.KEY_RSHIFT)
+
+/** The left button as Compose code sees it. */
+private const val COMPOSE_LEFT_BUTTON = 0
+
+/** Added to every other Minecraft button so it never reads as the Compose left button. */
+private const val COMPOSE_OTHER_BUTTONS = 100

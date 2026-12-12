@@ -24,6 +24,7 @@ import dev.ilgax.venus.client.ui.compose.ui.ScaledText
 import dev.ilgax.venus.client.ui.compose.ui.SegmentedControl
 import dev.ilgax.venus.client.ui.compose.ui.Separator
 import dev.ilgax.venus.client.ui.compose.ui.Spacer
+import dev.ilgax.venus.client.ui.compose.ui.StatusButton
 import dev.ilgax.venus.client.ui.compose.ui.Text
 import dev.ilgax.venus.client.ui.compose.ui.TextField
 import dev.ilgax.venus.client.ui.compose.ui.clickable
@@ -279,7 +280,8 @@ private fun ProjectRow(
         // The button area takes clicks even while its button is disabled, so they do not open the project.
         Row(Mod.width(ROW_BUTTON_WIDTH).clickable { }, justify = Justify.Center) {
             when {
-                project.installed -> Chip("Installed", VenusTheme.SUCCESS)
+                project.installed ->
+                    StatusButton("Installed", VenusTheme.SUCCESS, Mod.size(ROW_BUTTON_WIDTH, BUTTON_H), horizontalPadding = 0)
                 state.allVersions || !canInstall ->
                     Button("View", { state.openProject(project) }, Mod.size(ROW_BUTTON_WIDTH, BUTTON_H), horizontalPadding = 0)
                 else ->
@@ -400,7 +402,7 @@ private fun DetailView(
         Row(Mod.fillWidth().height(BUTTON_H).padding(14, 0, 14, 0), gap = 6, align = Align.Center) {
             Eyebrow(AddonsModel.versionsTitle(view, info))
             Spacer(Mod.weight(1f))
-            if (project.installed) Chip("Installed", VenusTheme.SUCCESS)
+            if (project.installed) StatusButton("Installed", VenusTheme.SUCCESS, Mod.height(BUTTON_H), horizontalPadding = 9)
             Button(
                 AddonsModel.versionsToggleLabel(view, info),
                 state::toggleProjectVersions,

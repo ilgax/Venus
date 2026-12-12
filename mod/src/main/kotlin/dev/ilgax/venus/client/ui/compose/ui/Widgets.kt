@@ -252,6 +252,43 @@ fun ScaledText(
     )
 }
 
+/**
+ * A status shown in a button's place ("Installed" where others rows have "Install"): the same
+ * size and corners as a [Button], tinted with [color], and not clickable. Set its size in `mod`
+ * to match the buttons around it.
+ */
+@Composable
+fun StatusButton(
+    label: String,
+    color: Int,
+    mod: Mod = Mod,
+    horizontalPadding: Int = 14,
+) {
+    Canvas(
+        mod = mod,
+        layoutKey = label,
+        measureWidth = { it.width(label) + horizontalPadding * 2 },
+        measureHeight = { VenusDimensions.BUTTON_HEIGHT },
+        onDraw = { scope ->
+            val b = scope.bounds
+            val canvas = scope.canvas
+            canvas.box(
+                b.x,
+                b.y,
+                b.width,
+                b.height,
+                VenusTheme.RADIUS,
+                Colors.withAlpha(color, 0.16f),
+                border = Colors.withAlpha(color, 0.55f),
+            )
+            val textWidth = canvas.width(label)
+            val textX = b.x + (b.width - textWidth) / 2
+            val textY = b.y + (b.height - canvas.lineHeight) / 2 + 1
+            canvas.text(label, textX, textY, color, b.width)
+        },
+    )
+}
+
 /** A pill-shaped tag tinted with [color]. */
 @Composable
 fun Chip(
