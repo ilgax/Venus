@@ -14,14 +14,15 @@ import dev.ilgax.venus.client.ui.core.VenusSpacing
 import dev.ilgax.venus.client.ui.core.VenusTheme
 import dev.ilgax.venus.client.ui.module.ConfigFileServices
 import dev.ilgax.venus.client.ui.module.ServerSettingsServices
+import dev.ilgax.venus.client.ui.page.settings.BarTone
+import dev.ilgax.venus.client.ui.page.settings.ServerSettingsModel
+import dev.ilgax.venus.client.ui.page.settings.SettingsRow
 import dev.ilgax.venus.client.ui.render.VenusDraw
 import dev.ilgax.venus.client.ui.widget.VenusList
 import dev.ilgax.venus.client.ui.widget.VenusSearchField
 import dev.ilgax.venus.client.ui.widget.VenusTextField
 import dev.ilgax.venus.client.ui.widget.scrollbarForList
 import dev.ilgax.venus.protocol.MAX_SERVER_PROPERTY_VALUE_LENGTH
-import dev.ilgax.venus.protocol.ServerProperties
-import dev.ilgax.venus.protocol.ServerProperty
 import dev.ilgax.venus.protocol.ServerPropertyKind
 import dev.ilgax.venus.protocol.ServerPropertySpec
 import dev.ilgax.venus.protocol.ServerSettingsPacket
@@ -70,15 +71,7 @@ class ServerSettingsPage(
     private var base: ServerSettingsPacket? = null
     private var clearDraftOnReload = false
 
-    /** One row of the list: a key, or the MOTD preview under it. */
-    private class Row(
-        val property: ServerProperty,
-        val spec: ServerPropertySpec?,
-        val kind: ServerPropertyKind,
-        val preview: Boolean = false,
-    )
-
-    private var rows: List<Row> = emptyList()
+    private var rows: List<SettingsRow> = emptyList()
     private var rowsFor: Triple<ServerSettingsPacket?, ServerSettingsTab, String>? = null
 
     /** Text fields reused by the visible rows; [fieldKeys] says which key each one shows. */
@@ -102,7 +95,7 @@ class ServerSettingsPage(
             field.editBox.setResponder { text ->
                 val key = fieldKeys[slot] ?: return@setResponder
                 // Rebinding a field echoes the value back; only typing changes the draft.
-                if (text != shown(key)) edit(key, fromField(key, text))
+                if (text != shown(key)) edit(key, ServerSettingsModel.fromField(key, text))
             }
         }
 
@@ -163,7 +156,7 @@ class ServerSettingsPage(
     }
 
     /** What a text field shows for [key]: colour codes as &, the MOTD's line break as \n. */
-    private fun shown(key: String): String = toField(key, value(key))
+    private fun shown(key: String): String = ServerSettingsModel.toField(key, value(key))
 
     /** Takes a newer answer; the draft survives a refresh of the same file. */
     private fun syncBase(packet: ServerSettingsPacket) {
@@ -277,7 +270,7 @@ class ServerSettingsPage(
                 when {
                     packet?.problem != null -> packet.problem to VenusTheme.WARNING
                     view.error != null -> view.error to VenusTheme.DANGER
-                    System.currentTimeMillis() - requestedAt > LOAD_TIMEOUT_MS ->
+                    System.currentTimeMillis() - requestedAt > ServerSettingsModel.LOAD_TIMEOUT_MS ->
                         "The server didn't answer; try Refresh" to
                             VenusTheme.WARNING
                     else -> "Reading server.properties..." to VenusTheme.TEXT_MUTED
@@ -304,51 +297,19 @@ class ServerSettingsPage(
     }
 
     /** The rows for the tab and search, rebuilt only when one of them or the answer changes. */
-    private fun rows(packet: ServerSettingsPacket): List<Row> {
+    private fun rows(packet: ServerSettingsPacket): List<SettingsRow> {
         val built = rowsFor
         if (built != null && built.first === packet && built.second == tab && built.third == query) return rows
         rowsFor = Triple(packet, tab, query)
-        val byKey = packet.properties.associateBy { it.key }
-        val picked =
-            if (tab == ServerSettingsTab.ALL) {
-                packet.properties.map { Row(it, ServerProperties.spec(it.key), kindOf(it)) }
-            } else {
-                ServerProperties.SPECS.filter { it.tab == tab }.mapNotNull { spec -> byKey[spec.key]?.let { Row(it, spec, spec.kind) } }
-            }
-        val needle = query.lowercase()
-        val matching =
-            if (needle.isEmpty()) {
-                picked
-            } else {
-                picked.filter {
-                    needle in it.property.key.lowercase() ||
-                        needle in
-                        it.spec
-                            ?.label
-                            .orEmpty()
-                            .lowercase()
-                }
-            }
-        rows =
-            matching.flatMap { row ->
-                if (row.property.key == "motd" && !row.property.readOnly) {
-                    listOf(row, Row(row.property, row.spec, row.kind, preview = true))
-                } else {
-                    listOf(row)
-                }
-            }
+        rows = ServerSettingsModel.rows(packet, tab, query)
         return rows
     }
-
-    private fun kindOf(property: ServerProperty): ServerPropertyKind =
-        ServerProperties.spec(property.key)?.kind
-            ?: if (property.secret) ServerPropertyKind.TEXT else ServerProperties.guessKind(property.value)
 
     private fun renderRow(
         g: GuiGraphicsExtractor,
         font: Font,
         rb: Bounds,
-        row: Row,
+        row: SettingsRow,
         slot: Int,
         hovered: Boolean,
         mouseX: Int,
@@ -361,7 +322,7 @@ class ServerSettingsPage(
         }
         if (hovered) {
             VenusDraw.roundRect(g, rb, VenusTheme.HOVER)
-            hoveredHint = row.spec?.hint?.takeIf { it.isNotEmpty() } ?: key
+            hoveredHint = ServerSettingsModel.hint(row)
         }
         val changed = key in draft
         val problem = problem(key)
@@ -412,7 +373,7 @@ class ServerSettingsPage(
         mouseX: Int,
         mouseY: Int,
     ) {
-        val labels = BOOLEAN_LABELS
+        val labels = ServerSettingsModel.BOOLEAN_LABELS
         val bounds =
             Bounds(
                 control.right - VenusControls.segmentedWidth(font, labels),
@@ -435,7 +396,7 @@ class ServerSettingsPage(
         mouseX: Int,
         mouseY: Int,
     ) {
-        val labels = spec.choices.map(::choiceLabel)
+        val labels = spec.choices.map(ServerSettingsModel::choiceLabel)
         val current = spec.choices.indexOf(value(key))
         val width = VenusControls.segmentedWidth(font, labels)
         if (width <= control.width) {
@@ -464,9 +425,9 @@ class ServerSettingsPage(
         mouseX: Int,
         mouseY: Int,
     ) {
-        val current = value(key).toLongOrNull()?.coerceIn(spec.min, spec.max) ?: spec.min
-        val caption = "$current ${spec.unit}".trim()
-        val captionW = font.width("${spec.max} ${spec.unit}".trim())
+        val current = ServerSettingsModel.rangeValue(value(key), spec)
+        val caption = ServerSettingsModel.rangeCaption(current, spec)
+        val captionW = font.width(ServerSettingsModel.rangeCaptionMax(spec))
         val plus = Bounds(control.right - STEP_W, control.y, STEP_W, control.height)
         val minus = Bounds(plus.x - 2 - STEP_W, control.y, STEP_W, control.height)
         button(g, font, plus, "+", "plus:$key", mouseX, mouseY, VenusControls.Style.GHOST, current < spec.max) {
@@ -631,17 +592,17 @@ class ServerSettingsPage(
             VenusDraw.roundRect(g, Bounds(x, bar.centerY - 3, 6, 6), if (firstProblem != null) VenusTheme.DANGER else VenusTheme.ACCENT, 3)
             x += 12
         }
-        val (text, color) =
-            when {
-                firstProblem != null -> firstProblem to VenusTheme.DANGER
-                hoveredHint != null -> hoveredHint.orEmpty() to VenusTheme.TEXT_MUTED
-                dirty -> "${changesLabel()}: ${draft.keys.joinToString(", ")}. Applied on the next restart." to VenusTheme.TEXT
-                else -> "Saved to server.properties. Most settings apply on the next restart." to VenusTheme.TEXT_MUTED
+        val line = ServerSettingsModel.barLine(firstProblem, hoveredHint, draft.keys.toList())
+        val color =
+            when (line.tone) {
+                BarTone.DANGER -> VenusTheme.DANGER
+                BarTone.MUTED -> VenusTheme.TEXT_MUTED
+                BarTone.TEXT -> VenusTheme.TEXT
             }
-        VenusDraw.textTruncated(g, font, text, x, textY, textRight - x, color)
+        VenusDraw.textTruncated(g, font, line.text, x, textY, textRight - x, color)
     }
 
-    private fun changesLabel(): String = if (draft.size == 1) "1 unsaved change" else "${draft.size} unsaved changes"
+    private fun changesLabel(): String = ServerSettingsModel.changesLabel(draft.size)
 
     // ---- Requests ----
 
@@ -649,22 +610,13 @@ class ServerSettingsPage(
         val packet = base ?: return
         if (pendingRequestId != null || draft.isEmpty()) return
         val changes = LinkedHashMap(draft)
-        val risky = changes.keys.mapNotNull { ServerProperties.spec(it)?.takeIf(ServerPropertySpec::risky) }
         val send = { pendingRequestId = services.save(changes, packet.modifiedAt) }
-        if (risky.isEmpty()) {
+        val warning = ServerSettingsModel.saveWarning(changes)
+        if (warning == null) {
             send()
-            return
+        } else {
+            confirm("Save these settings?", warning.message, send, if (warning.danger) ModalKind.DANGER else ModalKind.WARN)
         }
-        val offline = changes["online-mode"] == "false"
-        val message =
-            if (offline) {
-                "Online mode off lets anyone join with any name, even yours, unless the server is behind a proxy that checks accounts."
-            } else {
-                "${risky.joinToString(
-                    ", ",
-                ) { it.label }} decide how players reach the server. A wrong value can lock everyone out after the restart."
-            }
-        confirm("Save these settings?", message, send, if (offline) ModalKind.DANGER else ModalKind.WARN)
     }
 
     private fun resolveResult() {
@@ -761,29 +713,5 @@ class ServerSettingsPage(
         const val NUMBER_W = 70
         const val STEP_W = 16
         const val FIELD_POOL = 24
-        const val LOAD_TIMEOUT_MS = 6_000L
-        val BOOLEAN_LABELS = listOf("Off", "On")
-
-        fun choiceLabel(choice: String): String = choice.replaceFirstChar(Char::uppercase)
-
-        /** Colour codes can't be typed in Minecraft, so fields show § as & and the MOTD's line break as \n. */
-        fun toField(
-            key: String,
-            value: String,
-        ): String {
-            val coded = value.replace('§', '&')
-            return if (key == "motd") coded.replace("\n", "\\n") else coded
-        }
-
-        /** The reverse of [toField]: &x before a colour or format code becomes §x. */
-        fun fromField(
-            key: String,
-            text: String,
-        ): String {
-            val coded = text.replace(CODE) { "§" + it.groupValues[1] }
-            return if (key == "motd") coded.replace("\\n", "\n") else coded
-        }
-
-        private val CODE = Regex("&([0-9a-fk-orA-FK-OR])")
     }
 }

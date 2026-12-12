@@ -1,6 +1,6 @@
 package dev.ilgax.venus.state
 
-import dev.ilgax.venus.client.ui.page.ServerSettingsPage
+import dev.ilgax.venus.client.ui.page.settings.ServerSettingsModel
 import dev.ilgax.venus.protocol.ServerProperty
 import dev.ilgax.venus.protocol.ServerSettingsPacket
 import kotlin.test.AfterTest
@@ -34,9 +34,9 @@ class ServerSettingsStateTest {
     @Test
     fun `fields show colour codes as ampersands and the motd break as backslash n`() {
         val motd = "§6My Server\n§7second line & more"
-        val shown = ServerSettingsPage.toField("motd", motd)
+        val shown = ServerSettingsModel.toField("motd", motd)
         assertEquals("&6My Server\\n&7second line & more", shown)
-        assertEquals(motd, ServerSettingsPage.fromField("motd", shown))
-        assertEquals("a\\nb", ServerSettingsPage.fromField("level-name", "a\\nb"))
+        assertEquals(motd, ServerSettingsModel.fromField("motd", shown))
+        assertEquals("a\\nb", ServerSettingsModel.fromField("level-name", "a\\nb"))
     }
 }

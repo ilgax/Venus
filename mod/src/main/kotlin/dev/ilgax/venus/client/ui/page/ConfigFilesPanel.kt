@@ -10,6 +10,10 @@ import dev.ilgax.venus.client.ui.core.UiRuntime
 import dev.ilgax.venus.client.ui.core.VenusSpacing
 import dev.ilgax.venus.client.ui.core.VenusTheme
 import dev.ilgax.venus.client.ui.module.ConfigFileServices
+import dev.ilgax.venus.client.ui.page.settings.BarTone
+import dev.ilgax.venus.client.ui.page.settings.ConfigFileRow
+import dev.ilgax.venus.client.ui.page.settings.ConfigFormsModel
+import dev.ilgax.venus.client.ui.page.settings.ServerSettingsModel
 import dev.ilgax.venus.client.ui.render.VenusDraw
 import dev.ilgax.venus.client.ui.widget.VenusList
 import dev.ilgax.venus.client.ui.widget.VenusTextField
@@ -25,8 +29,6 @@ import dev.ilgax.venus.protocol.ConfigFile
 import dev.ilgax.venus.protocol.ConfigFilesPacket
 import dev.ilgax.venus.protocol.ConfigValue
 import dev.ilgax.venus.protocol.MAX_CONFIG_VALUE_LENGTH
-import dev.ilgax.venus.protocol.configChangeProblem
-import dev.ilgax.venus.protocol.configKeyLabel
 import dev.ilgax.venus.state.ConfigContentView
 import dev.ilgax.venus.state.ConfigState
 import net.minecraft.client.gui.Font
@@ -58,18 +60,7 @@ class ConfigFilesPanel(
     /** Changed values of the open file, by [keyOf] their path. */
     private val draft = linkedMapOf<String, ConfigChange>()
 
-    private sealed interface FileRow {
-        class Owner(
-            val name: String,
-        ) : FileRow
-
-        class Entry(
-            val file: ConfigFile,
-            val name: String,
-        ) : FileRow
-    }
-
-    private var fileRows: List<FileRow> = emptyList()
+    private var fileRows: List<ConfigFileRow> = emptyList()
     private var fileRowsFor: Pair<ConfigFilesPacket?, String>? = null
     private var formRows: List<ConfigValue> = emptyList()
     private var formRowsFor: Pair<List<ConfigValue>, String>? = null
@@ -85,7 +76,7 @@ class ConfigFilesPanel(
     }
 
     /** "Plugins" or "Mods", once the server has said which it runs. */
-    fun tabLabel(): String = if (ConfigState.files.packet?.addonKind == "mod") "Mods" else "Plugins"
+    fun tabLabel(): String = ConfigFormsModel.tabLabel(ConfigState.files.packet?.addonKind)
 
     fun hasDraft(): Boolean = draft.isNotEmpty()
 
@@ -119,36 +110,24 @@ class ConfigFilesPanel(
 
     // ---- The draft ----
 
-    private fun keyOf(value: ConfigValue): String = value.path.joinToString("\u0000")
+    private fun keyOf(value: ConfigValue): String = ConfigFormsModel.keyOf(value)
 
-    private fun shown(value: ConfigValue): String {
-        val change = draft[keyOf(value)]
-        return if (value.kind == CONFIG_KIND_LIST) (change?.items ?: value.items).joinToString(", ") else change?.value ?: value.value
-    }
+    private fun shown(value: ConfigValue): String = ConfigFormsModel.shown(value, draft[keyOf(value)])
 
     private fun edit(
         value: ConfigValue,
         text: String,
     ) {
-        val key = keyOf(value)
-        if (value.kind == CONFIG_KIND_LIST) {
-            val items = text.split(',').map { it.trim() }.filter { it.isNotEmpty() }
-            if (items == value.items) draft.remove(key) else draft[key] = ConfigChange(value.path, items = items)
-        } else {
-            if (text == value.value) draft.remove(key) else draft[key] = ConfigChange(value.path, text)
-        }
+        val next = ConfigFormsModel.edited(draft, value, text)
+        draft.clear()
+        draft.putAll(next)
     }
 
-    private fun problem(value: ConfigValue): String? {
-        val change = draft[keyOf(value)] ?: return null
-        return configChangeProblem(value.kind, change, label(value))
-    }
+    private fun problem(value: ConfigValue): String? = ConfigFormsModel.problem(value, draft[keyOf(value)])
 
-    private fun label(value: ConfigValue): String = configKeyLabel(value.path.last())
+    private fun label(value: ConfigValue): String = ConfigFormsModel.label(value)
 
-    /** A list edits as one comma-separated field, so items holding a comma are left to Files. */
-    private fun editable(value: ConfigValue): Boolean =
-        value.editable && value.kind != CONFIG_KIND_SECTION && (value.kind != CONFIG_KIND_LIST || value.items.none { ',' in it })
+    private fun editable(value: ConfigValue): Boolean = ConfigFormsModel.editable(value)
 
     // ---- Rendering ----
 
@@ -226,7 +205,7 @@ class ConfigFilesPanel(
             }
         list.render(g, mouseX, mouseY, rows.size, scrollbarForList(list) { rows.size }, empty) { index, rb, hovered ->
             when (val row = rows[index]) {
-                is FileRow.Owner ->
+                is ConfigFileRow.Owner ->
                     VenusDraw.eyebrow(
                         g,
                         font,
@@ -235,7 +214,7 @@ class ConfigFilesPanel(
                         rb.centerY - font.lineHeight / 2 + 1,
                         VenusTheme.TEXT_MUTED,
                     )
-                is FileRow.Entry -> {
+                is ConfigFileRow.Entry -> {
                     val selected = row.file.path == openPath
                     if (selected) {
                         VenusDraw.roundRect(g, rb, VenusTheme.ACTIVE)
@@ -258,22 +237,11 @@ class ConfigFilesPanel(
     private fun fileRows(
         packet: ConfigFilesPacket?,
         query: String,
-    ): List<FileRow> {
+    ): List<ConfigFileRow> {
         val built = fileRowsFor
         if (built != null && built.first === packet && built.second == query) return fileRows
         fileRowsFor = packet to query
-        val needle = query.lowercase()
-        val files =
-            packet?.files.orEmpty().filter { needle.isEmpty() || needle in it.path.lowercase() || needle in it.owner.lowercase() }
-        fileRows =
-            files.groupBy { it.owner }.flatMap { (owner, inGroup) ->
-                listOf<FileRow>(FileRow.Owner(owner)) +
-                    inGroup.map { file ->
-                        val name =
-                            file.path.substringAfter("/$owner/", file.path).takeIf { it != file.path } ?: file.path.substringAfterLast('/')
-                        FileRow.Entry(file, name + if (file.tooBig) "  (too big)" else "")
-                    }
-            }
+        fileRows = ConfigFormsModel.fileRows(packet, query)
         return fileRows
     }
 
@@ -355,20 +323,7 @@ class ConfigFilesPanel(
         val built = formRowsFor
         if (built != null && built.first === values && built.second == query) return formRows
         formRowsFor = values to query
-        val needle = query.lowercase()
-        formRows =
-            if (needle.isEmpty()) {
-                values
-            } else {
-                values.filter { value ->
-                    value.kind != CONFIG_KIND_SECTION &&
-                        (
-                            value.path.any { needle in it.lowercase() } ||
-                                needle in label(value).lowercase() ||
-                                needle in value.comment.lowercase()
-                        )
-                }
-            }
+        formRows = ConfigFormsModel.formRows(values, query).map { it.value }
         fieldKeys.fill(null)
         return formRows
     }
@@ -522,25 +477,19 @@ class ConfigFilesPanel(
             VenusDraw.roundRect(g, Bounds(x, bar.centerY - 3, 6, 6), if (firstProblem != null) VenusTheme.DANGER else VenusTheme.ACCENT, 3)
             x += 12
         }
-        val owner = if (ConfigState.files.packet?.addonKind == "mod") "the mod" else "the plugin"
-        val (text, color) =
-            when {
-                firstProblem != null -> firstProblem to VenusTheme.DANGER
-                hoveredHint != null -> hoveredHint.orEmpty() to VenusTheme.TEXT_MUTED
-                content != null && !content.complete -> "Reading ${content.values.size} of ${content.total}..." to VenusTheme.TEXT_MUTED
-                dirty -> "${changesLabel()}. Applies after a restart or $owner's reload command." to VenusTheme.TEXT
-                else -> "Changes apply after a restart or $owner's reload command." to VenusTheme.TEXT_MUTED
+        val line = ConfigFormsModel.barLine(firstProblem, hoveredHint, content, draft.size, ConfigState.files.packet?.addonKind)
+        val color =
+            when (line.tone) {
+                BarTone.DANGER -> VenusTheme.DANGER
+                BarTone.MUTED -> VenusTheme.TEXT_MUTED
+                BarTone.TEXT -> VenusTheme.TEXT
             }
-        VenusDraw.textTruncated(g, font, text, x, bar.centerY - font.lineHeight / 2 + 1, textRight - x, color)
+        VenusDraw.textTruncated(g, font, line.text, x, bar.centerY - font.lineHeight / 2 + 1, textRight - x, color)
     }
 
-    private fun formRowsProblem(): String? {
-        if (draft.isEmpty()) return null
-        val values = ConfigState.content.values
-        return draft.keys.firstNotNullOfOrNull { key -> values.firstOrNull { keyOf(it) == key }?.let(::problem) }
-    }
+    private fun formRowsProblem(): String? = ConfigFormsModel.firstProblem(draft, ConfigState.content.values)
 
-    private fun changesLabel(): String = if (draft.size == 1) "1 unsaved change" else "${draft.size} unsaved changes"
+    private fun changesLabel(): String = ServerSettingsModel.changesLabel(draft.size)
 
     // ---- Requests ----
 

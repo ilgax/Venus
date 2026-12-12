@@ -40,6 +40,7 @@ import dev.ilgax.venus.client.ui.page.ComposeAddonsPage
 import dev.ilgax.venus.client.ui.page.ComposeConsolePage
 import dev.ilgax.venus.client.ui.page.ComposeFilesPage
 import dev.ilgax.venus.client.ui.page.ComposePlayersPage
+import dev.ilgax.venus.client.ui.page.ComposeServerSettingsPage
 import dev.ilgax.venus.client.ui.page.ConsolePage
 import dev.ilgax.venus.client.ui.page.ConsoleParts
 import dev.ilgax.venus.client.ui.page.EventsPage
@@ -117,6 +118,7 @@ class ModularVenusScreen(
     private val composeConsolePages = mutableListOf<ComposeConsolePage>()
     private val composeFilesPages = mutableListOf<ComposeFilesPage>()
     private val composeAddonsPages = mutableListOf<ComposeAddonsPage>()
+    private val composeServerSettingsPages = mutableListOf<ComposeServerSettingsPage>()
     private var toast: ToastState? = null
     private var activated = false
 
@@ -254,14 +256,17 @@ class ModularVenusScreen(
             UiModuleType.SERVER_SETTINGS_WORKFLOW -> serverSettingsModule(instance)
         }
 
+    /** The Server Settings page is built with Compose; `-Dvenus.legacyServerSettings=true` brings back the classic one. */
     private fun serverSettingsModule(instance: UiModuleInstance): UiModule {
-        val page =
-            ServerSettingsPage(
-                services.serverSettings,
-                services.configFiles,
-                { title, message, action, kind -> showConfirm(title, message, action, kind) },
-                { kind, title, message -> showToast(message, kind, title) },
-            )
+        val settingsConfirm: (String, String, () -> Unit, ModalKind) -> Unit =
+            { title, message, action, kind -> showConfirm(title, message, action, kind) }
+        val settingsToast: (ToastKind, String, String) -> Unit = { kind, title, message -> showToast(message, kind, title) }
+        if (!java.lang.Boolean.getBoolean(LEGACY_SERVER_SETTINGS_PROPERTY)) {
+            val page = ComposeServerSettingsPage(services.serverSettings, services.configFiles, settingsConfirm, settingsToast)
+            composeServerSettingsPages += page
+            return PageWorkflowModule(instance, page, page::widgets)
+        }
+        val page = ServerSettingsPage(services.serverSettings, services.configFiles, settingsConfirm, settingsToast)
         return PageWorkflowModule(instance, page, page::widgets)
     }
 
@@ -1259,6 +1264,8 @@ class ModularVenusScreen(
         composeFilesPages.clear()
         composeAddonsPages.forEach(ComposeAddonsPage::dispose)
         composeAddonsPages.clear()
+        composeServerSettingsPages.forEach(ComposeServerSettingsPage::dispose)
+        composeServerSettingsPages.clear()
         VenusScale.leave()
         super.removed()
     }
@@ -1319,6 +1326,9 @@ class ModularVenusScreen(
 
         /** Set this JVM property to `true` to use the classic Addons page instead of the Compose one. */
         const val LEGACY_ADDONS_PROPERTY = "venus.legacyAddons"
+
+        /** Set this JVM property to `true` to use the classic Server Settings page instead of the Compose one. */
+        const val LEGACY_SERVER_SETTINGS_PROPERTY = "venus.legacyServerSettings"
 
         /** Set this JVM property to `true` to edit files in Minecraft's multi-line box instead of Venus's code editor. */
         const val NATIVE_EDITOR_PROPERTY = "venus.mcEditor"
