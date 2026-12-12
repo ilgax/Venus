@@ -37,6 +37,7 @@ import dev.ilgax.venus.client.ui.page.AddonsPage
 import dev.ilgax.venus.client.ui.page.AuthPage
 import dev.ilgax.venus.client.ui.page.BackupsPage
 import dev.ilgax.venus.client.ui.page.ComposeAddonsPage
+import dev.ilgax.venus.client.ui.page.ComposeBackupsPage
 import dev.ilgax.venus.client.ui.page.ComposeConsolePage
 import dev.ilgax.venus.client.ui.page.ComposeFilesPage
 import dev.ilgax.venus.client.ui.page.ComposePlayersPage
@@ -119,6 +120,7 @@ class ModularVenusScreen(
     private val composeFilesPages = mutableListOf<ComposeFilesPage>()
     private val composeAddonsPages = mutableListOf<ComposeAddonsPage>()
     private val composeServerSettingsPages = mutableListOf<ComposeServerSettingsPage>()
+    private val composeBackupsPages = mutableListOf<ComposeBackupsPage>()
     private var toast: ToastState? = null
     private var activated = false
 
@@ -275,14 +277,17 @@ class ModularVenusScreen(
         return PageWorkflowModule(instance, page, page::widgets)
     }
 
+    /** The Backups page is built with Compose; `-Dvenus.legacyBackups=true` brings back the classic one. */
     private fun backupsModule(instance: UiModuleInstance): UiModule {
-        val page =
-            BackupsPage(
-                services.backups,
-                services.events.save,
-                { title, message, action, kind -> showConfirm(title, message, action, kind) },
-                { kind, title, message -> showToast(message, kind, title) },
-            )
+        val backupsConfirm: (String, String, () -> Unit, ModalKind) -> Unit =
+            { title, message, action, kind -> showConfirm(title, message, action, kind) }
+        val backupsToast: (ToastKind, String, String) -> Unit = { kind, title, message -> showToast(message, kind, title) }
+        if (!java.lang.Boolean.getBoolean(LEGACY_BACKUPS_PROPERTY)) {
+            val page = ComposeBackupsPage(services.backups, services.events.save, backupsConfirm, backupsToast)
+            composeBackupsPages += page
+            return PageWorkflowModule(instance, page, page::widgets)
+        }
+        val page = BackupsPage(services.backups, services.events.save, backupsConfirm, backupsToast)
         return PageWorkflowModule(instance, page, page::widgets)
     }
 
@@ -1266,6 +1271,8 @@ class ModularVenusScreen(
         composeAddonsPages.clear()
         composeServerSettingsPages.forEach(ComposeServerSettingsPage::dispose)
         composeServerSettingsPages.clear()
+        composeBackupsPages.forEach(ComposeBackupsPage::dispose)
+        composeBackupsPages.clear()
         VenusScale.leave()
         super.removed()
     }
@@ -1329,6 +1336,9 @@ class ModularVenusScreen(
 
         /** Set this JVM property to `true` to use the classic Server Settings page instead of the Compose one. */
         const val LEGACY_SERVER_SETTINGS_PROPERTY = "venus.legacyServerSettings"
+
+        /** Set this JVM property to `true` to use the classic Backups page instead of the Compose one. */
+        const val LEGACY_BACKUPS_PROPERTY = "venus.legacyBackups"
 
         /** Set this JVM property to `true` to edit files in Minecraft's multi-line box instead of Venus's code editor. */
         const val NATIVE_EDITOR_PROPERTY = "venus.mcEditor"

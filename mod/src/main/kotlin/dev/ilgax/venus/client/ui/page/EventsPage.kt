@@ -64,10 +64,6 @@ import dev.ilgax.venus.state.SessionState
 import net.minecraft.client.gui.Font
 import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.gui.components.AbstractWidget
-import java.time.Instant
-import java.time.LocalDate
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
 
 /**
  * The Events page: rules of "when this happens, do that". The Rules tab lists them with an on/off
@@ -1067,8 +1063,6 @@ class EventsPage(
                 EVENT_TRIGGER_MSPT_ABOVE to "100",
                 EVENT_TRIGGER_PLAYERS_REACH to "10",
             )
-        private val CLOCK: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
-        private val DATE_CLOCK: DateTimeFormatter = DateTimeFormatter.ofPattern("MMM d HH:mm")
 
         fun <T> cycle(
             values: List<T>,
@@ -1134,17 +1128,9 @@ class EventsPage(
 
         fun formatMinutes(minutes: Int): String = if (minutes >= 60 && minutes % 60 == 0) "${minutes / 60} h" else "$minutes min"
 
-        fun formatSeconds(seconds: Int): String =
-            when {
-                seconds >= 3600 && seconds % 3600 == 0 -> "${seconds / 3600} h"
-                seconds >= 60 && seconds % 60 == 0 -> "${seconds / 60} min"
-                else -> "${seconds}s"
-            }
+        fun formatSeconds(seconds: Int): String = RunTimes.formatSeconds(seconds)
 
         /** A run's time on this computer's clock, with the date when it wasn't today. */
-        fun formatWhen(epochMillis: Long): String {
-            val time = Instant.ofEpochMilli(epochMillis).atZone(ZoneId.systemDefault())
-            return if (time.toLocalDate() == LocalDate.now()) time.format(CLOCK) else time.format(DATE_CLOCK)
-        }
+        fun formatWhen(epochMillis: Long): String = RunTimes.formatWhen(epochMillis)
     }
 }

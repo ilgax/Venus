@@ -12,23 +12,16 @@ import dev.ilgax.venus.client.ui.core.VenusDimensions
 import dev.ilgax.venus.client.ui.core.VenusSpacing
 import dev.ilgax.venus.client.ui.core.VenusTheme
 import dev.ilgax.venus.client.ui.module.BackupServices
+import dev.ilgax.venus.client.ui.page.backups.BackupsModel
 import dev.ilgax.venus.client.ui.render.VenusDraw
 import dev.ilgax.venus.client.ui.widget.VenusList
 import dev.ilgax.venus.client.ui.widget.VenusTextField
 import dev.ilgax.venus.client.ui.widget.scrollbarForList
-import dev.ilgax.venus.protocol.BACKUP_ITEM_CONFIG
-import dev.ilgax.venus.protocol.BACKUP_ITEM_WORLD
-import dev.ilgax.venus.protocol.BACKUP_STATE_ZIPPING
 import dev.ilgax.venus.protocol.BackupEntry
 import dev.ilgax.venus.protocol.BackupItem
 import dev.ilgax.venus.protocol.BackupRunPacket
 import dev.ilgax.venus.protocol.BackupSettings
-import dev.ilgax.venus.protocol.EVENT_ACTION_BACKUP
-import dev.ilgax.venus.protocol.EVENT_SCHEDULE_DAILY
-import dev.ilgax.venus.protocol.EVENT_TRIGGER_SCHEDULE
-import dev.ilgax.venus.protocol.EventAction
 import dev.ilgax.venus.protocol.EventRule
-import dev.ilgax.venus.protocol.EventTrigger
 import dev.ilgax.venus.protocol.VenusProtocol
 import dev.ilgax.venus.protocol.backupSettingsProblem
 import dev.ilgax.venus.state.BackupState
@@ -116,18 +109,9 @@ class BackupsPage(
     }
 
     /** The settings the panel would save, or null while the numbers don't parse. */
-    private fun draft(): BackupSettings? {
-        val base = loaded ?: return null
-        val keep = keepField.value.ifBlank { base.keep.toString() }.toIntOrNull() ?: return null
-        val cap = capField.value.ifBlank { "0" }.toLongOrNull() ?: return null
-        return base.copy(selection = selection.toList(), includeJars = includeJars, keep = keep, maxTotalMb = cap)
-    }
+    private fun draft(): BackupSettings? = loaded?.let { BackupsModel.draft(it, selection, includeJars, keepField.value, capField.value) }
 
-    private fun dirty(): Boolean {
-        val base = loaded ?: return false
-        val draft = draft() ?: return true
-        return draft.copy(selection = draft.selection.sorted()) != base.copy(selection = base.selection.sorted())
-    }
+    private fun dirty(): Boolean = loaded?.let { BackupsModel.isDirty(it, draft()) } ?: false
 
     /** Takes the server's settings when the panel has no edits of its own. */
     private fun syncSettings(settings: BackupSettings) {
@@ -137,7 +121,7 @@ class BackupsPage(
         selection = settings.selection.toCollection(linkedSetOf())
         includeJars = settings.includeJars
         keepField.setValue(settings.keep.toString())
-        capField.setValue(if (settings.maxTotalMb > 0) settings.maxTotalMb.toString() else "")
+        capField.setValue(BackupsModel.capText(settings))
     }
 
     override fun render(
@@ -190,15 +174,8 @@ class BackupsPage(
             send("start") { services.action("start", "") }
         }
         button(g, font, refresh, "Refresh", "refresh", mouseX, mouseY, VenusControls.Style.GHOST) { requestStatus() }
-        val (caption, captionColor) =
-            when {
-                view.error != null -> view.error to VenusTheme.DANGER
-                packet == null && System.currentTimeMillis() - requestedAt > LOAD_TIMEOUT_MS ->
-                    "The server didn't answer; try Refresh" to VenusTheme.WARNING
-                packet == null -> "Asking the server..." to VenusTheme.TEXT_DISABLED
-                else -> summary(packet.total, packet.totalBytes, packet.freeBytes) to VenusTheme.TEXT_MUTED
-            }
-        VenusDraw.textTruncated(g, font, caption, inner.x, y + 5, refresh.x - 8 - inner.x, captionColor)
+        val caption = BackupsModel.caption(view, packet == null && System.currentTimeMillis() - requestedAt > LOAD_TIMEOUT_MS)
+        VenusDraw.textTruncated(g, font, caption.text, inner.x, y + 5, refresh.x - 8 - inner.x, caption.color)
         y += BUTTON_H + VenusSpacing.MD
 
         if (packet == null) {
@@ -238,7 +215,7 @@ class BackupsPage(
         x = labelled(g, font, "Keep", keepField, x, y, KEEP_W, mouseX, mouseY)
         x = labelled(g, font, "Cap MB", capField, x + VenusSpacing.SM, y, CAP_W, mouseX, mouseY)
         val draft = draft()
-        val problem = draft?.let(::backupSettingsProblem) ?: "Enter whole numbers."
+        val problem = draft?.let(::backupSettingsProblem) ?: BackupsModel.ENTER_NUMBERS
         val saveW = font.width("Save") + 22
         val save = Bounds(x + VenusSpacing.SM, y, saveW, BUTTON_H)
         actionButton(g, font, save, "Save", "save", mouseX, mouseY, VenusControls.Style.SECONDARY, dirty()) {
@@ -262,13 +239,8 @@ class BackupsPage(
             }
         }
         y += BUTTON_H + 4
-        val hint =
-            when {
-                dirty() && draft != null && backupSettingsProblem(draft) != null -> problem to VenusTheme.WARNING
-                dirty() -> "Unsaved changes" to VenusTheme.WARNING
-                else -> "Jars are left out unless included. Download backups from Files, under Backups." to VenusTheme.TEXT_DISABLED
-            }
-        VenusDraw.textTruncated(g, font, hint.first, inner.x, y + 1, inner.width, hint.second)
+        val hint = BackupsModel.hint(dirty(), draft?.let(::backupSettingsProblem))
+        VenusDraw.textTruncated(g, font, hint.text, inner.x, y + 1, inner.width, hint.color)
         y += LINE_HEIGHT + VenusSpacing.SM
 
         // The backup being made, or why the last one failed.
@@ -330,18 +302,9 @@ class BackupsPage(
         VenusDraw.card(g, card, VenusTheme.SURFACE, VenusDraw.withAlpha(VenusTheme.ACCENT, 0.45f))
         val textX = card.x + 10
         val width = card.width - 20
-        val headline =
-            if (run.state == BACKUP_STATE_ZIPPING) {
-                "Zipping ${run.name}: ${run.filesDone} of ${run.filesTotal} files"
-            } else {
-                run.message.ifBlank { "Saving the worlds before zipping..." }
-            }
-        VenusDraw.textTruncated(g, font, headline, textX, card.y + 7, width, VenusTheme.TEXT)
-        val progress = if (run.bytesTotal > 0) run.bytesDone.toFloat() / run.bytesTotal else 0f
-        VenusDraw.progressBar(g, Bounds(textX, card.y + 7 + font.lineHeight + 4, width, 4), progress)
-        val details =
-            "by ${run.startedBy} at ${EventsPage.formatWhen(run.startedAt)}" +
-                if (run.bytesTotal > 0) "  ·  ${formatBytes(run.bytesDone)} of ${formatBytes(run.bytesTotal)}" else ""
+        VenusDraw.textTruncated(g, font, BackupsModel.activeHeadline(run), textX, card.y + 7, width, VenusTheme.TEXT)
+        VenusDraw.progressBar(g, Bounds(textX, card.y + 7 + font.lineHeight + 4, width, 4), BackupsModel.progress(run))
+        val details = BackupsModel.activeDetails(run)
         VenusDraw.textTruncated(g, font, details, textX, card.bottom - font.lineHeight - 5, width, VenusTheme.TEXT_DISABLED)
     }
 
@@ -386,15 +349,9 @@ class BackupsPage(
         val top = rb.y + 5
         val size = formatBytes(backup.sizeBytes)
         VenusDraw.textRight(g, font, size, right, top, VenusTheme.TEXT_MUTED)
-        val title = EventsPage.formatWhen(backup.createdAt) + if (backup.kept) "  ·  kept" else ""
+        val title = BackupsModel.backupTitle(backup)
         VenusDraw.textTruncated(g, font, title, textX, top, right - 8 - font.width(size) - textX, VenusTheme.TEXT)
-        val details =
-            listOfNotNull(
-                backup.name,
-                "by ${backup.startedBy}".takeIf { backup.startedBy.isNotBlank() },
-                "${backup.files} files",
-                "${backup.skipped} unreadable, left out".takeIf { backup.skipped > 0 },
-            ).joinToString("  ·  ")
+        val details = BackupsModel.backupDetails(backup)
         VenusDraw.textTruncated(
             g,
             font,
@@ -402,7 +359,7 @@ class BackupsPage(
             textX,
             top + font.lineHeight + 3,
             right - textX,
-            if (backup.skipped > 0) VenusTheme.WARNING else VenusTheme.TEXT_DISABLED,
+            BackupsModel.backupDetailsColor(backup),
         )
     }
 
@@ -545,42 +502,18 @@ class BackupsPage(
         const val ACTIVE_REFRESH_MS = 2_000L
         const val IDLE_REFRESH_MS = 15_000L
         const val DEFAULT_KEEP_PLACEHOLDER = "10"
-        const val NIGHTLY_TIME = "04:00"
 
-        fun itemColor(item: BackupItem): Int =
-            when (item.kind) {
-                BACKUP_ITEM_WORLD -> VenusTheme.SUCCESS
-                BACKUP_ITEM_CONFIG -> VenusTheme.ACCENT
-                else -> VenusTheme.TEXT
-            }
+        fun itemColor(item: BackupItem): Int = BackupsModel.itemColor(item)
 
-        fun nightlyRule(): EventRule =
-            EventRule(
-                "",
-                "Nightly backup",
-                true,
-                EventTrigger(EVENT_TRIGGER_SCHEDULE, EVENT_SCHEDULE_DAILY, time = NIGHTLY_TIME),
-                listOf(EventAction(EVENT_ACTION_BACKUP)),
-            )
+        fun nightlyRule(): EventRule = BackupsModel.nightlyRule()
 
         /** "3 backups · 1.2 GB · 40.0 GB free" */
         fun summary(
             count: Int,
             totalBytes: Long,
             freeBytes: Long?,
-        ): String =
-            listOfNotNull(
-                if (count == 1) "1 backup" else "$count backups",
-                formatBytes(totalBytes).takeIf { count > 0 },
-                freeBytes?.let { "${formatBytes(it)} free" },
-            ).joinToString("  ·  ")
+        ): String = BackupsModel.summary(count, totalBytes, freeBytes)
 
-        fun formatBytes(bytes: Long): String =
-            when {
-                bytes >= 1L shl 30 -> String.format("%.1f GB", bytes / (1L shl 30).toDouble())
-                bytes >= 1L shl 20 -> String.format("%.1f MB", bytes / (1L shl 20).toDouble())
-                bytes >= 1024 -> "${bytes / 1024} KB"
-                else -> "$bytes B"
-            }
+        fun formatBytes(bytes: Long): String = BackupsModel.formatBytes(bytes)
     }
 }

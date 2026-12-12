@@ -370,6 +370,25 @@ fun EmptyState(
     )
 }
 
+/** A thin horizontal bar that fills [progress] (0 to 1) of its width in [color]; give it a width and a height. */
+@Composable
+fun ProgressBar(
+    progress: Float,
+    mod: Mod = Mod,
+    color: Int = VenusTheme.ACCENT,
+) {
+    Canvas(
+        mod = mod,
+        measureHeight = { PROGRESS_HEIGHT },
+        onDraw = { scope ->
+            val b = scope.bounds
+            scope.canvas.progress(b.x, b.y, b.width, b.height, progress, color)
+        },
+    )
+}
+
+private const val PROGRESS_HEIGHT = 4
+
 /** A short status line in muted text, such as "Steve whitelisted." after an add. */
 @Composable
 fun Notice(

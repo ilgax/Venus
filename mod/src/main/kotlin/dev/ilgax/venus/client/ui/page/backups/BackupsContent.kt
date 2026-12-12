@@ -1,0 +1,378 @@
+package dev.ilgax.venus.client.ui.page.backups
+
+import androidx.compose.runtime.Composable
+import dev.ilgax.venus.client.ui.compose.node.Align
+import dev.ilgax.venus.client.ui.compose.node.ButtonStyle
+import dev.ilgax.venus.client.ui.compose.node.Colors
+import dev.ilgax.venus.client.ui.compose.node.Direction
+import dev.ilgax.venus.client.ui.compose.node.TextMeasurer
+import dev.ilgax.venus.client.ui.compose.ui.Button
+import dev.ilgax.venus.client.ui.compose.ui.Canvas
+import dev.ilgax.venus.client.ui.compose.ui.Card
+import dev.ilgax.venus.client.ui.compose.ui.Chip
+import dev.ilgax.venus.client.ui.compose.ui.Column
+import dev.ilgax.venus.client.ui.compose.ui.EmptyState
+import dev.ilgax.venus.client.ui.compose.ui.LazyColumn
+import dev.ilgax.venus.client.ui.compose.ui.Mod
+import dev.ilgax.venus.client.ui.compose.ui.ProgressBar
+import dev.ilgax.venus.client.ui.compose.ui.Row
+import dev.ilgax.venus.client.ui.compose.ui.Spacer
+import dev.ilgax.venus.client.ui.compose.ui.Text
+import dev.ilgax.venus.client.ui.compose.ui.TextField
+import dev.ilgax.venus.client.ui.compose.ui.clickable
+import dev.ilgax.venus.client.ui.compose.ui.clip
+import dev.ilgax.venus.client.ui.compose.ui.fillMaxSize
+import dev.ilgax.venus.client.ui.compose.ui.fillWidth
+import dev.ilgax.venus.client.ui.compose.ui.height
+import dev.ilgax.venus.client.ui.compose.ui.hoverable
+import dev.ilgax.venus.client.ui.compose.ui.padding
+import dev.ilgax.venus.client.ui.compose.ui.size
+import dev.ilgax.venus.client.ui.compose.ui.weight
+import dev.ilgax.venus.client.ui.compose.ui.width
+import dev.ilgax.venus.client.ui.core.VenusDimensions
+import dev.ilgax.venus.client.ui.core.VenusSpacing
+import dev.ilgax.venus.client.ui.core.VenusTheme
+import dev.ilgax.venus.protocol.BackupEntry
+import dev.ilgax.venus.protocol.BackupRunPacket
+import dev.ilgax.venus.protocol.BackupStatusPacket
+
+private const val LEFT_BUTTON = 0
+private const val DOT = 6
+private const val LABEL_GAP = 4
+private const val ROW_PAD = 8
+
+/** The names of the page's native text boxes: what `TextField` asks for and what the page declares. */
+object BackupsFields {
+    /** How many backups to keep. */
+    const val KEEP = "backups_keep"
+
+    /** The size cap in megabytes. */
+    const val CAP = "backups_cap"
+}
+
+/**
+ * The Backups page as Compose: Back up now and Refresh with the totals, the chips that pick what
+ * goes in, jars, Keep and Cap with Save and the nightly rule, the backup being made and the list of
+ * backups with Keep and Delete. It looks and behaves like the classic `BackupsPage`; every decision
+ * comes from [state]. [width] and [height] are the page's size in GUI pixels and [measurer] the
+ * font's, which decide how the chips wrap and whether the nightly button fits. Keep and Cap are
+ * native text boxes the page lays over their `TextField` nodes.
+ */
+@Composable
+fun BackupsContent(
+    state: BackupsState,
+    width: Int,
+    height: Int,
+    measurer: TextMeasurer,
+) {
+    val pad = VenusDimensions.CONTENT_PADDING
+    Column(Mod.fillMaxSize().padding(pad)) {
+        when (state.view) {
+            BackupsView.INACTIVE -> MessageCard("access", "Authenticate to manage backups", "Your session is not active yet")
+            BackupsView.UNSUPPORTED ->
+                MessageCard("backups", "This server's Venus doesn't have Backups", "Update Venus on the server to back up here")
+            BackupsView.LOADING -> Header(state, measurer)
+            BackupsView.READY -> {
+                Header(state, measurer)
+                state.status.packet?.let { Body(state, it, width - pad * 2, height - pad * 2, measurer) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MessageCard(
+    icon: String,
+    message: String,
+    subtext: String,
+) {
+    Card(Mod.fillMaxSize()) { EmptyState(message, Mod.fillMaxSize(), icon = icon, subtext = subtext) }
+}
+
+/** A button for a server request: disabled while another one runs, "..." while its own does. */
+@Composable
+private fun ActionButton(
+    state: BackupsState,
+    key: String,
+    label: String,
+    style: ButtonStyle,
+    onClick: () -> Unit,
+    mod: Mod,
+    enabled: Boolean = true,
+) {
+    Button(
+        label = if (state.pendingKey == key) "..." else label,
+        onClick = onClick,
+        mod = mod,
+        style = style,
+        enabled = enabled && state.pendingRequestId == null,
+        horizontalPadding = 0,
+    )
+}
+
+/** Totals or what went wrong on the left; Refresh and Back up now on the right. */
+@Composable
+private fun Header(
+    state: BackupsState,
+    measurer: TextMeasurer,
+) {
+    val packet = state.status.packet
+    val caption = BackupsModel.caption(state.status, state.waitedOut)
+    Row(Mod.fillWidth().height(BackupsModel.BUTTON_H), gap = LABEL_GAP, align = Align.Center) {
+        Text(caption.text, Mod.weight(1f).padding(0, 0, LABEL_GAP, 0), caption.color)
+        Button(
+            "Refresh",
+            state::refresh,
+            Mod.size(BackupsModel.REFRESH_W, BackupsModel.BUTTON_H),
+            ButtonStyle.Ghost,
+            horizontalPadding = 0,
+        )
+        ActionButton(
+            state,
+            "start",
+            "Back up now",
+            ButtonStyle.Primary,
+            state::start,
+            Mod.size(BackupsModel.buttonWidth(measurer.width("Back up now")), BackupsModel.BUTTON_H),
+            enabled = packet != null && packet.active == null,
+        )
+    }
+    Spacer(Mod.height(VenusSpacing.MD))
+}
+
+@Composable
+private fun Body(
+    state: BackupsState,
+    packet: BackupStatusPacket,
+    innerWidth: Int,
+    innerHeight: Int,
+    measurer: TextMeasurer,
+) {
+    Picks(state, packet, innerWidth, innerHeight, measurer)
+    SettingsRow(state, innerWidth, measurer)
+    Spacer(Mod.height(BackupsModel.CHIP_GAP))
+    val hint = BackupsModel.hint(state.dirty, state.draftProblem)
+    TextLine(hint.text, hint.color)
+    Spacer(Mod.height(VenusSpacing.SM))
+    val active = packet.active
+    if (active != null) {
+        ActiveCard(active)
+        Spacer(Mod.height(VenusSpacing.SM))
+    } else {
+        packet.lastFailure?.let {
+            TextLine("Last backup failed: $it", VenusTheme.DANGER)
+            Spacer(Mod.height(VenusSpacing.SM))
+        }
+    }
+    Card(Mod.fillWidth().weight(1f).padding(1)) { BackupRows(state, packet.backups) }
+}
+
+/** One line of text in a strip as tall as a line of the classic page. */
+@Composable
+private fun TextLine(
+    text: String,
+    color: Int,
+) {
+    Row(Mod.fillWidth().height(BackupsModel.LINE_HEIGHT), align = Align.Center) { Text(text, Mod.weight(1f), color) }
+}
+
+/** "What goes in": one chip per thing at the top of the server folder, lit when picked. */
+@Composable
+private fun Picks(
+    state: BackupsState,
+    packet: BackupStatusPacket,
+    innerWidth: Int,
+    innerHeight: Int,
+    measurer: TextMeasurer,
+) {
+    Text("What goes in", Mod.fillWidth(), VenusTheme.TEXT_MUTED)
+    Spacer(Mod.height(BackupsModel.CHIP_GAP))
+    val missing = state.selection.filter { picked -> packet.items.none { it.path == picked } }
+    val chips =
+        packet.items.map { Triple(it.path, false, BackupsModel.itemColor(it)) } + missing.map { Triple(it, true, VenusTheme.WARNING) }
+    if (chips.isEmpty()) {
+        Row(Mod.fillWidth().height(BackupsModel.CHIP_H), align = Align.Center) {
+            Text(BackupsModel.NO_ITEMS, Mod.weight(1f), VenusTheme.TEXT_DISABLED)
+        }
+    } else {
+        val labels = chips.map { BackupsModel.chipLabel(it.first, it.second) }
+        val rows =
+            BackupsModel.chipRows(
+                labels.map { measurer.width(it) + CHIP_PAD },
+                innerWidth,
+                BackupsModel.maxChipRows(innerHeight, measurer.lineHeight),
+            )
+        Column(Mod.fillWidth(), gap = BackupsModel.CHIP_GAP) {
+            for (row in rows) {
+                Row(Mod.fillWidth().height(BackupsModel.CHIP_H), gap = BackupsModel.CHIP_GAP) {
+                    for (index in row) {
+                        val (path, _, color) = chips[index]
+                        val on = path in state.selection
+                        Chip(
+                            labels[index],
+                            if (on) color else VenusTheme.TEXT_DISABLED,
+                            Mod.clickable { if (it == LEFT_BUTTON) state.togglePick(path) },
+                        )
+                    }
+                }
+            }
+        }
+    }
+    Spacer(Mod.height(VenusSpacing.SM))
+}
+
+/** Space a chip adds to its label's width. */
+private const val CHIP_PAD = 12
+
+/** Jars, how many to keep, the size cap and Save; the nightly rule on the right. */
+@Composable
+private fun SettingsRow(
+    state: BackupsState,
+    innerWidth: Int,
+    measurer: TextMeasurer,
+) {
+    val jarsLabel = "Include jars"
+    val saveWidth = BackupsModel.buttonWidth(measurer.width("Save"))
+    val nightlyWidth = BackupsModel.buttonWidth(measurer.width("Add nightly backup"))
+    val used =
+        BackupsModel.settingsRowWidth(
+            measurer.width(jarsLabel) + CHIP_PAD,
+            measurer.width("Keep"),
+            measurer.width("Cap MB"),
+            saveWidth,
+        )
+    Row(Mod.fillWidth().height(BackupsModel.BUTTON_H), align = Align.Center) {
+        Chip(
+            jarsLabel,
+            if (state.includeJars) VenusTheme.ACCENT else VenusTheme.TEXT_DISABLED,
+            Mod.clickable { if (it == LEFT_BUTTON) state.toggleJars() },
+        )
+        Spacer(Mod.width(VenusSpacing.MD))
+        Labelled("Keep", BackupsFields.KEEP, state.keepText, state::updateKeep, BackupsModel.KEEP_W)
+        Spacer(Mod.width(VenusSpacing.SM))
+        Labelled("Cap MB", BackupsFields.CAP, state.capText, state::updateCap, BackupsModel.CAP_W)
+        Spacer(Mod.width(VenusSpacing.SM))
+        ActionButton(
+            state,
+            "save",
+            "Save",
+            ButtonStyle.Secondary,
+            state::save,
+            Mod.size(saveWidth, BackupsModel.BUTTON_H),
+            enabled = state.dirty,
+        )
+        Spacer(Mod.weight(1f))
+        if (state.eventsSupported && BackupsModel.nightlyFits(innerWidth, nightlyWidth, used)) {
+            Button(
+                if (state.ruleRunning) "..." else "Add nightly backup",
+                state::addNightly,
+                Mod.size(nightlyWidth, BackupsModel.BUTTON_H),
+                ButtonStyle.Ghost,
+                enabled = !state.ruleRunning,
+                horizontalPadding = 0,
+            )
+        }
+    }
+}
+
+/** A small number box with its label in front. */
+@Composable
+private fun Labelled(
+    label: String,
+    key: String,
+    value: String,
+    onValueChange: (String) -> Unit,
+    fieldWidth: Int,
+) {
+    Text(label, Mod, VenusTheme.TEXT_MUTED)
+    Spacer(Mod.width(LABEL_GAP))
+    TextField(key, value, onValueChange, Mod.size(fieldWidth, BackupsModel.BUTTON_H))
+}
+
+/** The backup being made: what it is doing, a bar for the bytes zipped and who started it. */
+@Composable
+private fun ActiveCard(run: BackupRunPacket) {
+    Card(
+        Mod.fillWidth().height(BackupsModel.ACTIVE_HEIGHT).padding(ACTIVE_PAD_X, ACTIVE_PAD_TOP, ACTIVE_PAD_X, ACTIVE_PAD_BOTTOM),
+        border = Colors.withAlpha(VenusTheme.ACCENT, 0.45f),
+        gap = BackupsModel.CHIP_GAP,
+    ) {
+        Text(BackupsModel.activeHeadline(run), Mod.fillWidth())
+        ProgressBar(BackupsModel.progress(run), Mod.fillWidth().height(PROGRESS_H))
+        Text(BackupsModel.activeDetails(run), Mod.fillWidth(), VenusTheme.TEXT_DISABLED)
+    }
+}
+
+private const val ACTIVE_PAD_X = 10
+private const val ACTIVE_PAD_TOP = 7
+private const val ACTIVE_PAD_BOTTOM = 5
+private const val PROGRESS_H = 4
+
+@Composable
+private fun BackupRows(
+    state: BackupsState,
+    backups: List<BackupEntry>,
+) {
+    if (backups.isEmpty()) {
+        EmptyState(BackupsModel.NO_BACKUPS, Mod.fillMaxSize())
+        return
+    }
+    val rowHeight = BackupsModel.ROW_HEIGHT
+    // Rows sit inside a little inset, leaving room on the right for the scrollbar.
+    val inset = Mod.fillMaxSize().padding(2, 0, 8, 0)
+    LazyColumn(backups.size, rowHeight, inset, state.list, rowHeight * VenusDimensions.SCROLL_LINES) { index ->
+        BackupRow(state, backups[index])
+    }
+}
+
+@Composable
+private fun BackupRow(
+    state: BackupsState,
+    backup: BackupEntry,
+) {
+    Canvas(
+        mod = Mod.fillMaxSize().padding(ROW_PAD, 0, ROW_PAD, 0).hoverable(),
+        direction = Direction.Row,
+        gap = ROW_PAD,
+        align = Align.Center,
+        onDraw = { scope ->
+            if (scope.hovered) {
+                val b = scope.bounds.inset(0, 1)
+                scope.canvas.box(b.x, b.y, b.width, b.height, VenusTheme.RADIUS, VenusTheme.HOVER)
+            }
+        },
+    ) {
+        val dotColor = BackupsModel.backupDotColor(backup)
+        Canvas(
+            mod = Mod.size(DOT, DOT),
+            onDraw = { scope ->
+                val b = scope.bounds
+                scope.canvas.box(b.x, b.y, DOT, DOT, DOT / 2, dotColor)
+            },
+        )
+        Column(Mod.weight(1f).clip(), gap = 3) {
+            Row(Mod.fillWidth(), gap = ROW_PAD) {
+                Text(BackupsModel.backupTitle(backup), Mod.weight(1f))
+                Text(BackupsModel.formatBytes(backup.sizeBytes), Mod, VenusTheme.TEXT_MUTED)
+            }
+            Text(BackupsModel.backupDetails(backup), Mod.fillWidth(), BackupsModel.backupDetailsColor(backup))
+        }
+        val keepAction = BackupsModel.keepAction(backup)
+        ActionButton(
+            state,
+            "$keepAction:${backup.name}",
+            if (backup.kept) "Unkeep" else "Keep",
+            ButtonStyle.Ghost,
+            { state.toggleKept(backup) },
+            Mod.size(BackupsModel.KEEP_BUTTON_W, BackupsModel.BUTTON_H),
+        )
+        ActionButton(
+            state,
+            "delete:${backup.name}",
+            "Delete",
+            ButtonStyle.Danger,
+            { state.delete(backup) },
+            Mod.size(BackupsModel.DELETE_W, BackupsModel.BUTTON_H),
+        )
+    }
+}
