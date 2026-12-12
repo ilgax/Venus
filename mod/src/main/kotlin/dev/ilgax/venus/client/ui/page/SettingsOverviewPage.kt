@@ -5,16 +5,16 @@ import dev.ilgax.venus.client.ui.component.HoverSet
 import dev.ilgax.venus.client.ui.component.SegmentThumb
 import dev.ilgax.venus.client.ui.component.VenusControls
 import dev.ilgax.venus.client.ui.core.Bounds
-import dev.ilgax.venus.client.ui.core.CornerQuality
-import dev.ilgax.venus.client.ui.core.EffectsConfig
 import dev.ilgax.venus.client.ui.core.EffectsLevel
 import dev.ilgax.venus.client.ui.core.Motion
-import dev.ilgax.venus.client.ui.core.ShadowLevel
 import dev.ilgax.venus.client.ui.core.UiThemeRuntime
 import dev.ilgax.venus.client.ui.core.VenusEffects
 import dev.ilgax.venus.client.ui.core.VenusPalette
 import dev.ilgax.venus.client.ui.core.VenusScale
 import dev.ilgax.venus.client.ui.core.VenusTheme
+import dev.ilgax.venus.client.ui.page.uisettings.EffectSwitch
+import dev.ilgax.venus.client.ui.page.uisettings.GpuSupport
+import dev.ilgax.venus.client.ui.page.uisettings.UiSettingsModel
 import dev.ilgax.venus.client.ui.render.ScissorStack
 import dev.ilgax.venus.client.ui.render.VenusDraw
 import dev.ilgax.venus.client.ui.render.VenusIcons
@@ -37,55 +37,17 @@ class SettingsOverviewPage(
     /** Opens the font settings popup (the gear beside the Font picker). */
     private val onFontSettings: () -> Unit = {},
 ) : VenusPageContract {
-    /** One Advanced switch: its label, choices, current choice, and how a choice updates the config. */
-    private class Switch(
-        val label: String,
-        val options: () -> List<String>,
-        val selected: (EffectsConfig) -> Int,
-        val apply: (EffectsConfig, Int) -> EffectsConfig,
-        /** False while the switch would do nothing, e.g. a fill-drawing setting while GPU shapes draw everything. */
-        val shown: () -> Boolean = { true },
-    ) {
+    /** Where one Advanced switch was last drawn, for its segmented control and clicks. */
+    private class SwitchView {
         val thumb = SegmentThumb()
         var segments: List<Bounds> = emptyList()
     }
 
-    private val switches =
-        listOf(
-            Switch("GPU shapes", { OFF_ON }, { if (it.gpuShapes) 1 else 0 }, { c, i -> c.copy(gpuShapes = i == 1) }),
-            Switch(
-                "Smooth corners",
-                { CornerQuality.entries.map { it.label } },
-                { it.corners.ordinal },
-                { c, i -> c.copy(corners = CornerQuality.entries[i]) },
-                { !GpuShapes.available() },
-            ),
-            Switch(
-                "Smooth graphs",
-                { OFF_ON },
-                { if (it.smoothGraphs) 1 else 0 },
-                { c, i -> c.copy(smoothGraphs = i == 1) },
-                { !GpuShapes.graphsAvailable() },
-            ),
-            // GPU shadows are one smooth falloff whatever the level, so only on and off remain.
-            Switch(
-                "Shadows",
-                { if (GpuShapes.available()) OFF_ON else ShadowLevel.entries.map { it.label } },
-                { if (GpuShapes.available()) (if (it.shadows == ShadowLevel.OFF) 0 else 1) else it.shadows.ordinal },
-                { c, i ->
-                    val level =
-                        when {
-                            !GpuShapes.available() -> ShadowLevel.entries[i]
-                            i == 0 -> ShadowLevel.OFF
-                            else -> c.shadows.takeIf { it != ShadowLevel.OFF } ?: ShadowLevel.FULL
-                        }
-                    c.copy(shadows = level)
-                },
-            ),
-            Switch("Glows", { OFF_ON }, { if (it.glow) 1 else 0 }, { c, i -> c.copy(glow = i == 1) }),
-        )
+    private val switchViews: Map<EffectSwitch, SwitchView> = EffectSwitch.entries.associateWith { SwitchView() }
 
-    private fun shownSwitches(): List<Switch> = switches.filter { it.shown() }
+    private fun gpu(): GpuSupport = GpuSupport(GpuShapes.available(), GpuShapes.graphsAvailable())
+
+    private fun shownSwitches(): List<EffectSwitch> = EffectSwitch.entries.filter { it.shown(gpu()) }
 
     private var viewport = Bounds(0, 0, 0, 0)
     private var bounds = Bounds(0, 0, 0, 0)
@@ -315,20 +277,13 @@ class SettingsOverviewPage(
         top: Int,
     ) {
         var y = top
-        val warnings = UiThemeRuntime.contrastWarnings(UiThemeRuntime.current)
-        val readability =
-            when (warnings.size) {
-                0 -> "Theme readability looks good"
-                1 -> warnings.first()
-                else -> "${warnings.first()} · ${warnings.size - 1} more"
-            }
-        val readColor = if (warnings.isEmpty()) VenusTheme.SUCCESS else VenusTheme.WARNING
-        VenusDraw.statusDot(g, x, y + 1, readColor, 6)
-        VenusDraw.textTruncated(g, font, readability, x + 12, y, card.width - 40, readColor, false)
+        val readability = UiSettingsModel.readability(UiThemeRuntime.contrastWarnings(UiThemeRuntime.current))
+        VenusDraw.statusDot(g, x, y + 1, readability.color, 6)
+        VenusDraw.textTruncated(g, font, readability.text, x + 12, y, card.width - 40, readability.color, false)
         y += font.lineHeight + 6
-        val motion = if (Motion.reduced) "Animations off" else "Animations on · ${"%.1f".format(Motion.scale)}x"
-        VenusDraw.statusDot(g, x, y + 1, if (Motion.reduced) VenusTheme.TEXT_DISABLED else VenusTheme.ACCENT, 6)
-        VenusDraw.text(g, font, motion, x + 12, y, VenusTheme.TEXT_MUTED, false)
+        val motion = UiSettingsModel.motion(Motion.reduced, Motion.scale)
+        VenusDraw.statusDot(g, x, y + 1, motion.color, 6)
+        VenusDraw.text(g, font, motion.text, x + 12, y, VenusTheme.TEXT_MUTED, false)
     }
 
     /**
@@ -373,8 +328,10 @@ class SettingsOverviewPage(
 
         var y = advancedBounds.bottom + 8
         val controlW = minOf(SWITCH_WIDTH, effectsCard.width / 2)
-        switches.forEach { switch -> if (!switch.shown()) switch.segments = emptyList() }
+        val gpu = gpu()
+        switchViews.forEach { (switch, view) -> if (!switch.shown(gpu)) view.segments = emptyList() }
         shownSwitches().forEach { switch ->
+            val view = switchViews.getValue(switch)
             val row = Bounds(effectsCard.x + 14, y, effectsCard.width - 28, 20)
             VenusDraw.textTruncated(
                 g,
@@ -386,8 +343,18 @@ class SettingsOverviewPage(
                 VenusTheme.TEXT,
             )
             val control = Bounds(row.right - controlW, row.y, controlW, row.height)
-            switch.segments =
-                VenusControls.segmented(g, font, control, switch.options(), switch.selected(config), switch.thumb, hovers, mouseX, mouseY)
+            view.segments =
+                VenusControls.segmented(
+                    g,
+                    font,
+                    control,
+                    switch.options(gpu),
+                    switch.selected(config, gpu),
+                    view.thumb,
+                    hovers,
+                    mouseX,
+                    mouseY,
+                )
             y += row.height + 6
         }
     }
@@ -438,10 +405,10 @@ class SettingsOverviewPage(
             return true
         }
         if (advancedOpen) {
-            switches.forEach { switch ->
-                switch.segments.forEachIndexed { i, b ->
+            switchViews.forEach { (switch, view) ->
+                view.segments.forEachIndexed { i, b ->
                     if (b.contains(mouseX, mouseY)) {
-                        VenusEffects.set(switch.apply(VenusEffects.config, i))
+                        VenusEffects.set(switch.apply(VenusEffects.config, i, gpu()))
                         return true
                     }
                 }
@@ -463,8 +430,7 @@ class SettingsOverviewPage(
     internal fun fontGearForTest(): Bounds = fontGearBounds
 
     private companion object {
-        val OFF_ON = listOf("Off", "On")
-        val FONT_CHOICES = listOf("Venus", "Minecraft")
+        val FONT_CHOICES = UiSettingsModel.FONT_CHOICES
 
         // The card header (padding, logo and profile name), then the two status lines.
         const val HEADER_HEIGHT = 46
@@ -474,18 +440,11 @@ class SettingsOverviewPage(
         const val GEAR_SIZE = 20
         const val GEAR_GAP = 4
         const val ROW_STEP = 26
-        val SCALE_CHOICES = listOf("Auto") + VenusScale.CHOICES.map { it.toString() }
+        val SCALE_CHOICES = UiSettingsModel.scaleChoices(VenusScale.CHOICES)
         const val EFFECTS_HEIGHT = 92
         const val SWITCH_STEP = 26
         const val EFFECTS_MIN_WIDTH = 240
         const val SWITCH_WIDTH = 150
         const val SCROLL_STEP = 20
     }
-}
-
-/** Which part of Settings a [SettingsOverviewPage] draws. */
-enum class SettingsParts {
-    FULL,
-    PROFILE,
-    EFFECTS,
 }

@@ -251,6 +251,15 @@ class VenusNodeCanvas(
             }.render(g, currentFont())
     }
 
+    override fun logo(
+        cx: Int,
+        cy: Int,
+        radius: Int,
+    ) {
+        val g = graphics ?: return
+        VenusIcons.logo(g, cx, cy, radius)
+    }
+
     override fun icon(
         name: String,
         x: Int,

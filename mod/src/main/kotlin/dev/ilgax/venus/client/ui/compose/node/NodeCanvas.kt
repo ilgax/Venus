@@ -175,6 +175,13 @@ interface NodeCanvas : TextMeasurer {
         subtext: String?,
     ) {}
 
+    /** The Venus mark in the theme's gold and rose, centred on [cx] and [cy]; [radius] sizes it as the classic pages did. */
+    fun logo(
+        cx: Int,
+        cy: Int,
+        radius: Int,
+    ) {}
+
     /** A small Venus glyph, [ICON_SIZE] pixels square. */
     fun icon(
         name: String,

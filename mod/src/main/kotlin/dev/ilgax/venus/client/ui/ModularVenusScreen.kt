@@ -46,6 +46,7 @@ import dev.ilgax.venus.client.ui.page.ComposeFilesPage
 import dev.ilgax.venus.client.ui.page.ComposePlayersPage
 import dev.ilgax.venus.client.ui.page.ComposeProfilerPage
 import dev.ilgax.venus.client.ui.page.ComposeServerSettingsPage
+import dev.ilgax.venus.client.ui.page.ComposeSettingsOverviewPage
 import dev.ilgax.venus.client.ui.page.ConsolePage
 import dev.ilgax.venus.client.ui.page.ConsoleParts
 import dev.ilgax.venus.client.ui.page.EventsPage
@@ -129,6 +130,7 @@ class ModularVenusScreen(
     private val composeEventsPages = mutableListOf<ComposeEventsPage>()
     private val composeAuthPages = mutableListOf<ComposeAuthPage>()
     private val composeActivityPages = mutableListOf<ComposeActivityPage>()
+    private val composeSettingsPages = mutableListOf<ComposeSettingsOverviewPage>()
     private var toast: ToastState? = null
     private var activated = false
 
@@ -237,27 +239,12 @@ class ModularVenusScreen(
             UiModuleType.CONSOLE_WORKFLOW -> consoleModule(instance)
             UiModuleType.AUTH_WORKFLOW -> authModule(instance)
             UiModuleType.SETTINGS_WORKFLOW ->
-                PageWorkflowModule(
-                    instance,
-                    SettingsOverviewPage(
-                        { profile.name },
-                        ::openEditor,
-                        onThemeChange = ::reapplyTheme,
-                        onFontSettings = ::openFontSettings,
-                    ),
-                )
+                settingsModule(instance, SettingsParts.FULL, onThemeChange = ::reapplyTheme, onFontSettings = ::openFontSettings)
             UiModuleType.CONSOLE_LOG -> consoleModule(instance, ConsoleParts.LOG)
             UiModuleType.CONSOLE_INPUT -> consoleModule(instance, ConsoleParts.INPUT)
             UiModuleType.SETTINGS_PROFILE ->
-                PageWorkflowModule(
-                    instance,
-                    SettingsOverviewPage({ profile.name }, ::openEditor, SettingsParts.PROFILE, ::reapplyTheme, ::openFontSettings),
-                )
-            UiModuleType.SETTINGS_EFFECTS ->
-                PageWorkflowModule(
-                    instance,
-                    SettingsOverviewPage({ profile.name }, ::openEditor, SettingsParts.EFFECTS),
-                )
+                settingsModule(instance, SettingsParts.PROFILE, onThemeChange = ::reapplyTheme, onFontSettings = ::openFontSettings)
+            UiModuleType.SETTINGS_EFFECTS -> settingsModule(instance, SettingsParts.EFFECTS)
             UiModuleType.ADDONS_WORKFLOW -> addonsModule(instance)
             UiModuleType.EVENTS_WORKFLOW -> eventsModule(instance)
             UiModuleType.PROFILER_WORKFLOW -> profilerModule(instance)
@@ -278,6 +265,25 @@ class ModularVenusScreen(
         }
         val page = ServerSettingsPage(services.serverSettings, services.configFiles, settingsConfirm, settingsToast)
         return PageWorkflowModule(instance, page, page::widgets)
+    }
+
+    /**
+     * The Settings overview (and its Profile and Effects cards) is built with Compose;
+     * `-Dvenus.legacySettings=true` brings back the classic one. The Compose page holds the font popup itself
+     * when it has room; otherwise it asks for the screen's popup through [onFontSettings].
+     */
+    private fun settingsModule(
+        instance: UiModuleInstance,
+        parts: SettingsParts,
+        onThemeChange: () -> Unit = {},
+        onFontSettings: () -> Unit = {},
+    ): UiModule {
+        if (!java.lang.Boolean.getBoolean(LEGACY_SETTINGS_PROPERTY)) {
+            val page = ComposeSettingsOverviewPage({ profile.name }, ::openEditor, parts, onThemeChange, onFontSettings)
+            composeSettingsPages += page
+            return PageWorkflowModule(instance, page)
+        }
+        return PageWorkflowModule(instance, SettingsOverviewPage({ profile.name }, ::openEditor, parts, onThemeChange, onFontSettings))
     }
 
     /** The Auth page is built with Compose; `-Dvenus.legacyAuth=true` brings back the classic one. */
@@ -1044,6 +1050,8 @@ class ModularVenusScreen(
                 closePopup()
             } else if (playersPage?.dismissModal() == true) {
                 // A dialog on the Players page closed; the panel stays.
+            } else if (composeSettingsPages.any(ComposeSettingsOverviewPage::dismissOverlay)) {
+                // The font popup on the Settings page closed; the panel stays.
             } else {
                 onClose()
             }
@@ -1316,6 +1324,8 @@ class ModularVenusScreen(
         composeAuthPages.clear()
         composeActivityPages.forEach(ComposeActivityPage::dispose)
         composeActivityPages.clear()
+        composeSettingsPages.forEach(ComposeSettingsOverviewPage::dispose)
+        composeSettingsPages.clear()
         VenusScale.leave()
         super.removed()
     }
@@ -1388,6 +1398,9 @@ class ModularVenusScreen(
 
         /** Set this JVM property to `true` to use the classic Events page and block editor instead of the Compose ones. */
         const val LEGACY_EVENTS_PROPERTY = "venus.legacyEvents"
+
+        /** Set this JVM property to `true` to use the classic Settings overview instead of the Compose one. */
+        const val LEGACY_SETTINGS_PROPERTY = "venus.legacySettings"
 
         /** Set this JVM property to `true` to use the classic Auth page instead of the Compose one. */
         const val LEGACY_AUTH_PROPERTY = "venus.legacyAuth"

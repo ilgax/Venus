@@ -5,6 +5,8 @@ import dev.ilgax.venus.client.ui.component.VenusPopup
 import dev.ilgax.venus.client.ui.core.Bounds
 import dev.ilgax.venus.client.ui.core.VenusEffects
 import dev.ilgax.venus.client.ui.core.VenusTheme
+import dev.ilgax.venus.client.ui.page.uisettings.FaceStatus
+import dev.ilgax.venus.client.ui.page.uisettings.UiSettingsModel
 import dev.ilgax.venus.client.ui.render.VenusDraw
 import dev.ilgax.venus.client.ui.render.font.ConsoleFace
 import dev.ilgax.venus.client.ui.render.font.FontDownloads
@@ -72,7 +74,7 @@ class FontSettingsPopup : VenusPopup("Fonts") {
         consoleRows.forEach { renderRow(g, font, it, VenusEffects.consoleFont == it.face, mouseX, mouseY) }
         val body = body()
         val noteY = body.y + CAPTION_HEIGHT + maxOf(uiRows.size, consoleRows.size) * ROW_HEIGHT + 6
-        VenusDraw.textTruncated(g, font, NOTE, body.x, noteY, body.width, VenusTheme.TEXT_DISABLED, false)
+        VenusDraw.textTruncated(g, font, UiSettingsModel.FONT_NOTE, body.x, noteY, body.width, VenusTheme.TEXT_DISABLED, false)
     }
 
     private fun renderRow(
@@ -90,10 +92,11 @@ class FontSettingsPopup : VenusPopup("Fonts") {
         val border = if (selected) VenusDraw.withAlpha(VenusTheme.ACCENT, 0.45f) else 0
         VenusDraw.card(g, bounds, fill, border, VenusTheme.RADIUS)
 
-        val status = status(face, selected)
+        val faceStatus = fontFaceStatus(face)
+        val status = UiSettingsModel.faceStatusText(faceStatus, selected)
         val statusWidth = font.width(status)
         val textY = bounds.centerY - font.lineHeight / 2 + 1
-        VenusDraw.text(g, font, status, bounds.right - 10 - statusWidth, textY, statusColor(face), false)
+        VenusDraw.text(g, font, status, bounds.right - 10 - statusWidth, textY, UiSettingsModel.faceStatusColor(faceStatus), false)
 
         val color = if (selected) VenusTheme.ACCENT else VenusTheme.TEXT
         VenusDraw.textTruncated(
@@ -107,24 +110,6 @@ class FontSettingsPopup : VenusPopup("Fonts") {
             false,
         )
     }
-
-    private fun status(
-        face: FontFile,
-        selected: Boolean,
-    ): String =
-        when (val state = FontDownloads.state(face)) {
-            is FontDownloads.State.Downloading -> "${(state.progress * 100).toInt()}%"
-            is FontDownloads.State.Failed -> "Retry"
-            FontDownloads.State.Missing -> ""
-            FontDownloads.State.Ready -> if (selected) "In use" else ""
-        }
-
-    private fun statusColor(face: FontFile): Int =
-        when (FontDownloads.state(face)) {
-            is FontDownloads.State.Failed -> VenusTheme.DANGER
-            is FontDownloads.State.Downloading, FontDownloads.State.Missing -> VenusTheme.ACCENT
-            FontDownloads.State.Ready -> VenusTheme.TEXT_MUTED
-        }
 
     /** Picking a face uses it at once, downloading it first when needed. */
     override fun mouseClicked(
@@ -154,6 +139,14 @@ class FontSettingsPopup : VenusPopup("Fonts") {
         const val CAPTION_HEIGHT = 16
         const val NOTE_HEIGHT = 22
         const val COLUMN_GAP = 18
-        const val NOTE = "Fonts other than Mona Sans and Neon download when first picked."
     }
 }
+
+/** Where [face] stands as the font settings show it: ready to draw, still to download, on its way or failed. */
+internal fun fontFaceStatus(face: FontFile): FaceStatus =
+    when (val state = FontDownloads.state(face)) {
+        is FontDownloads.State.Downloading -> FaceStatus.Downloading(state.progress)
+        is FontDownloads.State.Failed -> FaceStatus.Failed(state.reason)
+        FontDownloads.State.Missing -> FaceStatus.Missing
+        FontDownloads.State.Ready -> FaceStatus.Ready
+    }
