@@ -37,6 +37,7 @@ import dev.ilgax.venus.client.ui.page.AddonsPage
 import dev.ilgax.venus.client.ui.page.AuthPage
 import dev.ilgax.venus.client.ui.page.BackupsPage
 import dev.ilgax.venus.client.ui.page.ComposeConsolePage
+import dev.ilgax.venus.client.ui.page.ComposeFilesPage
 import dev.ilgax.venus.client.ui.page.ComposePlayersPage
 import dev.ilgax.venus.client.ui.page.ConsolePage
 import dev.ilgax.venus.client.ui.page.ConsoleParts
@@ -112,6 +113,7 @@ class ModularVenusScreen(
     private var playersPage: PlayersPageHandle? = null
     private val composePlayersPages = mutableListOf<ComposePlayersPage>()
     private val composeConsolePages = mutableListOf<ComposeConsolePage>()
+    private val composeFilesPages = mutableListOf<ComposeFilesPage>()
     private var toast: ToastState? = null
     private var activated = false
 
@@ -343,7 +345,29 @@ class ModularVenusScreen(
         action: () -> Unit,
     ) = showConfirm(title, message, action, ModalKind.DANGER)
 
+    /** The Files page is built with Compose; `-Dvenus.legacyFiles=true` brings back the classic one. */
     private fun filesModule(instance: UiModuleInstance): UiModule {
+        val fileConfirm: (String, String, () -> Unit, ModalKind) -> Unit =
+            { title, message, action, kind -> showConfirm(title, message, action, kind) }
+        val fileToast: (ToastKind, String, String) -> Unit = { kind, title, message -> showToast(message, kind, title) }
+        if (!java.lang.Boolean.getBoolean(LEGACY_FILES_PROPERTY)) {
+            val page =
+                ComposeFilesPage(
+                    services.requestFileRoots,
+                    services.requestFileList,
+                    services.sendFileAction,
+                    services.uploadFile,
+                    services.downloadFile,
+                    services.openFileEditor,
+                    services.saveEditedFile,
+                    services.cancelFileTransfer,
+                    fileConfirm,
+                    fileToast,
+                    services.saveFileRoot,
+                )
+            composeFilesPages += page
+            return PageWorkflowModule(instance, page, page::widgets)
+        }
         val page =
             FilesPage(
                 services.requestFileRoots,
@@ -354,8 +378,8 @@ class ModularVenusScreen(
                 services.openFileEditor,
                 services.saveEditedFile,
                 services.cancelFileTransfer,
-                { title, message, action, kind -> showConfirm(title, message, action, kind) },
-                { kind, title, message -> showToast(message, kind, title) },
+                fileConfirm,
+                fileToast,
                 services.saveFileRoot,
             )
         return PageWorkflowModule(instance, page, page::widgets)
@@ -1204,6 +1228,8 @@ class ModularVenusScreen(
         composePlayersPages.clear()
         composeConsolePages.forEach(ComposeConsolePage::dispose)
         composeConsolePages.clear()
+        composeFilesPages.forEach(ComposeFilesPage::dispose)
+        composeFilesPages.clear()
         VenusScale.leave()
         super.removed()
     }
@@ -1258,5 +1284,8 @@ class ModularVenusScreen(
 
         /** Set this JVM property to `true` to use the classic Console page instead of the Compose one. */
         const val LEGACY_CONSOLE_PROPERTY = "venus.legacyConsole"
+
+        /** Set this JVM property to `true` to use the classic Files page instead of the Compose one. */
+        const val LEGACY_FILES_PROPERTY = "venus.legacyFiles"
     }
 }

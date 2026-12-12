@@ -12,12 +12,16 @@ import net.minecraft.client.gui.Font
 import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.gui.components.AbstractWidget
 import net.minecraft.client.gui.components.EditBox
+import net.minecraft.client.gui.components.MultiLineEditBox
+import net.minecraft.network.chat.Component
 
 /**
  * Declares a native text box a Compose page owns. [key] is what the page's `TextField(key = ...)`
  * composable refers to. With [search] the box gets the search icon and style. With [prompt] it
  * is a command line: a prompt glyph before the text and an "Enter" hint while there is something to send;
- * [consoleFont] sets its text in the console font.
+ * [consoleFont] sets its text in the console font. With [multiline] it is Minecraft's multi-line
+ * editor instead (a file editor): [maxLength] counts characters and [lineLimit], when above zero,
+ * caps the lines.
  */
 data class TextFieldSpec(
     val key: String,
@@ -26,6 +30,8 @@ data class TextFieldSpec(
     val search: Boolean = false,
     val prompt: Boolean = false,
     val consoleFont: Boolean = false,
+    val multiline: Boolean = false,
+    val lineLimit: Int = 0,
 )
 
 /**
@@ -35,16 +41,20 @@ data class TextFieldSpec(
  * (see [TextFieldScan]) and copies the Compose value into it when it differs. Typing flows the
  * other way through the node's `onValueChange`.
  *
+ * A multi-line editor is placed and shown the same way, but its text is one-way: the Compose
+ * value is copied in only when it changes (a different file was opened), never over what was
+ * typed, and the typed text is read back with [text].
+ *
  * The boxes are created up front, because the screen collects its widgets once when it opens.
  */
 class NativeFieldHost(
     specs: List<TextFieldSpec>,
     font: Font,
 ) {
-    private val entries = specs.map { Entry(it, font) }
+    private val entries: List<Entry> = specs.map { if (it.multiline) AreaEntry(it) else FieldEntry(it, font) }
 
     /** The text boxes, in declaration order, for the screen to add as widgets. */
-    fun widgets(): List<AbstractWidget> = entries.map { it.editBox }
+    fun widgets(): List<AbstractWidget> = entries.map { it.widget }
 
     /** Places, shows, hides and paints the boxes for the laid-out tree under [root]. */
     fun sync(
@@ -58,6 +68,7 @@ class NativeFieldHost(
         for (entry in entries) {
             val hit = found[entry.spec.key]
             entry.node = hit?.node
+            if (hit == null) entry.detached()
             if (hit == null || !hit.visible) {
                 entry.hide()
                 hit?.node?.painter = null
@@ -65,21 +76,24 @@ class NativeFieldHost(
             }
             val node: TextFieldNode = hit.node
             entry.show(node.bounds)
-            if (entry.value != node.value) entry.setValue(node.value)
+            entry.sync(node.value)
             node.painter = { entry.paint(graphics, mouseX, mouseY) }
         }
     }
 
     /** Whether the box named [key] has keyboard focus. */
-    fun isFocused(key: String): Boolean = entries.firstOrNull { it.spec.key == key }?.editBox?.isFocused == true
+    fun isFocused(key: String): Boolean = entries.firstOrNull { it.spec.key == key }?.widget?.isFocused == true
 
     /** Gives the box named [key] keyboard focus, or takes it away. */
     fun setFocused(
         key: String,
         focused: Boolean,
     ) {
-        entries.firstOrNull { it.spec.key == key }?.editBox?.setFocused(focused)
+        entries.firstOrNull { it.spec.key == key }?.widget?.setFocused(focused)
     }
+
+    /** What is in the box named [key] right now, or null when there is no such box. */
+    fun text(key: String): String? = entries.firstOrNull { it.spec.key == key }?.value
 
     /** Hides every box, for when the page is left. */
     fun hideAll() {
@@ -89,15 +103,42 @@ class NativeFieldHost(
         }
     }
 
-    private class Entry(
+    /** One declared box: the widget and how it follows its node. */
+    private abstract class Entry(
         val spec: TextFieldSpec,
-        font: Font,
     ) {
         var node: TextFieldNode? = null
+        abstract val widget: AbstractWidget
+        abstract val value: String
+
+        /** Moves the widget onto [bounds] and makes it visible. */
+        abstract fun show(bounds: Bounds)
+
+        /** Brings the widget's text in line with the node's [nodeValue]. */
+        abstract fun sync(nodeValue: String)
+
+        abstract fun hide()
+
+        abstract fun paint(
+            g: GuiGraphicsExtractor,
+            mouseX: Int,
+            mouseY: Int,
+        )
+
+        /** The node left the tree (not just scrolled out of view). */
+        open fun detached() {}
+    }
+
+    /** A single-line `EditBox`, with Compose and the box kept equal both ways. */
+    private class FieldEntry(
+        spec: TextFieldSpec,
+        font: Font,
+    ) : Entry(spec) {
         private val search: VenusSearchField?
         private val plain: VenusTextField?
         private val labelFont = font
         val editBox: EditBox
+        override val widget: AbstractWidget get() = editBox
 
         init {
             val forward: (String) -> Unit = { text -> node?.onValueChange?.invoke(text) }
@@ -107,8 +148,8 @@ class NativeFieldHost(
                 plain = null
                 editBox = field.editBox()
             } else {
-                val field =
-                    VenusTextField(if (spec.consoleFont) UiRuntime.consoleFont() else font, 0, 0, 100, placeholder = spec.placeholder)
+                val textFont = if (spec.consoleFont) UiRuntime.consoleFont() else font
+                val field = VenusTextField(textFont, 0, 0, 100, placeholder = spec.placeholder)
                 if (spec.prompt) field.leadingInset = PROMPT_INSET
                 search = null
                 plain = field
@@ -118,23 +159,27 @@ class NativeFieldHost(
             editBox.setMaxLength(spec.maxLength)
         }
 
-        val value: String get() = editBox.value
+        override val value: String get() = editBox.value
 
-        fun setValue(text: String) {
+        override fun sync(nodeValue: String) {
+            if (editBox.value != nodeValue) setValue(nodeValue)
+        }
+
+        private fun setValue(text: String) {
             if (plain != null) plain.setValue(text) else editBox.setValue(text)
         }
 
-        fun show(bounds: Bounds) {
+        override fun show(bounds: Bounds) {
             if (search != null) search.layout(bounds) else plain?.layout(bounds)
             editBox.setVisible(true)
         }
 
-        fun hide() {
+        override fun hide() {
             if (editBox.isFocused) editBox.setFocused(false)
             editBox.setVisible(false)
         }
 
-        fun paint(
+        override fun paint(
             g: GuiGraphicsExtractor,
             mouseX: Int,
             mouseY: Int,
@@ -153,6 +198,76 @@ class NativeFieldHost(
             if (field.isFocused && field.value.isNotEmpty() && b.width > HINT_MIN_WIDTH) {
                 VenusDraw.textRight(g, labelFont, "Enter \u21B5", b.right - 8, y, VenusTheme.TEXT_DISABLED, false)
             }
+        }
+    }
+
+    /**
+     * Minecraft's multi-line editor. It draws and edits itself; the page only places it and
+     * outlines it in the accent colour, brighter while it has focus.
+     */
+    private class AreaEntry(
+        spec: TextFieldSpec,
+    ) : Entry(spec) {
+        private val area: MultiLineEditBox =
+            MultiLineEditBox
+                .builder()
+                .setPlaceholder(Component.literal(spec.placeholder))
+                .setShowBackground(true)
+                .setShowDecorations(true)
+                .build(UiRuntime.font(), 200, 120, Component.literal(spec.placeholder))
+                .apply {
+                    setCharacterLimit(spec.maxLength)
+                    if (spec.lineLimit > 0) setLineLimit(spec.lineLimit)
+                    visible = false
+                }
+        private var placed: Bounds? = null
+
+        // The last Compose value given to the editor, so typing is never overwritten by it.
+        private var pushed: String? = null
+        override val widget: AbstractWidget get() = area
+        override val value: String get() = area.value
+
+        override fun show(bounds: Bounds) {
+            if (placed != bounds) {
+                area.setX(bounds.x)
+                area.setY(bounds.y)
+                area.setWidth(bounds.width)
+                area.setHeight(bounds.height)
+                placed = bounds
+            }
+            area.visible = true
+        }
+
+        override fun sync(nodeValue: String) {
+            if (nodeValue != pushed) {
+                area.setValue(nodeValue)
+                pushed = nodeValue
+            }
+        }
+
+        override fun hide() {
+            if (area.isFocused) area.setFocused(false)
+            area.visible = false
+        }
+
+        override fun detached() {
+            pushed = null
+        }
+
+        override fun paint(
+            g: GuiGraphicsExtractor,
+            mouseX: Int,
+            mouseY: Int,
+        ) {
+            VenusDraw.roundOutline(
+                g,
+                area.x - 2,
+                area.y - 2,
+                area.width + 4,
+                area.height + 4,
+                VenusDraw.withAlpha(VenusTheme.ACCENT, if (area.isFocused) 0.45f else 0.12f),
+                VenusTheme.RADIUS + 2,
+            )
         }
     }
 

@@ -11,6 +11,8 @@ import dev.ilgax.venus.client.ui.core.UiRuntime
 import dev.ilgax.venus.client.ui.core.VenusDimensions
 import dev.ilgax.venus.client.ui.core.VenusSpacing
 import dev.ilgax.venus.client.ui.core.VenusTheme
+import dev.ilgax.venus.client.ui.page.files.FilesModel
+import dev.ilgax.venus.client.ui.page.files.FilesUiSnapshot
 import dev.ilgax.venus.client.ui.render.VenusDraw
 import dev.ilgax.venus.client.ui.render.VenusIcons
 import dev.ilgax.venus.client.ui.widget.VenusList
@@ -24,8 +26,6 @@ import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.gui.components.AbstractWidget
 import net.minecraft.client.gui.components.MultiLineEditBox
 import net.minecraft.network.chat.Component
-import java.nio.file.Files
-import java.nio.file.Path
 
 class FilesPage(
     private val requestRoots: () -> String,
@@ -349,7 +349,7 @@ class FilesPage(
             selectedKind = entry.kind
             selectedEditable = entry.editable
             // The selected item's folder, so Upload goes next to it rather than over it; type a name to rename on Move.
-            destinationField.setValue(entry.path.substringBeforeLast('/', "").let { if (it.isEmpty()) "" else "$it/" })
+            destinationField.setValue(FilesModel.destinationFolderOf(entry.path))
             return true
         }
         return false
@@ -404,7 +404,7 @@ class FilesPage(
                     toast(ToastKind.WARN, "Root setup is off", "This server only allows file roots set in its config.yml.")
                 }
             "Refresh" -> navigate(pathField.value)
-            "Up" -> navigate(currentPath.substringBeforeLast('/', ""))
+            "Up" -> navigate(FilesModel.parentPath(currentPath))
             "Open" -> {
                 val path = selectedPath ?: return
                 if (selectedKind == "directory") {
@@ -417,8 +417,8 @@ class FilesPage(
             }
             "Upload" -> {
                 val local = localField.value.trim()
-                val name = runCatching { Path.of(local).fileName?.toString() }.getOrNull()
-                if (local.isEmpty() || name.isNullOrBlank()) {
+                val name = FilesModel.localFileName(local)
+                if (local.isEmpty() || name == null) {
                     toast(ToastKind.WARN, "Choose a local file", "Type the path of the file to upload in the local field.")
                     return
                 }
@@ -476,17 +476,8 @@ class FilesPage(
      * The server path the destination field points at for an item called [name]: the field itself, or [name]
      * inside it when it names a folder (ends with `/`, is empty for the current folder, or is a listed folder).
      */
-    private fun destinationFor(name: String): String {
-        val typed = destinationField.value.trim().replace('\\', '/')
-        val folder =
-            when {
-                typed.isEmpty() -> currentPath
-                typed.endsWith('/') -> typed.trimEnd('/')
-                currentEntries().any { it.path == typed && it.kind == "directory" } -> typed
-                else -> return typed
-            }
-        return if (folder.isEmpty()) name else "$folder/$name"
-    }
+    private fun destinationFor(name: String): String =
+        FilesModel.destinationFor(destinationField.value, currentPath, currentEntries(), name)
 
     /**
      * Sends a request without replacing anything. If the server says [path] already exists, a confirm naming it
@@ -547,7 +538,7 @@ class FilesPage(
         keepPage: Boolean = false,
     ) {
         val root = selectedRootId ?: return
-        currentPath = path.replace('\\', '/').trim('/')
+        currentPath = FilesModel.normalizePath(path)
         pathField.setValue(currentPath)
         if (!keepPage) {
             pageStarts.clear()
@@ -702,55 +693,14 @@ class FilesPage(
         VenusControls.button(g, font, button, label, hovers.value(label, button.contains(mouseX, mouseY)), style, enabled, shownIcon)
     }
 
-    private fun localTargetExists(raw: String): Boolean =
-        runCatching {
-            val path = Path.of(raw)
-            val resolved =
-                if (path.isAbsolute) {
-                    path
-                } else {
-                    UiRuntime.gameDirectory().resolve(path)
-                }
-            Files.exists(resolved.toAbsolutePath().normalize())
-        }.getOrDefault(false)
+    private fun localTargetExists(raw: String): Boolean = FilesModel.localTargetExists(raw, UiRuntime.gameDirectory())
 
-    private fun resolvedLocalPreview(raw: String): String =
-        runCatching {
-            if (raw.isBlank()) return@runCatching ""
-            val path = Path.of(raw)
-            (
-                if (path.isAbsolute) {
-                    path
-                } else {
-                    UiRuntime.gameDirectory().resolve(path)
-                }
-            ).toAbsolutePath()
-                .normalize()
-                .toString()
-        }.getOrDefault("")
+    private fun resolvedLocalPreview(raw: String): String = FilesModel.localPreview(raw, UiRuntime.gameDirectory())
 
-    private fun formatBytes(bytes: Long): String =
-        when {
-            bytes >= 1_073_741_824 -> String.format("%.1f GiB", bytes / 1_073_741_824.0)
-            bytes >= 1_048_576 -> String.format("%.1f MiB", bytes / 1_048_576.0)
-            bytes >= 1024 -> String.format("%.1f KiB", bytes / 1024.0)
-            else -> "$bytes B"
-        }
+    private fun formatBytes(bytes: Long): String = FilesModel.formatBytes(bytes)
 }
 
-internal data class FilesUiState(
-    val selectedRootId: String?,
-    val currentPath: String,
-    val selectedPath: String?,
-    val selectedKind: String?,
-    val selectedEditable: Boolean,
-    val nextOffset: Int?,
-    val page: Int,
-    val requestedRoots: Boolean,
-    val lastListRequest: String?,
-    val lastActionRequest: String?,
-    val loadedEditorHash: String?,
-)
+internal typealias FilesUiState = FilesUiSnapshot
 
 /** A request that is resent with replace on if the server says [path] already exists. */
 private class PendingReplace(
@@ -770,9 +720,9 @@ internal fun isCurrentFileList(
     rootId: String?,
     path: String,
     requestId: String?,
-): Boolean = packet.rootId == rootId && packet.path == path && packet.requestId == requestId
+): Boolean = FilesModel.isCurrentFileList(packet, rootId, path, requestId)
 
 internal fun shouldRequestFileRoots(
     sessionActive: Boolean,
     requestedRoots: Boolean,
-): Boolean = sessionActive && !requestedRoots
+): Boolean = FilesModel.shouldRequestFileRoots(sessionActive, requestedRoots)

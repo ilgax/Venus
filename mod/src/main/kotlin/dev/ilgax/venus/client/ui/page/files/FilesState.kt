@@ -1,0 +1,544 @@
+package dev.ilgax.venus.client.ui.page.files
+
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.referentialEqualityPolicy
+import androidx.compose.runtime.setValue
+import dev.ilgax.venus.client.ui.compose.ui.LazyListState
+import dev.ilgax.venus.client.ui.core.ModalKind
+import dev.ilgax.venus.client.ui.core.ToastKind
+import dev.ilgax.venus.protocol.FileActionResultPacket
+import dev.ilgax.venus.protocol.FileEntryPacket
+import dev.ilgax.venus.protocol.FileListPacket
+import dev.ilgax.venus.protocol.FileRootPacket
+import dev.ilgax.venus.protocol.FileRootsPacket
+import dev.ilgax.venus.state.FileEditorState
+import dev.ilgax.venus.state.FileTransferView
+import java.nio.file.Path
+
+/**
+ * What the Files page reads from the live session. In the game this is `SessionState`; tests use a
+ * fake. Reads must be cheap: [FilesState.poll] makes them every frame.
+ */
+interface FilesSession {
+    /** Whether the Venus session is authenticated and live. */
+    val active: Boolean
+    val roots: FileRootsPacket?
+    val list: FileListPacket?
+
+    /** The newest answer to a file action, upload start or root save. */
+    val actionResult: FileActionResultPacket?
+
+    /** The file open in the editor, or null while browsing. */
+    val editor: FileEditorState?
+    val transfers: List<FileTransferView>
+
+    /** Closes the editor without saving. */
+    fun closeEditor()
+}
+
+/** What the Files page shows right now. */
+enum class FilesView {
+    /** No live session: asks to authenticate. */
+    INACTIVE,
+
+    /** A file is open in the editor. */
+    EDITOR,
+
+    /** The file roots setup. */
+    SETUP,
+
+    /** Roots are not loaded yet, or the server has none to browse and the user may not set any up. */
+    UNAVAILABLE,
+
+    /** The folder list and its controls. */
+    BROWSER,
+}
+
+/** A plain copy of the page's state, for tests. */
+data class FilesUiSnapshot(
+    val selectedRootId: String?,
+    val currentPath: String,
+    val selectedPath: String?,
+    val selectedKind: String?,
+    val selectedEditable: Boolean,
+    val nextOffset: Int?,
+    val page: Int,
+    val requestedRoots: Boolean,
+    val lastListRequest: String?,
+    val lastActionRequest: String?,
+    val loadedEditorHash: String?,
+)
+
+/** A request that is resent with replace on if the server says [path] already exists. */
+private class PendingReplace(
+    val requestId: String,
+    val path: String,
+    val retry: () -> String,
+)
+
+/** Where a page of a folder listing starts: [after] from newer servers, else the [offset] older ones use. */
+private data class PageStart(
+    val offset: Int,
+    val after: String?,
+)
+
+/**
+ * Everything the Compose Files page knows and does, apart from drawing it: the root and folder
+ * being browsed, the page of the listing, the chosen entry, the three text boxes, the requests in
+ * flight and how their answers are handled, the editor and the root setup. The fields are Compose
+ * state, so the composables recompose when they change; the methods are what clicks call.
+ *
+ * The session is not Compose state, so [poll] copies what the page shows from it each frame and
+ * settles answers that arrive for the request in flight. Callbacks are injected like the classic
+ * page's, so the state has no Minecraft in it. [editorText] reads the native editor's current text
+ * (it is not mirrored into state while typing); [gameDirectory] is where relative local paths start.
+ */
+class FilesState(
+    private val session: FilesSession,
+    private val requestRoots: () -> String,
+    private val requestList: (root: String, path: String, offset: Int, after: String?) -> String,
+    private val fileAction: (String, String, String, String?, Boolean) -> String,
+    private val uploadFile: (String, String, String, Boolean) -> String,
+    private val downloadFile: (String, String, String, Boolean) -> String,
+    private val openFile: (String, String) -> String,
+    private val saveFile: (String, String, String, String, Boolean) -> String,
+    private val cancelTransferRequest: (String) -> Unit,
+    private val confirm: (String, String, () -> Unit, ModalKind) -> Unit,
+    private val toast: (ToastKind, String, String) -> Unit,
+    saveRoot: (action: String, id: String?, label: String, path: String, writable: Boolean) -> String,
+    private val editorText: () -> String = { "" },
+    private val gameDirectory: () -> Path = { Path.of("") },
+) {
+    // ---- What the session says (refreshed by poll) ----
+    var sessionActive by mutableStateOf(false)
+        private set
+    private var rootsPacket by mutableStateOf<FileRootsPacket?>(null, referentialEqualityPolicy())
+
+    /** The entries of the folder being shown; empty until the list for the latest request arrives. */
+    var entries by mutableStateOf<List<FileEntryPacket>>(emptyList(), referentialEqualityPolicy())
+        private set
+
+    /** The file open in the editor, or null. */
+    var editor by mutableStateOf<FileEditorState?>(null, referentialEqualityPolicy())
+        private set
+
+    /** The newest transfer, or null when there is none. */
+    var transfer by mutableStateOf<FileTransferView?>(null)
+        private set
+
+    /** Every root, including ones whose folder is missing (the setup lists them). */
+    val allRoots: List<FileRootPacket> get() = rootsPacket?.roots.orEmpty()
+
+    private val available = derivedStateOf { rootsPacket?.roots.orEmpty().filter { it.available } }
+
+    /** The roots that can be browsed. */
+    val roots: List<FileRootPacket> get() = available.value
+
+    /** Whether this client may add, edit and remove roots. */
+    val canManage: Boolean get() = rootsPacket?.canManage == true
+
+    /** Whether the server has answered the roots request yet. */
+    val rootsLoaded: Boolean get() = rootsPacket != null
+
+    // ---- The page itself ----
+    var selectedRootId by mutableStateOf<String?>(null)
+        private set
+    var currentPath by mutableStateOf("")
+        private set
+    var selectedPath by mutableStateOf<String?>(null)
+        private set
+    var selectedKind by mutableStateOf<String?>(null)
+        private set
+    var selectedEditable by mutableStateOf(false)
+        private set
+    var nextOffset by mutableStateOf<Int?>(null)
+        private set
+    private var nextAfter: String? = null
+    var pathInput by mutableStateOf("")
+        private set
+    var destinationInput by mutableStateOf("")
+        private set
+    var localInput by mutableStateOf("")
+        private set
+
+    /** The text the editor box is given; changes when a different file (or version) is opened. */
+    var editorContent by mutableStateOf("")
+        private set
+
+    /** The folder list's scroll position. */
+    val list = LazyListState()
+
+    // Where each page seen so far in this folder started, so Previous can go back. The last one is the current page.
+    private val pageStarts = mutableListOf(PageStart(0, null))
+
+    /** The page of the listing being shown, from 1. */
+    var pageNumber by mutableIntStateOf(1)
+        private set
+    private var requestedRoots = false
+    private var lastListRequest: String? = null
+    private var lastActionRequest: String? = null
+    private var pendingReplace: PendingReplace? = null
+    private var handledActionRequest: String? = null
+    private val refreshedUploads = mutableSetOf<String>()
+    private var loadedEditorHash: String? = null
+    private var setupOpen by mutableStateOf(false)
+
+    /** The root setup's state. */
+    val setup: FileRootsState = FileRootsState(session, saveRoot, requestRoots, confirm, toast) { setupOpen = false }
+
+    /** What the page shows now. */
+    val view: FilesView
+        get() =
+            when {
+                editor != null -> FilesView.EDITOR
+                !sessionActive -> FilesView.INACTIVE
+                canManage && (setupOpen || roots.isEmpty()) -> FilesView.SETUP
+                roots.isEmpty() -> FilesView.UNAVAILABLE
+                else -> FilesView.BROWSER
+            }
+
+    /** The root being browsed. */
+    val selectedRoot: FileRootPacket? get() = roots.firstOrNull { it.id == selectedRootId }
+
+    /** Whether Previous has a page to go back to. */
+    val hasPreviousPage: Boolean get() = pageNumber > 1
+
+    /** Whether Next has a page to go on to. */
+    val hasNextPage: Boolean get() = nextOffset != null
+
+    /** The line under the local box that shows where its path really is. */
+    val localPreview: String get() = FilesModel.localPreview(localInput, gameDirectory())
+
+    /** The breadcrumb for the folder being shown, folded when it is deep. */
+    val crumbs: List<Crumb>
+        get() = selectedRoot?.let { FilesModel.collapseCrumbs(FilesModel.breadcrumbs(it.label, currentPath)) }.orEmpty()
+
+    /** A plain copy of the page's state. */
+    fun snapshot(): FilesUiSnapshot =
+        FilesUiSnapshot(
+            selectedRootId = selectedRootId,
+            currentPath = currentPath,
+            selectedPath = selectedPath,
+            selectedKind = selectedKind,
+            selectedEditable = selectedEditable,
+            nextOffset = nextOffset,
+            page = pageStarts.size,
+            requestedRoots = requestedRoots,
+            lastListRequest = lastListRequest,
+            lastActionRequest = lastActionRequest,
+            loadedEditorHash = loadedEditorHash,
+        )
+
+    // ---- Per frame ----
+
+    /** Copies the session into state and settles answers. Call once per frame. */
+    fun poll() {
+        val active = session.active
+        if (active != sessionActive) sessionActive = active
+        if (!active) {
+            requestedRoots = false
+        } else {
+            requestRootsOnce()
+        }
+        val packet = session.roots
+        if (packet !== rootsPacket) rootsPacket = packet
+        setup.poll(allRoots)
+        resolveActionResult()
+        val transfers = session.transfers
+        transfer = transfers.lastOrNull()
+        refreshAfterUploads(transfers)
+        syncEditor()
+        if (view != FilesView.SETUP) setupOpen = false
+        if (view == FilesView.BROWSER) {
+            ensureRoot()
+            syncEntries()
+        }
+    }
+
+    private fun requestRootsOnce() {
+        if (FilesModel.shouldRequestFileRoots(session.active, requestedRoots)) {
+            requestRoots()
+            requestedRoots = true
+        }
+    }
+
+    private fun syncEditor() {
+        val state = session.editor
+        if (state !== editor) editor = state
+        if (state == null) {
+            loadedEditorHash = null
+        } else if (loadedEditorHash != state.sha256) {
+            editorContent = state.content
+            loadedEditorHash = state.sha256
+        }
+    }
+
+    private fun syncEntries() {
+        val packet = session.list?.takeIf { FilesModel.isCurrentFileList(it, selectedRootId, currentPath, lastListRequest) }
+        val next = packet?.entries ?: emptyList()
+        if (next !== entries) entries = next
+        nextOffset = packet?.nextOffset
+        nextAfter = packet?.nextAfter
+    }
+
+    private fun ensureRoot() {
+        if (roots.none { it.id == selectedRootId }) {
+            selectedRootId = roots.first().id
+            navigate("")
+        }
+    }
+
+    // ---- Page lifecycle ----
+
+    /** The page became active: ask for the roots once the session is live. */
+    fun onEnter() = requestRootsOnce()
+
+    // ---- Folder ----
+
+    /** Switches to the next root and lists its top. */
+    fun cycleRoot() {
+        val all = roots
+        if (all.isEmpty()) return
+        val index = all.indexOfFirst { it.id == selectedRootId }.coerceAtLeast(0)
+        selectedRootId = all[(index + 1) % all.size].id
+        navigate("")
+    }
+
+    /** Opens the root setup, or says setup is off on a server that does not allow it. */
+    fun openRootSetup() {
+        if (canManage) {
+            setupOpen = true
+        } else {
+            toast(ToastKind.WARN, "Root setup is off", "This server only allows file roots set in its config.yml.")
+        }
+    }
+
+    fun updatePath(value: String) {
+        pathInput = value
+    }
+
+    fun updateDestination(value: String) {
+        destinationInput = value
+    }
+
+    fun updateLocal(value: String) {
+        localInput = value
+    }
+
+    /** Lists the folder typed in the path box. */
+    fun refresh() {
+        if (selectedRootId == null) return
+        navigate(pathInput)
+    }
+
+    /** Lists the folder above the current one. */
+    fun up() {
+        if (selectedRootId == null) return
+        navigate(FilesModel.parentPath(currentPath))
+    }
+
+    /** Lists [path] from its first page, or reloads the current page when [keepPage] (after a change in this folder). */
+    fun navigate(
+        path: String,
+        keepPage: Boolean = false,
+    ) {
+        val root = selectedRootId ?: return
+        currentPath = FilesModel.normalizePath(path)
+        pathInput = currentPath
+        if (!keepPage) {
+            pageStarts.clear()
+            pageStarts += PageStart(0, null)
+            list.scrollTo(0)
+        }
+        requestPage(root)
+    }
+
+    private fun requestPage(root: String) {
+        val start = pageStarts.last()
+        selectedPath = null
+        selectedKind = null
+        selectedEditable = false
+        nextOffset = null
+        nextAfter = null
+        entries = emptyList()
+        pageNumber = pageStarts.size
+        lastListRequest = requestList(root, currentPath, start.offset, start.after)
+        lastActionRequest = lastListRequest
+    }
+
+    fun nextPage() {
+        val root = selectedRootId ?: return
+        nextOffset?.let {
+            pageStarts += PageStart(it, nextAfter)
+            requestPage(root)
+        }
+    }
+
+    fun previousPage() {
+        val root = selectedRootId ?: return
+        if (pageStarts.size > 1) {
+            pageStarts.removeLast()
+            requestPage(root)
+        }
+    }
+
+    // ---- Entries and actions ----
+
+    /** Chooses [entry]; the destination box then points at its folder, so Upload goes next to it rather than over it. */
+    fun select(entry: FileEntryPacket) {
+        selectedPath = entry.path
+        selectedKind = entry.kind
+        selectedEditable = entry.editable
+        // Type a name after it to rename on Move.
+        destinationInput = FilesModel.destinationFolderOf(entry.path)
+    }
+
+    /** Opens the chosen folder, or the chosen file in the editor. */
+    fun open() {
+        val root = selectedRootId ?: return
+        val path = selectedPath ?: return
+        if (selectedKind == "directory") {
+            navigate(path)
+        } else if (selectedEditable) {
+            runRequest { openFile(root, path) }
+        } else {
+            toast(ToastKind.WARN, "Cannot edit file", "Only UTF-8 files up to 1 MiB can be opened in the editor.")
+        }
+    }
+
+    fun upload() {
+        val root = selectedRootId ?: return
+        val local = localInput.trim()
+        val name = FilesModel.localFileName(local)
+        if (local.isEmpty() || name == null) {
+            toast(ToastKind.WARN, "Choose a local file", "Type the path of the file to upload in the local field.")
+            return
+        }
+        val destination = destinationFor(name)
+        sendReplaceable(destination) { overwrite -> uploadFile(local, root, destination, overwrite) }
+    }
+
+    fun download() {
+        val root = selectedRootId ?: return
+        val path = selectedPath ?: return
+        val local = localInput
+        if (FilesModel.localTargetExists(local, gameDirectory())) {
+            confirm("Replace local file", "The selected local destination exists. Replace it?", {
+                runRequest { downloadFile(root, path, local, true) }
+            }, ModalKind.WARN)
+        } else {
+            runRequest { downloadFile(root, path, local, false) }
+        }
+    }
+
+    fun newFile() = runAction("create_file", destinationInput)
+
+    fun newFolder() = runAction("create_directory", destinationInput)
+
+    fun move() {
+        val root = selectedRootId ?: return
+        val source = selectedPath ?: return
+        val destination = destinationFor(source.substringAfterLast('/'))
+        if (destination == source) {
+            toast(ToastKind.WARN, "Pick a destination", "Type a new name or folder to move it to.")
+            return
+        }
+        sendReplaceable(destination) { overwrite -> fileAction(root, "move", source, destination, overwrite) }
+    }
+
+    fun delete() {
+        val root = selectedRootId ?: return
+        val path = selectedPath ?: return
+        confirm("Delete file", "Permanently delete $path? Directories are deleted recursively.", {
+            runRequest { fileAction(root, "delete", path, null, false) }
+        }, ModalKind.DANGER)
+    }
+
+    /** Stops the newest running transfer. */
+    fun cancelRunningTransfer() {
+        session.transfers.lastOrNull { it.status == "running" }?.let { cancelTransferRequest(it.transferId) }
+    }
+
+    private fun destinationFor(name: String): String = FilesModel.destinationFor(destinationInput, currentPath, entries, name)
+
+    /**
+     * Sends a request without replacing anything. If the server says [path] already exists, a confirm naming it
+     * offers to send it again with replace on, so nothing is replaced without asking.
+     */
+    private fun sendReplaceable(
+        path: String,
+        send: (overwrite: Boolean) -> String,
+    ) {
+        runCatching { send(false) }
+            .onSuccess {
+                lastActionRequest = it
+                pendingReplace = PendingReplace(it, path) { send(true) }
+            }.onFailure { toast(ToastKind.DANGER, "File request failed", it.message ?: "Invalid path") }
+    }
+
+    private fun runAction(
+        actionName: String,
+        path: String,
+    ) {
+        val root = selectedRootId ?: return
+        runRequest { fileAction(root, actionName, path, null, false).also { lastActionRequest = it } }
+    }
+
+    private fun runRequest(block: () -> String) {
+        runCatching(block)
+            .onSuccess { lastActionRequest = it }
+            .onFailure { toast(ToastKind.DANGER, "File request failed", it.message ?: "Invalid path") }
+    }
+
+    private fun resolveActionResult() {
+        val result = session.actionResult ?: return
+        if (result.requestId != lastActionRequest || result.requestId == handledActionRequest) return
+        handledActionRequest = result.requestId
+        val replace = pendingReplace?.takeIf { it.requestId == result.requestId }
+        pendingReplace = null
+        if (!result.success && result.code == "already_exists" && replace != null) {
+            confirm("Replace file", "${replace.path} already exists on the server. Replace it?", {
+                runRequest(replace.retry)
+            }, ModalKind.WARN)
+            return
+        }
+        toast(
+            if (result.success) ToastKind.SUCCESS else ToastKind.DANGER,
+            if (result.success) "File action complete" else "File action failed",
+            result.message,
+        )
+        if (result.success) navigate(currentPath, keepPage = true)
+    }
+
+    // An upload (including an editor save) changes the listing, e.g. the file size, so
+    // reload it once each upload finishes.
+    private fun refreshAfterUploads(transfers: List<FileTransferView>) {
+        val finished = transfers.filter { it.direction == "upload" && it.status == "completed" && it.transferId !in refreshedUploads }
+        if (finished.isEmpty()) return
+        finished.forEach { refreshedUploads += it.transferId }
+        if (session.editor == null) navigate(currentPath, keepPage = true)
+    }
+
+    // ---- Editor ----
+
+    /** Closes the editor without saving; reopening the file loads its text afresh. */
+    fun closeEditor() {
+        session.closeEditor()
+        loadedEditorHash = null
+    }
+
+    /** Sends the editor's text for saving; the server refuses when the file changed since it was opened. */
+    fun saveEditor() = sendSave(force = false)
+
+    /** Asks, then saves even if the file changed on the server. */
+    fun forceSaveEditor() =
+        confirm("Force save", "Overwrite the server file even if it changed?", { sendSave(force = true) }, ModalKind.DANGER)
+
+    private fun sendSave(force: Boolean) {
+        val state = session.editor ?: return
+        runRequest { saveFile(state.rootId, state.path, editorText(), state.sha256, force) }
+    }
+}
