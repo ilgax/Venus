@@ -13,26 +13,13 @@ import dev.ilgax.venus.client.ui.core.VenusDimensions
 import dev.ilgax.venus.client.ui.core.VenusSpacing
 import dev.ilgax.venus.client.ui.core.VenusTheme
 import dev.ilgax.venus.client.ui.module.EventServices
+import dev.ilgax.venus.client.ui.page.events.EventsModel
 import dev.ilgax.venus.client.ui.render.VenusDraw
 import dev.ilgax.venus.client.ui.render.VenusIcons
 import dev.ilgax.venus.client.ui.widget.VenusList
 import dev.ilgax.venus.client.ui.widget.VenusTextField
 import dev.ilgax.venus.client.ui.widget.scrollbarForList
-import dev.ilgax.venus.protocol.EVENT_ACTION_BACKUP
 import dev.ilgax.venus.protocol.EVENT_ACTION_BROADCAST
-import dev.ilgax.venus.protocol.EVENT_ACTION_CHANGE
-import dev.ilgax.venus.protocol.EVENT_ACTION_COMMAND
-import dev.ilgax.venus.protocol.EVENT_ACTION_IF
-import dev.ilgax.venus.protocol.EVENT_ACTION_KINDS
-import dev.ilgax.venus.protocol.EVENT_ACTION_PROFILE
-import dev.ilgax.venus.protocol.EVENT_ACTION_REPEAT
-import dev.ilgax.venus.protocol.EVENT_ACTION_SCRIPT
-import dev.ilgax.venus.protocol.EVENT_ACTION_SET
-import dev.ilgax.venus.protocol.EVENT_ACTION_STOP
-import dev.ilgax.venus.protocol.EVENT_ACTION_TELL
-import dev.ilgax.venus.protocol.EVENT_ACTION_WAIT
-import dev.ilgax.venus.protocol.EVENT_ACTION_WEBHOOK
-import dev.ilgax.venus.protocol.EVENT_BLOCK_KINDS
 import dev.ilgax.venus.protocol.EVENT_DAYS
 import dev.ilgax.venus.protocol.EVENT_PLACEHOLDERS
 import dev.ilgax.venus.protocol.EVENT_SCHEDULES
@@ -56,7 +43,6 @@ import dev.ilgax.venus.protocol.MAX_EVENT_ACTIONS
 import dev.ilgax.venus.protocol.MAX_EVENT_CRON_LENGTH
 import dev.ilgax.venus.protocol.MAX_EVENT_RULE_NAME_LENGTH
 import dev.ilgax.venus.protocol.MAX_EVENT_TEXT_LENGTH
-import dev.ilgax.venus.protocol.PROFILE_SPIKE_MILLIS
 import dev.ilgax.venus.protocol.VenusProtocol
 import dev.ilgax.venus.protocol.eventRuleProblem
 import dev.ilgax.venus.state.EventState
@@ -180,15 +166,12 @@ class EventsPage(
      * one with Minekt (the server lists its scripts only then).
      */
     private fun actionKinds(): List<String> =
-        EVENT_ACTION_KINDS.filter {
-            when (it) {
-                EVENT_ACTION_PROFILE -> SessionState.serverProtocol.supports(VenusProtocol.PROFILER)
-                EVENT_ACTION_BACKUP -> SessionState.serverProtocol.supports(VenusProtocol.BACKUPS)
-                EVENT_ACTION_SCRIPT -> EventState.rules.scripts != null
-                in EVENT_BLOCK_KINDS -> SessionState.serverProtocol.supports(VenusProtocol.EVENT_BLOCKS)
-                else -> true
-            }
-        }
+        EventsModel.actionKinds(
+            SessionState.serverProtocol.supports(VenusProtocol.PROFILER),
+            SessionState.serverProtocol.supports(VenusProtocol.BACKUPS),
+            SessionState.serverProtocol.supports(VenusProtocol.EVENT_BLOCKS),
+            EventState.rules.scripts != null,
+        )
 
     override fun render(
         g: GuiGraphicsExtractor,
@@ -788,18 +771,7 @@ class EventsPage(
         return EventRule(editingId, nameField.value.trim(), editingEnabled, trigger, built, cooldown)
     }
 
-    private fun triggerHint(): String =
-        when (triggerKey()) {
-            EVENT_SCHEDULE_INTERVAL -> "Counted from midnight, so every 30 minutes runs at :00 and :30"
-            EVENT_SCHEDULE_CRON -> "minute hour day month weekday, e.g. 0 4 * * mon-fri  ·  server time ${EventState.rules.serverTime}"
-            EVENT_TRIGGER_PLAYER_JOIN -> "{player} is the player who joined"
-            EVENT_TRIGGER_PLAYER_LEAVE -> "{player} is the player who left"
-            EVENT_TRIGGER_SERVER_START -> "Runs once each time the server starts"
-            EVENT_TRIGGER_TPS_BELOW, EVENT_TRIGGER_MSPT_ABOVE -> "Has to last 5 seconds, and fires again only after the server recovers"
-            EVENT_TRIGGER_PLAYERS_REACH -> "Fires when the online count climbs to this number"
-            EVENT_TRIGGER_CHAT -> "Ignores case  ·  {player} and {message} are the sender and their message"
-            else -> ""
-        }
+    private fun triggerHint(): String = EventsModel.triggerHint(triggerKey(), EventState.rules.serverTime)
 
     // ---- Requests ----
 
@@ -1007,130 +979,48 @@ class EventsPage(
     internal fun isEditing(): Boolean = editing
 
     internal companion object {
-        const val HEADER_HEIGHT = 22
-        const val MIN_NAME_W = 80
-        const val MIN_BLOCKS_H = 90
-        const val MIN_TRIGGER_FIELD_W = 60
-        const val WIDE_THEN_W = 320
-        const val LINE_HEIGHT = 12
-        const val ROW_HEIGHT = 32
-        const val BUTTON_H = 18
-        const val FIELD_H = 18
-        const val DAY_H = 14
-        const val PAD = 12
-        const val LABEL_W = 40
-        const val KIND_W = 104
-        const val NUMBER_W = 52
-        const val SMALL_BUTTON = 14
-        const val LINK_W = 44
-        const val LOAD_TIMEOUT_MS = 6_000L
-        const val HISTORY_REFRESH_MS = 4_000L
+        const val HEADER_HEIGHT = EventsModel.HEADER_HEIGHT
+        const val MIN_NAME_W = EventsModel.MIN_NAME_W
+        const val MIN_BLOCKS_H = EventsModel.MIN_BLOCKS_H
+        const val MIN_TRIGGER_FIELD_W = EventsModel.MIN_TRIGGER_FIELD_W
+        const val WIDE_THEN_W = EventsModel.WIDE_THEN_W
+        const val LINE_HEIGHT = EventsModel.LINE_HEIGHT
+        const val ROW_HEIGHT = EventsModel.ROW_HEIGHT
+        const val BUTTON_H = EventsModel.BUTTON_H
+        const val FIELD_H = EventsModel.FIELD_H
+        const val DAY_H = EventsModel.DAY_H
+        const val PAD = EventsModel.PAD
+        const val LABEL_W = EventsModel.LABEL_W
+        const val KIND_W = EventsModel.KIND_W
+        const val NUMBER_W = EventsModel.NUMBER_W
+        const val SMALL_BUTTON = EventsModel.SMALL_BUTTON
+        const val LINK_W = EventsModel.LINK_W
+        const val LOAD_TIMEOUT_MS = EventsModel.LOAD_TIMEOUT_MS
+        const val HISTORY_REFRESH_MS = EventsModel.HISTORY_REFRESH_MS
 
-        val TRIGGER_LABELS =
-            mapOf(
-                EVENT_TRIGGER_SCHEDULE to "On a schedule",
-                EVENT_TRIGGER_PLAYER_JOIN to "Player joins",
-                EVENT_TRIGGER_PLAYER_LEAVE to "Player leaves",
-                EVENT_TRIGGER_SERVER_START to "Server starts",
-                EVENT_TRIGGER_TPS_BELOW to "TPS below",
-                EVENT_TRIGGER_MSPT_ABOVE to "MSPT above",
-                EVENT_TRIGGER_PLAYERS_REACH to "Players reach",
-                EVENT_TRIGGER_CHAT to "Chat contains",
-            )
-        val SCHEDULE_LABELS = mapOf(EVENT_SCHEDULE_DAILY to "Daily at", EVENT_SCHEDULE_INTERVAL to "Every", EVENT_SCHEDULE_CRON to "Cron")
-        val TRIGGER_PLACEHOLDERS =
-            mapOf(
-                EVENT_SCHEDULE_DAILY to "HH:MM",
-                EVENT_SCHEDULE_INTERVAL to "30",
-                EVENT_SCHEDULE_CRON to "0 4 * * *",
-                EVENT_TRIGGER_TPS_BELOW to "15",
-                EVENT_TRIGGER_MSPT_ABOVE to "100",
-                EVENT_TRIGGER_PLAYERS_REACH to "10",
-                EVENT_TRIGGER_CHAT to "Text, e.g. help",
-            )
-        val TRIGGER_UNITS =
-            mapOf(
-                EVENT_SCHEDULE_INTERVAL to "minutes",
-                EVENT_TRIGGER_MSPT_ABOVE to "ms",
-                EVENT_TRIGGER_PLAYERS_REACH to "online",
-            )
-        val DEFAULT_TRIGGER_VALUES =
-            mapOf(
-                EVENT_SCHEDULE_DAILY to "04:00",
-                EVENT_SCHEDULE_INTERVAL to "30",
-                EVENT_SCHEDULE_CRON to "0 4 * * *",
-                EVENT_TRIGGER_TPS_BELOW to "15",
-                EVENT_TRIGGER_MSPT_ABOVE to "100",
-                EVENT_TRIGGER_PLAYERS_REACH to "10",
-            )
+        val TRIGGER_LABELS = EventsModel.TRIGGER_LABELS
+        val SCHEDULE_LABELS = EventsModel.SCHEDULE_LABELS
+        val TRIGGER_PLACEHOLDERS = EventsModel.TRIGGER_PLACEHOLDERS
+        val TRIGGER_UNITS = EventsModel.TRIGGER_UNITS
+        val DEFAULT_TRIGGER_VALUES = EventsModel.DEFAULT_TRIGGER_VALUES
 
         fun <T> cycle(
             values: List<T>,
             current: T,
             step: Int,
-        ): T {
-            if (values.isEmpty()) return current
-            val index = values.indexOf(current).coerceAtLeast(0)
-            return values[Math.floorMod(index + step, values.size)]
-        }
+        ): T = EventsModel.cycle(values, current, step)
 
-        fun triggerSummary(trigger: EventTrigger): String =
-            when (trigger.kind) {
-                EVENT_TRIGGER_SCHEDULE ->
-                    when (trigger.schedule) {
-                        EVENT_SCHEDULE_DAILY -> {
-                            val on =
-                                if (trigger.days.isEmpty() || trigger.days.size == EVENT_DAYS.size) {
-                                    "Every day"
-                                } else {
-                                    trigger.days.joinToString(", ") { it.replaceFirstChar(Char::uppercase) }
-                                }
-                            "$on at ${trigger.time}"
-                        }
-                        EVENT_SCHEDULE_INTERVAL -> "Every ${formatMinutes(trigger.intervalMinutes)}"
-                        else -> "Cron ${trigger.cron}"
-                    }
-                EVENT_TRIGGER_PLAYER_JOIN -> "When a player joins"
-                EVENT_TRIGGER_PLAYER_LEAVE -> "When a player leaves"
-                EVENT_TRIGGER_SERVER_START -> "When the server starts"
-                EVENT_TRIGGER_TPS_BELOW -> "When TPS < ${formatNumber(trigger.threshold)}"
-                EVENT_TRIGGER_MSPT_ABOVE -> "When MSPT > ${formatNumber(trigger.threshold)}"
-                EVENT_TRIGGER_PLAYERS_REACH -> "When ${formatNumber(trigger.threshold)} players are online"
-                EVENT_TRIGGER_CHAT -> "When chat contains \"${trigger.text}\""
-                else -> trigger.kind
-            }
+        fun triggerSummary(trigger: EventTrigger): String = EventsModel.triggerSummary(trigger)
 
-        fun actionsSummary(actions: List<EventAction>): String =
-            actions.joinToString(", ") { action ->
-                when (action.kind) {
-                    EVENT_ACTION_IF ->
-                        "if (${actionsSummary(action.body)})" +
-                            if (action.otherwise.isNotEmpty()) " else (${actionsSummary(action.otherwise)})" else ""
-                    EVENT_ACTION_REPEAT -> "${action.times}× (${actionsSummary(action.body)})"
-                    EVENT_ACTION_TELL -> "tell ${action.target}"
-                    EVENT_ACTION_SET -> "set ${action.variable}"
-                    EVENT_ACTION_CHANGE -> "change ${action.variable}"
-                    EVENT_ACTION_STOP -> "stop"
-                    EVENT_ACTION_COMMAND -> "/${action.text.removePrefix("/")}"
-                    EVENT_ACTION_BROADCAST -> "broadcast"
-                    EVENT_ACTION_WEBHOOK -> "webhook ${action.webhook}"
-                    EVENT_ACTION_WAIT -> "wait ${formatSeconds(action.seconds)}"
-                    EVENT_ACTION_PROFILE ->
-                        "profile ${formatSeconds(action.seconds)}" +
-                            if (action.onlySpikes) " (spikes > $PROFILE_SPIKE_MILLIS ms)" else ""
-                    EVENT_ACTION_BACKUP -> "backup"
-                    EVENT_ACTION_SCRIPT -> "script ${action.script}"
-                    else -> action.kind
-                }
-            }
+        fun actionsSummary(actions: List<EventAction>): String = EventsModel.actionsSummary(actions)
 
-        fun formatNumber(value: Double): String = if (value % 1.0 == 0.0) value.toLong().toString() else value.toString()
+        fun formatNumber(value: Double): String = EventsModel.formatNumber(value)
 
-        fun formatMinutes(minutes: Int): String = if (minutes >= 60 && minutes % 60 == 0) "${minutes / 60} h" else "$minutes min"
+        fun formatMinutes(minutes: Int): String = EventsModel.formatMinutes(minutes)
 
-        fun formatSeconds(seconds: Int): String = RunTimes.formatSeconds(seconds)
+        fun formatSeconds(seconds: Int): String = EventsModel.formatSeconds(seconds)
 
         /** A run's time on this computer's clock, with the date when it wasn't today. */
-        fun formatWhen(epochMillis: Long): String = RunTimes.formatWhen(epochMillis)
+        fun formatWhen(epochMillis: Long): String = EventsModel.formatWhen(epochMillis)
     }
 }

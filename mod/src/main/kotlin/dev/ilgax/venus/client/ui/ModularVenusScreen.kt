@@ -39,6 +39,7 @@ import dev.ilgax.venus.client.ui.page.BackupsPage
 import dev.ilgax.venus.client.ui.page.ComposeAddonsPage
 import dev.ilgax.venus.client.ui.page.ComposeBackupsPage
 import dev.ilgax.venus.client.ui.page.ComposeConsolePage
+import dev.ilgax.venus.client.ui.page.ComposeEventsPage
 import dev.ilgax.venus.client.ui.page.ComposeFilesPage
 import dev.ilgax.venus.client.ui.page.ComposePlayersPage
 import dev.ilgax.venus.client.ui.page.ComposeProfilerPage
@@ -123,6 +124,7 @@ class ModularVenusScreen(
     private val composeServerSettingsPages = mutableListOf<ComposeServerSettingsPage>()
     private val composeBackupsPages = mutableListOf<ComposeBackupsPage>()
     private val composeProfilerPages = mutableListOf<ComposeProfilerPage>()
+    private val composeEventsPages = mutableListOf<ComposeEventsPage>()
     private var toast: ToastState? = null
     private var activated = false
 
@@ -307,13 +309,20 @@ class ModularVenusScreen(
         return PageWorkflowModule(instance, page)
     }
 
+    /**
+     * The Events page and its block editor are built with Compose; `-Dvenus.legacyEvents=true` brings back
+     * the classic page and the classic block editor.
+     */
     private fun eventsModule(instance: UiModuleInstance): UiModule {
-        val page =
-            EventsPage(
-                services.events,
-                { title, message, action, kind -> showConfirm(title, message, action, kind) },
-                { kind, title, message -> showToast(message, kind, title) },
-            )
+        val eventsConfirm: (String, String, () -> Unit, ModalKind) -> Unit =
+            { title, message, action, kind -> showConfirm(title, message, action, kind) }
+        val eventsToast: (ToastKind, String, String) -> Unit = { kind, title, message -> showToast(message, kind, title) }
+        if (!java.lang.Boolean.getBoolean(LEGACY_EVENTS_PROPERTY)) {
+            val page = ComposeEventsPage(services.events, eventsConfirm, eventsToast)
+            composeEventsPages += page
+            return PageWorkflowModule(instance, page, page::widgets, dragHandler = page::mouseDragged)
+        }
+        val page = EventsPage(services.events, eventsConfirm, eventsToast)
         return PageWorkflowModule(instance, page, page::widgets)
     }
 
@@ -1281,6 +1290,8 @@ class ModularVenusScreen(
         composeBackupsPages.clear()
         composeProfilerPages.forEach(ComposeProfilerPage::dispose)
         composeProfilerPages.clear()
+        composeEventsPages.forEach(ComposeEventsPage::dispose)
+        composeEventsPages.clear()
         VenusScale.leave()
         super.removed()
     }
@@ -1350,6 +1361,9 @@ class ModularVenusScreen(
 
         /** Set this JVM property to `true` to use the classic Profiler page instead of the Compose one. */
         const val LEGACY_PROFILER_PROPERTY = "venus.legacyProfiler"
+
+        /** Set this JVM property to `true` to use the classic Events page and block editor instead of the Compose ones. */
+        const val LEGACY_EVENTS_PROPERTY = "venus.legacyEvents"
 
         /** Set this JVM property to `true` to edit files in Minecraft's multi-line box instead of Venus's code editor. */
         const val NATIVE_EDITOR_PROPERTY = "venus.mcEditor"

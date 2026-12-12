@@ -95,6 +95,9 @@ class TextFieldNode : VNode() {
     var value: String = ""
     var onValueChange: ((String) -> Unit)? = null
 
+    /** The hint shown while empty, instead of the one the box was declared with; null keeps the declared one. */
+    var placeholder: String? = null
+
     /** Draws the field's frame, set by the page that owns the widget. */
     var painter: (() -> Unit)? = null
 

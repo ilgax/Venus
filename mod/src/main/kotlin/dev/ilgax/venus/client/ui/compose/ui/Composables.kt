@@ -106,7 +106,8 @@ fun Spacer(mod: Mod = Mod) {
  * A vertical scroll container: children keep their full height and the mouse wheel moves them
  * under the clipped viewport. The offset lives in `remember`, so it survives recomposition and
  * the node clamps it when the content shrinks. [scrollStep] is the pixels one wheel notch moves
- * (0 for the default) and [scrollbar] turns the scrollbar off.
+ * (0 for the default) and [scrollbar] turns the scrollbar off. Raising [scrollToEnd] above what it was
+ * when the column came up scrolls to the end once (to show something just added).
  */
 @Composable
 fun ScrollColumn(
@@ -115,9 +116,16 @@ fun ScrollColumn(
     align: Align = Align.Start,
     scrollStep: Int = 0,
     scrollbar: Boolean = true,
+    scrollToEnd: Int = 0,
     content: @Composable () -> Unit,
 ) {
     var scroll by remember { mutableIntStateOf(0) }
+    var seenEnd by remember { mutableIntStateOf(scrollToEnd) }
+    if (scrollToEnd > seenEnd) {
+        // Past any real offset: layout clamps it to the end and reports the clamped value back.
+        scroll = Int.MAX_VALUE
+        seenEnd = scrollToEnd
+    }
     val style =
         mod.spec.toStyle(
             NodeStyle(direction = Direction.Column, gap = gap, alignItems = align, scrollable = true),
@@ -140,7 +148,8 @@ fun ScrollColumn(
  * A node that draws itself: [onDraw] runs every frame with the canvas and the node's bounds, so a
  * control can reuse the Venus drawing helpers or animate. [measureWidth] and [measureHeight] give
  * the content size when `mod` does not fix it; [layoutKey] names whatever they depend on so a
- * change relays the tree out. [content] is laid out like a [Box], which makes cards.
+ * change relays the tree out. [content] is laid out like a [Box], which makes cards. [onDrawOver]
+ * paints after the children, on top of them (a dragged block's ghost).
  */
 @Composable
 fun Canvas(
@@ -153,6 +162,7 @@ fun Canvas(
     justify: Justify = Justify.Start,
     align: Align = Align.Start,
     onDraw: (DrawScope) -> Unit,
+    onDrawOver: ((DrawScope) -> Unit)? = null,
     content: @Composable () -> Unit = {},
 ) {
     val style = mod.spec.toStyle(NodeStyle(direction = direction, gap = gap, justify = justify, alignItems = align))
@@ -165,6 +175,7 @@ fun Canvas(
             set(measureWidth) { this.measureWidth = it }
             set(measureHeight) { this.measureHeight = it }
             set(onDraw) { this.onDraw = it }
+            set(onDrawOver) { this.onDrawOver = it }
         },
         content = content,
     )
@@ -173,7 +184,8 @@ fun Canvas(
 /**
  * Room for a native text box. The page that owns the box (`ComposePage`, given a field named [key])
  * lays it over this node, shows [value] in it and reports typing through [onValueChange]. The
- * height is a Venus input's unless `mod` sets one; give it a width.
+ * height is a Venus input's unless `mod` sets one; give it a width. A [placeholder] replaces the one the
+ * box was declared with, for boxes that serve different rows over time.
  */
 @Composable
 fun TextField(
@@ -181,6 +193,7 @@ fun TextField(
     value: String,
     onValueChange: (String) -> Unit,
     mod: Mod = Mod,
+    placeholder: String? = null,
 ) {
     val spec = if (mod.spec.height == Dimension.Wrap) mod.spec.copy(height = Dimension.Fixed(VenusDimensions.INPUT_HEIGHT)) else mod.spec
     val style = spec.toStyle(NodeStyle())
@@ -192,6 +205,7 @@ fun TextField(
             set(key) { this.key = it }
             set(value) { this.value = it }
             set(onValueChange) { this.onValueChange = it }
+            set(placeholder) { this.placeholder = it }
         },
     )
 }

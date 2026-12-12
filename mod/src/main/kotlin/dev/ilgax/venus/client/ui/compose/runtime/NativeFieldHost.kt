@@ -76,6 +76,7 @@ class NativeFieldHost(
             }
             val node: TextFieldNode = hit.node
             entry.show(node.bounds)
+            entry.hint(node.placeholder ?: entry.spec.placeholder)
             entry.sync(node.value)
             node.painter = { entry.paint(graphics, mouseX, mouseY) }
         }
@@ -123,6 +124,9 @@ class NativeFieldHost(
         abstract fun sync(nodeValue: String)
 
         abstract fun hide()
+
+        /** Shows [text] as the hint while the box is empty. */
+        open fun hint(text: String) {}
 
         abstract fun paint(
             g: GuiGraphicsExtractor,
@@ -182,6 +186,10 @@ class NativeFieldHost(
         override fun hide() {
             if (editBox.isFocused) editBox.setFocused(false)
             editBox.setVisible(false)
+        }
+
+        override fun hint(text: String) {
+            if (plain != null && plain.placeholder != text) plain.placeholder = text
         }
 
         override fun paint(

@@ -6,6 +6,10 @@ import dev.ilgax.venus.client.ui.core.Bounds
 import dev.ilgax.venus.client.ui.core.ToastKind
 import dev.ilgax.venus.client.ui.core.UiRuntime
 import dev.ilgax.venus.client.ui.core.VenusTheme
+import dev.ilgax.venus.client.ui.page.events.DropPoint
+import dev.ilgax.venus.client.ui.page.events.EventBlock
+import dev.ilgax.venus.client.ui.page.events.EventBlocksModel
+import dev.ilgax.venus.client.ui.page.events.FieldBinding
 import dev.ilgax.venus.client.ui.render.VenusDraw
 import dev.ilgax.venus.client.ui.render.VenusIcons
 import dev.ilgax.venus.client.ui.widget.VenusTextField
@@ -27,11 +31,8 @@ import dev.ilgax.venus.protocol.EVENT_CONDITION_CHANCE
 import dev.ilgax.venus.protocol.EVENT_CONDITION_COMPARE
 import dev.ilgax.venus.protocol.EVENT_CONDITION_KINDS
 import dev.ilgax.venus.protocol.EVENT_CONDITION_OP
-import dev.ilgax.venus.protocol.EVENT_CONTROL_KINDS
 import dev.ilgax.venus.protocol.EventAction
-import dev.ilgax.venus.protocol.EventCondition
 import dev.ilgax.venus.protocol.MAX_EVENT_BLOCKS
-import dev.ilgax.venus.protocol.MAX_EVENT_DEPTH
 import dev.ilgax.venus.protocol.MAX_EVENT_TEXT_LENGTH
 import dev.ilgax.venus.protocol.PROFILE_SPIKE_MILLIS
 import net.minecraft.client.gui.Font
@@ -48,59 +49,26 @@ import net.minecraft.client.gui.components.AbstractWidget
 internal class EventBlockEditor(
     private val toast: (ToastKind, String, String) -> Unit,
 ) {
-    /** One block being edited; text fields write straight into it. */
-    class Block(
-        var kind: String,
-    ) {
-        var text = ""
-        var webhook = ""
-        var seconds = ""
-        var onlySpikes = false
-        var script = ""
-        var target = "{player}"
-        var variable = ""
-        var times = "3"
-        var conditionKind = EVENT_CONDITION_COMPARE
-        var left = ""
-        var op = "="
-        var right = ""
-        var hasElse = false
-        val body = mutableListOf<Block>()
-        val otherwise = mutableListOf<Block>()
-
-        /** Where its text fields start in the pool; set when the fields are handed out. */
-        var slot = -1
-
-        val control: Boolean get() = kind in EVENT_CONTROL_KINDS
-    }
-
-    /** One text field of a block: how it reads and writes the block, and its hint. */
-    private class Binding(
-        val get: () -> String,
-        val set: (String) -> Unit,
-        val placeholder: String,
-    )
-
     /** A gap a dragged block can drop into: [list] at [index], drawn at [x], [y]. */
     private class Slot(
-        val list: MutableList<Block>,
+        val list: MutableList<EventBlock>,
         val index: Int,
-        val x: Int,
-        val y: Int,
+        override val x: Int,
+        override val y: Int,
         val depth: Int,
-    )
+    ) : DropPoint
 
     private class Drag(
-        val block: Block,
+        val block: EventBlock,
         /** Where it came from, to put it back after a plain click; null for a block off the palette. */
-        val origin: Pair<MutableList<Block>, Int>?,
+        val origin: Pair<MutableList<EventBlock>, Int>?,
         val startX: Int,
         val startY: Int,
     ) {
         var moved = false
     }
 
-    val roots = mutableListOf<Block>()
+    val roots = mutableListOf<EventBlock>()
 
     /** The blocks the palette offers, set by the page from what the server supports. */
     var kinds: List<String> = emptyList()
@@ -111,12 +79,15 @@ internal class EventBlockEditor(
         List(MAX_EVENT_BLOCKS * FIELDS_PER_BLOCK) {
             VenusTextField(UiRuntime.font(), width = 100, placeholder = "").also { it.editBox.setMaxLength(MAX_EVENT_TEXT_LENGTH) }
         }
-    private val bindings = arrayOfNulls<Binding>(fields.size)
+    private val bindings = arrayOfNulls<FieldBinding>(fields.size)
+
+    /** Where each block's text fields start in the pool; set when the fields are handed out. */
+    private val fieldSlots = java.util.IdentityHashMap<EventBlock, Int>()
     private var fieldsDirty = true
 
     private val hovers = HoverSet()
     private val buttons = mutableListOf<Pair<Bounds, () -> Unit>>()
-    private val grips = mutableListOf<Triple<Bounds, Block, MutableList<Block>>>()
+    private val grips = mutableListOf<Triple<Bounds, EventBlock, MutableList<EventBlock>>>()
     private val paletteItems = mutableListOf<Pair<Bounds, String>>()
     private val slots = mutableListOf<Slot>()
     private var drag: Drag? = null
@@ -144,125 +115,24 @@ internal class EventBlockEditor(
 
     fun load(actions: List<EventAction>) {
         roots.clear()
-        roots += actions.map(::toBlock)
+        roots += EventBlocksModel.toBlocks(actions)
         drag = null
         scroll = 0
         fieldsDirty = true
     }
 
-    private fun toBlock(action: EventAction): Block =
-        Block(action.kind).apply {
-            text = action.text
-            webhook = action.webhook
-            seconds = if (action.seconds > 0) action.seconds.toString() else ""
-            onlySpikes = action.onlySpikes
-            script = action.script
-            if (action.target.isNotEmpty()) target = action.target
-            variable = action.variable
-            if (action.times > 0) times = action.times.toString()
-            action.condition?.let {
-                conditionKind = it.kind
-                left = it.left
-                op = it.op
-                right = it.right
-            }
-            body += action.body.map(::toBlock)
-            otherwise += action.otherwise.map(::toBlock)
-            hasElse = action.otherwise.isNotEmpty()
-        }
-
     /** The blocks as actions, or null (after a toast) when a number doesn't read. */
     fun toActions(): List<EventAction>? {
-        var number = 0
-
-        fun convert(blocks: List<Block>): List<EventAction>? =
-            blocks.map { block ->
-                number++
-                val at = number
-
-                fun whole(
-                    value: String,
-                    what: String,
-                ): Int? =
-                    value.trim().toIntOrNull() ?: run {
-                        toast(ToastKind.WARN, "Can't save yet", "Block $at: $what needs a whole number.")
-                        null
-                    }
-                when (block.kind) {
-                    EVENT_ACTION_WAIT, EVENT_ACTION_PROFILE -> {
-                        val seconds = whole(block.seconds, if (block.kind == EVENT_ACTION_WAIT) "a wait" else "a profile") ?: return null
-                        EventAction(block.kind, seconds = seconds, onlySpikes = block.kind == EVENT_ACTION_PROFILE && block.onlySpikes)
-                    }
-                    EVENT_ACTION_BACKUP, EVENT_ACTION_STOP -> EventAction(block.kind)
-                    EVENT_ACTION_WEBHOOK -> EventAction(block.kind, block.text.trim(), block.webhook)
-                    EVENT_ACTION_SCRIPT -> EventAction(block.kind, block.text.trim(), script = block.script)
-                    EVENT_ACTION_TELL -> EventAction(block.kind, block.text.trim(), target = block.target.trim())
-                    EVENT_ACTION_SET, EVENT_ACTION_CHANGE -> EventAction(block.kind, block.text.trim(), variable = block.variable.trim())
-                    EVENT_ACTION_REPEAT -> {
-                        val times = whole(block.times, "a repeat") ?: return null
-                        EventAction(block.kind, times = times, body = convert(block.body) ?: return null)
-                    }
-                    EVENT_ACTION_IF -> {
-                        val condition = EventCondition(block.conditionKind, block.left.trim(), block.op, block.right.trim())
-                        val body = convert(block.body) ?: return null
-                        val otherwise = if (block.hasElse) convert(block.otherwise) ?: return null else emptyList()
-                        EventAction(block.kind, condition = condition, body = body, otherwise = otherwise)
-                    }
-                    else -> EventAction(block.kind, block.text.trim())
-                }
-            }
-        return convert(roots)
+        val result = EventBlocksModel.toActions(roots)
+        result.problem?.let { toast(ToastKind.WARN, "Can't save yet", it) }
+        return result.actions
     }
 
-    private fun flatten(blocks: List<Block> = roots): List<Block> =
-        blocks.flatMap { listOf(it) + flatten(it.body) + if (it.hasElse) flatten(it.otherwise) else emptyList() }
-
-    /** How many if / repeat levels [block] adds, counting itself. */
-    private fun depthOf(block: Block): Int =
-        if (block.control) {
-            1 + maxOf((block.body.maxOfOrNull(::depthOf) ?: 0), if (block.hasElse) block.otherwise.maxOfOrNull(::depthOf) ?: 0 else 0)
-        } else {
-            0
-        }
+    private fun flatten(blocks: List<EventBlock> = roots): List<EventBlock> = EventBlocksModel.flatten(blocks)
 
     // ---- Text fields ----
 
-    private fun bindingsOf(block: Block): List<Binding> =
-        when (block.kind) {
-            EVENT_ACTION_COMMAND -> listOf(Binding({ block.text }, { block.text = it }, "Command, e.g. give {player} bread"))
-            EVENT_ACTION_BROADCAST -> listOf(Binding({ block.text }, { block.text = it }, "Message, e.g. &eRestart in 5 minutes"))
-            EVENT_ACTION_WEBHOOK -> listOf(Binding({ block.text }, { block.text = it }, "Message, e.g. {player} joined"))
-            EVENT_ACTION_TELL ->
-                listOf(
-                    Binding({ block.target }, { block.target = it }, "{player}"),
-                    Binding({ block.text }, { block.text = it }, "Message, e.g. &aWelcome!"),
-                )
-            EVENT_ACTION_WAIT -> listOf(Binding({ block.seconds }, { block.seconds = it }, "60"))
-            EVENT_ACTION_PROFILE -> listOf(Binding({ block.seconds }, { block.seconds = it }, "60"))
-            EVENT_ACTION_SCRIPT -> listOf(Binding({ block.text }, { block.text = it }, "Arguments, e.g. {player}"))
-            EVENT_ACTION_REPEAT -> listOf(Binding({ block.times }, { block.times = it }, "3"))
-            EVENT_ACTION_SET ->
-                listOf(
-                    Binding({ block.variable }, { block.variable = it }, "coins"),
-                    Binding({ block.text }, { block.text = it }, "Value, e.g. 0"),
-                )
-            EVENT_ACTION_CHANGE ->
-                listOf(
-                    Binding({ block.variable }, { block.variable = it }, "player.coins"),
-                    Binding({ block.text }, { block.text = it }, "1"),
-                )
-            EVENT_ACTION_IF ->
-                when (block.conditionKind) {
-                    EVENT_CONDITION_OP -> listOf(Binding({ block.left }, { block.left = it }, "{player}"))
-                    EVENT_CONDITION_CHANCE -> listOf(Binding({ block.right }, { block.right = it }, "25"))
-                    else ->
-                        listOf(
-                            Binding({ block.left }, { block.left = it }, "{online}"),
-                            Binding({ block.right }, { block.right = it }, "5"),
-                        )
-                }
-            else -> emptyList()
-        }
+    private fun bindingsOf(block: EventBlock): List<FieldBinding> = EventBlocksModel.bindings(block)
 
     /** Hands the pool's fields out to the blocks in order, after blocks were added, moved or removed. */
     private fun syncFields() {
@@ -270,11 +140,13 @@ internal class EventBlockEditor(
         fieldsDirty = false
         bindings.fill(null)
         fields.forEach { it.setValue("") }
+        fieldSlots.clear()
         flatten().take(MAX_EVENT_BLOCKS).forEachIndexed { index, block ->
-            block.slot = index * FIELDS_PER_BLOCK
+            val first = index * FIELDS_PER_BLOCK
+            fieldSlots[block] = first
             bindingsOf(block).take(FIELDS_PER_BLOCK).forEachIndexed { offset, binding ->
-                val field = fields[block.slot + offset]
-                bindings[block.slot + offset] = binding
+                val field = fields[first + offset]
+                bindings[first + offset] = binding
                 field.placeholder = binding.placeholder
                 field.setValue(binding.get())
             }
@@ -282,13 +154,13 @@ internal class EventBlockEditor(
     }
 
     private fun showField(
-        block: Block,
+        block: EventBlock,
         offset: Int,
         bounds: Bounds,
         g: GuiGraphicsExtractor,
     ) {
-        if (block.slot < 0) return
-        val field = fields.getOrNull(block.slot + offset) ?: return
+        val first = fieldSlots[block] ?: return
+        val field = fields.getOrNull(first + offset) ?: return
         // A field must sit wholly inside the stack: the screen draws text fields on top of everything.
         if (!canvas.contains(bounds.x, bounds.y) || !canvas.contains(bounds.right - 1, bounds.bottom - 1)) return
         if (field.bounds != bounds) field.layout(bounds)
@@ -414,7 +286,7 @@ internal class EventBlockEditor(
     private fun layoutList(
         g: GuiGraphicsExtractor,
         font: Font,
-        list: MutableList<Block>,
+        list: MutableList<EventBlock>,
         x: Int,
         y: Int,
         width: Int,
@@ -432,8 +304,8 @@ internal class EventBlockEditor(
     private fun layoutBlock(
         g: GuiGraphicsExtractor,
         font: Font,
-        block: Block,
-        list: MutableList<Block>,
+        block: EventBlock,
+        list: MutableList<EventBlock>,
         x: Int,
         y: Int,
         width: Int,
@@ -469,8 +341,8 @@ internal class EventBlockEditor(
     private fun drawRow(
         g: GuiGraphicsExtractor,
         font: Font,
-        block: Block,
-        list: MutableList<Block>,
+        block: EventBlock,
+        list: MutableList<EventBlock>,
         row: Bounds,
         color: Int,
     ) {
@@ -620,25 +492,15 @@ internal class EventBlockEditor(
 
     /** Whether [block] is too narrow at [width] to keep its fields beside its name. */
     private fun twoLines(
-        block: Block,
+        block: EventBlock,
         width: Int,
-    ): Boolean {
-        val needed =
-            when (block.kind) {
-                EVENT_ACTION_BACKUP, EVENT_ACTION_STOP -> return false
-                EVENT_ACTION_WAIT, EVENT_ACTION_REPEAT -> 130
-                EVENT_ACTION_COMMAND, EVENT_ACTION_BROADCAST -> 170
-                EVENT_ACTION_IF -> 300
-                else -> 230
-            }
-        return width < needed
-    }
+    ): Boolean = EventBlocksModel.twoLines(block, width)
 
     /** The block under the cursor while it's dragged. */
     private fun renderGhost(
         g: GuiGraphicsExtractor,
         font: Font,
-        block: Block,
+        block: EventBlock,
         mouseX: Int,
         mouseY: Int,
     ) {
@@ -761,13 +623,7 @@ internal class EventBlockEditor(
             // Off the stack: a block from the stack is removed, one from the palette just isn't added.
             return
         }
-        val count = flatten().size + flatten(listOf(current.block)).size
-        val problem =
-            when {
-                count > MAX_EVENT_BLOCKS -> "A rule can have at most $MAX_EVENT_BLOCKS blocks."
-                slot.depth + depthOf(current.block) > MAX_EVENT_DEPTH -> "Blocks can be nested at most $MAX_EVENT_DEPTH deep."
-                else -> null
-            }
+        val problem = EventBlocksModel.placementProblem(flatten().size, slot.depth, current.block)
         if (problem != null) {
             toast(ToastKind.WARN, "Can't put it there", problem)
             current.origin?.let { (list, index) -> list.add(index.coerceAtMost(list.size), current.block) }
@@ -781,99 +637,43 @@ internal class EventBlockEditor(
     private fun bestSlot(
         x: Int,
         y: Int,
-    ): Slot? {
-        val nearest = slots.minOfOrNull { kotlin.math.abs(it.y - y) } ?: return null
-        val close = slots.filter { kotlin.math.abs(it.y - y) <= nearest + SLOT_TOLERANCE }
-        return close.filter { it.x <= x + 8 }.maxByOrNull { it.x } ?: close.minByOrNull { it.x }
-    }
+    ): Slot? = EventBlocksModel.bestSlot(slots, x, y)
 
-    private fun newBlock(kind: String): Block =
-        Block(kind).apply {
-            when (kind) {
-                EVENT_ACTION_WAIT -> seconds = "60"
-                EVENT_ACTION_PROFILE -> seconds = "60"
-                EVENT_ACTION_WEBHOOK -> webhook = webhooks.firstOrNull().orEmpty()
-                EVENT_ACTION_SCRIPT -> script = scripts.firstOrNull().orEmpty()
-                EVENT_ACTION_CHANGE -> text = "1"
-                EVENT_ACTION_IF -> {
-                    left = "{online}"
-                    op = ">"
-                    right = "5"
-                }
-            }
-        }
+    private fun newBlock(kind: String): EventBlock = EventBlocksModel.newBlock(kind, webhooks, scripts)
 
     private fun <T> next(
         values: List<T>,
         current: T,
-    ): T {
-        if (values.isEmpty()) return current
-        val index = values.indexOf(current)
-        return values[(index + 1).mod(values.size)]
-    }
+    ): T = EventBlocksModel.next(values, current)
 
     companion object {
-        const val FIELDS_PER_BLOCK = 2
-        const val PALETTE_W = 84
-        const val PALETTE_NARROW_W = 64
-        const val NARROW_W = 300
-        const val LINE2_H = 18
-        const val PALETTE_ITEM_H = 15
-        const val PALETTE_TITLE_H = 13
-        const val ROW_H = 22
-        const val FIELD_H = 16
-        const val ELSE_H = 14
-        const val FOOT_H = 7
-        const val EMPTY_H = 12
-        const val INDENT = 14
-        const val GAP = 2
-        const val SMALL = 12
-        const val NUMBER_W = 40
-        const val DRAG_THRESHOLD = 3
-        const val SLOT_TOLERANCE = 6
-        const val SCROLL_STEP = 18
+        const val FIELDS_PER_BLOCK = EventBlocksModel.FIELDS_PER_BLOCK
+        const val PALETTE_W = EventBlocksModel.PALETTE_W
+        const val PALETTE_NARROW_W = EventBlocksModel.PALETTE_NARROW_W
+        const val NARROW_W = EventBlocksModel.NARROW_W
+        const val LINE2_H = EventBlocksModel.LINE2_H
+        const val PALETTE_ITEM_H = EventBlocksModel.PALETTE_ITEM_H
+        const val PALETTE_TITLE_H = EventBlocksModel.PALETTE_TITLE_H
+        const val ROW_H = EventBlocksModel.ROW_H
+        const val FIELD_H = EventBlocksModel.FIELD_H
+        const val ELSE_H = EventBlocksModel.ELSE_H
+        const val FOOT_H = EventBlocksModel.FOOT_H
+        const val EMPTY_H = EventBlocksModel.EMPTY_H
+        const val INDENT = EventBlocksModel.INDENT
+        const val GAP = EventBlocksModel.GAP
+        const val SMALL = EventBlocksModel.SMALL
+        const val NUMBER_W = EventBlocksModel.NUMBER_W
+        const val DRAG_THRESHOLD = EventBlocksModel.DRAG_THRESHOLD
+        const val SLOT_TOLERANCE = EventBlocksModel.SLOT_TOLERANCE
+        const val SCROLL_STEP = EventBlocksModel.SCROLL_STEP
 
-        private const val ACTION_COLOR = 0xFF5B8DEF.toInt()
-        private const val SERVER_COLOR = 0xFF9B7BEA.toInt()
-        private const val CONTROL_COLOR = 0xFFE8A84A.toInt()
-        private const val VARIABLE_COLOR = 0xFFE5735C.toInt()
+        val LABELS = EventBlocksModel.LABELS.withDefault { it }
 
-        val LABELS =
-            mapOf(
-                EVENT_ACTION_COMMAND to "Command",
-                EVENT_ACTION_BROADCAST to "Broadcast",
-                EVENT_ACTION_TELL to "Tell",
-                EVENT_ACTION_WEBHOOK to "Webhook",
-                EVENT_ACTION_WAIT to "Wait",
-                EVENT_ACTION_BACKUP to "Backup",
-                EVENT_ACTION_PROFILE to "Profile",
-                EVENT_ACTION_SCRIPT to "Script",
-                EVENT_ACTION_IF to "If",
-                EVENT_ACTION_REPEAT to "Repeat",
-                EVENT_ACTION_STOP to "Stop",
-                EVENT_ACTION_SET to "Set",
-                EVENT_ACTION_CHANGE to "Change",
-            ).withDefault { it }
+        private val CONDITION_LABELS = EventBlocksModel.CONDITION_LABELS
+        private val OP_LABELS = EventBlocksModel.OP_LABELS
+        private val PALETTE_GROUPS = EventBlocksModel.PALETTE_GROUPS
 
-        private val CONDITION_LABELS =
-            mapOf(EVENT_CONDITION_COMPARE to "compare", EVENT_CONDITION_OP to "is op", EVENT_CONDITION_CHANCE to "chance")
-        private val OP_LABELS = mapOf("contains" to "has", "!=" to "≠", ">=" to "≥", "<=" to "≤")
-
-        private val PALETTE_GROUPS =
-            listOf(
-                "Do" to listOf(EVENT_ACTION_COMMAND, EVENT_ACTION_BROADCAST, EVENT_ACTION_TELL, EVENT_ACTION_WEBHOOK),
-                "Server" to listOf(EVENT_ACTION_WAIT, EVENT_ACTION_BACKUP, EVENT_ACTION_PROFILE, EVENT_ACTION_SCRIPT),
-                "Control" to listOf(EVENT_ACTION_IF, EVENT_ACTION_REPEAT, EVENT_ACTION_STOP),
-                "Variables" to listOf(EVENT_ACTION_SET, EVENT_ACTION_CHANGE),
-            )
-
-        fun colorOf(kind: String): Int =
-            when (kind) {
-                EVENT_ACTION_WAIT, EVENT_ACTION_BACKUP, EVENT_ACTION_PROFILE, EVENT_ACTION_SCRIPT -> SERVER_COLOR
-                EVENT_ACTION_IF, EVENT_ACTION_REPEAT, EVENT_ACTION_STOP -> CONTROL_COLOR
-                EVENT_ACTION_SET, EVENT_ACTION_CHANGE -> VARIABLE_COLOR
-                else -> ACTION_COLOR
-            }
+        fun colorOf(kind: String): Int = EventBlocksModel.colorOf(kind)
 
         private fun fillOf(color: Int): Int = VenusDraw.blendColor(VenusTheme.RAISED, color, 0.16f)
     }
