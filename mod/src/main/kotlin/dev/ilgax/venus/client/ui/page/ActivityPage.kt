@@ -12,16 +12,11 @@ import dev.ilgax.venus.client.ui.core.VenusDimensions
 import dev.ilgax.venus.client.ui.core.VenusSpacing
 import dev.ilgax.venus.client.ui.core.VenusTheme
 import dev.ilgax.venus.client.ui.module.ActivityServices
+import dev.ilgax.venus.client.ui.page.activity.ActivityModel
 import dev.ilgax.venus.client.ui.render.VenusDraw
 import dev.ilgax.venus.client.ui.widget.VenusList
 import dev.ilgax.venus.client.ui.widget.VenusSearchField
 import dev.ilgax.venus.client.ui.widget.scrollbarForList
-import dev.ilgax.venus.protocol.ACTIVITY_ACCESS
-import dev.ilgax.venus.protocol.ACTIVITY_ADDONS
-import dev.ilgax.venus.protocol.ACTIVITY_CONSOLE
-import dev.ilgax.venus.protocol.ACTIVITY_FILES
-import dev.ilgax.venus.protocol.ACTIVITY_OTHER_CATEGORIES
-import dev.ilgax.venus.protocol.ACTIVITY_PLAYERS
 import dev.ilgax.venus.protocol.ActivityEntry
 import dev.ilgax.venus.protocol.VenusProtocol
 import dev.ilgax.venus.state.ActivityState
@@ -29,9 +24,6 @@ import dev.ilgax.venus.state.SessionState
 import net.minecraft.client.gui.Font
 import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.gui.components.AbstractWidget
-import java.time.Instant
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
 
 /**
  * The Activity page: who did what through Venus, newest first. It searches and filters on the server
@@ -186,8 +178,7 @@ class ActivityPage(
         }
         loadMoreIfAtEnd(view.nextBeforeId, view.loading, entries.size, list)
         hoveredEntry?.let { entry ->
-            val lines = listOfNotNull(FULL_DATE.format(Instant.ofEpochMilli(entry.time).atZone(ZoneId.systemDefault())), entry.key)
-            VenusDraw.tooltip(g, font, lines, mouseX + 8, mouseY)
+            VenusDraw.tooltip(g, font, ActivityModel.tooltipLines(entry), mouseX + 8, mouseY)
         }
     }
 
@@ -305,40 +296,14 @@ class ActivityPage(
         const val LOAD_AHEAD = 3
 
         /** What the filter shows, with the category list sent to the server (null for everything). */
-        val FILTERS: List<Pair<String, String?>> =
-            listOf(
-                "All" to null,
-                "Console" to ACTIVITY_CONSOLE,
-                "Files" to ACTIVITY_FILES,
-                "Players" to ACTIVITY_PLAYERS,
-                "Addons" to ACTIVITY_ADDONS,
-                "Other" to ACTIVITY_OTHER_CATEGORIES.joinToString(","),
-            )
+        val FILTERS: List<Pair<String, String?>> = ActivityModel.FILTERS
 
-        private val FULL_DATE: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")
-
-        fun categoryColor(category: String): Int =
-            when (category) {
-                ACTIVITY_CONSOLE -> VenusTheme.ACCENT
-                ACTIVITY_PLAYERS -> VenusTheme.SUCCESS
-                ACTIVITY_FILES -> VenusTheme.WARNING
-                ACTIVITY_ACCESS -> VenusTheme.DANGER
-                else -> VenusTheme.TEXT_MUTED
-            }
+        fun categoryColor(category: String): Int = ActivityModel.categoryColor(category)
 
         /** "now", "5m ago", "3h ago", "2d ago". */
         fun relativeTime(
             now: Long,
             then: Long,
-        ): String {
-            val seconds = (now - then) / 1000
-            return when {
-                seconds < 10 -> "now"
-                seconds < 60 -> "${seconds}s ago"
-                seconds < 3600 -> "${seconds / 60}m ago"
-                seconds < 86_400 -> "${seconds / 3600}h ago"
-                else -> "${seconds / 86_400}d ago"
-            }
-        }
+        ): String = ActivityModel.relativeTime(now, then)
     }
 }

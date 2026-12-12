@@ -238,6 +238,13 @@ interface NodeCanvas : TextMeasurer {
         fit: ImageFit,
     ): Boolean = false
 
+    /** A tooltip box listing [lines] with its top left at [x] and [y], on top of whatever is there. */
+    fun tooltip(
+        lines: List<String>,
+        x: Int,
+        y: Int,
+    ) {}
+
     /** A scrollbar for a scroll container of [contentHeight] pixels scrolled down by [scroll]. */
     fun scrollbar(
         x: Int,

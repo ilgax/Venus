@@ -36,6 +36,7 @@ import dev.ilgax.venus.client.ui.page.ActivityPage
 import dev.ilgax.venus.client.ui.page.AddonsPage
 import dev.ilgax.venus.client.ui.page.AuthPage
 import dev.ilgax.venus.client.ui.page.BackupsPage
+import dev.ilgax.venus.client.ui.page.ComposeActivityPage
 import dev.ilgax.venus.client.ui.page.ComposeAddonsPage
 import dev.ilgax.venus.client.ui.page.ComposeAuthPage
 import dev.ilgax.venus.client.ui.page.ComposeBackupsPage
@@ -127,6 +128,7 @@ class ModularVenusScreen(
     private val composeProfilerPages = mutableListOf<ComposeProfilerPage>()
     private val composeEventsPages = mutableListOf<ComposeEventsPage>()
     private val composeAuthPages = mutableListOf<ComposeAuthPage>()
+    private val composeActivityPages = mutableListOf<ComposeActivityPage>()
     private var toast: ToastState? = null
     private var activated = false
 
@@ -288,7 +290,13 @@ class ModularVenusScreen(
         return PageWorkflowModule(instance, AuthPage({}, {}, {}))
     }
 
+    /** The Activity page is built with Compose; `-Dvenus.legacyActivity=true` brings back the classic one. */
     private fun activityModule(instance: UiModuleInstance): UiModule {
+        if (!java.lang.Boolean.getBoolean(LEGACY_ACTIVITY_PROPERTY)) {
+            val page = ComposeActivityPage(services.activity) { instance.settings.showPlayerHeads }
+            composeActivityPages += page
+            return PageWorkflowModule(instance, page, page::widgets)
+        }
         val page = ActivityPage(services.activity) { instance.settings.showPlayerHeads }
         return PageWorkflowModule(instance, page, page::widgets)
     }
@@ -1306,6 +1314,8 @@ class ModularVenusScreen(
         composeEventsPages.clear()
         composeAuthPages.forEach(ComposeAuthPage::dispose)
         composeAuthPages.clear()
+        composeActivityPages.forEach(ComposeActivityPage::dispose)
+        composeActivityPages.clear()
         VenusScale.leave()
         super.removed()
     }
@@ -1381,6 +1391,9 @@ class ModularVenusScreen(
 
         /** Set this JVM property to `true` to use the classic Auth page instead of the Compose one. */
         const val LEGACY_AUTH_PROPERTY = "venus.legacyAuth"
+
+        /** Set this JVM property to `true` to use the classic Activity page instead of the Compose one. */
+        const val LEGACY_ACTIVITY_PROPERTY = "venus.legacyActivity"
 
         /** Set this JVM property to `true` to edit files in Minecraft's multi-line box instead of Venus's code editor. */
         const val NATIVE_EDITOR_PROPERTY = "venus.mcEditor"

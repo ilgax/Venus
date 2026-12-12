@@ -323,6 +323,15 @@ class VenusNodeCanvas(
         return RemoteImages.draw(g, url, x, y, width, height, radius, mapped)
     }
 
+    override fun tooltip(
+        lines: List<String>,
+        x: Int,
+        y: Int,
+    ) {
+        val g = graphics ?: return
+        VenusDraw.tooltip(g, currentFont(), lines, x, y)
+    }
+
     override fun scrollbar(
         x: Int,
         y: Int,
