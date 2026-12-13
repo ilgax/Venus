@@ -892,10 +892,15 @@ class ModularVenusScreen(
             val iconY = bounds.centerY - VenusIcons.SIZE / 2
             val textY = bounds.centerY - uiFont.lineHeight / 2 + 1
             if (profile.shell.showNavigationLabels) {
-                val nudge = (h * 2).toInt()
                 if (vertical) {
-                    VenusIcons.draw(graphics, page.icon, bounds.x + 10 + nudge, iconY, iconColor)
-                    VenusDraw.textTruncated(graphics, uiFont, page.title, bounds.x + 25 + nudge, textY, bounds.width - 32, textColor)
+                    // The hovered item's icon and label glide right by up to 2 units, at sub-pixel steps so the
+                    // motion stays smooth instead of jumping a whole pixel at a time.
+                    val pose = UiRuntime.pose(graphics)
+                    pose.pushMatrix()
+                    pose.translate(h * 2f, 0f)
+                    VenusIcons.draw(graphics, page.icon, bounds.x + 10, iconY, iconColor)
+                    VenusDraw.textTruncated(graphics, uiFont, page.title, bounds.x + 25, textY, bounds.width - 32, textColor)
+                    pose.popMatrix()
                 } else {
                     val total = VenusIcons.SIZE + 5 + uiFont.width(page.title)
                     if (total + 8 <= bounds.width) {
