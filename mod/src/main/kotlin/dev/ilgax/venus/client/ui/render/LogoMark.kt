@@ -2,6 +2,7 @@ package dev.ilgax.venus.client.ui.render
 
 import kotlin.math.PI
 import kotlin.math.cos
+import kotlin.math.floor
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
@@ -50,15 +51,29 @@ internal object LogoMark {
         }
     }
 
-    /** Signed distance from ([x], [y]) to the mark (negative inside). */
+    /**
+     * Signed distance from ([x], [y]) to the mark (negative inside). [drawn] (0..1) is how much of
+     * the line exists, from t = 0 along the curve, so the mark can draw itself; the moving tip is
+     * round. Nothing drawn is infinitely far away.
+     */
     fun distance(
         x: Float,
         y: Float,
+        drawn: Float = 1f,
     ): Float {
+        val end = drawn.coerceIn(0f, 1f) * SEGMENTS
+        val whole = floor(end).toInt()
         var best = Float.MAX_VALUE
-        for (i in 0 until SEGMENTS) {
+        for (i in 0 until whole) {
             best = min(best, segment(x, y, xs[i], ys[i], xs[i + 1], ys[i + 1]))
         }
+        val part = end - whole
+        if (whole < SEGMENTS && part > 0f) {
+            val tipX = xs[whole] + (xs[whole + 1] - xs[whole]) * part
+            val tipY = ys[whole] + (ys[whole + 1] - ys[whole]) * part
+            best = min(best, segment(x, y, xs[whole], ys[whole], tipX, tipY))
+        }
+        if (best == Float.MAX_VALUE) return Float.MAX_VALUE
         return best - STROKE
     }
 
@@ -72,7 +87,8 @@ internal object LogoMark {
     ): Float {
         val dx = bx - ax
         val dy = by - ay
-        val t = (((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy)).coerceIn(0f, 1f)
+        val length = dx * dx + dy * dy
+        val t = if (length <= 0f) 0f else (((x - ax) * dx + (y - ay) * dy) / length).coerceIn(0f, 1f)
         return hypot(x - (ax + dx * t), y - (ay + dy * t))
     }
 

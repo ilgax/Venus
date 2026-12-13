@@ -13,7 +13,7 @@ layout(location = 0) in vec2 markPos;
 layout(location = 1) in vec4 gold;
 // Second colour; the mark is one colour, so it is unused.
 layout(location = 2) in vec4 rose;
-// Opening progress (0..1); unused for now.
+// How much of the line is drawn (0..1), from t = 0 along the curve; the mark draws itself with it.
 layout(location = 3) in float rise;
 
 layout(location = 0) out vec4 fragColor;
@@ -32,16 +32,28 @@ vec2 curvePoint(float t) {
 
 float segmentDistance(vec2 p, vec2 a, vec2 b) {
     vec2 ab = b - a;
-    float t = clamp(dot(p - a, ab) / dot(ab, ab), 0.0, 1.0);
+    float len = dot(ab, ab);
+    float t = len > 0.0 ? clamp(dot(p - a, ab) / len, 0.0, 1.0) : 0.0;
     return length(p - (a + ab * t));
 }
 
 void main() {
     vec2 p = markPos;
+    // Mirrors LogoMark.distance: whole segments up to the drawn fraction, then part of the next one.
+    float end = clamp(rise, 0.0, 1.0) * float(SEGMENTS);
+    if (end <= 0.0) {
+        discard;
+    }
     float best = 1e9;
     vec2 previous = curvePoint(0.0);
     for (int i = 1; i <= SEGMENTS; i++) {
+        if (float(i - 1) >= end) {
+            break;
+        }
         vec2 next = curvePoint(TAU * float(i) / float(SEGMENTS));
+        if (float(i) > end) {
+            next = mix(previous, next, end - float(i - 1));
+        }
         best = min(best, segmentDistance(p, previous, next));
         previous = next;
     }

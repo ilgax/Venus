@@ -107,7 +107,7 @@ object GpuShapes {
     /**
      * The Venus mark, [size] GUI units square, centred on ([cx], [cy]), in [gold] (the theme
      * accent). [rose] rides along in the vertex format but the one-colour mark doesn't use it.
-     * [rise] (0..1) is the panel's opening progress.
+     * [rise] (0..1) is how much of the line is drawn. [spin] turns it clockwise, in radians.
      */
     fun logo(
         g: GuiGraphicsExtractor,
@@ -117,10 +117,11 @@ object GpuShapes {
         gold: Int,
         rose: Int,
         rise: Float = 1f,
+        spin: Float = 0f,
     ) {
         if (size <= 0f || (gold ushr 24 == 0 && rose ushr 24 == 0)) return
         val pose = Matrix3x2f(UiRuntime.pose(g))
-        g.guiRenderState.addGuiElement(LogoRenderState(pose, cx, cy, size, gold, rose, rise, g.scissorStack.peek()))
+        g.guiRenderState.addGuiElement(LogoRenderState(pose, cx, cy, size, gold, rose, rise, g.scissorStack.peek(), spin))
     }
 
     /**

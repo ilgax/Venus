@@ -46,4 +46,14 @@ class LogoMarkTest {
             assertEquals(LogoMark.distance(x, y), LogoMark.distance(r * cos(turned), r * sin(turned)), 0.15f)
         }
     }
+
+    @Test
+    fun `a partly drawn mark has its start but not the rest of the curve`() {
+        val (startX, startY) = LogoMark.point(0.1f * 2f * PI.toFloat())
+        val (endX, endY) = LogoMark.point(0.9f * 2f * PI.toFloat())
+        assertTrue(LogoMark.distance(startX, startY, drawn = 0.5f) < 0f, "start drawn")
+        assertTrue(LogoMark.distance(endX, endY, drawn = 0.5f) > 0f, "end still empty")
+        assertTrue(LogoMark.distance(endX, endY, drawn = 1f) < 0f, "end drawn once complete")
+        assertTrue(LogoMark.distance(startX, startY, drawn = 0f) > 0f, "nothing drawn at zero")
+    }
 }

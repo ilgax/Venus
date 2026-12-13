@@ -10,7 +10,9 @@ import net.minecraft.client.renderer.state.gui.GuiElementRenderState
 import net.minecraft.resources.Identifier
 import org.joml.Matrix3x2fc
 import kotlin.math.ceil
+import kotlin.math.cos
 import kotlin.math.floor
+import kotlin.math.sin
 
 /** The render pipeline behind [GpuShapes.logo]; same vertex format as [ShapePipeline]. */
 internal object LogoPipeline {
@@ -26,7 +28,11 @@ internal object LogoPipeline {
             .build()
 }
 
-/** The Venus mark ([LogoMark]) as one quad, [size] GUI units square, centred on ([centerX], [centerY]). */
+/**
+ * The Venus mark ([LogoMark]) as one quad, [size] GUI units square, centred on ([centerX], [centerY]),
+ * turned [spin] radians clockwise. The mark stays inside the quad's inscribed circle, so turning it
+ * only turns the coordinates the shader sees, never clips it.
+ */
 internal class LogoRenderState(
     private val pose: Matrix3x2fc,
     private val centerX: Float,
@@ -36,8 +42,11 @@ internal class LogoRenderState(
     private val rose: Int,
     private val rise: Float,
     private val scissor: ScreenRectangle?,
+    spin: Float = 0f,
 ) : GuiElementRenderState {
     private val half = size / 2f
+    private val cosSpin = cos(spin)
+    private val sinSpin = sin(spin)
 
     private val screenBounds: ScreenRectangle? =
         ScreenRectangle(
@@ -62,7 +71,8 @@ internal class LogoRenderState(
         consumer
             .addVertexWith2DPose(pose, centerX + sx * half, centerY + sy * half)
             .setColor(gold)
-            .setUv(sx * LogoMark.EXTENT, sy * LogoMark.EXTENT)
+            // Turning the mark clockwise on screen means sampling it at the counter-clockwise-turned point.
+            .setUv((sx * cosSpin + sy * sinSpin) * LogoMark.EXTENT, (sy * cosSpin - sx * sinSpin) * LogoMark.EXTENT)
             .setUv1(ShapeRenderState.highHalf(rose), ShapeRenderState.lowHalf(rose))
             .setUv2(0, 0)
             .setUv3(0f, 0f)

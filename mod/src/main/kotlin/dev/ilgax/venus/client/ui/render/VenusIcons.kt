@@ -1,10 +1,12 @@
 package dev.ilgax.venus.client.ui.render
 
+import dev.ilgax.venus.client.ui.core.Motion
 import dev.ilgax.venus.client.ui.core.VenusTheme
 import dev.ilgax.venus.client.ui.render.gpu.GpuShapes
 import dev.ilgax.venus.client.ui.render.gpu.IconPipeline
 import dev.ilgax.venus.client.ui.render.gpu.PixelSprites
 import net.minecraft.client.gui.GuiGraphicsExtractor
+import kotlin.math.PI
 
 /**
  * Hand-drawn 9px line icons rasterized from tiny bitmaps. Runs of set pixels are
@@ -14,6 +16,9 @@ import net.minecraft.client.gui.GuiGraphicsExtractor
  */
 object VenusIcons {
     const val SIZE = 9
+
+    /** One full turn of the logo's slow spin; five loops make it look the same every fifth of this. */
+    const val LOGO_TURN_MS = 90_000f
 
     /** Icons the GPU draws from a signed distance when it can. */
     private val SHADED = mapOf("close" to IconPipeline.Kind.CLOSE, "gear" to IconPipeline.Kind.GEAR)
@@ -324,7 +329,9 @@ object VenusIcons {
     /**
      * The Venus mark ([LogoMark], the five-loop path of Venus) in the theme's accent colour,
      * centred on ([cx], [cy]). [radius] sizes it like the old planet logo did: the mark is
-     * (radius + 5) × 2 GUI units square. [rise] (0..1) is the panel's opening progress.
+     * (radius + 5) × 2 GUI units square. [drawn] (0..1) is how much of the line exists, for the
+     * panel's draw-in. [spin] turns it clockwise in radians; by default it follows [logoSpin].
+     * The pixel fallback always shows the whole, unturned mark.
      */
     fun logo(
         g: GuiGraphicsExtractor,
@@ -332,12 +339,13 @@ object VenusIcons {
         cy: Int,
         radius: Int = 6,
         alpha: Float = 1f,
-        rise: Float = 1f,
+        drawn: Float = 1f,
+        spin: Float = logoSpin(),
     ) {
         val size = (radius + 5) * 2
         val accent = VenusDraw.withAlpha(VenusTheme.ACCENT, alpha)
         if (GpuShapes.logoAvailable()) {
-            GpuShapes.logo(g, cx.toFloat(), cy.toFloat(), size.toFloat(), accent, accent, rise)
+            GpuShapes.logo(g, cx.toFloat(), cy.toFloat(), size.toFloat(), accent, accent, drawn, spin)
             return
         }
         // Fill path: the same mark rasterised once at this size, tinted with the accent when drawn.
@@ -354,6 +362,16 @@ object VenusIcons {
         }
         // No textures (tests): a dot where the mark goes.
         VenusDraw.disc(g, cx, cy, (size / 4).coerceAtLeast(1), accent)
+    }
+
+    /**
+     * The logo's slow clockwise spin, in radians, [elapsedMs] into it (by default the UI clock):
+     * one turn every [LOGO_TURN_MS], and none when motion is reduced.
+     */
+    fun logoSpin(elapsedMs: Long = Motion.timeMs): Float {
+        if (Motion.reduced) return 0f
+        val turn = LOGO_TURN_MS * Motion.scale
+        return ((elapsedMs.coerceAtLeast(0L) % turn.toLong()) / turn) * 2f * PI.toFloat()
     }
 
     private fun compile(vararg rows: String): List<IntArray> =

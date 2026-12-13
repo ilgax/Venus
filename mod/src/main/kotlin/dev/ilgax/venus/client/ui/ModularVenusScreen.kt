@@ -137,6 +137,9 @@ class ModularVenusScreen(
 
     // ---- Motion state ----
     private val openAnim = Animation(VenusDimensions.ANIM_OPEN_MS)
+
+    // The top-bar logo traces itself along its curve on the first panel open of the game session, then spins.
+    private val logoDraw = Animation(LOGO_DRAW_MS).apply { setImmediate(1f) }
     private val pageAnim = Animation(VenusDimensions.ANIM_PAGE_MS).apply { setImmediate(1f) }
     private val modalAnim = Animation(VenusDimensions.ANIM_MODAL_MS)
     private val popupAnim = Animation(VenusDimensions.ANIM_MODAL_MS)
@@ -182,6 +185,11 @@ class ModularVenusScreen(
             activateCurrentPage()
             openAnim.setImmediate(0f)
             openAnim.target = 1f
+            if (!logoTraced) {
+                logoTraced = true
+                logoDraw.setImmediate(0f)
+                logoDraw.target = 1f
+            }
             when (services.profiles.loadResult.recovery) {
                 UiProfileRecovery.BACKUP -> showToast("Recovered the last-good UI profiles backup", ToastKind.WARN, "Profiles restored")
                 UiProfileRecovery.FACTORY ->
@@ -694,7 +702,11 @@ class ModularVenusScreen(
             val textY = bar.centerY - uiFont.lineHeight / 2 + 1
             var x = bar.x + 14
             if (profile.shell.showLogo) {
-                VenusIcons.logo(graphics, x + 7, bar.centerY, 5, rise = openAnim.eased(Ease::outCubic))
+                logoDraw.tickFrame()
+                val drawn = logoDraw.eased(Ease::outCubic)
+                if (drawn >= 1f && logoSpinStart < 0L) logoSpinStart = Motion.timeMs
+                val spin = if (logoSpinStart < 0L) 0f else VenusIcons.logoSpin(Motion.timeMs - logoSpinStart)
+                VenusIcons.logo(graphics, x + 7, bar.centerY, 5, drawn = drawn, spin = spin)
                 x += 24
             }
             if (profile.shell.showTitle) {
@@ -1378,6 +1390,15 @@ class ModularVenusScreen(
     internal companion object {
         /** The page the UI editor was opened from, for the panel it reopens. */
         private var pageAfterEditor: String? = null
+
+        /** How long the top-bar logo takes to trace itself on the first panel open. */
+        private const val LOGO_DRAW_MS = 900f
+
+        /** Whether the top-bar logo has traced itself this game session; later opens show the whole mark. */
+        private var logoTraced = false
+
+        /** When the top-bar logo's spin started (UI clock), so it carries on across panel opens; -1 before. */
+        private var logoSpinStart = -1L
 
         /** The layout mode a window of this GUI size uses; the editor opens on the same one. */
         internal fun isCompact(
