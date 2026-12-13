@@ -1,6 +1,8 @@
 package dev.ilgax.venus.client.ui.compose
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import com.mojang.blaze3d.platform.InputConstants
 import dev.ilgax.venus.client.ui.compose.node.VenusNodeCanvas
 import dev.ilgax.venus.client.ui.compose.runtime.ComposeHost
@@ -40,8 +42,12 @@ class ComposePage(
     private var bounds = Bounds(0, 0, 0, 0)
     private var paused = false
 
+    /** Bumped when the theme changes, so the content is built again with the new colours. */
+    private val themeGeneration = mutableIntStateOf(0)
+    private var themeSignature = currentThemeSignature()
+
     init {
-        host.setContent(content)
+        host.setContent { key(themeGeneration.intValue) { content() } }
         host.input.modifiersProvider = { if (shiftDown()) Keys.MOD_SHIFT else 0 }
     }
 
@@ -61,6 +67,13 @@ class ComposePage(
         partialTick: Float,
     ) {
         canvas.begin(g, font)
+        val signature = currentThemeSignature()
+        if (signature != themeSignature) {
+            // Composables read theme colours while composing and skip when their inputs are unchanged,
+            // so a Dusk/Dawn or colour change rebuilds the content instead of leaving the old colours.
+            themeSignature = signature
+            themeGeneration.intValue++
+        }
         host.frame(System.nanoTime())
         if (!paused) nativeFields?.sync(host.root, bounds, g, mouseX, mouseY)
         host.input.mouseMoved(mouseX, mouseY, !paused && bounds.contains(mouseX, mouseY))
@@ -209,3 +222,25 @@ private fun composeModifiers(modifiers: Int): Int {
     if (modifiers and InputConstants.MOD_CONTROL != 0) out = out or Keys.MOD_CONTROL
     return out
 }
+
+/** A fingerprint of the theme tokens composables read, which changes whenever the theme does. */
+private fun currentThemeSignature(): Int =
+    listOf(
+        VenusTheme.BACKGROUND,
+        VenusTheme.WINDOW,
+        VenusTheme.TOP_BAR,
+        VenusTheme.SIDEBAR,
+        VenusTheme.SURFACE,
+        VenusTheme.RAISED,
+        VenusTheme.HOVER,
+        VenusTheme.ACTIVE,
+        VenusTheme.BORDER,
+        VenusTheme.ACCENT,
+        VenusTheme.ACCENT_2,
+        VenusTheme.TEXT,
+        VenusTheme.TEXT_MUTED,
+        VenusTheme.SUCCESS,
+        VenusTheme.WARNING,
+        VenusTheme.DANGER,
+        VenusTheme.RADIUS,
+    ).hashCode()
