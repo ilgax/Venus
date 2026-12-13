@@ -32,10 +32,6 @@ import dev.ilgax.venus.client.ui.module.UiDataActions
 import dev.ilgax.venus.client.ui.module.UiModule
 import dev.ilgax.venus.client.ui.module.UiModuleRuntime
 import dev.ilgax.venus.client.ui.module.UiScreenServices
-import dev.ilgax.venus.client.ui.page.ActivityPage
-import dev.ilgax.venus.client.ui.page.AddonsPage
-import dev.ilgax.venus.client.ui.page.AuthPage
-import dev.ilgax.venus.client.ui.page.BackupsPage
 import dev.ilgax.venus.client.ui.page.ComposeActivityPage
 import dev.ilgax.venus.client.ui.page.ComposeAddonsPage
 import dev.ilgax.venus.client.ui.page.ComposeAuthPage
@@ -47,15 +43,8 @@ import dev.ilgax.venus.client.ui.page.ComposePlayersPage
 import dev.ilgax.venus.client.ui.page.ComposeProfilerPage
 import dev.ilgax.venus.client.ui.page.ComposeServerSettingsPage
 import dev.ilgax.venus.client.ui.page.ComposeSettingsOverviewPage
-import dev.ilgax.venus.client.ui.page.ConsolePage
 import dev.ilgax.venus.client.ui.page.ConsoleParts
-import dev.ilgax.venus.client.ui.page.EventsPage
-import dev.ilgax.venus.client.ui.page.FilesPage
 import dev.ilgax.venus.client.ui.page.FontSettingsPopup
-import dev.ilgax.venus.client.ui.page.PlayersPage
-import dev.ilgax.venus.client.ui.page.ProfilerPage
-import dev.ilgax.venus.client.ui.page.ServerSettingsPage
-import dev.ilgax.venus.client.ui.page.SettingsOverviewPage
 import dev.ilgax.venus.client.ui.page.SettingsParts
 import dev.ilgax.venus.client.ui.page.players.PlayersPageHandle
 import dev.ilgax.venus.client.ui.profile.FactoryUiProfile
@@ -265,23 +254,17 @@ class ModularVenusScreen(
             UiModuleType.SERVER_SETTINGS_WORKFLOW -> serverSettingsModule(instance)
         }
 
-    /** The Server Settings page is built with Compose; `-Dvenus.legacyServerSettings=true` brings back the classic one. */
     private fun serverSettingsModule(instance: UiModuleInstance): UiModule {
         val settingsConfirm: (String, String, () -> Unit, ModalKind) -> Unit =
             { title, message, action, kind -> showConfirm(title, message, action, kind) }
         val settingsToast: (ToastKind, String, String) -> Unit = { kind, title, message -> showToast(message, kind, title) }
-        if (!java.lang.Boolean.getBoolean(LEGACY_SERVER_SETTINGS_PROPERTY)) {
-            val page = ComposeServerSettingsPage(services.serverSettings, services.configFiles, settingsConfirm, settingsToast)
-            composeServerSettingsPages += page
-            return PageWorkflowModule(instance, page, page::widgets)
-        }
-        val page = ServerSettingsPage(services.serverSettings, services.configFiles, settingsConfirm, settingsToast)
+        val page = ComposeServerSettingsPage(services.serverSettings, services.configFiles, settingsConfirm, settingsToast)
+        composeServerSettingsPages += page
         return PageWorkflowModule(instance, page, page::widgets)
     }
 
     /**
-     * The Settings overview (and its Profile and Effects cards) is built with Compose;
-     * `-Dvenus.legacySettings=true` brings back the classic one. The Compose page holds the font popup itself
+     * The Settings overview (and its Profile and Effects cards). The page holds the font popup itself
      * when it has room; otherwise it asks for the screen's popup through [onFontSettings].
      */
     private fun settingsModule(
@@ -290,118 +273,68 @@ class ModularVenusScreen(
         onThemeChange: () -> Unit = {},
         onFontSettings: () -> Unit = {},
     ): UiModule {
-        if (!java.lang.Boolean.getBoolean(LEGACY_SETTINGS_PROPERTY)) {
-            val page = ComposeSettingsOverviewPage({ profile.name }, ::openEditor, parts, onThemeChange, onFontSettings)
-            composeSettingsPages += page
-            return PageWorkflowModule(instance, page)
-        }
-        return PageWorkflowModule(instance, SettingsOverviewPage({ profile.name }, ::openEditor, parts, onThemeChange, onFontSettings))
+        val page = ComposeSettingsOverviewPage({ profile.name }, ::openEditor, parts, onThemeChange, onFontSettings)
+        composeSettingsPages += page
+        return PageWorkflowModule(instance, page)
     }
 
-    /** The Auth page is built with Compose; `-Dvenus.legacyAuth=true` brings back the classic one. */
     private fun authModule(instance: UiModuleInstance): UiModule {
-        if (!java.lang.Boolean.getBoolean(LEGACY_AUTH_PROPERTY)) {
-            val page = ComposeAuthPage({}, {}, {})
-            composeAuthPages += page
-            return PageWorkflowModule(instance, page)
-        }
-        return PageWorkflowModule(instance, AuthPage({}, {}, {}))
+        val page = ComposeAuthPage({}, {}, {})
+        composeAuthPages += page
+        return PageWorkflowModule(instance, page)
     }
 
-    /** The Activity page is built with Compose; `-Dvenus.legacyActivity=true` brings back the classic one. */
     private fun activityModule(instance: UiModuleInstance): UiModule {
-        if (!java.lang.Boolean.getBoolean(LEGACY_ACTIVITY_PROPERTY)) {
-            val page = ComposeActivityPage(services.activity) { instance.settings.showPlayerHeads }
-            composeActivityPages += page
-            return PageWorkflowModule(instance, page, page::widgets)
-        }
-        val page = ActivityPage(services.activity) { instance.settings.showPlayerHeads }
+        val page = ComposeActivityPage(services.activity) { instance.settings.showPlayerHeads }
+        composeActivityPages += page
         return PageWorkflowModule(instance, page, page::widgets)
     }
 
-    /** The Backups page is built with Compose; `-Dvenus.legacyBackups=true` brings back the classic one. */
     private fun backupsModule(instance: UiModuleInstance): UiModule {
         val backupsConfirm: (String, String, () -> Unit, ModalKind) -> Unit =
             { title, message, action, kind -> showConfirm(title, message, action, kind) }
         val backupsToast: (ToastKind, String, String) -> Unit = { kind, title, message -> showToast(message, kind, title) }
-        if (!java.lang.Boolean.getBoolean(LEGACY_BACKUPS_PROPERTY)) {
-            val page = ComposeBackupsPage(services.backups, services.events.save, backupsConfirm, backupsToast)
-            composeBackupsPages += page
-            return PageWorkflowModule(instance, page, page::widgets)
-        }
-        val page = BackupsPage(services.backups, services.events.save, backupsConfirm, backupsToast)
+        val page = ComposeBackupsPage(services.backups, services.events.save, backupsConfirm, backupsToast)
+        composeBackupsPages += page
         return PageWorkflowModule(instance, page, page::widgets)
     }
 
-    /** The Profiler page is built with Compose; `-Dvenus.legacyProfiler=true` brings back the classic one. */
     private fun profilerModule(instance: UiModuleInstance): UiModule {
         val profilerConfirm: (String, String, () -> Unit, ModalKind) -> Unit =
             { title, message, action, kind -> showConfirm(title, message, action, kind) }
         val profilerToast: (ToastKind, String, String) -> Unit = { kind, title, message -> showToast(message, kind, title) }
-        if (!java.lang.Boolean.getBoolean(LEGACY_PROFILER_PROPERTY)) {
-            val page = ComposeProfilerPage(services.profiler, profilerConfirm, profilerToast)
-            composeProfilerPages += page
-            return PageWorkflowModule(instance, page)
-        }
-        val page = ProfilerPage(services.profiler, profilerConfirm, profilerToast)
+        val page = ComposeProfilerPage(services.profiler, profilerConfirm, profilerToast)
+        composeProfilerPages += page
         return PageWorkflowModule(instance, page)
     }
 
-    /**
-     * The Events page and its block editor are built with Compose; `-Dvenus.legacyEvents=true` brings back
-     * the classic page and the classic block editor.
-     */
+    /** The Events page and its block editor. */
     private fun eventsModule(instance: UiModuleInstance): UiModule {
         val eventsConfirm: (String, String, () -> Unit, ModalKind) -> Unit =
             { title, message, action, kind -> showConfirm(title, message, action, kind) }
         val eventsToast: (ToastKind, String, String) -> Unit = { kind, title, message -> showToast(message, kind, title) }
-        if (!java.lang.Boolean.getBoolean(LEGACY_EVENTS_PROPERTY)) {
-            val page = ComposeEventsPage(services.events, eventsConfirm, eventsToast)
-            composeEventsPages += page
-            return PageWorkflowModule(instance, page, page::widgets, dragHandler = page::mouseDragged)
-        }
-        val page = EventsPage(services.events, eventsConfirm, eventsToast)
-        return PageWorkflowModule(instance, page, page::widgets)
+        val page = ComposeEventsPage(services.events, eventsConfirm, eventsToast)
+        composeEventsPages += page
+        return PageWorkflowModule(instance, page, page::widgets, dragHandler = page::mouseDragged)
     }
 
-    /** The Addons page is built with Compose; `-Dvenus.legacyAddons=true` brings back the classic one. */
     private fun addonsModule(instance: UiModuleInstance): UiModule {
         val addonConfirm: (String, String, () -> Unit, ModalKind) -> Unit =
             { title, message, action, kind -> showConfirm(title, message, action, kind) }
         val addonToast: (ToastKind, String, String) -> Unit = { kind, title, message -> showToast(message, kind, title) }
-        if (!java.lang.Boolean.getBoolean(LEGACY_ADDONS_PROPERTY)) {
-            val page = ComposeAddonsPage(services.addons, addonConfirm, addonToast)
-            composeAddonsPages += page
-            return PageWorkflowModule(instance, page, page::widgets)
-        }
-        val page = AddonsPage(services.addons, addonConfirm, addonToast)
+        val page = ComposeAddonsPage(services.addons, addonConfirm, addonToast)
+        composeAddonsPages += page
         return PageWorkflowModule(instance, page, page::widgets)
     }
 
-    /** The Players page is built with Compose; `-Dvenus.legacyPlayers=true` brings back the classic one. */
     private fun playersModule(instance: UiModuleInstance): UiModule {
-        val showHeads = { instance.settings.showPlayerHeads }
-        val confirm = ::confirmDanger
-        if (java.lang.Boolean.getBoolean(LEGACY_PLAYERS_PROPERTY)) {
-            val page =
-                PlayersPage(
-                    services.requestPlayerList,
-                    services.requestPlayerDetail,
-                    services.sendPlayerAction,
-                    showHeads,
-                    confirm,
-                    services.sendPlayerAdd,
-                )
-            playersPage = page
-            return PageWorkflowModule(instance, page, page::widgets, page::keyPressed)
-        }
         val page =
             ComposePlayersPage(
                 services.requestPlayerList,
                 services.requestPlayerDetail,
                 services.sendPlayerAction,
-                showHeads,
-                confirm,
+                { instance.settings.showPlayerHeads },
+                ::confirmDanger,
                 services.sendPlayerAdd,
             )
         playersPage = page
@@ -415,32 +348,12 @@ class ModularVenusScreen(
         action: () -> Unit,
     ) = showConfirm(title, message, action, ModalKind.DANGER)
 
-    /** The Files page is built with Compose; `-Dvenus.legacyFiles=true` brings back the classic one. */
     private fun filesModule(instance: UiModuleInstance): UiModule {
         val fileConfirm: (String, String, () -> Unit, ModalKind) -> Unit =
             { title, message, action, kind -> showConfirm(title, message, action, kind) }
         val fileToast: (ToastKind, String, String) -> Unit = { kind, title, message -> showToast(message, kind, title) }
-        if (!java.lang.Boolean.getBoolean(LEGACY_FILES_PROPERTY)) {
-            val page =
-                ComposeFilesPage(
-                    services.requestFileRoots,
-                    services.requestFileList,
-                    services.sendFileAction,
-                    services.uploadFile,
-                    services.downloadFile,
-                    services.openFileEditor,
-                    services.saveEditedFile,
-                    services.cancelFileTransfer,
-                    fileConfirm,
-                    fileToast,
-                    services.saveFileRoot,
-                    nativeEditor = java.lang.Boolean.getBoolean(NATIVE_EDITOR_PROPERTY),
-                )
-            composeFilesPages += page
-            return PageWorkflowModule(instance, page, page::widgets, page::keyPressed, page::charTyped, page::mouseDragged)
-        }
         val page =
-            FilesPage(
+            ComposeFilesPage(
                 services.requestFileRoots,
                 services.requestFileList,
                 services.sendFileAction,
@@ -453,27 +366,17 @@ class ModularVenusScreen(
                 fileToast,
                 services.saveFileRoot,
             )
-        return PageWorkflowModule(instance, page, page::widgets)
+        composeFilesPages += page
+        return PageWorkflowModule(instance, page, page::widgets, page::keyPressed, page::charTyped, page::mouseDragged)
     }
 
-    /** The Console page is built with Compose; `-Dvenus.legacyConsole=true` brings back the classic one. */
     private fun consoleModule(
         instance: UiModuleInstance,
         parts: ConsoleParts = ConsoleParts.FULL,
     ): UiModule {
-        val historyLimit = { instance.settings.consoleHistoryLimit }
-        if (!java.lang.Boolean.getBoolean(LEGACY_CONSOLE_PROPERTY)) {
-            val page = ComposeConsolePage(services.sendConsoleCommand, services.subscribeLogs, historyLimit, parts)
-            composeConsolePages += page
-            return PageWorkflowModule(instance, page, page::widgets, page::keyPressed)
-        }
-        val page = ConsolePage(services.sendConsoleCommand, services.subscribeLogs, historyLimit, parts)
-        return PageWorkflowModule(
-            instance,
-            page,
-            { listOfNotNull(page.inputField()?.editBox()) },
-            page::keyPressed,
-        )
+        val page = ComposeConsolePage(services.sendConsoleCommand, services.subscribeLogs, { instance.settings.consoleHistoryLimit }, parts)
+        composeConsolePages += page
+        return PageWorkflowModule(instance, page, page::widgets, page::keyPressed)
     }
 
     private fun layoutActiveModules() {
@@ -1422,41 +1325,5 @@ class ModularVenusScreen(
         const val MIN_FITTED_ROW = 8
         const val TOAST_WIDTH = 236
         const val TOAST_MS = 4200L
-
-        /** Set this JVM property to `true` to use the classic Players page instead of the Compose one. */
-        const val LEGACY_PLAYERS_PROPERTY = "venus.legacyPlayers"
-
-        /** Set this JVM property to `true` to use the classic Console page instead of the Compose one. */
-        const val LEGACY_CONSOLE_PROPERTY = "venus.legacyConsole"
-
-        /** Set this JVM property to `true` to use the classic Files page instead of the Compose one. */
-        const val LEGACY_FILES_PROPERTY = "venus.legacyFiles"
-
-        /** Set this JVM property to `true` to use the classic Addons page instead of the Compose one. */
-        const val LEGACY_ADDONS_PROPERTY = "venus.legacyAddons"
-
-        /** Set this JVM property to `true` to use the classic Server Settings page instead of the Compose one. */
-        const val LEGACY_SERVER_SETTINGS_PROPERTY = "venus.legacyServerSettings"
-
-        /** Set this JVM property to `true` to use the classic Backups page instead of the Compose one. */
-        const val LEGACY_BACKUPS_PROPERTY = "venus.legacyBackups"
-
-        /** Set this JVM property to `true` to use the classic Profiler page instead of the Compose one. */
-        const val LEGACY_PROFILER_PROPERTY = "venus.legacyProfiler"
-
-        /** Set this JVM property to `true` to use the classic Events page and block editor instead of the Compose ones. */
-        const val LEGACY_EVENTS_PROPERTY = "venus.legacyEvents"
-
-        /** Set this JVM property to `true` to use the classic Settings overview instead of the Compose one. */
-        const val LEGACY_SETTINGS_PROPERTY = "venus.legacySettings"
-
-        /** Set this JVM property to `true` to use the classic Auth page instead of the Compose one. */
-        const val LEGACY_AUTH_PROPERTY = "venus.legacyAuth"
-
-        /** Set this JVM property to `true` to use the classic Activity page instead of the Compose one. */
-        const val LEGACY_ACTIVITY_PROPERTY = "venus.legacyActivity"
-
-        /** Set this JVM property to `true` to edit files in Minecraft's multi-line box instead of Venus's code editor. */
-        const val NATIVE_EDITOR_PROPERTY = "venus.mcEditor"
     }
 }

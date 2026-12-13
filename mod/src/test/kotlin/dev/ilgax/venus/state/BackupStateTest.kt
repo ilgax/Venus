@@ -1,10 +1,7 @@
 package dev.ilgax.venus.state
 
-import dev.ilgax.venus.client.ui.page.BackupsPage
-import dev.ilgax.venus.client.ui.page.EventsPage
 import dev.ilgax.venus.protocol.BackupSettings
 import dev.ilgax.venus.protocol.BackupStatusPacket
-import dev.ilgax.venus.protocol.eventRuleProblem
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -42,13 +39,5 @@ class BackupStateTest {
         assertNull(BackupState.result)
         BackupState.updateError("start-1", "busy")
         assertEquals("busy", BackupState.result?.message)
-    }
-
-    @Test
-    fun `the page's words and its nightly rule`() {
-        assertEquals("0 backups  ·  12.0 GB free", BackupsPage.summary(0, 0, 12L shl 30))
-        assertEquals("1 backup  ·  1.5 MB", BackupsPage.summary(1, 3L shl 19, null))
-        assertNull(eventRuleProblem(BackupsPage.nightlyRule(), emptySet()))
-        assertEquals("backup", EventsPage.actionsSummary(BackupsPage.nightlyRule().actions))
     }
 }

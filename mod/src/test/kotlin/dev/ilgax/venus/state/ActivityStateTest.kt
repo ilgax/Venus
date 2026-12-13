@@ -1,6 +1,5 @@
 package dev.ilgax.venus.state
 
-import dev.ilgax.venus.client.ui.page.ActivityPage
 import dev.ilgax.venus.protocol.ActivityEntry
 import dev.ilgax.venus.protocol.ActivityListPacket
 import kotlin.test.AfterTest
@@ -49,15 +48,5 @@ class ActivityStateTest {
         ActivityState.updateError("b", "nope")
         assertEquals("nope", ActivityState.view.error)
         assertEquals(false, ActivityState.view.loading)
-    }
-
-    @Test
-    fun `times read as relative ages`() {
-        val now = 10_000_000_000L
-        assertEquals("now", ActivityPage.relativeTime(now, now - 4_000))
-        assertEquals("2m ago", ActivityPage.relativeTime(now, now - 125_000))
-        assertEquals("3h ago", ActivityPage.relativeTime(now, now - 3 * 3_600_000L))
-        assertEquals("2d ago", ActivityPage.relativeTime(now, now - 2 * 86_400_000L - 5))
-        assertEquals("now", ActivityPage.relativeTime(now, now + 60_000))
     }
 }

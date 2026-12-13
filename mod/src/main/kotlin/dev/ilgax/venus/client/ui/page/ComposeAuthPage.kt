@@ -16,10 +16,10 @@ import net.minecraft.client.gui.GuiGraphicsExtractor
 
 /**
  * The Auth page built with Compose: the pending requests list, the picked request with Approve, Deny
- * and Trust, and the session status with its recent history, as [AuthPage] does and with the same
+ * and Trust, and the session status with its recent history, as the classic `AuthPage` does and with the same
  * constructor. All the logic lives in [AuthPageState] and `AuthModel`; `AuthContent` draws it. This
  * class connects them to the screen: it feeds the handshake state into the state every frame. The
- * page has no text boxes. Set the JVM property `venus.legacyAuth=true` to get [AuthPage] instead.
+ * page has no text boxes.
  *
  * Call [dispose] when the page is thrown away.
  */

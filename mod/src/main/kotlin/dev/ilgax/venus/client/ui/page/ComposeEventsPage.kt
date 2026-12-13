@@ -30,7 +30,7 @@ import net.minecraft.client.gui.components.AbstractWidget
 /**
  * The Events page built with Compose: the Rules and History tabs, the rule form with its trigger and
  * its block editor (a palette and a stack of blocks that are dragged into, between and out of), and a
- * script run's log, as [EventsPage] does and with the same constructor. All the logic lives in
+ * script run's log, as the classic `EventsPage` does and with the same constructor. All the logic lives in
  * [EventsPageState] and its models; `EventsContent` and `EventBlocksContent` draw it. This class connects
  * them to the screen: it feeds the session into the state every frame and hosts the native text boxes.
  *
@@ -38,8 +38,7 @@ import net.minecraft.client.gui.components.AbstractWidget
  * pool for the blocks (see [EventsFields]). Each block that edits text names the next boxes of the pool
  * in block order, so every block in view has its own box; typing flows into the block that row was
  * composed for, never by box. Dragging a block goes through [mouseDragged], which the screen calls while
- * a button is held. Set the JVM property `venus.legacyEvents=true` to get [EventsPage] and the classic
- * block editor instead.
+ * a button is held.
  *
  * Call [dispose] when the page is thrown away.
  */

@@ -23,10 +23,9 @@ import net.minecraft.client.gui.GuiGraphicsExtractor
 /**
  * The Profiler page built with Compose: the length and options, Start profiler and Heap summary, the
  * profile in progress with Stop and Cancel, and the recent profiles with Open and Copy, as
- * [ProfilerPage] does and with the same constructor. All the logic lives in [ProfilerPageState] and
+ * the classic `ProfilerPage` does and with the same constructor. All the logic lives in [ProfilerPageState] and
  * `ProfilerModel`; `ProfilerContent` draws it. This class connects them to the screen: it feeds the
- * session into the state every frame. The page has no text boxes. Set the JVM property
- * `venus.legacyProfiler=true` to get [ProfilerPage] instead.
+ * session into the state every frame. The page has no text boxes.
  *
  * Call [dispose] when the page is thrown away.
  */

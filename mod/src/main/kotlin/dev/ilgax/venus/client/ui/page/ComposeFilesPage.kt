@@ -26,13 +26,12 @@ import net.minecraft.client.gui.components.AbstractWidget
 
 /**
  * The Files page built with Compose: the same folder list, breadcrumb, root button, path,
- * destination and local boxes, actions, editor and root setup as [FilesPage], with the same
+ * destination and local boxes, actions, editor and root setup as the classic `FilesPage`, with the same
  * constructor callbacks. All the logic lives in [FilesState] and `FilesModel`; [FilesContent]
  * draws it. This class connects them to the screen: it feeds `SessionState` into the state every
  * frame and hosts the native text boxes (the root setup's two boxes included). The file editor is
  * Venus's own code editor with syntax colours; with [nativeEditor] (the JVM property
- * `venus.mcEditor=true`, read by the screen) it is Minecraft's multi-line box instead. Set the JVM
- * property `venus.legacyFiles=true` to get [FilesPage] instead.
+ * `venus.mcEditor=true`, read by the screen) it is Minecraft's multi-line box instead.
  *
  * Call [dispose] when the page is thrown away.
  */

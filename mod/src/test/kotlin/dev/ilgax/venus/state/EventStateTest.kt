@@ -1,12 +1,6 @@
 package dev.ilgax.venus.state
 
-import dev.ilgax.venus.client.ui.page.EventsPage
 import dev.ilgax.venus.protocol.EVENT_ACTION_COMMAND
-import dev.ilgax.venus.protocol.EVENT_ACTION_WAIT
-import dev.ilgax.venus.protocol.EVENT_SCHEDULE_DAILY
-import dev.ilgax.venus.protocol.EVENT_SCHEDULE_INTERVAL
-import dev.ilgax.venus.protocol.EVENT_TRIGGER_SCHEDULE
-import dev.ilgax.venus.protocol.EVENT_TRIGGER_TPS_BELOW
 import dev.ilgax.venus.protocol.EventAction
 import dev.ilgax.venus.protocol.EventHistoryPacket
 import dev.ilgax.venus.protocol.EventRule
@@ -65,26 +59,5 @@ class EventStateTest {
         assertTrue(EventState.history.loaded)
         EventState.updateError("save-1", "bad")
         assertEquals("bad", EventState.result?.message)
-    }
-
-    @Test
-    fun `summaries read like the editor`() {
-        assertEquals(
-            "Mon, Fri at 04:00",
-            EventsPage.triggerSummary(
-                EventTrigger(EVENT_TRIGGER_SCHEDULE, EVENT_SCHEDULE_DAILY, time = "04:00", days = listOf("mon", "fri")),
-            ),
-        )
-        assertEquals(
-            "Every 2 h",
-            EventsPage.triggerSummary(EventTrigger(EVENT_TRIGGER_SCHEDULE, EVENT_SCHEDULE_INTERVAL, intervalMinutes = 120)),
-        )
-        assertEquals("When TPS < 15", EventsPage.triggerSummary(EventTrigger(EVENT_TRIGGER_TPS_BELOW, threshold = 15.0)))
-        assertEquals(
-            "/stop, wait 5 min",
-            EventsPage.actionsSummary(listOf(EventAction(EVENT_ACTION_COMMAND, "/stop"), EventAction(EVENT_ACTION_WAIT, seconds = 300))),
-        )
-        assertEquals("b", EventsPage.cycle(listOf("a", "b", "c"), "a", 1))
-        assertEquals("c", EventsPage.cycle(listOf("a", "b", "c"), "a", -1))
     }
 }

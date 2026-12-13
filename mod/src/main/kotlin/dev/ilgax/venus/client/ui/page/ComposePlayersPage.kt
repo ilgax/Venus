@@ -23,10 +23,10 @@ import net.minecraft.client.gui.components.AbstractWidget
 
 /**
  * The Players page built with Compose: the same search, filters, profiles, actions and dialogs as
- * [PlayersPage], with the same constructor callbacks. All the logic lives in [PlayersState] and
+ * the classic `PlayersPage`, with the same constructor callbacks. All the logic lives in [PlayersState] and
  * [PlayersModel]; [PlayersContent] draws it. This class connects them to the screen: it feeds
  * `SessionState` into the state every frame, hosts the three native text boxes (search, name,
- * reason) and routes keys. Set the JVM property `venus.legacyPlayers=true` to get [PlayersPage] instead.
+ * reason) and routes keys.
  *
  * Call [dispose] when the page is thrown away.
  */

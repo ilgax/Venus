@@ -18,11 +18,10 @@ import net.minecraft.client.gui.components.EditBox
 
 /**
  * The Console page built with Compose: the same log, header buttons and command box as
- * [ConsolePage], with the same constructor and the same [ConsoleParts]. All the logic lives in
+ * the classic `ConsolePage`, with the same constructor and the same [ConsoleParts]. All the logic lives in
  * [ConsoleState] and [ConsoleModel]; [ConsoleContent] draws it. This class connects them to the
  * screen: it feeds `SessionState` into the state every frame, hosts the native command box (the
- * log part declares none) and routes keys. Set the JVM property `venus.legacyConsole=true` to get
- * [ConsolePage] instead.
+ * log part declares none) and routes keys.
  *
  * Call [dispose] when the page is thrown away.
  */

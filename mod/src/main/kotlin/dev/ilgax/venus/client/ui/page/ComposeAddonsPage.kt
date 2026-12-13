@@ -31,13 +31,12 @@ import net.minecraft.client.gui.components.AbstractWidget
 /**
  * The Plugins (Paper) or Mods (Fabric) page built with Compose: the same Browse and Installed
  * lists, Modrinth and Hangar search, project details with gallery and versions, and install,
- * update and remove as [AddonsPage], with the same constructor. All the logic lives in
+ * update and remove as the classic `AddonsPage`, with the same constructor. All the logic lives in
  * [AddonsState] and [AddonsModel]; `AddonsContent` draws it. This class connects them to the
  * screen: it feeds `AddonState` into the state every frame and hosts the native search box. It
  * declares one box per source so the placeholder can say "Search Modrinth..." or "Search
  * Hangar..."; only the one the page uses shows. Addon icons and gallery pictures are drawn by the
- * canvas, which loads them in the background. Set the JVM property `venus.legacyAddons=true` to
- * get [AddonsPage] instead.
+ * canvas, which loads them in the background.
  *
  * Call [dispose] when the page is thrown away.
  */

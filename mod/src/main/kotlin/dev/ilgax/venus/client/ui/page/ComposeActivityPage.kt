@@ -25,10 +25,9 @@ import net.minecraft.client.gui.components.AbstractWidget
 /**
  * The Activity page built with Compose: who did what through Venus, newest first, with a server-side
  * search and category filter, Refresh, paging as the list is scrolled to its end and a tooltip with the
- * full date, as [ActivityPage] does and with the same constructor. All the logic lives in
+ * full date, as the classic `ActivityPage` does and with the same constructor. All the logic lives in
  * [ActivityPageState] and `ActivityModel`; `ActivityContent` draws it. This class connects them to the
- * screen: it feeds the session into the state every frame and hosts the native search box. Set the JVM
- * property `venus.legacyActivity=true` to get [ActivityPage] instead.
+ * screen: it feeds the session into the state every frame and hosts the native search box.
  *
  * Call [dispose] when the page is thrown away.
  */

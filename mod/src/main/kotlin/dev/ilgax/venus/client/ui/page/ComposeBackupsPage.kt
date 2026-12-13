@@ -30,10 +30,9 @@ import net.minecraft.client.gui.components.AbstractWidget
 /**
  * The Backups page built with Compose: the pick chips, jars, Keep and Cap with Save, Back up now, the
  * backup being made, the list of backups with Keep and Delete and the nightly Events rule, as
- * [BackupsPage] does and with the same constructor. All the logic lives in [BackupsState] and
+ * the classic `BackupsPage` does and with the same constructor. All the logic lives in [BackupsState] and
  * [BackupsModel]; `BackupsContent` draws it. This class connects them to the screen: it feeds the
- * session into the state every frame and hosts the two native number boxes. Set the JVM property
- * `venus.legacyBackups=true` to get [BackupsPage] instead.
+ * session into the state every frame and hosts the two native number boxes.
  *
  * Call [dispose] when the page is thrown away.
  */

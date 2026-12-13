@@ -34,15 +34,14 @@ import net.minecraft.client.gui.components.AbstractWidget
 /**
  * The Server Settings page built with Compose: server.properties as a form by tab with a search, the
  * draft with its changed-key dots, validation, the save bar, and the Plugins / Mods config forms tab,
- * as [ServerSettingsPage] does and with the same constructor. All the logic lives in
+ * as the classic `ServerSettingsPage` does and with the same constructor. All the logic lives in
  * [ServerSettingsFormState] and its models; `SettingsContent` draws it. This class connects them to
  * the screen: it feeds the session into the state every frame and hosts the native text boxes.
  *
  * The number of boxes a form needs depends on its rows, but the screen collects its widgets once, so
  * the page declares fixed pools (see [SettingsFields]): each row that edits text names the next box
  * of its pool, and only rows in view are composed, so every visible row gets its own box. Typing
- * flows into the draft by key, never by box, so a box moving to another row loses nothing. Set the
- * JVM property `venus.legacyServerSettings=true` to get [ServerSettingsPage] instead.
+ * flows into the draft by key, never by box, so a box moving to another row loses nothing.
  *
  * Call [dispose] when the page is thrown away.
  */

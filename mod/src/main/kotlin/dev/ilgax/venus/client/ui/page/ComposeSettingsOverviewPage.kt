@@ -28,13 +28,12 @@ import net.minecraft.client.gui.GuiGraphicsExtractor
 /**
  * The Settings overview built with Compose: the active UI profile at a glance with its Theme, Font and
  * Scale pickers, readability check and motion state, the way into the editor, the machine-wide Effects
- * card (presets plus Advanced switches) and the font settings popup, as [SettingsOverviewPage] does and
+ * card (presets plus Advanced switches) and the font settings popup, as the classic `SettingsOverviewPage` does and
  * with the same constructor. All the logic lives in [UiSettingsState] and `UiSettingsModel`;
  * `UiSettingsContent` draws it. This class connects them to the screen: it feeds the UI settings into
  * the state every frame. The page has no text boxes. The font popup is part of the page (an overlay)
  * when the page is big enough to hold it; a small dashboard cell calls [onFontSettings] instead, so the
- * screen can open its own. Set the JVM property `venus.legacySettings=true` to get
- * [SettingsOverviewPage] instead.
+ * screen can open its own.
  *
  * Call [dispose] when the page is thrown away.
  */
