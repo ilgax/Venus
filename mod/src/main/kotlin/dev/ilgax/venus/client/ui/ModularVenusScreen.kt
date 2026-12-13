@@ -377,7 +377,6 @@ class ModularVenusScreen(
                 fileConfirm,
                 fileToast,
                 services.saveFileRoot,
-                nativeEditor = java.lang.Boolean.getBoolean(NATIVE_EDITOR_PROPERTY),
             )
         composeFilesPages += page
         return PageWorkflowModule(instance, page, page::widgets, page::keyPressed, page::charTyped, page::mouseDragged)
@@ -1455,9 +1454,6 @@ class ModularVenusScreen(
     internal companion object {
         /** The page the UI editor was opened from, for the panel it reopens. */
         private var pageAfterEditor: String? = null
-
-        /** Set this JVM property to true to edit files in Minecraft's multi-line box instead of Venus's code editor. */
-        const val NATIVE_EDITOR_PROPERTY = "venus.mcEditor"
 
         /** How much the content fades while it shows last known data. */
         private const val STALE_VEIL = 0.45f

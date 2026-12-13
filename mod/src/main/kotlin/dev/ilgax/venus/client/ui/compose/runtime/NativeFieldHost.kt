@@ -12,16 +12,12 @@ import net.minecraft.client.gui.Font
 import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.gui.components.AbstractWidget
 import net.minecraft.client.gui.components.EditBox
-import net.minecraft.client.gui.components.MultiLineEditBox
-import net.minecraft.network.chat.Component
 
 /**
  * Declares a native text box a Compose page owns. [key] is what the page's `TextField(key = ...)`
  * composable refers to. With [search] the box gets the search icon and style. With [prompt] it
  * is a command line: a prompt glyph before the text and an "Enter" hint while there is something to send;
- * [consoleFont] sets its text in the console font. With [multiline] it is Minecraft's multi-line
- * editor instead (a file editor): [maxLength] counts characters and [lineLimit], when above zero,
- * caps the lines.
+ * [consoleFont] sets its text in the console font.
  */
 data class TextFieldSpec(
     val key: String,
@@ -30,8 +26,6 @@ data class TextFieldSpec(
     val search: Boolean = false,
     val prompt: Boolean = false,
     val consoleFont: Boolean = false,
-    val multiline: Boolean = false,
-    val lineLimit: Int = 0,
 )
 
 /**
@@ -41,17 +35,13 @@ data class TextFieldSpec(
  * (see [TextFieldScan]) and copies the Compose value into it when it differs. Typing flows the
  * other way through the node's `onValueChange`.
  *
- * A multi-line editor is placed and shown the same way, but its text is one-way: the Compose
- * value is copied in only when it changes (a different file was opened), never over what was
- * typed, and the typed text is read back with [text].
- *
  * The boxes are created up front, because the screen collects its widgets once when it opens.
  */
 class NativeFieldHost(
     specs: List<TextFieldSpec>,
     font: Font,
 ) {
-    private val entries: List<Entry> = specs.map { if (it.multiline) AreaEntry(it) else FieldEntry(it, font) }
+    private val entries: List<Entry> = specs.map { FieldEntry(it, font) }
 
     /** The text boxes, in declaration order, for the screen to add as widgets. */
     fun widgets(): List<AbstractWidget> = entries.map { it.widget }
@@ -211,76 +201,6 @@ class NativeFieldHost(
             if (field.isFocused && field.value.isNotEmpty() && b.width > HINT_MIN_WIDTH) {
                 VenusDraw.textRight(g, labelFont, "Enter \u21B5", b.right - 8, y, VenusTheme.TEXT_DISABLED, false)
             }
-        }
-    }
-
-    /**
-     * Minecraft's multi-line editor. It draws and edits itself; the page only places it and
-     * outlines it in the accent colour, brighter while it has focus.
-     */
-    private class AreaEntry(
-        spec: TextFieldSpec,
-    ) : Entry(spec) {
-        private val area: MultiLineEditBox =
-            MultiLineEditBox
-                .builder()
-                .setPlaceholder(Component.literal(spec.placeholder))
-                .setShowBackground(true)
-                .setShowDecorations(true)
-                .build(UiRuntime.font(), 200, 120, Component.literal(spec.placeholder))
-                .apply {
-                    setCharacterLimit(spec.maxLength)
-                    if (spec.lineLimit > 0) setLineLimit(spec.lineLimit)
-                    visible = false
-                }
-        private var placed: Bounds? = null
-
-        // The last Compose value given to the editor, so typing is never overwritten by it.
-        private var pushed: String? = null
-        override val widget: AbstractWidget get() = area
-        override val value: String get() = area.value
-
-        override fun show(bounds: Bounds) {
-            if (placed != bounds) {
-                area.setX(bounds.x)
-                area.setY(bounds.y)
-                area.setWidth(bounds.width)
-                area.setHeight(bounds.height)
-                placed = bounds
-            }
-            area.visible = true
-        }
-
-        override fun sync(nodeValue: String) {
-            if (nodeValue != pushed) {
-                area.setValue(nodeValue)
-                pushed = nodeValue
-            }
-        }
-
-        override fun hide() {
-            if (area.isFocused) area.setFocused(false)
-            area.visible = false
-        }
-
-        override fun detached() {
-            pushed = null
-        }
-
-        override fun paint(
-            g: GuiGraphicsExtractor,
-            mouseX: Int,
-            mouseY: Int,
-        ) {
-            VenusDraw.roundOutline(
-                g,
-                area.x - 2,
-                area.y - 2,
-                area.width + 4,
-                area.height + 4,
-                VenusDraw.withAlpha(VenusTheme.ACCENT, if (area.isFocused) 0.45f else 0.12f),
-                VenusTheme.RADIUS + 2,
-            )
         }
     }
 
