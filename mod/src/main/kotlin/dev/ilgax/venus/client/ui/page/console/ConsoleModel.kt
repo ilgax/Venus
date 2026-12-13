@@ -62,7 +62,7 @@ object ConsoleModel {
         }
 
     /** What the log area says while it has no lines. */
-    fun emptyMessage(sessionActive: Boolean): String = if (sessionActive) "Waiting for logs..." else "Authenticate to view console"
+    fun emptyMessage(sessionActive: Boolean): String = if (sessionActive) "Waiting for logs..." else ""
 
     fun autoLabel(autoScroll: Boolean): String = if (autoScroll) "Auto" else "Manual"
 

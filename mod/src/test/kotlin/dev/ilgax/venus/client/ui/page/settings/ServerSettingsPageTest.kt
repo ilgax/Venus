@@ -61,7 +61,7 @@ class ServerSettingsPageTest {
         h.ready()
         h.session.active = false
         h.frame()
-        assertEquals(SettingsView.INACTIVE, h.state.view)
+        assertEquals(SettingsView.FORM, h.state.view)
         h.session.active = true
         h.frame()
         assertEquals(2, h.settingsRequests)

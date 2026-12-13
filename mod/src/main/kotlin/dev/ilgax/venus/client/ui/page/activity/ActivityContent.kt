@@ -60,7 +60,7 @@ fun ActivityContent(
     val pad = VenusDimensions.CONTENT_PADDING
     Column(Mod.fillMaxSize().padding(pad)) {
         when (state.screen) {
-            ActivityScreen.INACTIVE -> MessageCard("Authenticate to see activity", "Your session is not active yet")
+            ActivityScreen.INACTIVE -> Spacer(Mod.fillMaxSize())
             ActivityScreen.UNSUPPORTED ->
                 MessageCard("This server's Venus doesn't have Activity", "Update Venus on the server to see who did what")
             ActivityScreen.READY -> {

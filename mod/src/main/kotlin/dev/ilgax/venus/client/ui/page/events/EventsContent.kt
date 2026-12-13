@@ -80,7 +80,7 @@ fun EventsContent(
     val pad = VenusDimensions.CONTENT_PADDING
     Column(Mod.fillMaxSize().padding(pad)) {
         when (state.view) {
-            EventsView.INACTIVE -> MessageCard("access", "Authenticate to manage events", "Your session is not active yet")
+            EventsView.INACTIVE -> Spacer(Mod.fillMaxSize())
             EventsView.UNSUPPORTED ->
                 MessageCard("events", "This server's Venus doesn't have Events", "Update Venus on the server to use rules")
             EventsView.READY ->

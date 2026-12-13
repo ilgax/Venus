@@ -138,8 +138,8 @@ class BackupsState(
     val view: BackupsView
         get() =
             when {
-                !sessionActive -> BackupsView.INACTIVE
-                !supported -> BackupsView.UNSUPPORTED
+                !sessionActive && status.packet == null -> BackupsView.INACTIVE
+                sessionActive && !supported -> BackupsView.UNSUPPORTED
                 status.packet == null -> BackupsView.LOADING
                 else -> BackupsView.READY
             }

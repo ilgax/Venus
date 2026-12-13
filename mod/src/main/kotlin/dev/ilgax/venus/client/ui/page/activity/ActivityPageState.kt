@@ -112,8 +112,8 @@ class ActivityPageState(
     val screen: ActivityScreen
         get() =
             when {
-                !sessionActive -> ActivityScreen.INACTIVE
-                !supported -> ActivityScreen.UNSUPPORTED
+                !sessionActive && view.entries.isEmpty() -> ActivityScreen.INACTIVE
+                sessionActive && !supported -> ActivityScreen.UNSUPPORTED
                 else -> ActivityScreen.READY
             }
 

@@ -205,7 +205,7 @@ class FilesState(
         get() =
             when {
                 editor != null -> FilesView.EDITOR
-                !sessionActive -> FilesView.INACTIVE
+                !sessionActive && roots.isEmpty() -> FilesView.INACTIVE
                 canManage && (setupOpen || roots.isEmpty()) -> FilesView.SETUP
                 roots.isEmpty() -> FilesView.UNAVAILABLE
                 else -> FilesView.BROWSER

@@ -86,7 +86,7 @@ class EventsPageTest {
         val h = harness()
         h.session.active = false
         h.frame()
-        assertEquals(EventsView.INACTIVE, h.state.view)
+        assertEquals(EventsView.READY, h.state.view)
         h.session.active = true
         h.frame()
         assertEquals(2, h.ruleRequests)
@@ -564,14 +564,15 @@ class EventsPageTest {
     }
 
     @Test
-    fun `losing the session in the form shows the message and returns to the form`() {
+    fun `losing the session keeps the form and its draft on screen`() {
         val h = harness()
         h.newRule()
         h.type(EventsFields.NAME, "Keep me")
         h.session.active = false
         h.frame()
-        assertEquals(EventsView.INACTIVE, h.state.view)
-        assertTrue(h.fields().isEmpty())
+        assertEquals(EventsView.READY, h.state.view)
+        assertTrue(h.state.editing)
+        assertEquals("Keep me", h.field(EventsFields.NAME)!!.value)
         h.session.active = true
         h.frame()
         assertTrue(h.state.editing)

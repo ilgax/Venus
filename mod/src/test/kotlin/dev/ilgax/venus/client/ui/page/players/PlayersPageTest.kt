@@ -87,10 +87,10 @@ class PlayersPageTest {
     }
 
     @Test
-    fun `unauthenticated page shows no list`() {
+    fun `losing the session keeps the last list on screen`() {
         h.session.active = false
         h.frame()
-        assertTrue(h.rows().isEmpty())
+        assertTrue(h.rows().isNotEmpty())
     }
 
     @Test

@@ -402,7 +402,7 @@ class FilesPageTest {
         h.session.active = false
         h.frame()
         assertEquals(FilesView.INACTIVE, h.state.view)
-        assertEquals(listOf("Authenticate to manage files"), h.draw().empties)
+        assertEquals(emptyList<String>(), h.draw().empties)
         assertNull(h.field(FilesFields.PATH))
     }
 

@@ -64,7 +64,7 @@ fun ProfilerContent(
     val pad = VenusDimensions.CONTENT_PADDING
     Column(Mod.fillMaxSize().padding(pad)) {
         when (state.view) {
-            ProfilerView.INACTIVE -> MessageCard("access", "Authenticate to profile the server", "Your session is not active yet")
+            ProfilerView.INACTIVE -> Spacer(Mod.fillMaxSize())
             ProfilerView.UNSUPPORTED ->
                 MessageCard("profiler", "This server's Venus doesn't have the Profiler", "Update Venus on the server to use spark here")
             ProfilerView.READY -> {

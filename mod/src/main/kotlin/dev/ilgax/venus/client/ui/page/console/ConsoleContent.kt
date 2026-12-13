@@ -144,7 +144,10 @@ private fun LogCard(
         border = VenusTheme.BORDER,
     ) {
         val lines = state.lines
-        if (lines.isEmpty()) {
+        if (lines.isEmpty() && !state.sessionActive) {
+            // The screen's banner says why there are no logs yet.
+            Spacer(Mod.fillMaxSize())
+        } else if (lines.isEmpty()) {
             EmptyState(ConsoleModel.emptyMessage(state.sessionActive), Mod.fillMaxSize(), icon = "console")
         } else {
             LogList(state, lines, lineHeight)

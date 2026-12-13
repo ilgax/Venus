@@ -91,12 +91,7 @@ fun FilesContent(state: FilesState) {
             FilesView.EDITOR -> EditorView(state)
             FilesView.SETUP -> SetupView(state)
             FilesView.BROWSER -> BrowserView(state)
-            FilesView.INACTIVE ->
-                MessageView(
-                    "Authenticate to manage files",
-                    "access",
-                    "File access opens once your session is active",
-                )
+            FilesView.INACTIVE -> Spacer(Mod.fillMaxSize())
             FilesView.UNAVAILABLE ->
                 MessageView(
                     if (state.rootsLoaded) "File access is disabled" else "Loading file roots",

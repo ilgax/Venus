@@ -183,8 +183,8 @@ class EventsPageState(
     val view: EventsView
         get() =
             when {
-                !sessionActive -> EventsView.INACTIVE
-                !supported -> EventsView.UNSUPPORTED
+                !sessionActive && !rules.loaded -> EventsView.INACTIVE
+                sessionActive && !supported -> EventsView.UNSUPPORTED
                 else -> EventsView.READY
             }
 

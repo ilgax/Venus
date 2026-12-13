@@ -171,8 +171,8 @@ class ServerSettingsFormState(
         get() {
             val answer = packet
             return when {
-                !sessionActive -> SettingsView.INACTIVE
-                !supported -> SettingsView.UNSUPPORTED
+                !sessionActive && answer == null -> SettingsView.INACTIVE
+                sessionActive && !supported -> SettingsView.UNSUPPORTED
                 configsOpen && configFilesSupported -> SettingsView.CONFIGS
                 answer == null || answer.problem != null ->
                     when {

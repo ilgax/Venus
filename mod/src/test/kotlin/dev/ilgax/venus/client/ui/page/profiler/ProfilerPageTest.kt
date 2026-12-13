@@ -60,7 +60,7 @@ class ProfilerPageTest {
         val h = harness(status = null, active = false)
         assertEquals(ProfilerView.INACTIVE, h.state.view)
         assertEquals(0, h.statusRequests)
-        assertEquals(listOf("Authenticate to profile the server"), h.draw().empties)
+        assertEquals(emptyList<String>(), h.draw().empties)
         assertFalse(h.hasButton("Refresh"))
         assertFalse(h.hasButton("Start profiler"))
     }
@@ -70,7 +70,7 @@ class ProfilerPageTest {
         val h = harness()
         h.session.active = false
         h.frame()
-        assertEquals(ProfilerView.INACTIVE, h.state.view)
+        assertEquals(ProfilerView.READY, h.state.view)
         h.session.active = true
         h.frame()
         assertEquals(2, h.statusRequests)

@@ -58,7 +58,7 @@ class BackupsPageTest {
         val h = harness(status = null, active = false)
         assertEquals(BackupsView.INACTIVE, h.state.view)
         assertEquals(0, h.statusRequests)
-        assertEquals(listOf("Authenticate to manage backups"), h.draw().empties)
+        assertEquals(emptyList<String>(), h.draw().empties)
         assertNull(h.field(BackupsFields.KEEP))
         assertFalse(h.hasButton("Refresh"))
     }
@@ -68,7 +68,7 @@ class BackupsPageTest {
         val h = harness()
         h.session.active = false
         h.frame()
-        assertEquals(BackupsView.INACTIVE, h.state.view)
+        assertEquals(BackupsView.READY, h.state.view)
         h.session.active = true
         h.frame()
         assertEquals(2, h.statusRequests)

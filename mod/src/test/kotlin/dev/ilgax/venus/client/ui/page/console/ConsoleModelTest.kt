@@ -49,7 +49,7 @@ class ConsoleModelTest {
         assertEquals("Paused", ConsoleModel.statusHint(sessionActive = true, paused = true))
         assertEquals("Live", ConsoleModel.statusHint(sessionActive = true, paused = false))
         assertEquals("Waiting for logs...", ConsoleModel.emptyMessage(true))
-        assertEquals("Authenticate to view console", ConsoleModel.emptyMessage(false))
+        assertEquals("", ConsoleModel.emptyMessage(false))
         assertEquals("Auto", ConsoleModel.autoLabel(true))
         assertEquals("Manual", ConsoleModel.autoLabel(false))
         assertEquals("Resume", ConsoleModel.pauseLabel(true))

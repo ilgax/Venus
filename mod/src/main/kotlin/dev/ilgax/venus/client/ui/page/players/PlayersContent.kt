@@ -164,13 +164,7 @@ private fun PlayerListCard(
         val players = state.visiblePlayers
         val emptyText = PlayersModel.emptyListText(players, state.playerListError, state.query)
         when {
-            !state.sessionActive ->
-                EmptyState(
-                    "Authenticate to load players",
-                    Mod.fillMaxSize(),
-                    icon = "access",
-                    subtext = "Your session is not active yet",
-                )
+            !state.sessionActive && players.isEmpty() -> Spacer(Mod.fillMaxSize())
             emptyText != null -> EmptyState(emptyText, Mod.fillMaxSize())
             else -> PlayerRows(state, players)
         }

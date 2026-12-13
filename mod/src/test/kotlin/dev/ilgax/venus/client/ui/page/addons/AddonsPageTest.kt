@@ -70,7 +70,7 @@ class AddonsPageTest {
         assertTrue(h.searches.isEmpty())
         val canvas = ImageRecorder()
         h.draw(canvas)
-        assertEquals(listOf("Authenticate to manage plugins"), canvas.empties)
+        assertEquals(emptyList<String>(), canvas.empties)
         assertNull(h.field(AddonsFields.SEARCH_MODRINTH))
     }
 
@@ -79,7 +79,7 @@ class AddonsPageTest {
         val h = harness()
         h.session.active = false
         h.frame()
-        assertEquals(AddonsView.INACTIVE, h.state.view)
+        assertEquals(AddonsView.LIST, h.state.view)
         h.session.active = true
         h.frame()
         assertEquals(2, h.infoRequests.size)

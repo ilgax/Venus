@@ -116,8 +116,8 @@ class ProfilerPageState(
     val view: ProfilerView
         get() =
             when {
-                !sessionActive -> ProfilerView.INACTIVE
-                !supported -> ProfilerView.UNSUPPORTED
+                !sessionActive && status.packet == null -> ProfilerView.INACTIVE
+                sessionActive && !supported -> ProfilerView.UNSUPPORTED
                 else -> ProfilerView.READY
             }
 

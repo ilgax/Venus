@@ -93,8 +93,7 @@ fun SettingsContent(
     val inner = width - VenusDimensions.CONTENT_PADDING * 2
     Box(Mod.fillMaxSize().padding(VenusDimensions.CONTENT_PADDING)) {
         when (state.view) {
-            SettingsView.INACTIVE ->
-                MessageCard("access", "Authenticate to change server settings", "Your session is not active yet")
+            SettingsView.INACTIVE -> Spacer(Mod.fillMaxSize())
             SettingsView.UNSUPPORTED ->
                 MessageCard(
                     "server",

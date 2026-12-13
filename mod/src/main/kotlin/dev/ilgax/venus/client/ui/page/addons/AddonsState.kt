@@ -184,7 +184,7 @@ class AddonsState(
     val view: AddonsView
         get() =
             when {
-                !sessionActive -> AddonsView.INACTIVE
+                !sessionActive && info == null -> AddonsView.INACTIVE
                 info == null ->
                     when {
                         infoError != null -> AddonsView.ERROR

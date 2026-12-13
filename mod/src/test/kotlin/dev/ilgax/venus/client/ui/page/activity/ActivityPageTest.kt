@@ -39,7 +39,7 @@ class ActivityPageTest {
         val h = harness(active = false)
         assertEquals(ActivityScreen.INACTIVE, h.state.screen)
         assertTrue(h.calls.isEmpty())
-        assertEquals(listOf("Authenticate to see activity"), h.draw().empties)
+        assertEquals(emptyList<String>(), h.draw().empties)
         assertFalse(h.hasButton("Refresh"))
         assertFalse(h.hasSearchBox())
     }

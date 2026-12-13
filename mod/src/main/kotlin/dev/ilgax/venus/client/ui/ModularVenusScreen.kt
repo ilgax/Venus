@@ -1,6 +1,8 @@
 package dev.ilgax.venus.client.ui
 
 import com.mojang.blaze3d.platform.InputConstants
+import dev.ilgax.venus.auth.ServerKeyStore
+import dev.ilgax.venus.client.ui.component.VenusControls
 import dev.ilgax.venus.client.ui.component.VenusModal
 import dev.ilgax.venus.client.ui.component.VenusPopup
 import dev.ilgax.venus.client.ui.core.Animation
@@ -16,6 +18,7 @@ import dev.ilgax.venus.client.ui.core.VenusDimensions
 import dev.ilgax.venus.client.ui.core.VenusEffects
 import dev.ilgax.venus.client.ui.core.VenusModalRequest
 import dev.ilgax.venus.client.ui.core.VenusScale
+import dev.ilgax.venus.client.ui.core.VenusSpacing
 import dev.ilgax.venus.client.ui.core.VenusTheme
 import dev.ilgax.venus.client.ui.layout.UiLayoutEngine
 import dev.ilgax.venus.client.ui.layout.UiShellGeometry
@@ -58,6 +61,8 @@ import dev.ilgax.venus.client.ui.profile.UiProfileRecovery
 import dev.ilgax.venus.client.ui.profile.UiProfilesFile
 import dev.ilgax.venus.client.ui.render.VenusDraw
 import dev.ilgax.venus.client.ui.render.VenusIcons
+import dev.ilgax.venus.client.ui.shell.ConnectionPhase
+import dev.ilgax.venus.client.ui.shell.ConnectionStatus
 import dev.ilgax.venus.keybind.PanelKeybind
 import dev.ilgax.venus.state.AddonState
 import dev.ilgax.venus.state.SessionState
@@ -129,6 +134,11 @@ class ModularVenusScreen(
 
     // The top-bar logo traces itself along its curve on the first panel open of the game session, then spins.
     private val logoDraw = Animation(LOGO_DRAW_MS).apply { setImmediate(1f) }
+
+    // Where the status pill and the banner's button were drawn last, for clicks and the pill's details.
+    private var connectionBounds: Bounds? = null
+    private var bannerActionBounds: Bounds? = null
+    private var keyFingerprintCache: Pair<String, String?>? = null
     private val pageAnim = Animation(VenusDimensions.ANIM_PAGE_MS).apply { setImmediate(1f) }
     private val modalAnim = Animation(VenusDimensions.ANIM_MODAL_MS)
     private val popupAnim = Animation(VenusDimensions.ANIM_MODAL_MS)
@@ -528,12 +538,20 @@ class ModularVenusScreen(
         val reveal = ((openAnim.value - 0.3f) / 0.7f).coerceIn(0f, 1f)
         val veil = maxOf(1f - page, 1f - Ease.outCubic(reveal))
         if (veil > 0.01f) VenusDraw.rect(graphics, content, VenusDraw.withAlpha(VenusTheme.WINDOW, veil))
+        if (sessionVeiled()) {
+            // Last known data stays visible, greyed, under one banner that says why.
+            VenusDraw.rect(graphics, content, VenusDraw.withAlpha(VenusTheme.WINDOW, STALE_VEIL))
+            renderSessionBanner(graphics, panelX, panelY)
+        } else {
+            bannerActionBounds = null
+        }
         graphics.disableScissor()
         pose.popMatrix()
 
         renderPopup(graphics, mouseX, mouseY, partialTick)
         renderModal(graphics, mouseX, mouseY)
         renderToast(graphics)
+        renderConnectionDetails(graphics, mouseX, mouseY)
     }
 
     private fun renderBackdrop(
@@ -625,7 +643,9 @@ class ModularVenusScreen(
                 VenusDraw.chip(graphics, uiFont, "SAFE MODE", x + 10, bar.centerY - (uiFont.lineHeight + 5) / 2, VenusTheme.WARNING)
             }
             if (profile.shell.showServerName || profile.shell.showConnectionState) {
-                renderConnection(graphics, (if (safeMode) resetBounds() else closeBounds()).x - 10, bar.centerY)
+                renderConnection(graphics, (if (safeMode) resetBounds() else closeBounds()).x - 10, bar.centerY, mouseX, mouseY)
+            } else {
+                connectionBounds = null
             }
             VenusDraw.fadedSeparator(graphics, bar.x + 8, bar.bottom - 1, bar.width - 16, VenusTheme.BORDER_BRIGHT)
         }
@@ -641,43 +661,141 @@ class ModularVenusScreen(
         renderChromeButton(graphics, "close", closeBounds(), null, "close", mouseX, mouseY, danger = true)
     }
 
-    /** Right-aligned connection pill: pulsing state dot + server name. */
+    /**
+     * Right-aligned status pill: a state dot, one word (Connected / Authenticating / Offline) and the
+     * live TPS. Hovering shows the details; clicking opens the Dashboard.
+     */
     private fun renderConnection(
         graphics: GuiGraphicsExtractor,
         right: Int,
         centerY: Int,
+        mouseX: Int,
+        mouseY: Int,
     ) {
-        val active = SessionState.sessionActive
+        val phase = ConnectionStatus.phase(SessionState.handshakeState)
+        val active = phase == ConnectionPhase.CONNECTED
         val color =
-            when (SessionState.handshakeState) {
-                SessionState.HandshakeState.ACTIVE -> VenusTheme.SUCCESS
-                SessionState.HandshakeState.EXPECTING_READY -> VenusTheme.WARNING
-                SessionState.HandshakeState.IDLE -> VenusTheme.TEXT_DISABLED
+            when (phase) {
+                ConnectionPhase.CONNECTED -> VenusTheme.SUCCESS
+                ConnectionPhase.AUTHENTICATING -> VenusTheme.WARNING
+                ConnectionPhase.OFFLINE -> VenusTheme.TEXT_DISABLED
             }
-        val server =
-            if (profile.shell.showServerName) {
-                SessionState.serverListName ?: SessionState.serverAddress ?: "Not connected"
-            } else {
-                if (active) "Connected" else "Offline"
-            }
-        val label = uiFont.plainSubstrByWidth(server, 160)
+        val word = ConnectionStatus.word(phase)
+        val tps = ConnectionStatus.tps(phase, SessionState.latestStats?.tps)
         val h = uiFont.lineHeight + 7
-        val w = uiFont.width(label) + (if (profile.shell.showConnectionState) 24 else 14)
+        val dot = profile.shell.showConnectionState
+        val gap = 8
+        val w = uiFont.width(word) + (tps?.let { uiFont.width(it) + gap * 2 + 1 } ?: 0) + (if (dot) 24 else 14)
         val b = Bounds(right - w, centerY - h / 2, w, h)
-        VenusDraw.card(graphics, b, VenusDraw.withAlpha(VenusTheme.RAISED, 0.8f), VenusTheme.BORDER, h / 2)
+        connectionBounds = b
+        val hover = chromeHover.getOrPut("status") { Animation(VenusDimensions.ANIM_HOVER_MS) }
+        hover.target = if (b.contains(mouseX, mouseY)) 1f else 0f
+        hover.tickFrame()
+        val fill = VenusDraw.blendColor(VenusDraw.withAlpha(VenusTheme.RAISED, 0.8f), VenusTheme.HOVER, hover.eased())
+        VenusDraw.card(graphics, b, fill, VenusTheme.BORDER, h / 2)
         var tx = b.x + 7
-        if (profile.shell.showConnectionState) {
+        if (dot) {
             VenusDraw.pulseDot(graphics, b.x + 10, b.centerY, color, if (active) Motion.phase(1800f) else 0f, 2)
             tx = b.x + 17
         }
+        val ty = b.centerY - uiFont.lineHeight / 2 + 1
+        VenusDraw.text(graphics, uiFont, word, tx, ty, if (active) VenusTheme.TEXT else VenusTheme.TEXT_MUTED)
+        if (tps != null) {
+            val sx = tx + uiFont.width(word) + gap
+            VenusDraw.rect(graphics, sx, b.y + 4, 1, b.height - 8, VenusTheme.BORDER)
+            VenusDraw.text(graphics, uiFont, tps, sx + gap + 1, ty, VenusTheme.TEXT_MUTED)
+        }
+    }
+
+    /** The status pill's details, below it and right-aligned to it. */
+    private fun renderConnectionDetails(
+        graphics: GuiGraphicsExtractor,
+        mouseX: Int,
+        mouseY: Int,
+    ) {
+        val b = connectionBounds ?: return
+        if (modal != null || popup != null || !b.contains(mouseX, mouseY)) return
+        val address = SessionState.serverAddress
+        val lines =
+            ConnectionStatus.details(
+                ConnectionStatus.phase(SessionState.handshakeState),
+                SessionState.serverListName,
+                address,
+                SessionState.serverProtocol.version.takeIf { SessionState.sessionActive },
+                pingMs(),
+                serverKeyFingerprint(address),
+            )
+        val pad = VenusSpacing.SM
+        val w = lines.maxOf { uiFont.width(it) } + pad * 2
+        val h = uiFont.lineHeight * lines.size + pad * 2
+        // VenusDraw.tooltip draws upwards from its y, so aim at the bottom edge below the pill.
+        VenusDraw.tooltip(graphics, uiFont, lines, (b.right - w).coerceAtLeast(2), b.bottom + 4 + h)
+    }
+
+    /** This player's ping to the server, from Minecraft's player list; null when unknown. */
+    private fun pingMs(): Int? =
+        runCatching {
+            val player = minecraft.player ?: return null
+            minecraft.connection?.getPlayerInfo(player.uuid)?.latency
+        }.getOrNull()
+
+    /** The trusted key's short fingerprint for [address], read once per address. */
+    private fun serverKeyFingerprint(address: String?): String? {
+        if (address == null) return null
+        keyFingerprintCache?.let { (cached, print) -> if (cached == address) return print }
+        val print =
+            runCatching {
+                val parsed =
+                    net.minecraft.client.multiplayer.resolver.ServerAddress
+                        .parseString(address)
+                ConnectionStatus.shortFingerprint(ServerKeyStore.getStoredKey(ServerKeyStore.normalizeHost(parsed.host), parsed.port))
+            }.getOrNull()
+        keyFingerprintCache = address to print
+        return print
+    }
+
+    /** Whether the active page needs the server and the session isn't live, so its content is greyed and shows the banner. */
+    private fun sessionVeiled(): Boolean = !SessionState.sessionActive && activeModules().any { it.instance.type !in CLIENT_ONLY_MODULES }
+
+    /** The banner across the top of the content while the session isn't active; its action opens Access. */
+    private fun renderSessionBanner(
+        graphics: GuiGraphicsExtractor,
+        mouseX: Int,
+        mouseY: Int,
+    ) {
+        bannerActionBounds = null
+        val phase = ConnectionStatus.phase(SessionState.handshakeState)
+        val onServer = SessionState.serverAddress != null
+        val (title, detail) = ConnectionStatus.banner(phase, onServer) ?: return
+        val content = geometry.content
+        val margin = 8
+        val h = uiFont.lineHeight * 2 + 14
+        val b = Bounds(content.x + margin, content.y + margin, content.width - margin * 2, h)
+        VenusDraw.shadow(graphics, b, spread = 8, strength = 0.35f, radius = VenusTheme.RADIUS, offsetY = 2)
+        VenusDraw.card(graphics, b, VenusTheme.RAISED, VenusTheme.BORDER_BRIGHT, VenusTheme.RADIUS)
+        val tint = if (phase == ConnectionPhase.AUTHENTICATING) VenusTheme.WARNING else VenusTheme.TEXT_MUTED
+        VenusDraw.pulseDot(graphics, b.x + 12, b.y + 7 + uiFont.lineHeight / 2, tint, Motion.phase(1800f), 2)
+        val access = pageHosting(UiModuleType.AUTH_WORKFLOW)?.takeIf { onServer && phase == ConnectionPhase.OFFLINE }
+        val actionLabel = "Open Access"
+        val actionW = if (access != null) uiFont.width(actionLabel) + 20 else 0
+        val textW = b.width - 30 - actionW
+        VenusDraw.text(graphics, uiFont, uiFont.plainSubstrByWidth(title, textW), b.x + 22, b.y + 7, VenusTheme.TEXT)
         VenusDraw.text(
             graphics,
             uiFont,
-            label,
-            tx,
-            b.centerY - uiFont.lineHeight / 2 + 1,
-            if (active) VenusTheme.TEXT else VenusTheme.TEXT_MUTED,
+            uiFont.plainSubstrByWidth(detail, textW),
+            b.x + 22,
+            b.y + 7 + uiFont.lineHeight + 1,
+            VenusTheme.TEXT_MUTED,
         )
+        if (access != null) {
+            val ab = Bounds(b.right - actionW - 8, b.centerY - VenusDimensions.BUTTON_HEIGHT / 2, actionW, VenusDimensions.BUTTON_HEIGHT)
+            bannerActionBounds = ab
+            val hover = chromeHover.getOrPut("banner") { Animation(VenusDimensions.ANIM_HOVER_MS) }
+            hover.target = if (ab.contains(mouseX, mouseY)) 1f else 0f
+            hover.tickFrame()
+            VenusControls.button(graphics, uiFont, ab, actionLabel, hover.eased())
+        }
     }
 
     private fun renderChromeButton(
@@ -924,6 +1042,14 @@ class ModularVenusScreen(
                 onClose()
                 return true
             }
+            if (connectionBounds?.contains(mouseX, mouseY) == true) {
+                dashboardPage()?.let(::navigate)
+                return true
+            }
+            if (bannerActionBounds?.contains(mouseX, mouseY) == true) {
+                pageHosting(UiModuleType.AUTH_WORKFLOW)?.let(::navigate)
+                return true
+            }
             visiblePages().forEachIndexed { index, page ->
                 if (navigationItemBounds(index).contains(mouseX, mouseY)) {
                     navigate(page.id)
@@ -1111,6 +1237,10 @@ class ModularVenusScreen(
         )?.let(::navigate)
     }
 
+    /** The page the status pill opens: the one with the server status, else the metric cards, else the first. */
+    private fun dashboardPage(): String? =
+        pageHosting(UiModuleType.SERVER_STATUS) ?: pageHosting(UiModuleType.METRIC_CARD) ?: visiblePages().firstOrNull()?.id
+
     private fun pageHosting(type: UiModuleType): String? {
         val layout = if (compact) profile.compactLayout else profile.normalLayout
         return layout.placements.firstOrNull { modules[it.moduleId]?.instance?.type == type && it.visible }?.pageId
@@ -1293,6 +1423,18 @@ class ModularVenusScreen(
     internal companion object {
         /** The page the UI editor was opened from, for the panel it reopens. */
         private var pageAfterEditor: String? = null
+
+        /** How much the content fades while it shows last known data. */
+        private const val STALE_VEIL = 0.45f
+
+        /** Modules that work without the server, so their pages are never greyed. */
+        private val CLIENT_ONLY_MODULES =
+            setOf(
+                UiModuleType.AUTH_WORKFLOW,
+                UiModuleType.SETTINGS_WORKFLOW,
+                UiModuleType.SETTINGS_PROFILE,
+                UiModuleType.SETTINGS_EFFECTS,
+            )
 
         /** How long the top-bar logo takes to trace itself on the first panel open. */
         private const val LOGO_DRAW_MS = 900f

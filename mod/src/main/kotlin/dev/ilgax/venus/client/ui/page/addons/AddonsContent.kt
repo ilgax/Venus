@@ -98,7 +98,7 @@ fun AddonsContent(
     Box(Mod.fillMaxSize().padding(pad)) {
         val noun = AddonsModel.noun(state.info?.kind, plural = true)
         when (state.view) {
-            AddonsView.INACTIVE -> MessageCard("Authenticate to manage $noun", "access", "Your session is not active yet")
+            AddonsView.INACTIVE -> Spacer(Mod.fillMaxSize())
             AddonsView.ERROR -> MessageCard(state.infoError.orEmpty(), "plugins", null)
             AddonsView.UNSUPPORTED ->
                 MessageCard(

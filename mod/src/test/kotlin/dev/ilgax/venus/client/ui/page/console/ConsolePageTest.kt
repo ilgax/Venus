@@ -40,7 +40,7 @@ class ConsolePageTest {
     fun `without a session the log asks to authenticate`() {
         h.session.active = false
         h.frame()
-        assertEquals(listOf("Authenticate to view console"), h.draw().empties)
+        assertEquals(emptyList<String>(), h.draw().empties)
         assertEquals("Authenticate to send commands", ConsoleModel.statusHint(h.state.sessionActive, h.state.paused))
     }
 

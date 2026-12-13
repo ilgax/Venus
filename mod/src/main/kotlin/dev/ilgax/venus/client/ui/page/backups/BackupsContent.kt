@@ -68,7 +68,7 @@ fun BackupsContent(
     val pad = VenusDimensions.CONTENT_PADDING
     Column(Mod.fillMaxSize().padding(pad)) {
         when (state.view) {
-            BackupsView.INACTIVE -> MessageCard("access", "Authenticate to manage backups", "Your session is not active yet")
+            BackupsView.INACTIVE -> Spacer(Mod.fillMaxSize())
             BackupsView.UNSUPPORTED ->
                 MessageCard("backups", "This server's Venus doesn't have Backups", "Update Venus on the server to back up here")
             BackupsView.LOADING -> Header(state, measurer)
