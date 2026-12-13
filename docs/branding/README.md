@@ -9,7 +9,7 @@ The Venus mark is the path Venus traces across the sky as seen from Earth. Every
 | `venus-logo-mono.svg` | Single colour. Uses `currentColor`, so it takes the colour of the surrounding text |
 | `venus-logo-mono-black.png`, `venus-logo-mono-white.png` (1024 px) | Single colour, for light and dark backgrounds |
 
-The mod's own icon is `mod/src/main/resources/assets/venus/icon.png` (128 px), the same as `venus-icon.png`.
+The PNGs are rendered straight from the SVGs (Chromium). The mod's own icon is `mod/src/main/resources/assets/venus/icon.png`, `venus-icon.svg` rendered at 128 px.
 
 ## Colours
 
