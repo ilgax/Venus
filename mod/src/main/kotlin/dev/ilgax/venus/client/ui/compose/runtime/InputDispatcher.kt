@@ -1,6 +1,7 @@
 package dev.ilgax.venus.client.ui.compose.runtime
 
 import dev.ilgax.venus.client.ui.compose.node.VNode
+import dev.ilgax.venus.client.ui.core.Bounds
 import kotlin.math.roundToInt
 
 /**
@@ -16,6 +17,13 @@ class InputDispatcher(
     private val root: VNode,
 ) {
     private var hoverTarget: VNode? = null
+
+    /** The node under the pointer that reacts to hover, if any. */
+    val hovered: VNode? get() = hoverTarget
+
+    /** When the pointer came onto [hovered], in milliseconds. */
+    var hoveredSince: Long = 0L
+        private set
     private var pressTarget: VNode? = null
 
     /** Modifier bits held right now (see `Keys.MOD_SHIFT`), asked when a press goes down; the page sets it. */
@@ -119,6 +127,7 @@ class InputDispatcher(
             old.onHoverChange?.invoke(false)
         }
         hoverTarget = target
+        hoveredSince = System.currentTimeMillis()
         if (target != null) {
             target.hovered = true
             target.onHoverChange?.invoke(true)
@@ -228,6 +237,31 @@ class InputDispatcher(
         return order[next]
     }
 
+    /**
+     * Every node Tab can reach, in tree order: focusable nodes and the native text boxes' nodes,
+     * leaving out ones clipped out of sight.
+     */
+    fun focusOrder(): List<VNode> {
+        val out = ArrayList<VNode>()
+        collectTabStops(root, null, out)
+        return out
+    }
+
+    private fun collectTabStops(
+        node: VNode,
+        clip: Bounds?,
+        out: MutableList<VNode>,
+    ) {
+        val b = node.bounds
+        val visible =
+            b.width > 0 &&
+                b.height > 0 &&
+                (clip == null || (b.right > clip.x && b.x < clip.right && b.bottom > clip.y && b.y < clip.bottom))
+        if (visible && (node.focusable || node.nativeInput)) out.add(node)
+        val inner = if (clips(node)) b else clip
+        for (c in node.children) collectTabStops(c, inner, out)
+    }
+
     /** Enter/Space on the focused node: fires its click handler. Returns true if one ran. */
     fun activateFocused(): Boolean {
         val node = findById(root, focusedId) ?: return false
@@ -282,6 +316,8 @@ object Keys {
     const val PAGE_UP = 266
     const val PAGE_DOWN = 267
     const val BACKSPACE = 259
+    const val SPACE = 32
+    const val S = 83
     const val DELETE = 261
 
     /** The Shift modifier bit in a key event's modifiers. */

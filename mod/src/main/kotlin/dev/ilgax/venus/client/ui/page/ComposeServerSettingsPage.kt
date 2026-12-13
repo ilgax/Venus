@@ -51,6 +51,8 @@ class ComposeServerSettingsPage(
     confirm: (String, String, () -> Unit, ModalKind) -> Unit = { _, _, action, _ -> action() },
     toast: (ToastKind, String, String) -> Unit = { _, _, _ -> },
 ) : VenusPageContract {
+    override val compose: ComposePage get() = page
+
     private val state: ServerSettingsFormState =
         ServerSettingsFormState(
             session = ServerSettingsSessionView,

@@ -140,6 +140,8 @@ class ModularVenusScreen(
     private var connectionBounds: Bounds? = null
     private var bannerActionBounds: Bounds? = null
     private var keyFingerprintCache: Pair<String, String?>? = null
+    private var navTipIndex = -1
+    private var navTipSince = 0L
     private var navLayoutCache: Pair<Triple<List<String>, Int, Int>, NavigationGroups.Vertical>? = null
     private val pageAnim = Animation(VenusDimensions.ANIM_PAGE_MS).apply { setImmediate(1f) }
     private val modalAnim = Animation(VenusDimensions.ANIM_MODAL_MS)
@@ -554,6 +556,7 @@ class ModularVenusScreen(
         renderModal(graphics, mouseX, mouseY)
         renderToast(graphics)
         renderConnectionDetails(graphics, mouseX, mouseY)
+        renderNavigationTip(graphics, mouseX, mouseY)
     }
 
     private fun renderBackdrop(
@@ -740,6 +743,34 @@ class ModularVenusScreen(
             val player = minecraft.player ?: return null
             minecraft.connection?.getPlayerInfo(player.uuid)?.latency
         }.getOrNull()
+
+    /** After a short rest on a sidebar item, a tooltip with its name and Ctrl+number shortcut. */
+    private fun renderNavigationTip(
+        graphics: GuiGraphicsExtractor,
+        mouseX: Int,
+        mouseY: Int,
+    ) {
+        val pages = visiblePages()
+        val index =
+            if (modal != null || popup != null) {
+                -1
+            } else {
+                pages.indices.firstOrNull { navigationItemBounds(it).contains(mouseX, mouseY) } ?: -1
+            }
+        if (index != navTipIndex) {
+            navTipIndex = index
+            navTipSince = System.currentTimeMillis()
+        }
+        if (index !in 0 until PAGE_KEYS.size || System.currentTimeMillis() - navTipSince < NAV_TIP_DELAY_MS) return
+        val line = "${pages[index].title} · Ctrl+${index + 1}"
+        val b = navigationItemBounds(index)
+        val pad = VenusSpacing.SM
+        val h = uiFont.lineHeight + pad * 2
+        val vertical = profile.shell.navigationPlacement.isVertical()
+        val x = if (vertical) b.right + 6 else b.x
+        val y = if (vertical) b.centerY + h / 2 else b.bottom + 4 + h
+        VenusDraw.tooltip(graphics, uiFont, listOf(line), x, y)
+    }
 
     /** The trusted key's short fingerprint for [address], read once per address. */
     private fun serverKeyFingerprint(address: String?): String? {
@@ -1147,16 +1178,69 @@ class ModularVenusScreen(
                 // A dialog on the Players page closed; the panel stays.
             } else if (composeSettingsPages.any(ComposeSettingsOverviewPage::dismissOverlay)) {
                 // The font popup on the Settings page closed; the panel stays.
+            } else if (blurPageFocus()) {
+                // Esc leaves the focused field or control first; the next Esc closes the panel.
             } else {
                 onClose()
             }
             return true
         }
         if (modal != null || popup != null) return true
+        if (pageShortcut(event)) return true
         pageModules().forEach {
             if (it.keyPressed(event.key(), 0, event.modifiers())) return true
         }
+        if (focusKey(event)) return true
         return super.keyPressed(event)
+    }
+
+    /** Ctrl+1…9 jump to the sidebar's items; Ctrl+Tab and Ctrl+Shift+Tab step to the next or previous page. */
+    private fun pageShortcut(event: KeyEvent): Boolean {
+        if (event.modifiers() and InputConstants.MOD_CONTROL == 0) return false
+        val pages = visiblePages()
+        if (pages.isEmpty()) return false
+        val digit = PAGE_KEYS.indexOf(event.key())
+        if (digit >= 0) {
+            pages.getOrNull(digit)?.let { navigate(it.id) }
+            return true
+        }
+        if (event.key() != InputConstants.KEY_TAB) return false
+        val current = pages.indexOfFirst { it.id == activePageId }.coerceAtLeast(0)
+        val step = if (event.modifiers() and InputConstants.MOD_SHIFT != 0) -1 else 1
+        navigate(pages[(current + step + pages.size) % pages.size].id)
+        return true
+    }
+
+    /** Tab and Shift+Tab move through the page's controls; Enter and Space press the focused one. */
+    private fun focusKey(event: KeyEvent): Boolean {
+        val pages = pageModules().mapNotNull { it.page.compose }
+        if (pages.isEmpty()) return false
+        val key = event.key()
+        if (key == InputConstants.KEY_TAB) {
+            val backwards = event.modifiers() and InputConstants.MOD_SHIFT != 0
+            if (pages.any { it.cycleFocus(backwards) }) {
+                // The screen's own focus follows: a native box the page focused, or none.
+                setFocused(children().firstOrNull { it is net.minecraft.client.gui.components.EditBox && it.isFocused })
+                return true
+            }
+            return false
+        }
+        if (key == InputConstants.KEY_RETURN || key == InputConstants.KEY_NUMPADENTER || key == InputConstants.KEY_SPACE) {
+            return pages.any { it.activateFocused() }
+        }
+        // Ctrl shortcuts (Ctrl+S saves) reach every page, also those that take no other keys.
+        if (event.modifiers() and InputConstants.MOD_CONTROL != 0) {
+            return pages.any { it.keyPressed(key, 0, event.modifiers()) }
+        }
+        return false
+    }
+
+    /** Takes focus off the active page's field or control. True when one had it. */
+    private fun blurPageFocus(): Boolean {
+        val hadScreenField = focused is net.minecraft.client.gui.components.EditBox
+        val hadPage = pageModules().mapNotNull { it.page.compose }.map { it.blurFocus() }.any { it }
+        if (hadScreenField) setFocused(null)
+        return hadScreenField || hadPage
     }
 
     private fun pageModules(): List<PageWorkflowModule> = activeModules().filterIsInstance<PageWorkflowModule>()
@@ -1488,6 +1572,23 @@ class ModularVenusScreen(
         const val NAV_TOP = 10
         const val NAV_STEP = 28
         const val MIN_NAV_STEP = 16
+
+        /** How long the pointer rests on a sidebar item before its tooltip shows. */
+        private const val NAV_TIP_DELAY_MS = 600L
+
+        /** The number keys that, with Ctrl, jump to the first nine sidebar items. */
+        private val PAGE_KEYS =
+            listOf(
+                InputConstants.KEY_1,
+                InputConstants.KEY_2,
+                InputConstants.KEY_3,
+                InputConstants.KEY_4,
+                InputConstants.KEY_5,
+                InputConstants.KEY_6,
+                InputConstants.KEY_7,
+                InputConstants.KEY_8,
+                InputConstants.KEY_9,
+            )
 
         /** The gap between groups in a top or bottom navigation bar. */
         const val GROUP_GAP = 6

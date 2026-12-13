@@ -98,7 +98,7 @@ private fun MessageCard(
     Card(Mod.fillMaxSize()) { EmptyState(message, Mod.fillMaxSize(), icon = icon, subtext = subtext) }
 }
 
-/** A button for a server request: disabled while another one runs, "..." while its own does. */
+/** A button for a server request: disabled while another one runs, a spinner while its own does, then a ✓ or ✗. */
 @Composable
 private fun ActionButton(
     state: ProfilerPageState,
@@ -110,12 +110,14 @@ private fun ActionButton(
     enabled: Boolean = true,
 ) {
     Button(
-        label = if (state.pendingKey == key) "..." else label,
+        label = label,
         onClick = onClick,
         mod = mod,
         style = style,
-        enabled = enabled && state.pendingRequestId == null,
+        enabled = enabled && (state.pendingKey == key || state.pendingRequestId == null),
         horizontalPadding = 0,
+        busy = state.pendingKey == key,
+        result = state.lastResult?.forKey(key),
     )
 }
 

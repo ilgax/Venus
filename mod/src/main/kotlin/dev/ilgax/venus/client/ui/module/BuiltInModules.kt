@@ -704,7 +704,7 @@ private fun bytes(value: Long): String =
 
 class PageWorkflowModule(
     instance: UiModuleInstance,
-    private val page: VenusPageContract,
+    val page: VenusPageContract,
     private val childProvider: () -> List<AbstractWidget> = { emptyList() },
     private val keyHandler: ((Int, Int, Int) -> Boolean)? = null,
     private val charHandler: ((Int) -> Boolean)? = null,

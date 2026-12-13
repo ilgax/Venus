@@ -83,6 +83,9 @@ class NativeFieldHost(
         entries.firstOrNull { it.spec.key == key }?.widget?.setFocused(focused)
     }
 
+    /** Whether any box has keyboard focus. */
+    fun anyFocused(): Boolean = entries.any { it.widget.isFocused }
+
     /** Takes keyboard focus from every box, for when a Compose node (the code editor) takes it. */
     fun blurAll() {
         entries.forEach { if (it.widget.isFocused) it.widget.setFocused(false) }

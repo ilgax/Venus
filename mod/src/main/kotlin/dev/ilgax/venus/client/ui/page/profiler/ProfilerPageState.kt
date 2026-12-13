@@ -4,6 +4,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.referentialEqualityPolicy
 import androidx.compose.runtime.setValue
+import dev.ilgax.venus.client.ui.compose.ui.ActionResult
 import dev.ilgax.venus.client.ui.compose.ui.LazyListState
 import dev.ilgax.venus.client.ui.core.ModalKind
 import dev.ilgax.venus.client.ui.core.ToastKind
@@ -104,6 +105,10 @@ class ProfilerPageState(
     var pendingKey by mutableStateOf<String?>(null)
         private set
     var pendingRequestId by mutableStateOf<String?>(null)
+        private set
+
+    /** How the last request ended, so its button can flash a ✓ or ✗. */
+    var lastResult by mutableStateOf<ActionResult?>(null)
         private set
 
     /** Scroll position of the recent profiles. */
@@ -235,6 +240,7 @@ class ProfilerPageState(
         val requestId = pendingRequestId ?: return
         val result = session.result?.takeIf { it.requestId == requestId } ?: return
         pendingRequestId = null
+        pendingKey?.let { lastResult = ActionResult(it, result.success) }
         pendingKey = null
         if (result.success) {
             toast(ToastKind.SUCCESS, "Profiler", result.message)

@@ -128,6 +128,9 @@ abstract class VNode {
     /** Wants hover tracking even without a handler, for nodes that draw their own hover look. */
     var hoverable: Boolean = false
 
+    /** Lines shown in a tooltip once the pointer has rested on this node for a moment; null for none. */
+    var tooltip: List<String>? = null
+
     /**
      * Input here belongs to a native widget laid over the node (a text box), so clicks are left
      * unhandled and reach the widget through the screen.

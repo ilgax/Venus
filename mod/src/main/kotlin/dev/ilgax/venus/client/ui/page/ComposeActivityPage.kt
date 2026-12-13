@@ -35,6 +35,8 @@ class ComposeActivityPage(
     services: ActivityServices,
     showPlayerHeads: () -> Boolean = { true },
 ) : VenusPageContract {
+    override val compose: ComposePage get() = page
+
     private val state: ActivityPageState = ActivityPageState(ActivitySessionView, services.request, showPlayerHeads)
     private val width = mutableIntStateOf(0)
     private val measurer: TextMeasurer = ActivityFontMeasurer()

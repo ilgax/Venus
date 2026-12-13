@@ -37,6 +37,9 @@ interface VenusPageContract {
      */
     fun onLeave() {}
 
+    /** The Compose page underneath, for keyboard focus (Tab, Enter, Esc); null for a page without one. */
+    val compose: dev.ilgax.venus.client.ui.compose.ComposePage? get() = null
+
     fun mouseScrolled(
         mouseX: Double,
         mouseY: Double,

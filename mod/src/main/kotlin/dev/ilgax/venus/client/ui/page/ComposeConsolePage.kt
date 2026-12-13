@@ -32,6 +32,8 @@ class ComposeConsolePage(
     /** Which part this instance draws: the whole page, or one dashboard-style card of it. */
     parts: ConsoleParts = ConsoleParts.FULL,
 ) : VenusPageContract {
+    override val compose: ComposePage get() = page
+
     private val state: ConsoleState =
         ConsoleState(
             session = ConsoleSessionView,

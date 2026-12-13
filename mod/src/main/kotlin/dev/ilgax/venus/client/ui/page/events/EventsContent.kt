@@ -30,6 +30,7 @@ import dev.ilgax.venus.client.ui.compose.ui.height
 import dev.ilgax.venus.client.ui.compose.ui.hoverable
 import dev.ilgax.venus.client.ui.compose.ui.minWidth
 import dev.ilgax.venus.client.ui.compose.ui.padding
+import dev.ilgax.venus.client.ui.compose.ui.saveShortcut
 import dev.ilgax.venus.client.ui.compose.ui.shrink
 import dev.ilgax.venus.client.ui.compose.ui.size
 import dev.ilgax.venus.client.ui.compose.ui.weight
@@ -102,7 +103,7 @@ private fun MessageCard(
     Card(Mod.fillMaxSize()) { EmptyState(message, Mod.fillMaxSize(), icon = icon, subtext = subtext) }
 }
 
-/** A button for a server request: disabled while another one runs, "..." while its own does. */
+/** A button for a server request: disabled while another one runs, a spinner while its own does, then a ✓ or ✗. */
 @Composable
 private fun ActionButton(
     state: EventsPageState,
@@ -112,14 +113,18 @@ private fun ActionButton(
     onClick: () -> Unit,
     mod: Mod,
     enabled: Boolean = true,
+    shortcut: String? = null,
 ) {
     Button(
-        label = if (state.pendingKey == key) "..." else label,
+        label = label,
         onClick = onClick,
         mod = mod,
         style = style,
-        enabled = enabled && state.pendingRequestId == null,
+        enabled = enabled && (state.pendingKey == key || state.pendingRequestId == null),
         horizontalPadding = 0,
+        busy = state.pendingKey == key,
+        result = state.lastResult?.forKey(key),
+        shortcut = shortcut,
     )
 }
 
@@ -569,12 +574,21 @@ private fun TriggerLine(
 
 @Composable
 private fun Footer(state: EventsPageState) {
-    Row(Mod.fillWidth().height(EventsModel.BUTTON_H), gap = 4, align = Align.Center) {
+    val footer = Mod.fillWidth().height(EventsModel.BUTTON_H).saveShortcut(state.pendingRequestId == null, state::saveRule)
+    Row(footer, gap = 4, align = Align.Center) {
         if (state.editingId.isNotEmpty()) {
             ActionButton(state, "delete", "Delete", ButtonStyle.Danger, state::delete, Mod.size(DELETE_W, EventsModel.BUTTON_H))
         }
         Spacer(Mod.weight(1f))
         Button("Cancel", state::closeEditor, Mod.size(CANCEL_W, EventsModel.BUTTON_H), ButtonStyle.Ghost, horizontalPadding = 0)
-        ActionButton(state, "save", "Save", ButtonStyle.Primary, state::saveRule, Mod.size(SAVE_W, EventsModel.BUTTON_H))
+        ActionButton(
+            state,
+            "save",
+            "Save",
+            ButtonStyle.Primary,
+            state::saveRule,
+            Mod.size(SAVE_W, EventsModel.BUTTON_H),
+            shortcut = "Ctrl+S",
+        )
     }
 }

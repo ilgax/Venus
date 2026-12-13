@@ -46,6 +46,8 @@ class ComposeFilesPage(
     toast: (ToastKind, String, String) -> Unit,
     saveRoot: (String, String?, String, String, Boolean) -> String = { _, _, _, _, _ -> error("Root setup is unavailable") },
 ) : VenusPageContract {
+    override val compose: ComposePage get() = page
+
     private val state: FilesState =
         FilesState(
             session = FilesSessionView,

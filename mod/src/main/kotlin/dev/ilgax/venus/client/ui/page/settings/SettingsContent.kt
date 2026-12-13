@@ -35,6 +35,7 @@ import dev.ilgax.venus.client.ui.compose.ui.minWidth
 import dev.ilgax.venus.client.ui.compose.ui.onHover
 import dev.ilgax.venus.client.ui.compose.ui.onPointerDown
 import dev.ilgax.venus.client.ui.compose.ui.padding
+import dev.ilgax.venus.client.ui.compose.ui.saveShortcut
 import dev.ilgax.venus.client.ui.compose.ui.size
 import dev.ilgax.venus.client.ui.compose.ui.weight
 import dev.ilgax.venus.client.ui.compose.ui.width
@@ -470,7 +471,7 @@ private fun SettingsBar(
             BarTone.DANGER -> VenusTheme.DANGER
         }
     Card(
-        Mod.fillWidth().height(BAR_HEIGHT),
+        Mod.fillWidth().height(BAR_HEIGHT).saveShortcut(dirty && canSave && !saving, onSave),
         fill = if (dirty) VenusTheme.RAISED else VenusTheme.SURFACE,
         border = if (dirty) VenusTheme.BORDER_BRIGHT else VenusTheme.BORDER,
     ) {
@@ -488,7 +489,16 @@ private fun SettingsBar(
             Text(line.text, Mod.weight(1f), color)
             if (dirty) {
                 Button("Discard", onDiscard, Mod.height(BUTTON_H), ButtonStyle.Ghost, !saving, horizontalPadding = 10)
-                Button(if (saving) "..." else "Save", onSave, Mod.height(BUTTON_H), ButtonStyle.Primary, canSave, horizontalPadding = 12)
+                Button(
+                    "Save",
+                    onSave,
+                    Mod.height(BUTTON_H),
+                    ButtonStyle.Primary,
+                    canSave || saving,
+                    horizontalPadding = 12,
+                    busy = saving,
+                    shortcut = "Ctrl+S",
+                )
             }
         }
     }

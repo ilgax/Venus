@@ -42,6 +42,10 @@ internal class HoverFade {
  * clicks. Its natural size is the label plus [horizontalPadding] each side; set a size in `mod` to
  * override it. [hoverEffect] turns the hover glow off without dimming the button; [outline], when
  * not zero, draws a border of that colour over it (a toggle that is switched on).
+ *
+ * While [busy] (its request is waiting for the server) it shows a spinner in place of its label
+ * and ignores clicks; then a [result] for it flashes a ✓ or ✗ for a moment. Its size never changes.
+ * A [shortcut] ("Ctrl+S") is shown in a tooltip while the pointer rests on it.
  */
 @Composable
 fun Button(
@@ -54,19 +58,31 @@ fun Button(
     horizontalPadding: Int = 14,
     hoverEffect: Boolean = enabled,
     outline: Int = 0,
+    busy: Boolean = false,
+    result: ActionResult? = null,
+    shortcut: String? = null,
 ) {
     val fade = remember { HoverFade() }
-    val clickable = if (enabled) mod.clickable { if (it == LEFT_BUTTON) onClick() } else mod
+    val live = enabled && !busy
+    val clickable = if (live) mod.clickable { if (it == LEFT_BUTTON) onClick() }.focusable().ownFocusRing() else mod
+    val withTip = if (shortcut != null) clickable.tooltip(listOf("$label · $shortcut")) else clickable
     Canvas(
-        mod = clickable.hoverable(),
-        layoutKey = label to icon,
+        mod = withTip.hoverable(),
+        // A busy button keys its layout as "...", the label it showed before spinners, so it reads the same to tests.
+        layoutKey = (if (busy) "..." else label) to icon,
         measureWidth = { it.width(label) + (if (icon != null) NodeCanvas.ICON_SIZE + 5 else 0) + horizontalPadding * 2 },
         measureHeight = { VenusDimensions.BUTTON_HEIGHT },
         onDraw = { scope ->
             val b = scope.bounds
-            val hover = fade.update(scope.hovered && hoverEffect && enabled)
-            scope.canvas.button(b.x, b.y, b.width, b.height, label, hover, style, enabled, icon)
+            val hover = fade.update(scope.hovered && hoverEffect && live)
+            val flash = if (busy) null else result?.flash()
+            when {
+                busy -> scope.canvas.busyButton(b.x, b.y, b.width, b.height, style)
+                result != null && flash != null -> scope.canvas.resultButton(b.x, b.y, b.width, b.height, label, result.ok, flash, style)
+                else -> scope.canvas.button(b.x, b.y, b.width, b.height, label, hover, style, enabled, icon)
+            }
             if (outline != 0) scope.canvas.box(b.x, b.y, b.width, b.height, VenusTheme.RADIUS, 0, 0, outline)
+            if (scope.focused) scope.canvas.box(b.x - 1, b.y - 1, b.width + 2, b.height + 2, VenusTheme.RADIUS + 1, 0, 0, VenusTheme.ACCENT)
         },
     )
 }

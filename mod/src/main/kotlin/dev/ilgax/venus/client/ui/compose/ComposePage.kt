@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import com.mojang.blaze3d.platform.InputConstants
+import dev.ilgax.venus.client.ui.compose.node.TextFieldNode
 import dev.ilgax.venus.client.ui.compose.node.VenusNodeCanvas
 import dev.ilgax.venus.client.ui.compose.runtime.ComposeHost
 import dev.ilgax.venus.client.ui.compose.runtime.InputDispatcher
@@ -78,7 +79,69 @@ class ComposePage(
         if (!paused) nativeFields?.sync(host.root, bounds, g, mouseX, mouseY)
         host.input.mouseMoved(mouseX, mouseY, !paused && bounds.contains(mouseX, mouseY))
         NodeRenderer.draw(host.root, canvas, VenusTheme.ACCENT)
+        renderTooltip(mouseX, mouseY)
     }
+
+    /** The hovered node's tooltip, once the pointer has rested on it for [TOOLTIP_DELAY_MS]. */
+    private fun renderTooltip(
+        mouseX: Int,
+        mouseY: Int,
+    ) {
+        val node = host.input.hovered ?: return
+        val lines = node.tooltip?.takeIf { it.isNotEmpty() } ?: return
+        if (paused || System.currentTimeMillis() - host.input.hoveredSince < TOOLTIP_DELAY_MS) return
+        val width = lines.maxOf { canvas.width(it) } + TOOLTIP_PAD * 2
+        val height = lines.size * canvas.lineHeight + TOOLTIP_PAD * 2
+        // Below and right of the pointer, kept inside the page.
+        val x = (mouseX + 8).coerceAtMost(bounds.right - width).coerceAtLeast(bounds.x)
+        val below = mouseY + 14
+        val y = if (below + height <= bounds.bottom) below else (mouseY - height - 4).coerceAtLeast(bounds.y)
+        canvas.tooltip(lines, x, y)
+    }
+
+    /**
+     * Moves keyboard focus to the next control (previous when [backwards]): buttons and other
+     * focusable nodes and the native text boxes, in the order they appear. True when something took it.
+     */
+    fun cycleFocus(backwards: Boolean): Boolean {
+        if (paused) return false
+        val order = host.input.focusOrder()
+        if (order.isEmpty()) return false
+        val current =
+            order.indexOfFirst {
+                if (it is TextFieldNode) nativeFields?.isFocused(it.key) == true else it.id == host.input.focusedId
+            }
+        val next =
+            when {
+                current < 0 -> if (backwards) order.lastIndex else 0
+                backwards -> (current - 1 + order.size) % order.size
+                else -> (current + 1) % order.size
+            }
+        val target = order[next]
+        nativeFields?.blurAll()
+        if (target is TextFieldNode) {
+            host.input.clearFocus()
+            nativeFields?.setFocused(target.key, true)
+        } else {
+            host.input.requestFocus(target)
+        }
+        return true
+    }
+
+    /** Enter or Space on a focused control presses it. True when one was pressed. */
+    fun activateFocused(): Boolean = !paused && host.input.activateFocused()
+
+    /** Takes keyboard focus off whatever holds it on this page. True when something had it. */
+    fun blurFocus(): Boolean {
+        val hadNode = hasFocusedNode()
+        val hadField = nativeFields?.anyFocused() == true
+        host.input.clearFocus()
+        nativeFields?.blurAll()
+        return hadNode || hadField
+    }
+
+    /** Whether one of the page's native text boxes has keyboard focus. */
+    fun hasFocusedField(): Boolean = nativeFields?.anyFocused() == true
 
     override fun onEnter() {
         paused = false
@@ -176,6 +239,12 @@ private fun shiftDown(): Boolean =
     InputConstants.isKeyDown(InputConstants.KEY_LSHIFT) ||
         InputConstants.isKeyDown(InputConstants.KEY_RSHIFT)
 
+/** How long the pointer rests on a control before its tooltip shows. */
+private const val TOOLTIP_DELAY_MS = 450L
+
+/** Space inside a tooltip around its text. */
+private const val TOOLTIP_PAD = 4
+
 /** The left button as Compose code sees it. */
 private const val COMPOSE_LEFT_BUTTON = 0
 
@@ -203,6 +272,8 @@ private val composeKeyTable: Map<Int, Int> =
         InputConstants.KEY_BACKSPACE to Keys.BACKSPACE,
         InputConstants.KEY_DELETE to Keys.DELETE,
         InputConstants.KEY_A to Keys.A,
+        InputConstants.KEY_SPACE to Keys.SPACE,
+        InputConstants.KEY_S to Keys.S,
         InputConstants.KEY_C to Keys.C,
         InputConstants.KEY_V to Keys.V,
         InputConstants.KEY_X to Keys.X,

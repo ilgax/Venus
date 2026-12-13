@@ -339,7 +339,7 @@ private fun InstalledRow(
     }
 }
 
-/** A button for a server action: disabled while another action runs, "..." while its own does. */
+/** A button for a server action: disabled while another action runs, a spinner while its own does, then a ✓ or ✗. */
 @Composable
 private fun ActionButton(
     state: AddonsState,
@@ -353,12 +353,14 @@ private fun ActionButton(
 ) {
     val running = state.pendingKey == key
     Button(
-        label = if (running) "..." else label,
+        label = label,
         onClick = onClick,
         mod = mod,
         style = style,
-        enabled = enabled && state.pendingRequestId == null,
+        enabled = enabled && (running || state.pendingRequestId == null),
         horizontalPadding = horizontalPadding,
+        busy = running,
+        result = state.lastResult?.forKey(key),
     )
 }
 

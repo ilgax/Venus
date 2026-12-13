@@ -28,6 +28,8 @@ class ComposeAuthPage(
     onDeny: (String) -> Unit,
     onTrust: (String) -> Unit,
 ) : VenusPageContract {
+    override val compose: ComposePage get() = page
+
     private val state: AuthPageState = AuthPageState(AuthSessionView, onApprove, onDeny, onTrust)
     private val width = mutableIntStateOf(0)
     private val measurer: TextMeasurer = AuthFontMeasurer()

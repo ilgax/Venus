@@ -141,6 +141,33 @@ interface NodeCanvas : TextMeasurer {
         icon: String?,
     ) {}
 
+    /**
+     * A button whose request is waiting for the server: no label, a spinner in its middle. A canvas
+     * that doesn't draw one sees it as a disabled "..." button.
+     */
+    fun busyButton(
+        x: Int,
+        y: Int,
+        width: Int,
+        height: Int,
+        style: ButtonStyle,
+    ) = button(x, y, width, height, "...", 0f, style, false, null)
+
+    /**
+     * A button showing how its action ended: a ✓ when [ok], else a ✗, [progress] (0..1) through the
+     * brief flash. A canvas that doesn't draw one sees the plain button.
+     */
+    fun resultButton(
+        x: Int,
+        y: Int,
+        width: Int,
+        height: Int,
+        label: String,
+        ok: Boolean,
+        progress: Float,
+        style: ButtonStyle,
+    ) = button(x, y, width, height, label, 0f, style, true, null)
+
     /** A player avatar: the generated colour tile, or a plain square when [showHeads] is off. */
     fun playerHead(
         x: Int,

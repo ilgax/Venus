@@ -7,6 +7,7 @@ import dev.ilgax.venus.client.ui.compose.node.Dimension
 import dev.ilgax.venus.client.ui.compose.node.Insets
 import dev.ilgax.venus.client.ui.compose.node.NodeStyle
 import dev.ilgax.venus.client.ui.compose.node.VNode
+import dev.ilgax.venus.client.ui.compose.runtime.Keys
 import dev.ilgax.venus.client.ui.core.VenusTheme
 
 /**
@@ -47,6 +48,7 @@ data class ModSpec(
     val onDrag: ((Int, Int) -> Unit)? = null,
     val hoverable: Boolean = false,
     val ownFocusRing: Boolean = false,
+    val tooltip: List<String>? = null,
 )
 
 /**
@@ -175,6 +177,20 @@ fun Mod.onKey(
     onKey: (key: Int, modifiers: Int) -> Boolean,
 ): Mod = with { it.copy(onKey = onKey, keyGlobal = global) }
 
+/**
+ * Ctrl+S (Cmd+S) anywhere on the page runs [onSave] while [enabled]; the key is taken either way,
+ * so it never reaches Minecraft.
+ */
+fun Mod.saveShortcut(
+    enabled: Boolean,
+    onSave: () -> Unit,
+): Mod =
+    onKey(global = true) { key, modifiers ->
+        if (key != Keys.S || modifiers and (Keys.MOD_CONTROL or Keys.MOD_SUPER) == 0) return@onKey false
+        if (enabled) onSave()
+        true
+    }
+
 /** Runs for typed characters (Unicode code points) while this node or a descendant has focus; return true to consume. */
 fun Mod.onChar(onChar: (codepoint: Int) -> Boolean): Mod = with { it.copy(onChar = onChar) }
 
@@ -189,6 +205,9 @@ fun Mod.ownFocusRing(): Mod = with { it.copy(ownFocusRing = true) }
 
 /** Tracks the pointer over this node even without a click or hover handler, so it can draw its own hover look. */
 fun Mod.hoverable(): Mod = with { it.copy(hoverable = true) }
+
+/** Lines shown in a tooltip while the pointer rests on the node (it becomes hoverable). */
+fun Mod.tooltip(lines: List<String>): Mod = with { it.copy(tooltip = lines, hoverable = true) }
 
 /** The layout half of a [ModSpec], combined with what the composable itself decides. */
 internal fun ModSpec.toStyle(base: NodeStyle): NodeStyle =
@@ -221,6 +240,7 @@ internal fun ModSpec.applyTo(node: VNode) {
     node.onMouseDown = onMouseDown
     node.onDrag = onDrag
     node.hoverable = hoverable
+    node.tooltip = tooltip
     node.hoverColor = hoverBackground
     node.focusable = focusable
     if (node is BoxNode) {

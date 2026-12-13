@@ -305,12 +305,14 @@ private fun Actions(
                 for (action in group) {
                     val pending = action.id == state.pendingAction
                     Button(
-                        label = if (pending) "..." else action.label,
+                        label = action.label,
                         onClick = { state.runAction(action) },
                         mod = Mod.size(buttonWidth, VenusDimensions.BUTTON_HEIGHT + 2),
                         style = if (action.danger) ButtonStyle.Danger else ButtonStyle.Secondary,
                         enabled = state.pendingRequestId == null || pending,
                         hoverEffect = !pending,
+                        busy = pending,
+                        result = state.lastResult?.forKey(action.id),
                     )
                 }
             }
@@ -393,9 +395,7 @@ private fun DialogOverlay(
                 )
                 Button(
                     label =
-                        if (state.addPending) {
-                            "..."
-                        } else if (kind == PlayersDialog.BAN) {
+                        if (kind == PlayersDialog.BAN) {
                             "Ban"
                         } else {
                             "Add"
@@ -403,7 +403,7 @@ private fun DialogOverlay(
                     onClick = state::submitDialog,
                     mod = Mod.height(VenusDimensions.BUTTON_HEIGHT + 2),
                     style = if (kind == PlayersDialog.BAN) ButtonStyle.Danger else ButtonStyle.Primary,
-                    enabled = !state.addPending,
+                    busy = state.addPending,
                 )
             }
         }

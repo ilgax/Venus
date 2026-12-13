@@ -196,15 +196,90 @@ class VenusNodeCanvas(
         icon: String?,
     ) {
         val g = graphics ?: return
-        val mapped =
-            when (style) {
-                ButtonStyle.Primary -> VenusControls.Style.PRIMARY
-                ButtonStyle.Secondary -> VenusControls.Style.SECONDARY
-                ButtonStyle.Ghost -> VenusControls.Style.GHOST
-                ButtonStyle.Danger -> VenusControls.Style.DANGER
-            }
-        VenusControls.button(g, currentFont(), Bounds(x, y, width, height), label, hover, mapped, enabled, icon)
+        VenusControls.button(g, currentFont(), Bounds(x, y, width, height), label, hover, mapped(style), enabled, icon)
     }
+
+    override fun busyButton(
+        x: Int,
+        y: Int,
+        width: Int,
+        height: Int,
+        style: ButtonStyle,
+    ) {
+        val g = graphics ?: return
+        VenusControls.button(g, currentFont(), Bounds(x, y, width, height), "", 0f, mapped(style), true, null)
+        // Eight dots round a small circle; the bright one travels and the rest fade behind it.
+        val cx = x + width / 2
+        val cy = y + height / 2
+        val head = Motion.phase(SPIN_MS) * SPINNER_DOTS
+        val color = if (style == ButtonStyle.Primary || style == ButtonStyle.Danger) 0xFFFFFFFF.toInt() else VenusTheme.TEXT
+        for (i in 0 until SPINNER_DOTS) {
+            val angle = i * 2.0 * Math.PI / SPINNER_DOTS - Math.PI / 2
+            val dx = Math.round(Math.cos(angle) * SPINNER_RADIUS).toInt()
+            val dy = Math.round(Math.sin(angle) * SPINNER_RADIUS).toInt()
+            val behind = ((head - i) % SPINNER_DOTS + SPINNER_DOTS) % SPINNER_DOTS
+            val alpha = (1f - behind / SPINNER_DOTS).coerceIn(0.2f, 1f)
+            VenusDraw.rect(g, cx + dx - 1, cy + dy - 1, 2, 2, VenusDraw.withAlpha(color, alpha))
+        }
+    }
+
+    override fun resultButton(
+        x: Int,
+        y: Int,
+        width: Int,
+        height: Int,
+        label: String,
+        ok: Boolean,
+        progress: Float,
+        style: ButtonStyle,
+    ) {
+        val g = graphics ?: return
+        val tint = if (ok) VenusTheme.SUCCESS else VenusTheme.DANGER
+        // The mark holds, then fades as the label comes back for the last part of the flash.
+        val back = ((progress - RESULT_HOLD) / (1f - RESULT_HOLD)).coerceIn(0f, 1f)
+        val b = Bounds(x, y, width, height)
+        VenusControls.button(g, currentFont(), b, "", 0f, mapped(style), true, null)
+        box(
+            x,
+            y,
+            width,
+            height,
+            VenusTheme.RADIUS,
+            VenusDraw.withAlpha(tint, 0.22f * (1f - back)),
+            border =
+                VenusDraw.withAlpha(
+                    tint,
+                    0.8f * (1f - back),
+                ),
+        )
+        if (back > 0f) {
+            val font = currentFont()
+            val labelColor = VenusDraw.withAlpha(if (style == ButtonStyle.Primary) 0xFFFFFFFF.toInt() else VenusTheme.TEXT, back)
+            val shown = minOf(font.width(label), width - 4)
+            text(label, x + (width - shown) / 2, y + (height - font.lineHeight) / 2 + 1, labelColor, width - 4)
+        }
+        val markColor = VenusDraw.withAlpha(tint, 1f - back)
+        val cx = x + width / 2
+        val cy = y + height / 2
+        if (ok) {
+            // A tick: a short stroke down to the right, then a long one up.
+            for (i in 0..2) VenusDraw.rect(g, cx - 4 + i, cy - 1 + i, 2, 2, markColor)
+            for (i in 0..4) VenusDraw.rect(g, cx - 1 + i, cy + 1 - i, 2, 2, markColor)
+        } else {
+            for (i in -3..3) {
+                VenusDraw.rect(g, cx + i - 1, cy + i - 1, 2, 2, markColor)
+                VenusDraw.rect(g, cx + i - 1, cy - i - 1, 2, 2, markColor)
+            }
+        }
+    }
+
+    private fun mapped(style: ButtonStyle): VenusControls.Style =
+        when (style) {
+            ButtonStyle.Primary -> VenusControls.Style.PRIMARY
+            ButtonStyle.Secondary -> VenusControls.Style.SECONDARY
+            ButtonStyle.Ghost -> VenusControls.Style.GHOST
+            ButtonStyle.Danger -> VenusControls.Style.DANGER
+        }
 
     override fun playerHead(
         x: Int,
@@ -365,3 +440,13 @@ private const val CODE_PROBE = "MMMMMMMMMMMMMMMM"
 
 /** Length of one pulse of a live status dot's halo. */
 private const val PULSE_MS = 1600f
+
+/** One turn of a busy button's spinner. */
+private const val SPIN_MS = 900f
+
+/** Dots round a busy button's spinner, and how far they sit from its centre. */
+private const val SPINNER_DOTS = 8
+private const val SPINNER_RADIUS = 4.0
+
+/** The part of a result flash the ✓ or ✗ holds before the label fades back in. */
+private const val RESULT_HOLD = 0.7f

@@ -7,6 +7,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.referentialEqualityPolicy
 import androidx.compose.runtime.setValue
+import dev.ilgax.venus.client.ui.compose.ui.ActionResult
 import dev.ilgax.venus.protocol.PlayerActionResultPacket
 import dev.ilgax.venus.protocol.PlayerDetail
 import dev.ilgax.venus.protocol.PlayerListPacket
@@ -105,6 +106,10 @@ class PlayersState(
         private set
     var pendingRequestId by mutableStateOf<String?>(null)
         private set
+
+    /** How the last request ended, so its button can flash a ✓ or ✗. */
+    var lastResult by mutableStateOf<ActionResult?>(null)
+        private set
     var notice by mutableStateOf<String?>(null)
         private set
     var requestedList = false
@@ -171,6 +176,7 @@ class PlayersState(
         val result = session.actionResult
         val pending = pendingRequestId
         if (pending != null && result?.requestId == pending) {
+            pendingAction?.let { lastResult = ActionResult(it, result.success) }
             pendingAction = null
             pendingRequestId = null
         }

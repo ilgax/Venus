@@ -43,6 +43,8 @@ class ComposePlayersPage(
     historySupported: () -> Boolean = { SessionState.serverProtocol.supports(VenusProtocol.PLAYER_HISTORY) },
 ) : VenusPageContract,
     PlayersPageHandle {
+    override val compose: ComposePage get() = page
+
     private val state =
         PlayersState(
             session = SessionStateView,

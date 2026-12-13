@@ -31,6 +31,7 @@ import dev.ilgax.venus.client.ui.compose.ui.hoverable
 import dev.ilgax.venus.client.ui.compose.ui.minHeight
 import dev.ilgax.venus.client.ui.compose.ui.minWidth
 import dev.ilgax.venus.client.ui.compose.ui.padding
+import dev.ilgax.venus.client.ui.compose.ui.saveShortcut
 import dev.ilgax.venus.client.ui.compose.ui.shrink
 import dev.ilgax.venus.client.ui.compose.ui.weight
 import dev.ilgax.venus.client.ui.compose.ui.width
@@ -346,10 +347,10 @@ private fun EditorView(state: FilesState) {
             CodeEditor(state.code, Mod.fillMaxSize())
         }
         EditorStatus(state)
-        Row(Mod.fillWidth().height(ACTION_HEIGHT), gap = 4) {
+        Row(Mod.fillWidth().height(ACTION_HEIGHT).saveShortcut(true, state::saveEditor), gap = 4) {
             Button("Close", state::closeEditor, Mod.width(CLOSE_WIDTH).height(ACTION_HEIGHT), ButtonStyle.Ghost)
             Spacer(Mod.weight(1f))
-            Button("Save", state::saveEditor, Mod.width(SAVE_WIDTH).height(ACTION_HEIGHT), ButtonStyle.Primary)
+            Button("Save", state::saveEditor, Mod.width(SAVE_WIDTH).height(ACTION_HEIGHT), ButtonStyle.Primary, shortcut = "Ctrl+S")
             Button("Force Save", state::forceSaveEditor, Mod.width(FORCE_WIDTH).height(ACTION_HEIGHT), ButtonStyle.Danger)
         }
         Spacer(Mod.height(HEADER_GAP))

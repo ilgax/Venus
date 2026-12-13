@@ -4,6 +4,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.referentialEqualityPolicy
 import androidx.compose.runtime.setValue
+import dev.ilgax.venus.client.ui.compose.ui.ActionResult
 import dev.ilgax.venus.client.ui.compose.ui.LazyListState
 import dev.ilgax.venus.client.ui.core.ModalKind
 import dev.ilgax.venus.client.ui.core.ToastKind
@@ -120,6 +121,10 @@ class BackupsState(
     var pendingKey by mutableStateOf<String?>(null)
         private set
     var pendingRequestId by mutableStateOf<String?>(null)
+        private set
+
+    /** How the last request ended, so its button can flash a ✓ or ✗. */
+    var lastResult by mutableStateOf<ActionResult?>(null)
         private set
 
     /** The request that adds the nightly rule, while it waits for an answer. */
@@ -294,6 +299,7 @@ class BackupsState(
         val key = pendingKey
         pendingRequestId = null
         pendingKey = null
+        if (key != null) lastResult = ActionResult(key, result.success)
         if (result.success) {
             // A saved change becomes the new baseline, so the next status replaces the draft.
             if (key == "save") loaded = null

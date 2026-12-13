@@ -47,6 +47,8 @@ class ComposeSettingsOverviewPage(
     /** Opens the screen's own font settings popup; used when the page is too small to hold one. */
     onFontSettings: () -> Unit = {},
 ) : VenusPageContract {
+    override val compose: ComposePage get() = page
+
     private val state: UiSettingsState =
         UiSettingsState(UiSettingsSessionView, profileName, onCustomize, parts, onThemeChange, onFontSettings)
     private val width = mutableIntStateOf(0)
