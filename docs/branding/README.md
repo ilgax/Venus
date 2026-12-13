@@ -1,24 +1,26 @@
 # Venus branding
 
-The Venus mark, "dawn and dusk": a horizon with one arm rising above it and one sinking below, a large planet in the sky and a small one under the horizon. Venus is both the morning and the evening star, so the mark shows the one planet at both ends of the day. The big planet carries the cloud belts of Venus' atmosphere.
+The Venus mark is the path Venus traces across the sky as seen from Earth. Every eight years it draws five loops, the "rose of Venus". The mark simplifies that path to one bold line with five loops, turned slightly so it looks like it is moving.
 
 | File | Use |
 |---|---|
-| `venus-logo.svg`, `venus-logo.png` (1024 px) | Colour mark on a transparent background |
-| `venus-icon.svg`, `venus-icon.png` (512 px) | App icon: the colour mark on the dark rounded tile |
-| `venus-logo-mono.svg` | Single colour; the cloud belts are cut out. Uses `currentColor`, so it takes the colour of the surrounding text |
+| `venus-icon.svg`, `venus-icon.png` (512 px) | App and mod icon: the white mark on the gold tile. Mod sites round the corners themselves |
+| `venus-logo.svg`, `venus-logo.png` (1024 px) | Gold mark on a transparent background |
+| `venus-logo-mono.svg` | Single colour. Uses `currentColor`, so it takes the colour of the surrounding text |
 | `venus-logo-mono-black.png`, `venus-logo-mono-white.png` (1024 px) | Single colour, for light and dark backgrounds |
+
+The mod's own icon is `mod/src/main/resources/assets/venus/icon.png` (128 px), the same as `venus-icon.png`.
 
 ## Colours
 
 | | Hex |
 |---|---|
-| Gold | `#F2C27F` |
-| Rose | `#E68FA6` |
-| Tile | `#13111A` |
+| Gold, top | `#E89628` |
+| Gold, bottom | `#EEB364` |
+| Mark on the tile | `#FFFFFF` |
 
-The strokes and the small planet shade from gold at the top-left to rose at the bottom-right. The big planet is gold with rose belts.
+The tile and the gold mark shade from the darker gold at the top to the lighter gold at the bottom.
 
 ## Geometry
 
-Everything is drawn in a 120 × 120 unit box centred on the origin, y pointing down. The geometry is defined in [`LogoMark.kt`](../../mod/src/main/kotlin/dev/ilgax/venus/client/ui/render/LogoMark.kt). The in-game shader (`gui_logo.fsh`), the mod's fallback sprite, the mod icon and these files all draw the same shape.
+The line is the curve `z(t) = e^(it) + 0.42·e^(-4it)` for `t` in `0..2π`, scaled so its widest point reaches 28% of the canvas from the centre (the mark covers the middle 56%). One loop points right (+x), which turns the mark 18° from upright. The stroke is 7.5% of the canvas wide, with round ends and joins.
