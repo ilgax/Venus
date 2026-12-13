@@ -63,6 +63,7 @@ import dev.ilgax.venus.client.ui.render.VenusDraw
 import dev.ilgax.venus.client.ui.render.VenusIcons
 import dev.ilgax.venus.client.ui.shell.ConnectionPhase
 import dev.ilgax.venus.client.ui.shell.ConnectionStatus
+import dev.ilgax.venus.client.ui.shell.NavigationGroups
 import dev.ilgax.venus.keybind.PanelKeybind
 import dev.ilgax.venus.state.AddonState
 import dev.ilgax.venus.state.SessionState
@@ -139,6 +140,7 @@ class ModularVenusScreen(
     private var connectionBounds: Bounds? = null
     private var bannerActionBounds: Bounds? = null
     private var keyFingerprintCache: Pair<String, String?>? = null
+    private var navLayoutCache: Pair<Triple<List<String>, Int, Int>, NavigationGroups.Vertical>? = null
     private val pageAnim = Animation(VenusDimensions.ANIM_PAGE_MS).apply { setImmediate(1f) }
     private val modalAnim = Animation(VenusDimensions.ANIM_MODAL_MS)
     private val popupAnim = Animation(VenusDimensions.ANIM_MODAL_MS)
@@ -857,6 +859,7 @@ class ModularVenusScreen(
         }
 
         val pages = visiblePages()
+        renderNavigationHeadings(graphics, pages, vertical)
         val activeIndex = pages.indexOfFirst { it.id == activePageId }
         // Sliding highlight that glides between items.
         navHighlight.target = navigationTargetPosition()
@@ -948,37 +951,69 @@ class ModularVenusScreen(
                 VenusIcons.draw(graphics, page.icon, bounds.centerX - VenusIcons.SIZE / 2, iconY, iconColor)
             }
         }
-
-        if (vertical) renderNavigationFooter(graphics, nav, pages.size)
     }
 
-    private fun renderNavigationFooter(
+    /** Group labels over the side navigation's groups, or thin dividers between them when space is short. */
+    private fun renderNavigationHeadings(
         graphics: GuiGraphicsExtractor,
-        nav: Bounds,
-        itemCount: Int,
+        pages: List<UiPageDefinition>,
+        vertical: Boolean,
     ) {
-        // Session status: a green dot while authenticated, red otherwise.
-        val itemsBottom = nav.y + geometry.navigationLead + NAV_TOP + itemCount * navigationStep(itemCount)
-        val cy = nav.bottom - 14
-        if (cy - 6 < itemsBottom) return
-        val active = SessionState.sessionActive
-        val color = if (active) VenusTheme.SUCCESS else VenusTheme.DANGER
-        VenusDraw.pulseDot(graphics, nav.x + 18, cy, color, if (active) Motion.phase(2000f) else 0f, 3)
+        val nav = geometry.navigation
+        if (vertical) {
+            for (heading in verticalNavigation(pages).headings) {
+                if (heading.text.isEmpty() || !profile.shell.showNavigationLabels) {
+                    VenusDraw.rect(graphics, nav.x + 14, heading.y, nav.width - 28, 1, VenusDraw.withAlpha(VenusTheme.BORDER, 0.8f))
+                } else {
+                    VenusDraw.eyebrow(graphics, uiFont, heading.text, nav.x + 14, heading.y + 4, VenusTheme.TEXT_DISABLED)
+                }
+            }
+        } else {
+            pages.zipWithNext().forEachIndexed { index, (a, b) ->
+                if (NavigationGroups.groupOf(a.id) == NavigationGroups.groupOf(b.id)) return@forEachIndexed
+                val right = navigationItemBounds(index).right
+                VenusDraw.rect(graphics, right + 2, nav.y + 8, 1, nav.height - 16, VenusTheme.BORDER)
+            }
+        }
     }
 
     private fun visiblePages(): List<UiPageDefinition> =
-        profile.pages
-            .filter { it.visible }
-            .sortedBy { it.order }
+        NavigationGroups
+            .arrange(profile.pages.filter { it.visible }, UiPageDefinition::id, UiPageDefinition::order)
             .map(::liveTitle)
 
-    /** The factory Plugins page reads "Mods" while connected to a Fabric server. */
+    /**
+     * The factory Plugins page reads "Mods" while connected to a Fabric server, and the client's own
+     * settings page reads "Venus" with a gear, also in profiles saved before it was renamed.
+     */
     private fun liveTitle(page: UiPageDefinition): UiPageDefinition =
         if (page.id == FactoryUiProfile.ADDONS_PAGE_ID && page.title == "Plugins" && AddonState.info?.kind == "mod") {
             page.copy(title = "Mods")
+        } else if (page.id == NavigationGroups.PINNED_PAGE_ID && page.title == "Settings") {
+            page.copy(title = "Venus", icon = "gear")
         } else {
             page
         }
+
+    /** The side navigation's layout for [pages], cached until the pages or the panel change. */
+    private fun verticalNavigation(pages: List<UiPageDefinition>): NavigationGroups.Vertical {
+        val nav = geometry.navigation
+        val top = nav.y + geometry.navigationLead + NAV_TOP
+        val key = Triple(pages.map { it.id }, top, nav.bottom)
+        navLayoutCache?.let { (cachedKey, layout) -> if (cachedKey == key) return layout }
+        val labelHeight = if (profile.shell.showNavigationLabels) uiFont.lineHeight + 7 else NavigationGroups.DIVIDER
+        val layout =
+            NavigationGroups.vertical(
+                pages.map { NavigationGroups.groupOf(it.id) },
+                top,
+                nav.bottom - 6,
+                labelHeight,
+                NAV_STEP,
+                MIN_NAV_STEP,
+            )
+        navLayoutCache = key to layout
+        return layout
+    }
 
     private fun NavigationPlacement.isVertical(): Boolean = this == NavigationPlacement.LEFT || this == NavigationPlacement.RIGHT
 
@@ -988,23 +1023,19 @@ class ModularVenusScreen(
         return if (profile.shell.navigationPlacement.isVertical()) bounds.y.toFloat() else bounds.x.toFloat()
     }
 
-    /** Space per side navigation item: the full step, squeezed on a short panel so every page stays reachable. */
-    private fun navigationStep(count: Int): Int {
-        val top = geometry.navigation.y + geometry.navigationLead + NAV_TOP
-        val room = geometry.navigation.bottom - 6 - top
-        return (room / count.coerceAtLeast(1)).coerceIn(MIN_NAV_STEP, NAV_STEP)
-    }
-
     private fun navigationItemBounds(index: Int): Bounds {
         val pages = visiblePages()
         return if (profile.shell.navigationPlacement.isVertical()) {
-            val top = geometry.navigation.y + geometry.navigationLead + NAV_TOP
-            val step = navigationStep(pages.size)
-            Bounds(geometry.navigation.x + 8, top + index * step, geometry.navigation.width - 16, minOf(24, step - 2))
+            val layout = verticalNavigation(pages)
+            val y = layout.itemY.getOrElse(index) { layout.itemY.lastOrNull() ?: geometry.navigation.y }
+            Bounds(geometry.navigation.x + 8, y, geometry.navigation.width - 16, layout.itemHeight)
         } else {
+            // Groups are split by a small gap that holds a divider line.
             val inner = geometry.navigation.inset(8, 0)
-            val itemWidth = inner.width / pages.size.coerceAtLeast(1)
-            Bounds(inner.x + index * itemWidth + 2, geometry.navigation.y + 4, itemWidth - 4, geometry.navigation.height - 8)
+            val breaks = pages.zipWithNext().map { (a, b) -> NavigationGroups.groupOf(a.id) != NavigationGroups.groupOf(b.id) }
+            val itemWidth = (inner.width - breaks.count { it } * GROUP_GAP) / pages.size.coerceAtLeast(1)
+            val x = inner.x + index * itemWidth + breaks.take(index).count { it } * GROUP_GAP
+            Bounds(x + 2, geometry.navigation.y + 4, itemWidth - 4, geometry.navigation.height - 8)
         }
     }
 
@@ -1457,6 +1488,9 @@ class ModularVenusScreen(
         const val NAV_TOP = 10
         const val NAV_STEP = 28
         const val MIN_NAV_STEP = 16
+
+        /** The gap between groups in a top or bottom navigation bar. */
+        const val GROUP_GAP = 6
 
         // Odd, so the 9px icons sit exactly centered (an even size leaves them half a pixel off).
         const val CHROME_SIZE = 21

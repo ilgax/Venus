@@ -38,7 +38,8 @@ class ModularVenusScreenTest : UiTestFixture() {
         assertFalse(screen.mouseClicked(UiTestSupport.mouse(20.0, 86.0, InputConstants.MOUSE_BUTTON_RIGHT), false))
         assertEquals("dashboard", screen.activePageForTest())
         assertTrue(screen.mouseClicked(UiTestSupport.mouse(20.0, 86.0, InputConstants.MOUSE_BUTTON_LEFT), false))
-        assertEquals("players", screen.activePageForTest())
+        // The second item is Activity: it shares the Overview group with the Dashboard.
+        assertEquals("activity", screen.activePageForTest())
 
         assertTrue(screen.keyPressed(UiTestSupport.key(InputConstants.KEY_F6)))
         verify(exactly = 1) { minecraft.gui.setScreen(null) }

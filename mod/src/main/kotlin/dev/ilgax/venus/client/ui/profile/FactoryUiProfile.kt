@@ -30,7 +30,7 @@ object FactoryUiProfile {
                 page(PROFILER_PAGE_ID, "Profiler", "profiler", 8),
                 page("access", "Access", "access", 9),
                 page(SERVER_SETTINGS_PAGE_ID, "Server Settings", "server", 10),
-                page("settings", "Settings", "settings", 11),
+                page("settings", "Venus", "gear", 11),
             )
         val modules =
             listOf(
