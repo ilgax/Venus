@@ -102,8 +102,9 @@ private data class PageStart(
  *
  * The session is not Compose state, so [poll] copies what the page shows from it each frame and
  * settles answers that arrive for the request in flight. Callbacks are injected like the classic
- * page's, so the state has no Minecraft in it. The file editor is Venus's own [code] editor;
- * [clipboard] serves its copy and paste.
+ * page's, so the state has no Minecraft in it. The file editor is Venus's own [code] editor, or with
+ * [nativeEditor] Minecraft's multi-line box, whose current text [editorText] reads (it is not
+ * mirrored into state while typing); [clipboard] serves the code editor's copy and paste.
  * [gameDirectory] is where relative local paths start.
  */
 class FilesState(
@@ -119,7 +120,9 @@ class FilesState(
     private val confirm: (String, String, () -> Unit, ModalKind) -> Unit,
     private val toast: (ToastKind, String, String) -> Unit,
     saveRoot: (action: String, id: String?, label: String, path: String, writable: Boolean) -> String,
+    private val editorText: () -> String = { "" },
     private val gameDirectory: () -> Path = { Path.of("") },
+    val nativeEditor: Boolean = false,
     clipboard: EditorClipboard = EditorClipboard.None,
     editorClock: () -> Long = System::currentTimeMillis,
 ) {
@@ -177,6 +180,10 @@ class FilesState(
     var destinationInput by mutableStateOf("")
         private set
     var localInput by mutableStateOf("")
+        private set
+
+    /** The text the editor box is given; changes when a different file (or version) is opened. */
+    var editorContent by mutableStateOf("")
         private set
 
     /** The folder list's scroll position. */
@@ -282,7 +289,8 @@ class FilesState(
         if (state == null) {
             loadedEditorHash = null
         } else if (loadedEditorHash != state.sha256) {
-            code.load(state.content, SyntaxLanguage.forFileName(state.path))
+            editorContent = state.content
+            if (!nativeEditor) code.load(state.content, SyntaxLanguage.forFileName(state.path))
             loadedEditorHash = state.sha256
         }
     }
@@ -550,6 +558,6 @@ class FilesState(
 
     private fun sendSave(force: Boolean) {
         val state = session.editor ?: return
-        runRequest { saveFile(state.rootId, state.path, code.text, state.sha256, force) }
+        runRequest { saveFile(state.rootId, state.path, if (nativeEditor) editorText() else code.text, state.sha256, force) }
     }
 }

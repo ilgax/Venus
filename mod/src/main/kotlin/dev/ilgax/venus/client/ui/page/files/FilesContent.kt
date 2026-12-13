@@ -47,6 +47,7 @@ object FilesFields {
     const val PATH = "path"
     const val DESTINATION = "destination"
     const val LOCAL = "local"
+    const val EDITOR = "editor"
     const val ROOT_NAME = "root_name"
     const val ROOT_PATH = "root_path"
 }
@@ -77,12 +78,14 @@ private const val FORM_GAP = 6
 private const val LIST_PAD_LEFT = 2
 private const val LIST_PAD_RIGHT = 8
 
+private val IGNORE_TEXT: (String) -> Unit = {}
+
 /**
  * The Files page as Compose: the folder list with its breadcrumb, root button, path, destination
  * and local boxes and action buttons, the editor, the root setup, and the empty and signed-out
  * states. It looks and behaves like the classic `FilesPage`; every decision comes from [state].
  * The text boxes are native widgets the page lays over their `TextField` nodes; the file editor is
- * Venus's own `CodeEditor`.
+ * Venus's own `CodeEditor`, or with [FilesState.nativeEditor] Minecraft's multi-line box likewise.
  */
 @Composable
 fun FilesContent(state: FilesState) {
@@ -343,9 +346,13 @@ private fun EditorView(state: FilesState) {
                 .minHeight(MIN_EDITOR_HEIGHT)
                 .padding(2)
         Box(frame) {
-            CodeEditor(state.code, Mod.fillMaxSize())
+            if (state.nativeEditor) {
+                TextField(FilesFields.EDITOR, state.editorContent, IGNORE_TEXT, Mod.fillMaxSize())
+            } else {
+                CodeEditor(state.code, Mod.fillMaxSize())
+            }
         }
-        EditorStatus(state)
+        if (state.nativeEditor) Spacer(Mod.height(EDITOR_FOOTER)) else EditorStatus(state)
         Row(Mod.fillWidth().height(ACTION_HEIGHT), gap = 4) {
             Button("Close", state::closeEditor, Mod.width(CLOSE_WIDTH).height(ACTION_HEIGHT), ButtonStyle.Ghost)
             Spacer(Mod.weight(1f))
