@@ -79,6 +79,7 @@ import net.minecraft.client.input.CharacterEvent
 import net.minecraft.client.input.KeyEvent
 import net.minecraft.client.input.MouseButtonEvent
 import net.minecraft.network.chat.Component
+import kotlin.math.abs
 
 class ModularVenusScreen(
     private val services: UiScreenServices,
@@ -140,6 +141,9 @@ class ModularVenusScreen(
     private val modalAnim = Animation(VenusDimensions.ANIM_MODAL_MS)
     private val popupAnim = Animation(VenusDimensions.ANIM_MODAL_MS)
     private val navHighlight = Spring(stiffness = 300f, damping = 27f)
+
+    /** Which way the last page switch moved through the navigation: 1 forward (down or right), -1 back. */
+    private var pageDirection = 1f
     private val navHover = mutableMapOf<String, Animation>()
     private val chromeHover = mutableMapOf<String, Animation>()
 
@@ -604,7 +608,9 @@ class ModularVenusScreen(
         graphics.enableScissor(content.x, content.y, content.right, content.bottom)
         val page = pageAnim.eased(Ease::outCubic)
         pose.pushMatrix()
-        pose.translate(0f, (1f - page) * 8f)
+        // The new page slides in from the side the highlight is heading to.
+        val slide = (1f - page) * 8f * pageDirection
+        if (profile.shell.navigationPlacement.isVertical()) pose.translate(0f, slide) else pose.translate(slide, 0f)
         visibleModules().forEach { it.render(graphics, uiFont, panelX, panelY, partialTick) }
         super.extractRenderState(graphics, panelX, panelY, partialTick)
         pose.popMatrix()
@@ -822,10 +828,11 @@ class ModularVenusScreen(
         // Sliding highlight that glides between items.
         navHighlight.target = navigationTargetPosition()
         navHighlight.tick()
+        val highlight = navHighlight.value
         if (activeIndex >= 0) {
             val anchor = navigationItemBounds(activeIndex)
             // The highlight springs between items at sub-pixel positions.
-            val pos = navHighlight.value
+            val pos = highlight
             val hx = if (vertical) anchor.x.toFloat() else pos
             val hy = if (vertical) pos else anchor.y.toFloat()
             val hw = anchor.width.toFloat()
@@ -863,14 +870,25 @@ class ModularVenusScreen(
         pages.forEachIndexed { index, page ->
             val bounds = navigationItemBounds(index)
             val active = index == activeIndex
+            // How far the sliding highlight covers this item (0..1), so its colours change as the highlight
+            // arrives instead of jumping ahead of it.
+            val covered =
+                if (activeIndex < 0) {
+                    0f
+                } else if (vertical) {
+                    (1f - abs(highlight - bounds.y) / bounds.height.coerceAtLeast(1)).coerceIn(0f, 1f)
+                } else {
+                    (1f - abs(highlight - bounds.x) / bounds.width.coerceAtLeast(1)).coerceIn(0f, 1f)
+                }
             val hover = navHover.getOrPut(page.id) { Animation(VenusDimensions.ANIM_HOVER_MS) }
             hover.target = if (bounds.contains(mouseX, mouseY) && !active) 1f else 0f
             hover.tickFrame()
             val h = hover.eased()
             if (h > 0f) VenusDraw.roundRect(graphics, bounds, VenusDraw.withAlpha(VenusTheme.HOVER, 0.85f * h))
 
-            val iconColor = if (active) VenusTheme.ACCENT else VenusDraw.blendColor(VenusTheme.TEXT_MUTED, VenusTheme.TEXT, h)
-            val textColor = if (active) VenusTheme.TEXT else VenusDraw.blendColor(VenusTheme.TEXT_MUTED, VenusTheme.TEXT, h)
+            val idle = VenusDraw.blendColor(VenusTheme.TEXT_MUTED, VenusTheme.TEXT, h)
+            val iconColor = VenusDraw.blendColor(idle, VenusTheme.ACCENT, covered)
+            val textColor = VenusDraw.blendColor(idle, VenusTheme.TEXT, covered)
             val iconY = bounds.centerY - VenusIcons.SIZE / 2
             val textY = bounds.centerY - uiFont.lineHeight / 2 + 1
             if (profile.shell.showNavigationLabels) {
@@ -1071,6 +1089,10 @@ class ModularVenusScreen(
 
     private fun navigate(pageId: String) {
         if (pageId == activePageId) return
+        val pages = visiblePages()
+        val from = pages.indexOfFirst { it.id == activePageId }
+        val to = pages.indexOfFirst { it.id == pageId }
+        pageDirection = if (from >= 0 && to >= 0 && to < from) -1f else 1f
         deactivateCurrentPage()
         activePageId = pageId
         layoutActiveModules()
