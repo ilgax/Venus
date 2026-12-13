@@ -81,7 +81,7 @@ object VenusControls {
                     Triple(VenusDraw.withAlpha(VenusTheme.RAISED, 0.5f), VenusTheme.BORDER, VenusTheme.TEXT_DISABLED)
                 style == Style.PRIMARY ->
                     Triple(
-                        VenusDraw.blendColor(VenusTheme.ACCENT, 0xFFFFFFFF.toInt(), 0.14f * h),
+                        VenusDraw.blendColor(VenusTheme.ACCENT, 0xFFFFFFFF.toInt(), 0.18f * h),
                         VenusDraw.blendColor(VenusTheme.ACCENT, 0xFFFFFFFF.toInt(), 0.25f * h),
                         VenusTheme.WINDOW,
                     )
@@ -108,10 +108,6 @@ object VenusControls {
                         VenusTheme.TEXT,
                     )
             }
-        if (style == Style.PRIMARY && h > 0f) {
-            // The call to action glows softly in its own colour on hover.
-            VenusDraw.shadow(g, bounds, spread = 6, strength = 0.55f * h, color = VenusTheme.ACCENT, radius = r, offsetY = 0)
-        }
         // Lit from above: the top is a touch lighter than the bottom, and pressing darkens both.
         val pressed = shade(fill, 0x000000, 0.18f * p)
         val top = shade(pressed, 0xFFFFFF, if (style == Style.PRIMARY) 0.10f * (1f - p) else 0.03f * (1f - p))
