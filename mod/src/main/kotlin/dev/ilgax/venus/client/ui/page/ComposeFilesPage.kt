@@ -8,7 +8,6 @@ import dev.ilgax.venus.client.ui.core.ModalKind
 import dev.ilgax.venus.client.ui.core.ToastKind
 import dev.ilgax.venus.client.ui.core.UiRuntime
 import dev.ilgax.venus.client.ui.page.files.FilesContent
-import dev.ilgax.venus.client.ui.page.files.FilesEditorLimits
 import dev.ilgax.venus.client.ui.page.files.FilesFields
 import dev.ilgax.venus.client.ui.page.files.FilesSession
 import dev.ilgax.venus.client.ui.page.files.FilesState
@@ -30,8 +29,7 @@ import net.minecraft.client.gui.components.AbstractWidget
  * constructor callbacks. All the logic lives in [FilesState] and `FilesModel`; [FilesContent]
  * draws it. This class connects them to the screen: it feeds `SessionState` into the state every
  * frame and hosts the native text boxes (the root setup's two boxes included). The file editor is
- * Venus's own code editor with syntax colours; with [nativeEditor] (the JVM property
- * `venus.mcEditor=true`, read by the screen) it is Minecraft's multi-line box instead.
+ * Venus's own code editor with syntax colours.
  *
  * Call [dispose] when the page is thrown away.
  */
@@ -47,7 +45,6 @@ class ComposeFilesPage(
     confirm: (String, String, () -> Unit, ModalKind) -> Unit,
     toast: (ToastKind, String, String) -> Unit,
     saveRoot: (String, String?, String, String, Boolean) -> String = { _, _, _, _, _ -> error("Root setup is unavailable") },
-    private val nativeEditor: Boolean = false,
 ) : VenusPageContract {
     private val state: FilesState =
         FilesState(
@@ -63,9 +60,7 @@ class ComposeFilesPage(
             confirm = confirm,
             toast = toast,
             saveRoot = saveRoot,
-            editorText = { page.fieldText(FilesFields.EDITOR).orEmpty() },
             gameDirectory = UiRuntime::gameDirectory,
-            nativeEditor = nativeEditor,
             clipboard = UiRuntimeClipboard,
         )
     private val page: ComposePage =
@@ -77,23 +72,10 @@ class ComposeFilesPage(
                 TextFieldSpec(FilesFields.LOCAL, "Local source / destination", maxLength = LOCAL_LENGTH),
                 TextFieldSpec(FilesFields.ROOT_NAME, "Name, e.g. Configs", maxLength = MAX_FILE_ROOT_LABEL_LENGTH),
                 TextFieldSpec(FilesFields.ROOT_PATH, "Folder, e.g. config (empty = server)", maxLength = PATH_LENGTH),
-            ) +
-                if (nativeEditor) {
-                    listOf(
-                        TextFieldSpec(
-                            FilesFields.EDITOR,
-                            "File contents",
-                            maxLength = FilesEditorLimits.CHARACTERS,
-                            multiline = true,
-                            lineLimit = FilesEditorLimits.LINES,
-                        ),
-                    )
-                } else {
-                    emptyList()
-                },
+            ),
         )
 
-    /** The page's native text boxes (the native editor last, when used), for the screen to add as widgets. */
+    /** The page's native text boxes, for the screen to add as widgets. */
     fun widgets(): List<AbstractWidget> = page.widgets()
 
     /** A key went down: the code editor, when focused, takes it. True when consumed. */

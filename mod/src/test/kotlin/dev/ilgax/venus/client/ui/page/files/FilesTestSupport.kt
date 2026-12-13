@@ -216,7 +216,6 @@ class FilesHarness(
     height: Int = 340,
     val gameDirectory: Path = Files.createTempDirectory("venus-files-test"),
     active: Boolean = true,
-    val nativeEditor: Boolean = false,
 ) {
     /** What the code editor's clipboard holds. */
     val clipboard = FakeClipboard()
@@ -230,8 +229,6 @@ class FilesHarness(
     var failNextAction = false
     var failNextSave = false
 
-    /** What the native editor holds, as the page's `editorText` would report it. */
-    var editorText = ""
     val listRequests = mutableListOf<ListRequest>()
     val actions = mutableListOf<FileActionCall>()
     val uploads = mutableListOf<UploadCall>()
@@ -286,9 +283,7 @@ class FilesHarness(
                 rootSaves += RootSaveCall(action, id, label, path, writable)
                 "root-${rootSaves.size}"
             },
-            editorText = { editorText },
             gameDirectory = { gameDirectory },
-            nativeEditor = nativeEditor,
             clipboard = clipboard,
             editorClock = { now },
         )

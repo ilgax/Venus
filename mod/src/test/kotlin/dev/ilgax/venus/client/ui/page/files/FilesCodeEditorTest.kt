@@ -46,7 +46,6 @@ class FilesCodeEditorTest {
     fun `opening a file shows the code editor with its text and no native editor`() {
         open("bukkit.yml", "settings:\n  allow-end: true")
         assertEquals(FilesView.EDITOR, h.state.view)
-        assertNull(h.field(FilesFields.EDITOR))
         assertNull(h.field(FilesFields.PATH))
         assertEquals("settings:\n  allow-end: true", h.state.code.text)
         assertEquals(SyntaxLanguage.YAML, h.state.code.language)
