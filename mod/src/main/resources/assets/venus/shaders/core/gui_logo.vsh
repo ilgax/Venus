@@ -1,7 +1,7 @@
 #version 330
 #extension GL_ARB_separate_shader_objects : require
 
-// Venus logo ("dawn and dusk"): one quad over the mark's 120 x 120 unit box. The fragment shader draws the mark from
+// Venus logo (the five-loop path of Venus): one quad over the mark's 120 x 120 unit box. The fragment shader draws the mark from
 // its signed distance (LogoMark.distance on the CPU side), so it is smooth at any GUI scale.
 
 layout(std140) uniform DynamicTransforms {
@@ -15,16 +15,16 @@ layout(std140) uniform Projection {
 };
 
 layout(location = 0) in vec3 Position;
-// Gold end of the gradient, with the logo's alpha.
+// The mark's colour, with the logo's alpha.
 layout(location = 1) in vec4 Color;
 // Position in the mark's units, y down.
 layout(location = 2) in vec2 UV0;
-// Rose end of the gradient, ARGB packed into two shorts.
+// Second colour (unused by the mark), ARGB packed into two shorts.
 layout(location = 3) in ivec2 UV1;
 // Unused; present so the vertex format matches what BufferBuilder fills.
 layout(location = 4) in ivec2 UV2;
 layout(location = 5) in vec2 UV3;
-// y: rise (0..1) for the open animation.
+// y: rise (0..1), the panel's opening progress.
 layout(location = 6) in vec4 Normal;
 layout(location = 7) in float LineWidth;
 

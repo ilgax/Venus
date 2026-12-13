@@ -322,9 +322,9 @@ object VenusIcons {
     }
 
     /**
-     * The Venus mark ([LogoMark], "dawn and dusk") in gold to rose, centred on ([cx], [cy]).
-     * [radius] sizes it like the old planet logo did: the mark is (radius + 5) × 2 GUI units
-     * square. [rise] (0..1) lifts the planets into place for an opening animation.
+     * The Venus mark ([LogoMark], the five-loop path of Venus) in the theme's accent colour,
+     * centred on ([cx], [cy]). [radius] sizes it like the old planet logo did: the mark is
+     * (radius + 5) × 2 GUI units square. [rise] (0..1) is the panel's opening progress.
      */
     fun logo(
         g: GuiGraphicsExtractor,
@@ -335,44 +335,25 @@ object VenusIcons {
         rise: Float = 1f,
     ) {
         val size = (radius + 5) * 2
-        val gold = VenusDraw.withAlpha(VenusTheme.ACCENT, alpha)
-        val rose = VenusDraw.withAlpha(VenusTheme.ACCENT_2, alpha)
+        val accent = VenusDraw.withAlpha(VenusTheme.ACCENT, alpha)
         if (GpuShapes.logoAvailable()) {
-            GpuShapes.logo(g, cx.toFloat(), cy.toFloat(), size.toFloat(), gold, rose, rise)
+            GpuShapes.logo(g, cx.toFloat(), cy.toFloat(), size.toFloat(), accent, accent, rise)
             return
         }
-        // Fill path: the same mark rasterised once at this size, in the theme's colours.
+        // Fill path: the same mark rasterised once at this size, tinted with the accent when drawn.
         val sprite =
-            PixelSprites.colorSprite("logo_${size}_${VenusTheme.ACCENT}_${VenusTheme.ACCENT_2}", size, size) { x, y ->
+            PixelSprites.colorSprite("logo_$size", size, size) { x, y ->
                 val unit = LogoMark.EXTENT * 2f / size
                 val mx = (x + 0.5f) * unit - LogoMark.EXTENT
                 val my = (y + 0.5f) * unit - LogoMark.EXTENT
-                // The big planet is gold with rose belts; the rest shades along the gradient.
-                val belts = LogoMark.planetBands(mx, my, unit)
-                val color = VenusDraw.blendArgb(VenusTheme.ACCENT, VenusTheme.ACCENT_2, belts ?: LogoMark.gradient(mx, my))
-                VenusDraw.withAlpha(color, LogoMark.coverage(mx, my, unit))
+                VenusDraw.withAlpha(0xFFFFFFFF.toInt(), LogoMark.coverage(mx, my, unit))
             }
         if (sprite != null) {
-            PixelSprites.draw(g, sprite, cx - size / 2, cy - size / 2, VenusDraw.withAlpha(0xFFFFFFFF.toInt(), alpha))
+            PixelSprites.draw(g, sprite, cx - size / 2, cy - size / 2, accent)
             return
         }
-        // No textures (tests): the horizon and the two planets.
-        val unit = size / (LogoMark.EXTENT * 2f)
-        VenusDraw.rect(g, cx - (LogoMark.BAR * unit).toInt(), cy, (LogoMark.BAR * 2 * unit).toInt(), 1, gold)
-        VenusDraw.disc(
-            g,
-            cx + (LogoMark.PLANET_X * unit).toInt(),
-            cy + (LogoMark.PLANET_Y * unit).toInt(),
-            (LogoMark.PLANET_R * unit).toInt().coerceAtLeast(1),
-            gold,
-        )
-        VenusDraw.disc(
-            g,
-            cx + (LogoMark.MOON_X * unit).toInt(),
-            cy + (LogoMark.MOON_Y * unit).toInt(),
-            (LogoMark.MOON_R * unit).toInt().coerceAtLeast(1),
-            rose,
-        )
+        // No textures (tests): a dot where the mark goes.
+        VenusDraw.disc(g, cx, cy, (size / 4).coerceAtLeast(1), accent)
     }
 
     private fun compile(vararg rows: String): List<IntArray> =

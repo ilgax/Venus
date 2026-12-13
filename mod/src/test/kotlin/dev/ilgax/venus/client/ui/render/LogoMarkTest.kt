@@ -1,56 +1,49 @@
 package dev.ilgax.venus.client.ui.render
 
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.hypot
+import kotlin.math.sin
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class LogoMarkTest {
     @Test
-    fun `the horizon, both arms and both planets are filled`() {
-        assertTrue(LogoMark.distance(-40f, 0f) < 0f, "horizon")
-        assertTrue(LogoMark.distance(LogoMark.ARM, -48f) < 0f, "upper arm")
-        assertTrue(LogoMark.distance(-LogoMark.ARM, 48f) < 0f, "lower arm")
-        assertTrue(LogoMark.distance(LogoMark.PLANET_X, LogoMark.PLANET_Y) < 0f, "planet")
-        assertTrue(LogoMark.distance(LogoMark.MOON_X, LogoMark.MOON_Y) < 0f, "small planet")
+    fun `the line runs through every point of the curve`() {
+        for (i in 0 until 50) {
+            val (x, y) = LogoMark.point(2f * PI.toFloat() * i / 50)
+            assertTrue(LogoMark.distance(x, y) < -LogoMark.STROKE * 0.9f, "t = $i/50")
+        }
     }
 
     @Test
-    fun `the planets float clear of the strokes and the corners stay empty`() {
-        // Between the planet and the horizon, and between the planet and the upper arm.
-        assertTrue(LogoMark.distance(LogoMark.PLANET_X, -8f) > 0f)
-        assertTrue(LogoMark.distance(12f, LogoMark.PLANET_Y) > 0f)
+    fun `one loop points right and the mark fits its box`() {
+        val (x, y) = LogoMark.point(0f)
+        assertEquals(LogoMark.RADIUS, x, 1e-3f)
+        assertEquals(0f, y, 1e-3f)
+        assertTrue(LogoMark.RADIUS + LogoMark.STROKE <= LogoMark.EXTENT)
         assertTrue(LogoMark.distance(-55f, -55f) > 0f)
         assertTrue(LogoMark.distance(55f, 55f) > 0f)
     }
 
     @Test
-    fun `rising moves the planets into place`() {
-        assertTrue(
-            LogoMark.distance(LogoMark.PLANET_X, LogoMark.PLANET_Y + 10f, rise = 0f) <
-                LogoMark.distance(LogoMark.PLANET_X, LogoMark.PLANET_Y + 10f, rise = 1f),
-        )
-    }
-
-    @Test
-    fun `the gradient runs gold at the top-left to rose at the bottom-right`() {
-        assertEquals(0f, LogoMark.gradient(-60f, -60f))
-        assertEquals(0.5f, LogoMark.gradient(0f, 0f))
-        assertEquals(1f, LogoMark.gradient(60f, 60f))
-    }
-
-    @Test
-    fun `the big planet carries cloud belts and nothing else does`() {
-        val pixel = 0.25f
-        // On a belt's centre line: full belt colour, at that belt's strength.
-        LogoMark.BANDS.forEach { band ->
-            val shade = LogoMark.planetBands(LogoMark.PLANET_X, LogoMark.PLANET_Y + band.center, pixel)
-            assertEquals(band.strength, shade)
+    fun `the centre and the gaps between the loops stay empty`() {
+        assertTrue(LogoMark.distance(0f, 0f) > 0f, "centre")
+        // Halfway between two loops, just outside the main circle.
+        for (k in 0 until 5) {
+            val a = 2f * PI.toFloat() * (k + 0.5f) / 5f
+            assertTrue(LogoMark.distance(cos(a) * 50f, sin(a) * 50f) > 0f, "gap $k")
         }
-        // Between the top two belts the planet shows its own colour.
-        assertEquals(0f, LogoMark.planetBands(LogoMark.PLANET_X, LogoMark.PLANET_Y - 5f, pixel))
-        // Away from the big planet there are no belts: the small planet and the strokes keep the gradient.
-        assertNull(LogoMark.planetBands(LogoMark.MOON_X, LogoMark.MOON_Y, pixel))
-        assertNull(LogoMark.planetBands(-40f, 0f, pixel))
+    }
+
+    @Test
+    fun `the mark has five-fold symmetry`() {
+        val a = 2f * PI.toFloat() / 5f
+        listOf(10f to 30f, -20f to 35f, 40f to -5f).forEach { (x, y) ->
+            val r = hypot(x, y)
+            val turned = Math.atan2(y.toDouble(), x.toDouble()).toFloat() + a
+            assertEquals(LogoMark.distance(x, y), LogoMark.distance(r * cos(turned), r * sin(turned)), 0.15f)
+        }
     }
 }

@@ -105,8 +105,9 @@ object GpuShapes {
     }
 
     /**
-     * The Venus mark, [size] GUI units square, centred on ([cx], [cy]), shading from [gold] to
-     * [rose]. [rise] (0..1) lifts the planets into place for an opening animation.
+     * The Venus mark, [size] GUI units square, centred on ([cx], [cy]), in [gold] (the theme
+     * accent). [rose] rides along in the vertex format but the one-colour mark doesn't use it.
+     * [rise] (0..1) is the panel's opening progress.
      */
     fun logo(
         g: GuiGraphicsExtractor,
