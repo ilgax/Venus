@@ -1,5 +1,7 @@
 package dev.ilgax.venus.client.ui.page.uisettings
 
+import dev.ilgax.venus.client.ui.component.SegmentMath
+import dev.ilgax.venus.client.ui.compose.FakeMeasurer
 import dev.ilgax.venus.client.ui.compose.runtime.Keys
 import dev.ilgax.venus.client.ui.core.CornerQuality
 import dev.ilgax.venus.client.ui.core.EffectsConfig
@@ -103,6 +105,34 @@ class UiSettingsPageTest {
         h.pick(scales, 0)
         assertEquals(0, h.session.guiScale)
         assertEquals(2, h.session.scaleReapplied)
+    }
+
+    @Test
+    fun `dragging over the scales previews each one and letting go applies it`() {
+        val h = harness()
+        h.draw()
+        val segments = SegmentMath.bounds(h.control(scales).bounds, scales.map(FakeMeasurer::width))
+
+        fun at(index: Int) = segments[index].centerX.toDouble() to segments[index].centerY.toDouble()
+
+        h.host.input.mouseClicked(at(1).first, at(1).second, 0)
+        assertEquals(1, h.state.scalePreview?.scale)
+        h.host.input.mouseDragged(at(3).first, at(3).second)
+        h.frame()
+        assertEquals(3, h.state.scalePreview?.scale)
+        assertEquals("Scale 3 · 640 x 360 · icon sidebar", UiSettingsModel.scaleCaption(h.state.scalePreview!!))
+        assertTrue(h.draw().calls.any { "Scale 3 · 640 x 360" in it })
+        assertEquals(0, h.session.scaleReapplied, "nothing changes while the button is down")
+
+        h.host.input.mouseReleased(at(3).first, at(3).second, 0)
+        assertEquals(3, h.session.guiScale)
+        assertEquals(null, h.state.scalePreview)
+
+        // Dragged well off the control, letting go changes nothing.
+        h.host.input.mouseClicked(at(1).first, at(1).second, 0)
+        h.host.input.mouseDragged(at(1).first, at(1).second + 100)
+        h.host.input.mouseReleased(at(1).first, at(1).second + 100, 0)
+        assertEquals(3, h.session.guiScale)
     }
 
     @Test

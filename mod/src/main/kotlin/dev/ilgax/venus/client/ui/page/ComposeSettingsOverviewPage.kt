@@ -13,6 +13,7 @@ import dev.ilgax.venus.client.ui.core.VenusPalette
 import dev.ilgax.venus.client.ui.core.VenusScale
 import dev.ilgax.venus.client.ui.page.uisettings.FaceStatus
 import dev.ilgax.venus.client.ui.page.uisettings.GpuSupport
+import dev.ilgax.venus.client.ui.page.uisettings.ScalePreview
 import dev.ilgax.venus.client.ui.page.uisettings.UiSettingsContent
 import dev.ilgax.venus.client.ui.page.uisettings.UiSettingsSession
 import dev.ilgax.venus.client.ui.page.uisettings.UiSettingsSnapshot
@@ -22,6 +23,7 @@ import dev.ilgax.venus.client.ui.render.font.FontDownloads
 import dev.ilgax.venus.client.ui.render.font.FontFile
 import dev.ilgax.venus.client.ui.render.font.UiFace
 import dev.ilgax.venus.client.ui.render.gpu.GpuShapes
+import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.Font
 import net.minecraft.client.gui.GuiGraphicsExtractor
 
@@ -79,6 +81,7 @@ class ComposeSettingsOverviewPage(
 
     override fun onLeave() {
         state.closeFonts()
+        state.previewScale(null)
         page.onLeave()
     }
 
@@ -100,6 +103,12 @@ class ComposeSettingsOverviewPage(
         mouseY: Double,
         button: Int,
     ): Boolean = page.mouseReleased(mouseX, mouseY, button)
+
+    /** The pointer moved with a button held: the Scale picker previews the scale under it. */
+    fun mouseDragged(
+        mouseX: Double,
+        mouseY: Double,
+    ): Boolean = page.mouseDragged(mouseX, mouseY)
 
     /** Escape closes the font popup before it closes the panel. Returns whether there was one to close. */
     fun dismissOverlay(): Boolean = page.composeKeyPressed(Keys.ESCAPE)
@@ -128,6 +137,13 @@ private object UiSettingsSessionView : UiSettingsSession {
     override fun pickPalette(index: Int) = VenusEffects.setPalette(VenusPalette.entries[index])
 
     override fun useFonts(on: Boolean) = VenusEffects.setFonts(on)
+
+    override fun previewScale(choice: Int): ScalePreview? =
+        runCatching {
+            val (scale, now) = VenusScale.resolve(choice)
+            val window = Minecraft.getInstance().window
+            ScalePreview(scale, scale / now.toFloat(), window.guiScaledWidth * now / scale, window.guiScaledHeight * now / scale)
+        }.getOrNull()
 
     override fun applyGuiScale(scale: Int) {
         VenusEffects.setGuiScale(scale)

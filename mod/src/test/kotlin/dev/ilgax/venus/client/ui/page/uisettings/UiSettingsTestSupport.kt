@@ -44,6 +44,14 @@ class FakeUiSettingsSession : UiSettingsSession {
         fonts = on
     }
 
+    override fun previewScale(choice: Int) =
+        ScalePreview(
+            maxOf(choice, 1),
+            maxOf(choice, 1) / 2f,
+            1920 / maxOf(choice, 1),
+            1080 / maxOf(choice, 1),
+        )
+
     override fun applyGuiScale(scale: Int) {
         guiScale = scale
         scaleReapplied++
@@ -191,6 +199,7 @@ class UiSettingsHarness(
         RecordingCanvas().also { NodeRenderer.draw(host.root, it) }
         val segment = SegmentMath.bounds(control.bounds, labels.map(FakeMeasurer::width))[index]
         host.input.mouseClicked(segment.centerX.toDouble(), segment.centerY.toDouble(), 0)
+        host.input.mouseReleased(segment.centerX.toDouble(), segment.centerY.toDouble(), 0)
         frame()
     }
 

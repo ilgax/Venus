@@ -268,7 +268,7 @@ class VenusSearchField(
     }
 
     private companion object {
-        const val CLEAR_SIZE = 10
+        const val CLEAR_SIZE = 12
         const val CLEAR_PAD = 4
         const val COUNT_GAP = 6
     }

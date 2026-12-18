@@ -40,6 +40,39 @@ class InputTest {
     }
 
     @Test
+    fun smallControlsReactToTheMinimumHitSize() {
+        val hits = ArrayList<String>()
+        val small = sized(8, 8).also { it.onClick = { hits += "small" } }
+        val big = sized(30, 30).also { it.onClick = { hits += "big" } }
+        val root = node(NodeStyle(direction = Direction.Row), small, big)
+        lay(root)
+        val input = InputDispatcher(root)
+        assertFalse(input.mouseClicked(4.0, 9.0, 0))
+
+        input.minHitProvider = { 12 }
+        assertTrue(input.mouseClicked(4.0, 9.0, 0))
+        // The neighbour keeps every point it is drawn on.
+        assertTrue(input.mouseClicked(8.0, 4.0, 0))
+        assertFalse(input.mouseClicked(4.0, 12.0, 0))
+        assertEquals(listOf("small", "big"), hits)
+
+        assertEquals(listOf(12, 6, 4, 3), listOf(1, 2, 3, 4).map(::minHitUnits))
+    }
+
+    @Test
+    fun aSmallControlInsideAClickableRowWinsJustOutsideItsEdge() {
+        val hits = ArrayList<String>()
+        val icon = sized(8, 8).also { it.onClick = { hits += "icon" } }
+        val row = sized(60, 30, NodeStyle(), icon).also { it.onClick = { hits += "row" } }
+        val root = node(NodeStyle(), row)
+        lay(root)
+        val input = InputDispatcher(root).also { it.minHitProvider = { 12 } }
+        input.mouseClicked(9.0, 4.0, 0)
+        input.mouseClicked(20.0, 4.0, 0)
+        assertEquals(listOf("icon", "row"), hits)
+    }
+
+    @Test
     fun laterSiblingsAreOnTop() {
         val hits = ArrayList<String>()
         val a = sized(20, 20).also { it.onClick = { hits += "a" } }

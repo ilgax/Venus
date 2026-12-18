@@ -5,6 +5,7 @@ import dev.ilgax.venus.client.ui.core.EffectsConfig
 import dev.ilgax.venus.client.ui.core.ShadowLevel
 import dev.ilgax.venus.client.ui.core.Space
 import dev.ilgax.venus.client.ui.core.VenusTheme
+import dev.ilgax.venus.client.ui.layout.PanelSize
 import dev.ilgax.venus.client.ui.page.SettingsParts
 
 /** A line of text with the colour of the dot before it. */
@@ -110,6 +111,17 @@ object UiSettingsModel {
 
     /** "Auto" (follow Minecraft) then each scale Venus can run at. */
     fun scaleChoices(scales: List<Int>): List<String> = listOf("Auto") + scales.map { it.toString() }
+
+    /** What a previewed scale means: its number, the room it leaves, and how the panel lays out in it. */
+    fun scaleCaption(preview: ScalePreview): String {
+        val layout =
+            when (PanelSize.of(preview.width)) {
+                PanelSize.WIDE -> "full sidebar"
+                PanelSize.MEDIUM -> "icon sidebar"
+                PanelSize.NARROW -> "pages on top"
+            }
+        return "Scale ${preview.scale} · ${preview.width} x ${preview.height} · $layout"
+    }
 
     const val LABEL_WIDTH = 48
     const val ROW_HEIGHT = 22

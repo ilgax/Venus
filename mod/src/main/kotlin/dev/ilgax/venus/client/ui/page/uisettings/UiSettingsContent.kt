@@ -7,6 +7,7 @@ import dev.ilgax.venus.client.ui.compose.node.Align
 import dev.ilgax.venus.client.ui.compose.node.ButtonStyle
 import dev.ilgax.venus.client.ui.compose.node.Colors
 import dev.ilgax.venus.client.ui.compose.node.Direction
+import dev.ilgax.venus.client.ui.compose.node.DrawScope
 import dev.ilgax.venus.client.ui.compose.node.NodeCanvas
 import dev.ilgax.venus.client.ui.compose.runtime.Keys
 import dev.ilgax.venus.client.ui.compose.ui.Box
@@ -33,11 +34,13 @@ import dev.ilgax.venus.client.ui.compose.ui.padding
 import dev.ilgax.venus.client.ui.compose.ui.size
 import dev.ilgax.venus.client.ui.compose.ui.weight
 import dev.ilgax.venus.client.ui.compose.ui.width
+import dev.ilgax.venus.client.ui.core.Bounds
 import dev.ilgax.venus.client.ui.core.EffectsLevel
 import dev.ilgax.venus.client.ui.core.Space
 import dev.ilgax.venus.client.ui.core.VenusTheme
 import dev.ilgax.venus.client.ui.page.SettingsParts
 import dev.ilgax.venus.client.ui.render.font.FontFile
+import kotlin.math.roundToInt
 
 private const val LEFT_BUTTON = 0
 private const val LOGO_WIDTH = 26
@@ -119,6 +122,7 @@ private fun ProfileCard(
     val glow = state.config.glow
     val pickerWidth = UiSettingsModel.pickerWidth(cardWidth)
     val customizeWidth = UiSettingsModel.customizeWidth(cardWidth, compact)
+    val preview = state.scalePreview
     Canvas(
         mod = Mod.width(cardWidth).height(cardHeight).padding(UiSettingsModel.CARD_PAD),
         onDraw = { scope ->
@@ -137,6 +141,7 @@ private fun ProfileCard(
                 )
             }
         },
+        onDrawOver = { scope -> if (preview != null) drawScalePreview(scope, preview, compact) },
     ) {
         // In a compact card the Customize button shares the header row with the name.
         Row(Mod.fillWidth().height(UiSettingsModel.HEADER_ROW), align = Align.Start) {
@@ -171,6 +176,7 @@ private fun ProfileCard(
                     state.guiScale,
                     state::pickScale,
                     Mod.width(pickerWidth),
+                    onPreview = state::previewScale,
                 )
             }
         }
@@ -180,6 +186,46 @@ private fun ProfileCard(
         }
     }
 }
+
+/** A button and a line of text at the size [preview] would give them, over the card above the Scale picker. */
+private fun drawScalePreview(
+    scope: DrawScope,
+    preview: ScalePreview,
+    compact: Boolean,
+) {
+    val canvas = scope.canvas
+    val b = scope.bounds
+    val details = if (compact) 0 else UiSettingsModel.DETAILS_HEIGHT
+    val rows = (UiSettingsModel.ROW_HEIGHT + UiSettingsModel.ROW_GAP) * 2
+    val height = UiSettingsModel.CARD_PAD + UiSettingsModel.HEADER_ROW + details + rows - Space.SM
+    val box = Bounds(b.x + Space.XS, b.y + Space.XS, b.width - Space.XS * 2, height)
+    canvas.box(box.x, box.y, box.width, box.height, VenusTheme.RADIUS, VenusTheme.OVERLAY, border = VenusTheme.BORDER_BRIGHT)
+    canvas.pushClip(box.x + 1, box.y + 1, box.width - 2, box.height - 2)
+    val left = box.x + Space.SM
+    canvas.text(UiSettingsModel.scaleCaption(preview), left, box.y + Space.XS, VenusTheme.TEXT_MUTED, box.width - Space.SM * 2)
+
+    fun sized(units: Int): Int = (units * preview.ratio).roundToInt().coerceAtLeast(1)
+    val label = "Save"
+    val buttonWidth = sized(canvas.width(label) + Space.SM * 2)
+    val buttonHeight = sized(canvas.lineHeight + SAMPLE_PAD * 2)
+    val top = box.y + Space.XS + canvas.lineHeight
+    val y = top + ((box.bottom - top - buttonHeight) / 2).coerceAtLeast(0)
+    canvas.box(
+        left,
+        y,
+        buttonWidth,
+        buttonHeight,
+        sized(VenusTheme.RADIUS),
+        Colors.withAlpha(VenusTheme.ACCENT, SAMPLE_FILL),
+        border = VenusTheme.ACCENT,
+    )
+    canvas.scaledText(label, left + sized(Space.SM), y + sized(SAMPLE_PAD), preview.ratio, VenusTheme.ACCENT)
+    canvas.scaledText("Text at this size", left + buttonWidth + sized(Space.SM), y + sized(SAMPLE_PAD), preview.ratio, VenusTheme.TEXT)
+    canvas.popClip()
+}
+
+private const val SAMPLE_PAD = 3
+private const val SAMPLE_FILL = 0.2f
 
 @Composable
 private fun CustomizeButton(

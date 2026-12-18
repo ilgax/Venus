@@ -53,6 +53,7 @@ class ComposePage(
         host.input.modifiersProvider = {
             (if (shiftDown()) Keys.MOD_SHIFT else 0) or (if (controlDown()) Keys.MOD_CONTROL else 0)
         }
+        host.input.minHitProvider = { minHitUnits(UiRuntime.guiScale()) }
     }
 
     /** The native text boxes, for the screen to add; empty when the page declares none. */
@@ -237,6 +238,12 @@ class ComposePage(
         host.dispose()
     }
 }
+
+/** [MIN_HIT_PIXELS] in GUI units at [guiScale], rounded up. */
+internal fun minHitUnits(guiScale: Int): Int = (MIN_HIT_PIXELS + guiScale - 1) / guiScale
+
+/** The least a control reacts to in screen pixels, so none gets too small to hit at scale 1. */
+private const val MIN_HIT_PIXELS = 12
 
 /** Whether either Shift key is held, for clicks that extend a selection. */
 private fun shiftDown(): Boolean =

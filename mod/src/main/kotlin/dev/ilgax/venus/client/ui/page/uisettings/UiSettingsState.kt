@@ -57,6 +57,9 @@ interface UiSettingsSession {
 
     fun useFonts(on: Boolean)
 
+    /** What picking [choice] (0 is Auto) would do, or null when that can't be told. */
+    fun previewScale(choice: Int): ScalePreview? = null
+
     /** Applies the GUI scale at once. */
     fun applyGuiScale(scale: Int)
 
@@ -70,6 +73,14 @@ interface UiSettingsSession {
     /** Uses the console face and downloads it when needed. */
     fun pickConsoleFace(face: ConsoleFace)
 }
+
+/** A GUI scale not applied yet: [ratio] is how much larger or smaller than now everything gets, [width] by [height] the room left. */
+data class ScalePreview(
+    val scale: Int,
+    val ratio: Float,
+    val width: Int,
+    val height: Int,
+)
 
 /** A plain copy of the page's state, for tests. */
 data class UiSettingsSnapshot(
@@ -129,6 +140,10 @@ class UiSettingsState(
     var faceStatuses by mutableStateOf<Map<FontFile, FaceStatus>>(emptyMap())
         private set
 
+    /** The scale held under the pointer, shown at its true size until the pointer is let go. */
+    var scalePreview by mutableStateOf<ScalePreview?>(null)
+        private set
+
     // ---- The page itself ----
 
     /** Whether the Advanced switches are listed. */
@@ -185,6 +200,11 @@ class UiSettingsState(
 
     /** Picks Venus' GUI scale; 0 is Auto, otherwise the scale itself. */
     fun pickScale(index: Int) = session.applyGuiScale(index)
+
+    /** The pointer holds scale [index], or none any more. */
+    fun previewScale(index: Int?) {
+        scalePreview = index?.let(session::previewScale)
+    }
 
     /** Opens the UI editor. */
     fun customizeUi() = customize()

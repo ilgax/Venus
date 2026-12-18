@@ -103,6 +103,9 @@ internal class SegmentedState {
     var segments: List<Bounds> = emptyList()
         private set
 
+    /** The segment held down while the control previews its choices, or -1. */
+    var held = -1
+
     private val thumbX = Spring(stiffness = 380f, damping = 30f)
     private val thumbWidth = Spring(stiffness = 380f, damping = 30f)
     private var hovers: List<Animation> = emptyList()
@@ -166,24 +169,50 @@ fun SegmentedControl(
     selected: Int,
     onSelect: (Int) -> Unit,
     mod: Mod = Mod,
+    /**
+     * Makes the control preview: pressing and dragging calls this with the option under the pointer,
+     * and only letting go selects it. Null means nothing is previewed: let go, or dragged off the control.
+     */
+    onPreview: ((Int?) -> Unit)? = null,
 ) {
     val state = remember { SegmentedState() }
     val pointer =
-        mod
-            .onPointerDown { x, y, button ->
-                if (button == LEFT_BUTTON) {
-                    val index = state.segments.indexOfFirst { it.contains(x, y) }
-                    if (index >= 0) onSelect(index)
-                }
-            }.hoverable()
+        if (onPreview == null) {
+            mod
+                .onPointerDown { x, y, button ->
+                    if (button == LEFT_BUTTON) {
+                        val index = state.segments.indexOfFirst { it.contains(x, y) }
+                        if (index >= 0) onSelect(index)
+                    }
+                }.hoverable()
+        } else {
+            val hold = { x: Int, y: Int ->
+                state.held = state.segments.indexOfFirst { x in it.x until it.right && y in it.y - DRAG_SLACK until it.bottom + DRAG_SLACK }
+                onPreview(state.held.takeIf { it >= 0 })
+            }
+            mod
+                .onMouseDown { x, y, button, _ -> if (button == LEFT_BUTTON) hold(x, y) }
+                .onDrag { x, y -> hold(x, y) }
+                .pointer(
+                    onRelease = {
+                        val index = state.held
+                        state.held = -1
+                        onPreview(null)
+                        if (index >= 0) onSelect(index)
+                    },
+                ).hoverable()
+        }
     Canvas(
         mod = pointer,
         layoutKey = labels,
         measureWidth = { measurer -> SegmentMath.width(labels.map { measurer.width(it) }) },
         measureHeight = { SEGMENT_HEIGHT },
-        onDraw = { state.draw(it, labels, selected) },
+        onDraw = { state.draw(it, labels, if (state.held >= 0) state.held else selected) },
     )
 }
+
+/** How far above or below a previewing control the pointer may stray before the preview is called off. */
+private const val DRAG_SLACK = 24
 
 /**
  * A rounded frame with [content] inside. Cards on a page are flat with a border; a [floating] one

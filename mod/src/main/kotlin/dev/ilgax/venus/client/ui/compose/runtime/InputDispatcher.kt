@@ -29,6 +29,9 @@ class InputDispatcher(
     /** Modifier bits held right now (see `Keys.MOD_SHIFT`), asked when a press goes down; the page sets it. */
     var modifiersProvider: () -> Int = { 0 }
 
+    /** The least width and height a control reacts to, in GUI units; the page sets it. 0 keeps controls at their drawn size. */
+    var minHitProvider: () -> Int = { 0 }
+
     /** Id of the node holding keyboard focus, or [NO_FOCUS]. */
     var focusedId: Int = NO_FOCUS
         private set
@@ -58,6 +61,42 @@ class InputDispatcher(
         return if (inside && accepts(node)) node else null
     }
 
+    /**
+     * Like [hitTest], but a control drawn smaller than [minHitProvider] also reacts just outside its edges.
+     * A control drawn under the point keeps it, unless the small one sits inside that control.
+     */
+    private fun controlAt(
+        x: Int,
+        y: Int,
+        accepts: (VNode) -> Boolean,
+    ): VNode? {
+        val exact = hitTest(x, y, accepts)
+        val min = minHitProvider()
+        if (min <= 0) return exact
+        val near = near(root, x, y, min, accepts) ?: return exact
+        return if (exact == null || generateSequence(near.parent) { it.parent }.any { it === exact }) near else exact
+    }
+
+    private fun near(
+        node: VNode,
+        x: Int,
+        y: Int,
+        min: Int,
+        accepts: (VNode) -> Boolean,
+    ): VNode? {
+        val b = node.bounds
+        if (clips(node) && !b.contains(x, y)) return null
+        val kids = node.children
+        for (i in kids.indices.reversed()) {
+            near(kids[i], x, y, min, accepts)?.let { return it }
+        }
+        if (b.width <= 0 || b.height <= 0 || (b.width >= min && b.height >= min)) return null
+        val growX = (min - b.width).coerceAtLeast(0)
+        val growY = (min - b.height).coerceAtLeast(0)
+        val reach = Bounds(b.x - growX / 2, b.y - growY / 2, b.width + growX, b.height + growY)
+        return if (reach.contains(x, y) && accepts(node)) node else null
+    }
+
     private fun clips(node: VNode): Boolean = node.style.clip || node.style.scrollable
 
     /** A mouse button went down. Returns true when a node handled it. */
@@ -66,7 +105,7 @@ class InputDispatcher(
         y: Double,
         button: Int,
     ): Boolean {
-        val target = hitTest(x.toInt(), y.toInt()) { it.wantsPointer || it.focusable || it.nativeInput }
+        val target = controlAt(x.toInt(), y.toInt()) { it.wantsPointer || it.focusable || it.nativeInput }
         if (target == null) {
             clearFocus()
             return false
@@ -116,7 +155,7 @@ class InputDispatcher(
         inside: Boolean = true,
     ) {
         val old = hoverTarget
-        val target = if (inside) hitTest(x, y) { it.wantsHover } else null
+        val target = if (inside) controlAt(x, y) { it.wantsHover } else null
         if (target != null) {
             target.pointerX = x
             target.pointerY = y

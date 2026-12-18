@@ -42,6 +42,13 @@ internal object VenusScale {
     /** True once after [reapply]. */
     fun takeChange(): Boolean = changed.also { changed = false }
 
+    /** The scale the window really gets for [choice] (0 is Minecraft's own), and the one it has now. */
+    fun resolve(choice: Int): Pair<Int, Int> {
+        val minecraft = Minecraft.getInstance()
+        val requested = choice.takeIf { it > 0 } ?: minecraft.options.guiScale().get()
+        return minecraft.window.calculateScale(requested, minecraft.options.forceUnicodeFont().get()) to minecraft.window.guiScale
+    }
+
     private fun setScale(venus: Int?): Boolean {
         val minecraft = Minecraft.getInstance()
         val window = minecraft.window

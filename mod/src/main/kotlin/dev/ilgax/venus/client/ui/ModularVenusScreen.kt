@@ -422,7 +422,7 @@ class ModularVenusScreen(
     ): UiModule {
         val page = ComposeSettingsOverviewPage({ profile.name }, ::openEditor, parts, onThemeChange, onFontSettings)
         composeSettingsPages += page
-        return PageWorkflowModule(instance, page)
+        return PageWorkflowModule(instance, page, dragHandler = page::mouseDragged)
     }
 
     private fun authModule(instance: UiModuleInstance): UiModule {
