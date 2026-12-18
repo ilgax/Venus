@@ -1,5 +1,6 @@
 package dev.ilgax.venus.client.ui.page.addons
 
+import dev.ilgax.venus.client.ui.core.Space
 import dev.ilgax.venus.protocol.ADDON_SOURCE_HANGAR
 import dev.ilgax.venus.protocol.AddonGalleryImagePacket
 import dev.ilgax.venus.protocol.AddonInfoPacket
@@ -38,7 +39,7 @@ object AddonsModel {
 
     /** Height of one gallery thumbnail. */
     const val GALLERY_H = 54
-    const val GALLERY_GAP = 6
+    const val GALLERY_GAP = Space.SM
     const val GALLERY_ARROW_W = 16
 
     /** Room the detail card needs below the description to show the gallery and still list versions. */

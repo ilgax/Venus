@@ -67,8 +67,8 @@ class ActivityModelTest {
         assertTrue(ActivityModel.segmentsFit(200, 200))
         assertFalse(ActivityModel.segmentsFit(201, 200))
         assertEquals("Show: Files", ActivityModel.cycleLabel(2))
-        assertTrue(ActivityModel.chipFits(100, 40, 54))
-        assertFalse(ActivityModel.chipFits(99, 40, 54))
+        assertTrue(ActivityModel.chipFits(102, 40, 54))
+        assertFalse(ActivityModel.chipFits(101, 40, 54))
         // Three rows from the end counts as the end.
         assertTrue(ActivityModel.nearEnd(position = 310, viewportHeight = 100, contentHeight = 500))
         assertFalse(ActivityModel.nearEnd(position = 300, viewportHeight = 100, contentHeight = 500))

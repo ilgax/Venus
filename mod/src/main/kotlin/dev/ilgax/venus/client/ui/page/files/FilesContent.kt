@@ -36,6 +36,7 @@ import dev.ilgax.venus.client.ui.compose.ui.shrink
 import dev.ilgax.venus.client.ui.compose.ui.weight
 import dev.ilgax.venus.client.ui.compose.ui.width
 import dev.ilgax.venus.client.ui.compose.ui.widthPercent
+import dev.ilgax.venus.client.ui.core.Space
 import dev.ilgax.venus.client.ui.core.VenusDimensions
 import dev.ilgax.venus.client.ui.core.VenusSpacing
 import dev.ilgax.venus.client.ui.core.VenusTheme
@@ -56,9 +57,9 @@ private const val LEFT_BUTTON = 0
 
 /** Height of the title row; the controls start 4 px under it. */
 private const val HEADER_HEIGHT = 20
-private const val HEADER_GAP = 4
+private const val HEADER_GAP = Space.XS
 private const val ACTION_HEIGHT = 22
-private const val ACTION_GAP = 3
+private const val ACTION_GAP = Space.XS
 private const val MIN_ACTION_WIDTH = 42
 private const val ROOT_BUTTON_WIDTH = 90
 private const val SMALL_BUTTON_WIDTH = 54
@@ -72,11 +73,11 @@ private const val ROOT_ICON_MAX_LABEL = 10
 private const val EDITOR_FOOTER = 18
 private const val MIN_EDITOR_HEIGHT = 80
 private const val FORM_LABEL_HEIGHT = 9
-private const val FORM_GAP = 6
+private const val FORM_GAP = Space.SM
 
 /** Rows sit inside a little inset, leaving room on the right for the scrollbar. */
-private const val LIST_PAD_LEFT = 2
-private const val LIST_PAD_RIGHT = 8
+private const val LIST_PAD_LEFT = Space.XXS
+private const val LIST_PAD_RIGHT = Space.SM
 
 /**
  * The Files page as Compose: the folder list with its breadcrumb, root button, path, destination
@@ -130,7 +131,7 @@ private fun BrowserView(state: FilesState) {
         Spacer(Mod.height(VenusSpacing.SM))
         EntriesCard(state, Mod.fillWidth().weight(1f).minHeight(MIN_LIST_HEIGHT))
         Spacer(Mod.height(VenusSpacing.SM))
-        Row(Mod.fillWidth().height(VenusDimensions.INPUT_HEIGHT), gap = VenusSpacing.MD) {
+        Row(Mod.fillWidth().height(VenusDimensions.INPUT_HEIGHT), gap = VenusSpacing.SM) {
             TextField(
                 FilesFields.DESTINATION,
                 state.destinationInput,
@@ -142,7 +143,7 @@ private fun BrowserView(state: FilesState) {
         val preview = state.localPreview
         Text(
             if (preview.isEmpty()) "" else "Local: $preview",
-            Mod.fillWidth().height(PREVIEW_HEIGHT).padding(0, 2, 0, 0),
+            Mod.fillWidth().height(PREVIEW_HEIGHT).padding(0, Space.XXS, 0, 0),
             VenusTheme.TEXT_DISABLED,
         )
         Spacer(Mod.height(HEADER_GAP))
@@ -154,10 +155,10 @@ private fun BrowserView(state: FilesState) {
 /** The title, the breadcrumb (each folder in it opens that folder) and the transfer status. */
 @Composable
 private fun Header(state: FilesState) {
-    Row(Mod.fillWidth().height(HEADER_HEIGHT), gap = VenusSpacing.MD, align = Align.Center) {
+    Row(Mod.fillWidth().height(HEADER_HEIGHT), gap = VenusSpacing.SM, align = Align.Center) {
         Eyebrow(TITLE, VenusTheme.TEXT)
         val crumbs = state.crumbs
-        Row(Mod.weight(1f).clip(), gap = 4, align = Align.Center) {
+        Row(Mod.weight(1f).clip(), gap = Space.XS, align = Align.Center) {
             crumbs.forEachIndexed { index, crumb ->
                 if (index > 0) Text("/", color = VenusTheme.TEXT_DISABLED)
                 CrumbLabel(crumb, index == crumbs.lastIndex) { state.navigate(crumb.path) }
@@ -216,7 +217,7 @@ private const val CANCEL_HEIGHT = 18
 @Composable
 private fun ControlsRow(state: FilesState) {
     val inputHeight = VenusDimensions.INPUT_HEIGHT
-    Row(Mod.fillWidth().height(inputHeight), gap = 4) {
+    Row(Mod.fillWidth().height(inputHeight), gap = Space.XS) {
         val label = state.selectedRoot?.label ?: "Root"
         Button(
             label,
@@ -331,7 +332,7 @@ private fun ActionButton(
 @Composable
 private fun EditorView(state: FilesState) {
     Column(Mod.fillMaxSize()) {
-        Row(Mod.fillWidth().height(HEADER_HEIGHT), gap = VenusSpacing.MD, align = Align.Center) {
+        Row(Mod.fillWidth().height(HEADER_HEIGHT), gap = VenusSpacing.SM, align = Align.Center) {
             Eyebrow("Editing", VenusTheme.ACCENT)
             Text(state.editor?.path.orEmpty(), Mod.weight(1f))
         }
@@ -342,12 +343,12 @@ private fun EditorView(state: FilesState) {
                 .fillWidth()
                 .weight(1f)
                 .minHeight(MIN_EDITOR_HEIGHT)
-                .padding(2)
+                .padding(Space.XXS)
         Box(frame) {
             CodeEditor(state.code, Mod.fillMaxSize())
         }
         EditorStatus(state)
-        Row(Mod.fillWidth().height(ACTION_HEIGHT).saveShortcut(true, state::saveEditor), gap = 4) {
+        Row(Mod.fillWidth().height(ACTION_HEIGHT).saveShortcut(true, state::saveEditor), gap = Space.XS) {
             Button("Close", state::closeEditor, Mod.width(CLOSE_WIDTH).height(ACTION_HEIGHT), ButtonStyle.Ghost)
             Spacer(Mod.weight(1f))
             Button("Save", state::saveEditor, Mod.width(SAVE_WIDTH).height(ACTION_HEIGHT), ButtonStyle.Primary, shortcut = "Ctrl+S")
@@ -387,7 +388,7 @@ private fun SetupView(state: FilesState) {
     val setup = state.setup
     val roots = state.allRoots
     Column(Mod.fillMaxSize()) {
-        Row(Mod.fillWidth().height(HEADER_HEIGHT), gap = VenusSpacing.MD, align = Align.Center) {
+        Row(Mod.fillWidth().height(HEADER_HEIGHT), gap = VenusSpacing.SM, align = Align.Center) {
             Eyebrow("File roots", VenusTheme.TEXT)
             Text("Folders inside the server folder that the panel can open", Mod.weight(1f), VenusTheme.TEXT_MUTED)
         }
@@ -395,7 +396,7 @@ private fun SetupView(state: FilesState) {
         RootsCard(setup, roots, Mod.fillWidth().weight(1f).minHeight(MIN_SETUP_LIST))
         Spacer(Mod.height(VenusSpacing.SM))
         Row(Mod.fillWidth(), gap = FORM_GAP) {
-            Column(Mod.widthPercent(NAME_SHARE), gap = 2) {
+            Column(Mod.widthPercent(NAME_SHARE), gap = Space.XXS) {
                 Text(setup.formTitle, Mod.height(FORM_LABEL_HEIGHT), VenusTheme.TEXT_MUTED)
                 TextField(
                     FilesFields.ROOT_NAME,
@@ -404,7 +405,7 @@ private fun SetupView(state: FilesState) {
                     Mod.fillWidth().height(VenusDimensions.INPUT_HEIGHT),
                 )
             }
-            Column(Mod.weight(1f), gap = 2) {
+            Column(Mod.weight(1f), gap = Space.XXS) {
                 Text("Folder", Mod.height(FORM_LABEL_HEIGHT), VenusTheme.TEXT_MUTED)
                 TextField(
                     FilesFields.ROOT_PATH,
@@ -413,13 +414,13 @@ private fun SetupView(state: FilesState) {
                     Mod.fillWidth().height(VenusDimensions.INPUT_HEIGHT),
                 )
             }
-            Column(gap = 2) {
+            Column(gap = Space.XXS) {
                 Spacer(Mod.height(FORM_LABEL_HEIGHT))
                 SegmentedControl(FileRootsState.MODES, if (setup.writable) 1 else 0, setup::selectMode)
             }
         }
         Spacer(Mod.height(VenusSpacing.SM))
-        Row(Mod.fillWidth().height(ACTION_HEIGHT), gap = 4) {
+        Row(Mod.fillWidth().height(ACTION_HEIGHT), gap = Space.XS) {
             if (roots.any { it.available }) Button("Done", setup::done, Mod.width(CLOSE_WIDTH).height(ACTION_HEIGHT), ButtonStyle.Ghost)
             Spacer(Mod.weight(1f))
             val editing = setup.editingId != null
@@ -427,7 +428,7 @@ private fun SetupView(state: FilesState) {
             Button("New", setup::startNew, Mod.width(NEW_WIDTH).height(ACTION_HEIGHT), enabled = editing)
             Button(setup.saveLabel, { setup.save(roots) }, Mod.width(SAVE_WIDTH).height(ACTION_HEIGHT), ButtonStyle.Primary)
         }
-        Spacer(Mod.height(2))
+        Spacer(Mod.height(Space.XXS))
     }
 }
 

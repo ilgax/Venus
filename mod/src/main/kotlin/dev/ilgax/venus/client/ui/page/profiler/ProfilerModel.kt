@@ -1,5 +1,6 @@
 package dev.ilgax.venus.client.ui.page.profiler
 
+import dev.ilgax.venus.client.ui.core.Space
 import dev.ilgax.venus.client.ui.core.VenusSpacing
 import dev.ilgax.venus.client.ui.core.VenusTheme
 import dev.ilgax.venus.client.ui.page.RunTimes
@@ -31,14 +32,14 @@ object ProfilerModel {
     const val ROW_HEIGHT = 32
     const val BUTTON_H = 18
     const val CHIP_H = 14
-    const val CHIP_GAP = 4
+    const val CHIP_GAP = Space.XS
     const val ACTIVE_HEIGHT = 36
     const val SMALL_W = 44
     const val CANCEL_W = 52
     const val REFRESH_W = 70
 
     /** Width the button labels add to their text, as on the classic page. */
-    const val BUTTON_PAD = 22
+    const val BUTTON_PAD = Space.XL
 
     /** How long the page waits for the first status before it says the server didn't answer. */
     const val LOAD_TIMEOUT_MS = 6_000L

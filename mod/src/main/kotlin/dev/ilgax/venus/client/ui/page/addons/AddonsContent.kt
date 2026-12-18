@@ -40,6 +40,7 @@ import dev.ilgax.venus.client.ui.compose.ui.shrink
 import dev.ilgax.venus.client.ui.compose.ui.size
 import dev.ilgax.venus.client.ui.compose.ui.weight
 import dev.ilgax.venus.client.ui.compose.ui.width
+import dev.ilgax.venus.client.ui.core.Space
 import dev.ilgax.venus.client.ui.core.VenusDimensions
 import dev.ilgax.venus.client.ui.core.VenusSpacing
 import dev.ilgax.venus.client.ui.core.VenusTheme
@@ -191,7 +192,7 @@ private fun StatusRow(
     state: AddonsState,
     info: AddonInfoPacket,
 ) {
-    Row(Mod.fillWidth().height(STATUS_HEIGHT), gap = 6, align = Align.Center) {
+    Row(Mod.fillWidth().height(STATUS_HEIGHT), gap = Space.SM, align = Align.Center) {
         AddonsModel.restartLabel(state.pendingChanges)?.let { Chip(it, VenusTheme.WARNING) }
         val caption = AddonsModel.statusCaption(info, state.tab, state.search, state.installed, state.source, state.allVersions)
         Text(caption, Mod.weight(1f), VenusTheme.TEXT_DISABLED)
@@ -221,7 +222,7 @@ private fun BrowseRows(
 }
 
 /** Rows sit inside a little inset, leaving room on the right for the scrollbar. */
-private fun listInset(): Mod = Mod.fillMaxSize().padding(2, 0, 8, 0)
+private fun listInset(): Mod = Mod.fillMaxSize().padding(Space.XXS, 0, Space.SM, 0)
 
 @Composable
 private fun InstalledRows(
@@ -245,12 +246,12 @@ private fun RowFrame(
     onClick: (() -> Unit)?,
     content: @Composable () -> Unit,
 ) {
-    val base = Mod.fillMaxSize().padding(6, 0, 6, 0)
+    val base = Mod.fillMaxSize().padding(Space.SM, 0, Space.SM, 0)
     val mod = if (onClick != null) base.clickable { if (it == LEFT_BUTTON) onClick() }.hoverable() else base.hoverable()
     Canvas(
         mod = mod,
         direction = Direction.Row,
-        gap = 8,
+        gap = Space.SM,
         align = Align.Center,
         onDraw = { scope ->
             if (scope.hovered) {
@@ -270,8 +271,8 @@ private fun ProjectRow(
 ) {
     RowFrame({ state.openProject(project) }) {
         ProjectTile(project.projectId, project.title, project.iconUrl, TILE)
-        Column(Mod.weight(1f).clip(), gap = 3) {
-            Row(Mod.fillWidth(), gap = 8) {
+        Column(Mod.weight(1f).clip(), gap = Space.XS) {
+            Row(Mod.fillWidth(), gap = Space.SM) {
                 Text(project.title, Mod.shrink(1f))
                 Text(AddonsModel.projectByline(project.author, project.downloads), Mod.shrink(1f), VenusTheme.TEXT_DISABLED)
             }
@@ -307,8 +308,8 @@ private fun InstalledRow(
 ) {
     RowFrame(null) {
         ProjectTile(entry.projectId ?: entry.file, entry.projectTitle ?: entry.name, entry.iconUrl, TILE)
-        Column(Mod.weight(1f).clip(), gap = 3) {
-            Row(Mod.fillWidth(), gap = 6, align = Align.Center) {
+        Column(Mod.weight(1f).clip(), gap = Space.XS) {
+            Row(Mod.fillWidth(), gap = Space.SM, align = Align.Center) {
                 Text(entry.name, Mod.shrink(1f))
                 if (entry.version.isNotBlank()) Text(entry.version, Mod.maxWidth(MAX_VERSION_TEXT_WIDTH).shrink(1f), VenusTheme.TEXT_MUTED)
                 AddonsModel.pendingLabel(entry.pending)?.let { Chip(it, VenusTheme.WARNING) }
@@ -400,8 +401,8 @@ private fun DetailView(
         if (view.gallery.isNotEmpty() && AddonsModel.galleryFits(innerHeight, lineHeight)) {
             GalleryStrip(state, view.gallery, bodyWidth)
         }
-        Separator(Mod.fillWidth().padding(8, 6))
-        Row(Mod.fillWidth().height(BUTTON_H).padding(14, 0, 14, 0), gap = 6, align = Align.Center) {
+        Separator(Mod.fillWidth().padding(Space.SM, Space.SM))
+        Row(Mod.fillWidth().height(BUTTON_H).padding(Space.MD, 0, Space.MD, 0), gap = Space.SM, align = Align.Center) {
             Eyebrow(AddonsModel.versionsTitle(view, info))
             Spacer(Mod.weight(1f))
             if (project.installed) StatusButton("Installed", VenusTheme.SUCCESS, Mod.height(BUTTON_H), horizontalPadding = 9)
@@ -418,7 +419,7 @@ private fun DetailView(
                 .fillWidth()
                 .weight(1f)
                 .minHeight(VERSION_ROW_HEIGHT)
-                .padding(10, 6, 10, 10),
+                .padding(Space.MD, Space.SM, Space.MD, Space.MD),
         ) {
             VersionRows(state, view)
         }
@@ -433,9 +434,9 @@ private fun DetailHead(
     state: AddonsState,
     project: AddonProjectPacket,
 ) {
-    Row(Mod.fillWidth().padding(14, 14, 12, 0), gap = 12) {
+    Row(Mod.fillWidth().padding(Space.MD, Space.MD, Space.MD, 0), gap = Space.MD) {
         ProjectTile(project.projectId, project.title, project.iconUrl, DETAIL_TILE)
-        Column(Mod.weight(1f).clip(), gap = 2) {
+        Column(Mod.weight(1f).clip(), gap = Space.XXS) {
             ScaledText(project.title, 1.5f)
             Text(AddonsModel.detailByline(project.author, project.downloads, project.follows), Mod.fillWidth(), VenusTheme.TEXT_MUTED)
             CategoryChips(project.categories)
@@ -472,7 +473,7 @@ private fun Description(
     textWidth: Int,
 ) {
     Canvas(
-        mod = Mod.fillWidth().padding(14, 8, 14, 0),
+        mod = Mod.fillWidth().padding(Space.MD, Space.SM, Space.MD, 0),
         layoutKey = text to textWidth,
         measureHeight = { m -> AddonsModel.wrap(text, textWidth, width = m::width).size * (m.lineHeight + 2) },
         onDraw = { scope ->
@@ -494,7 +495,7 @@ private fun GalleryStrip(
     val arrows = AddonsModel.galleryHasArrows(gallery.size, areaWidth)
     val visible = AddonsModel.galleryVisible(areaWidth, arrows)
     val offset = AddonsModel.clampGalleryOffset(state.galleryOffset, gallery.size, visible)
-    Box(Mod.fillWidth().padding(14, 8, 14, 0)) {
+    Box(Mod.fillWidth().padding(Space.MD, Space.SM, Space.MD, 0)) {
         Row(Mod.fillWidth().height(AddonsModel.GALLERY_H), align = Align.Center) {
             if (arrows) {
                 Button(
@@ -505,7 +506,7 @@ private fun GalleryStrip(
                     enabled = offset > 0,
                     horizontalPadding = 0,
                 )
-                Spacer(Mod.width(4))
+                Spacer(Mod.width(Space.XS))
             }
             gallery.drop(offset).take(visible).forEachIndexed { i, image ->
                 if (i > 0) Spacer(Mod.width(AddonsModel.GALLERY_GAP))
@@ -565,10 +566,10 @@ private fun Lightbox(
     val (boxWidth, boxHeight) = AddonsModel.lightboxSize(innerWidth, innerHeight, lineHeight)
     Overlay(onClick = state::closeLightbox) {
         Column(Mod.fillMaxSize()) {
-            Row(Mod.fillWidth().padding(0, 4, 4, 0), justify = Justify.End) {
+            Row(Mod.fillWidth().padding(0, Space.XS, Space.XS, 0), justify = Justify.End) {
                 Button("Close", state::closeLightbox, Mod.size(BACK_WIDTH, BUTTON_H), ButtonStyle.Ghost, icon = "close")
             }
-            Row(Mod.fillWidth().weight(1f), gap = 8, justify = Justify.Center, align = Align.Center) {
+            Row(Mod.fillWidth().weight(1f), gap = Space.SM, justify = Justify.Center, align = Align.Center) {
                 if (gallery.size > 1) {
                     Button("<", { state.stepLightbox(-1) }, Mod.size(AddonsModel.GALLERY_ARROW_W, BUTTON_H), horizontalPadding = 0)
                 }
@@ -590,7 +591,7 @@ private fun Lightbox(
             }
             Text(
                 AddonsModel.lightboxCaption(image, index, gallery.size),
-                Mod.fillWidth().padding(12, 0, 12, 6),
+                Mod.fillWidth().padding(Space.MD, 0, Space.MD, Space.SM),
                 VenusTheme.TEXT_MUTED,
                 TextAlign.Center,
             )
@@ -611,7 +612,7 @@ private fun VersionRows(
     LazyColumn(
         versions.size,
         VERSION_ROW_HEIGHT,
-        Mod.fillMaxSize().padding(0, 0, 8, 0),
+        Mod.fillMaxSize().padding(0, 0, Space.SM, 0),
         state.versionList,
         VERSION_ROW_HEIGHT * VenusDimensions.SCROLL_LINES,
     ) { index ->

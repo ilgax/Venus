@@ -19,7 +19,7 @@ class UiThemeRuntimeTest {
         UiThemeRuntime.activate(theme)
 
         assertEquals(theme.accent, VenusTheme.ACCENT)
-        assertEquals(12, VenusSpacing.MD)
+        assertEquals(12, VenusSpacing.SM)
         assertEquals(30, VenusDimensions.ROW_HEIGHT)
     }
 

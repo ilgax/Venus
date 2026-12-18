@@ -1,5 +1,6 @@
 package dev.ilgax.venus.client.ui.page.console
 
+import dev.ilgax.venus.client.ui.core.Space
 import dev.ilgax.venus.client.ui.core.VenusDimensions
 
 /**
@@ -12,7 +13,7 @@ object ConsoleModel {
     const val DEFAULT_HISTORY_LIMIT = 500
 
     /** Space between a log line's text rows: one pixel above and below the font's line height. */
-    const val LINE_GAP = 2
+    const val LINE_GAP = Space.XXS
 
     /** Height of one log line for a font [fontLineHeight] pixels tall. */
     fun lineHeight(fontLineHeight: Int): Int = fontLineHeight + LINE_GAP

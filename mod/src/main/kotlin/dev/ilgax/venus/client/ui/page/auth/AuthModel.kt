@@ -2,6 +2,7 @@ package dev.ilgax.venus.client.ui.page.auth
 
 import dev.ilgax.venus.client.ui.compose.node.TextMeasurer
 import dev.ilgax.venus.client.ui.compose.node.eyebrowWidth
+import dev.ilgax.venus.client.ui.core.Space
 import dev.ilgax.venus.client.ui.core.VenusTheme
 
 /** Where the handshake with the server has got to; the Auth page's only live input today. */
@@ -33,7 +34,7 @@ data class AuthStatus(
  */
 object AuthModel {
     const val HEADER_HEIGHT = 24
-    const val LINE_PAD = 4
+    const val LINE_PAD = Space.XS
     const val PENDING_TITLE = "Pending Requests"
     const val EMPTY_MESSAGE = "No pending requests"
     const val EMPTY_SUBTEXT = "New access requests will appear here"

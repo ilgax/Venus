@@ -129,11 +129,11 @@ class UiSettingsModelTest {
     @Test
     fun `the pickers leave room for the label and the gear`() {
         assertEquals(140, UiSettingsModel.pickerWidth(420))
-        assertEquals(200 - 28 - 48 - 4 - 22, UiSettingsModel.pickerWidth(200))
+        assertEquals(200 - 24 - 48 - 4 - 22, UiSettingsModel.pickerWidth(200))
         assertEquals(110, UiSettingsModel.customizeWidth(420, compact = true))
         assertEquals(60, UiSettingsModel.customizeWidth(180, compact = true))
         assertEquals(150, UiSettingsModel.customizeWidth(420, compact = false))
-        assertEquals(100, UiSettingsModel.customizeWidth(128, compact = false))
+        assertEquals(104, UiSettingsModel.customizeWidth(128, compact = false))
         assertEquals(150, UiSettingsModel.switchWidth(420))
         assertEquals(100, UiSettingsModel.switchWidth(200))
     }

@@ -40,6 +40,7 @@ import dev.ilgax.venus.client.ui.compose.ui.size
 import dev.ilgax.venus.client.ui.compose.ui.weight
 import dev.ilgax.venus.client.ui.compose.ui.width
 import dev.ilgax.venus.client.ui.core.Bounds
+import dev.ilgax.venus.client.ui.core.Space
 import dev.ilgax.venus.client.ui.core.VenusDimensions
 import dev.ilgax.venus.client.ui.core.VenusSpacing
 import dev.ilgax.venus.client.ui.core.VenusTheme
@@ -65,7 +66,7 @@ private const val STEP_W = 16
 private const val LIST_BUFFER = 2
 
 /** Room kept right of a row for the scrollbar. */
-private const val ROW_PAD_RIGHT = 10
+private const val ROW_PAD_RIGHT = Space.MD
 private const val DOT_COLUMN = 14
 private const val CONFIG_CONTROL_MIN_W = 100
 private const val CONFIG_CONTROL_MAX_W = 240
@@ -134,7 +135,7 @@ private fun NoticeLine(state: ServerSettingsFormState) {
             SettingsView.ERROR -> VenusTheme.DANGER
             else -> VenusTheme.TEXT_MUTED
         }
-    Text(state.notice, Mod.fillWidth().padding(0, 2, 0, 0), color)
+    Text(state.notice, Mod.fillWidth().padding(0, Space.XXS, 0, 0), color)
 }
 
 // ---- Header ----
@@ -181,7 +182,7 @@ private fun SettingsForm(
     Column(Mod.fillMaxSize()) {
         Box(Mod.fillWidth().weight(1f).minHeight(ROW_HEIGHT)) {
             if (rows.isEmpty()) {
-                Text(state.emptyText, Mod.fillWidth().padding(0, 2, 0, 0), VenusTheme.TEXT_MUTED)
+                Text(state.emptyText, Mod.fillWidth().padding(0, Space.XXS, 0, 0), VenusTheme.TEXT_MUTED)
             } else {
                 LazyColumn(
                     count = rows.size,
@@ -229,7 +230,7 @@ private fun SettingRow(
     ) {
         ChangeDot(state.isChanged(key), problem != null)
         SettingLabel(row, problem != null)
-        Spacer(Mod.width(VenusSpacing.MD))
+        Spacer(Mod.width(VenusSpacing.SM))
         Row(Mod.width(controlWidth), justify = Justify.End, align = Align.Center) {
             SettingControl(state, row, controlWidth, hover, measurer)
         }
@@ -311,7 +312,7 @@ private fun SettingControl(
                 )
             }
             if (unit.isNotEmpty()) {
-                Spacer(Mod.width(6))
+                Spacer(Mod.width(Space.SM))
                 Text(unit, color = VenusTheme.TEXT_MUTED)
             }
         }
@@ -388,14 +389,14 @@ private fun RangeControl(
                 scope.canvas.progress(b.x, b.centerY - 2, b.width, 4, fraction, VenusTheme.ACCENT)
             },
         )
-        Spacer(Mod.width(10))
+        Spacer(Mod.width(Space.MD))
         Text(
             ServerSettingsModel.rangeCaption(current, spec),
             Mod.width(measurer.width(ServerSettingsModel.rangeCaptionMax(spec))),
             VenusTheme.ACCENT,
             TextAlign.End,
         )
-        Spacer(Mod.width(6))
+        Spacer(Mod.width(Space.SM))
         Button(
             "-",
             { state.edit(key, (current - 1).toString()) },
@@ -404,7 +405,7 @@ private fun RangeControl(
             current > spec.min,
             horizontalPadding = 0,
         )
-        Spacer(Mod.width(2))
+        Spacer(Mod.width(Space.XXS))
         Button(
             "+",
             { state.edit(key, (current + 1).toString()) },
@@ -475,7 +476,7 @@ private fun SettingsBar(
         fill = if (dirty) VenusTheme.RAISED else VenusTheme.SURFACE,
         border = if (dirty) VenusTheme.BORDER_BRIGHT else VenusTheme.BORDER,
     ) {
-        Row(Mod.fillMaxSize().padding(10, 0, 8, 0), gap = 4, align = Align.Center) {
+        Row(Mod.fillMaxSize().padding(Space.MD, 0, Space.SM, 0), gap = Space.XS, align = Align.Center) {
             if (dirty) {
                 Canvas(
                     mod = Mod.size(8, 6),
@@ -522,7 +523,9 @@ private fun ConfigFormsBody(
         if (open != null) {
             ConfigForm(configs, open, formWidth, !wide, measurer, Mod.weight(1f).fillHeight())
         } else if (wide) {
-            Card(Mod.weight(1f).fillHeight().padding(10)) { Text("Pick a config file to edit it here.", color = VenusTheme.TEXT_MUTED) }
+            Card(
+                Mod.weight(1f).fillHeight().padding(Space.MD),
+            ) { Text("Pick a config file to edit it here.", color = VenusTheme.TEXT_MUTED) }
         }
     }
 }
@@ -535,7 +538,7 @@ private fun ConfigFileList(
     val rows = configs.fileRows
     Box(mod) {
         if (rows.isEmpty()) {
-            Text(configs.emptyFilesText, Mod.fillWidth().padding(0, 2, 0, 0), VenusTheme.TEXT_MUTED)
+            Text(configs.emptyFilesText, Mod.fillWidth().padding(0, Space.XXS, 0, 0), VenusTheme.TEXT_MUTED)
         } else {
             LazyColumn(
                 count = rows.size,
@@ -547,7 +550,7 @@ private fun ConfigFileList(
                 when (val row = rows.getOrNull(index)) {
                     is ConfigFileRow.Owner ->
                         Row(Mod.fillMaxSize(), align = Align.Center) {
-                            Spacer(Mod.width(6))
+                            Spacer(Mod.width(Space.SM))
                             Eyebrow(row.name, VenusTheme.TEXT_MUTED)
                         }
                     is ConfigFileRow.Entry -> ConfigFileEntry(configs, row)
@@ -608,7 +611,7 @@ private fun ConfigForm(
         Spacer(Mod.height(VenusSpacing.SM))
         Box(Mod.fillWidth().weight(1f).minHeight(FORM_ROW)) {
             if (rows.isEmpty()) {
-                Text(configs.emptyFormText, Mod.fillWidth().padding(0, 2, 0, 0), VenusTheme.TEXT_MUTED)
+                Text(configs.emptyFormText, Mod.fillWidth().padding(0, Space.XXS, 0, 0), VenusTheme.TEXT_MUTED)
             } else {
                 LazyColumn(
                     count = rows.size,
@@ -665,7 +668,7 @@ private fun ConfigRow(
         )
         Spacer(Mod.width(indent))
         ConfigLabel(value, section, problem)
-        Spacer(Mod.width(VenusSpacing.MD))
+        Spacer(Mod.width(VenusSpacing.SM))
         if (!section) {
             Row(Mod.width(controlWidth), justify = Justify.End, align = Align.Center) {
                 ConfigControlView(configs, row, controlWidth, hover)

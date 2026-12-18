@@ -3,6 +3,7 @@ package dev.ilgax.venus.client.ui.component
 import dev.ilgax.venus.client.ui.core.Animation
 import dev.ilgax.venus.client.ui.core.Bounds
 import dev.ilgax.venus.client.ui.core.ModalKind
+import dev.ilgax.venus.client.ui.core.Space
 import dev.ilgax.venus.client.ui.core.VenusDimensions
 import dev.ilgax.venus.client.ui.core.VenusEffects
 import dev.ilgax.venus.client.ui.core.VenusModalRequest
@@ -140,6 +141,6 @@ class VenusModal(
 
     private companion object {
         const val BUTTON_PADDING = 28
-        const val BUTTON_GAP = 6
+        const val BUTTON_GAP = Space.SM
     }
 }

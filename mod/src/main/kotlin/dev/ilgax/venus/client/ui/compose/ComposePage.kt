@@ -13,6 +13,7 @@ import dev.ilgax.venus.client.ui.compose.runtime.NativeFieldHost
 import dev.ilgax.venus.client.ui.compose.runtime.NodeRenderer
 import dev.ilgax.venus.client.ui.compose.runtime.TextFieldSpec
 import dev.ilgax.venus.client.ui.core.Bounds
+import dev.ilgax.venus.client.ui.core.Space
 import dev.ilgax.venus.client.ui.core.UiRuntime
 import dev.ilgax.venus.client.ui.core.VenusTheme
 import dev.ilgax.venus.client.ui.page.VenusPageContract
@@ -243,7 +244,7 @@ private fun shiftDown(): Boolean =
 private const val TOOLTIP_DELAY_MS = 450L
 
 /** Space inside a tooltip around its text. */
-private const val TOOLTIP_PAD = 4
+private const val TOOLTIP_PAD = Space.XS
 
 /** The left button as Compose code sees it. */
 private const val COMPOSE_LEFT_BUTTON = 0

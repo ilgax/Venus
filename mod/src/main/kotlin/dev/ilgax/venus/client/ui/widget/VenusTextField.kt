@@ -2,6 +2,7 @@ package dev.ilgax.venus.client.ui.widget
 
 import dev.ilgax.venus.client.ui.core.Animation
 import dev.ilgax.venus.client.ui.core.Bounds
+import dev.ilgax.venus.client.ui.core.Space
 import dev.ilgax.venus.client.ui.core.VenusDimensions
 import dev.ilgax.venus.client.ui.core.VenusTheme
 import dev.ilgax.venus.client.ui.render.VenusDraw
@@ -164,7 +165,7 @@ class VenusTextField(
     private fun textBaseline(): Int = bounds.centerY - font.lineHeight / 2 + 1
 
     private companion object {
-        const val INSET = 6
+        const val INSET = Space.SM
     }
 }
 

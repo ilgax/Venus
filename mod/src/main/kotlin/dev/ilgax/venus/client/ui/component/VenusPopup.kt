@@ -2,6 +2,7 @@ package dev.ilgax.venus.client.ui.component
 
 import dev.ilgax.venus.client.ui.core.Animation
 import dev.ilgax.venus.client.ui.core.Bounds
+import dev.ilgax.venus.client.ui.core.Space
 import dev.ilgax.venus.client.ui.core.VenusDimensions
 import dev.ilgax.venus.client.ui.core.VenusEffects
 import dev.ilgax.venus.client.ui.core.VenusTheme
@@ -115,7 +116,7 @@ abstract class VenusPopup(
     }
 
     companion object {
-        const val PAD = 14
+        const val PAD = Space.MD
         const val HEADER_HEIGHT = 26
 
         // Matches the window close button; odd so the 9px icon centers exactly.

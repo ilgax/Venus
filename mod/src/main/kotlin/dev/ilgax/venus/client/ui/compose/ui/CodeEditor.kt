@@ -11,6 +11,7 @@ import dev.ilgax.venus.client.ui.compose.node.Colors
 import dev.ilgax.venus.client.ui.compose.node.DrawScope
 import dev.ilgax.venus.client.ui.compose.node.NodeCanvas
 import dev.ilgax.venus.client.ui.compose.runtime.Keys
+import dev.ilgax.venus.client.ui.core.Space
 import dev.ilgax.venus.client.ui.core.VenusTheme
 import kotlin.math.ceil
 import kotlin.math.max
@@ -189,11 +190,11 @@ class CodeEditorPainter(
     }
 
     private companion object {
-        const val LINE_SPACING = 2
+        const val LINE_SPACING = Space.XXS
         const val MIN_DIGITS = 2
-        const val GUTTER_PAD = 5
-        const val TEXT_PAD = 4
-        const val V_PAD = 2
+        const val GUTTER_PAD = Space.XS
+        const val TEXT_PAD = Space.XS
+        const val V_PAD = Space.XXS
         const val SCROLLBAR_ROOM = 8
         const val FRAME_ALPHA = 0.55f
         const val GUTTER_ALPHA = 0.5f

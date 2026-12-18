@@ -40,6 +40,7 @@ import dev.ilgax.venus.client.ui.compose.ui.padding
 import dev.ilgax.venus.client.ui.compose.ui.shrink
 import dev.ilgax.venus.client.ui.compose.ui.size
 import dev.ilgax.venus.client.ui.compose.ui.weight
+import dev.ilgax.venus.client.ui.core.Space
 import dev.ilgax.venus.client.ui.core.VenusDimensions
 import dev.ilgax.venus.client.ui.core.VenusSpacing
 import dev.ilgax.venus.client.ui.core.VenusTheme
@@ -67,7 +68,7 @@ private const val WIDE_TILES_WIDTH = 420
 private const val MAX_SEARCH_WIDTH = 260
 private const val MIN_SEARCH_WIDTH = 80
 private const val MODAL_WIDTH = 300
-private const val MODAL_PAD = 14
+private const val MODAL_PAD = Space.MD
 
 /**
  * The Players page as Compose: the player list with search and filters, a profile with its tiles
@@ -104,7 +105,7 @@ private fun PlayerListView(
 ) {
     val history = state.history
     Column(Mod.fillMaxSize()) {
-        Row(Mod.fillWidth().height(HEADER_HEIGHT), gap = VenusSpacing.LG, justify = Justify.SpaceBetween) {
+        Row(Mod.fillWidth().height(HEADER_HEIGHT), gap = VenusSpacing.MD, justify = Justify.SpaceBetween) {
             TextField(
                 PlayersFields.SEARCH,
                 state.query,
@@ -131,12 +132,12 @@ private fun PlayerListView(
         if (history) {
             // With history the filters get their own row so six of them still fit a narrow panel.
             Spacer(Mod.height(VenusSpacing.SM))
-            Row(Mod.fillWidth().height(HEADER_HEIGHT), gap = VenusSpacing.MD, align = Align.Center) {
+            Row(Mod.fillWidth().height(HEADER_HEIGHT), gap = VenusSpacing.SM, align = Align.Center) {
                 Filters(state, Mod.shrink(1f))
                 state.notice?.let { Notice(it, Mod.weight(1f)) }
             }
         }
-        Spacer(Mod.height(VenusSpacing.MD))
+        Spacer(Mod.height(VenusSpacing.SM))
         PlayerListCard(state, Mod.fillWidth().weight(1f))
     }
 }
@@ -178,7 +179,7 @@ private fun PlayerRows(
 ) {
     val rowHeight = VenusDimensions.ROW_HEIGHT + 4
     // Rows sit inside a little inset, leaving room on the right for the scrollbar.
-    ScrollColumn(Mod.fillMaxSize().padding(2, 0, 8, 0), scrollStep = rowHeight * VenusDimensions.SCROLL_LINES) {
+    ScrollColumn(Mod.fillMaxSize().padding(Space.XXS, 0, Space.SM, 0), scrollStep = rowHeight * VenusDimensions.SCROLL_LINES) {
         for (player in players) {
             key(player.uuid) {
                 PlayerRow(
@@ -209,7 +210,7 @@ private fun PlayerDetailView(
         Hero(state, uuid, summary, detail)
         Separator(Mod.fillWidth().padding(horizontal = 8))
         // The body sits 14 px in from the card's sides and bottom.
-        Box(Mod.fillWidth().weight(1f).padding(14, 5, 14, 14)) {
+        Box(Mod.fillWidth().weight(1f).padding(Space.MD, Space.XS, Space.MD, Space.MD)) {
             if (detail == null) {
                 EmptyState(state.playerDetailError ?: "Loading details...", Mod.fillMaxSize(), icon = "players")
             } else {
@@ -230,9 +231,9 @@ private fun Hero(
 ) {
     val glow = state.glow
     Canvas(
-        mod = Mod.fillWidth().height(HERO_HEIGHT).padding(14, 12, 12, 0),
+        mod = Mod.fillWidth().height(HERO_HEIGHT).padding(Space.MD, Space.MD, Space.MD, 0),
         direction = Direction.Row,
-        gap = 12,
+        gap = Space.MD,
         onDraw = { scope ->
             // A soft accent wash behind the header.
             if (glow) {
@@ -243,13 +244,13 @@ private fun Hero(
             }
         },
     ) {
-        Box(Mod.padding(0, 2, 0, 0)) { PlayerHead(uuid, state.showHeads, size = 32, shadow = true) }
-        Column(Mod.weight(1f).padding(0, 2, 0, 0).clip()) {
+        Box(Mod.padding(0, Space.XXS, 0, 0)) { PlayerHead(uuid, state.showHeads, size = 32, shadow = true) }
+        Column(Mod.weight(1f).padding(0, Space.XXS, 0, 0).clip()) {
             val name = summary?.displayName ?: detail?.displayName ?: "Unknown"
             Box(Mod.height(17)) { ScaledText(name, 1.5f, mod = Mod.padding(0, 1, 0, 0)) }
             Text(uuid, color = VenusTheme.TEXT_DISABLED)
-            Spacer(Mod.height(4))
-            Row(gap = 4) {
+            Spacer(Mod.height(Space.XS))
+            Row(gap = Space.XS) {
                 val online = detail?.online ?: summary?.online ?: false
                 Chip(if (online) "Online" else "Offline", if (online) VenusTheme.SUCCESS else VenusTheme.TEXT_MUTED)
                 if (detail?.operator == true || summary?.operator == true) Chip("Operator", VenusTheme.ACCENT)
@@ -284,7 +285,7 @@ private fun DetailFields(
     }
     Spacer(Mod.height(gap + 6))
     Eyebrow("Actions", VenusTheme.TEXT_MUTED)
-    Spacer(Mod.height(6))
+    Spacer(Mod.height(Space.SM))
     Actions(state, detail, bodyWidth, gap)
 }
 
@@ -352,11 +353,11 @@ private fun DialogOverlay(
             glass = true,
         ) {
             Eyebrow(state.dialogTitle(), VenusTheme.TEXT)
-            Spacer(Mod.height(12))
+            Spacer(Mod.height(Space.MD))
             if (kind == PlayersDialog.ADD) {
                 FieldLabel("Name")
                 TextField(PlayersFields.NAME, state.nameInput, state::updateName, Mod.fillWidth())
-                Spacer(Mod.height(8))
+                Spacer(Mod.height(Space.SM))
                 Row(Mod.fillWidth()) {
                     SegmentedControl(
                         labels = PlayersModel.ADD_LISTS.map { it.label },
@@ -365,27 +366,27 @@ private fun DialogOverlay(
                         mod = Mod.shrink(1f),
                     )
                 }
-                Spacer(Mod.height(8))
+                Spacer(Mod.height(Space.SM))
             }
             if (PlayersModel.showsReason(kind == PlayersDialog.BAN, state.addListIndex)) {
                 FieldLabel("Reason (optional)")
                 TextField(PlayersFields.REASON, state.reasonInput, state::updateReason, Mod.fillWidth())
-                Spacer(Mod.height(8))
+                Spacer(Mod.height(Space.SM))
             }
             if (kind == PlayersDialog.BAN) {
-                Text("Length", Mod.padding(0, 0, 0, 3), VenusTheme.TEXT_MUTED)
+                Text("Length", Mod.padding(0, 0, 0, Space.XS), VenusTheme.TEXT_MUTED)
                 SegmentedControl(
                     labels = PlayersModel.BAN_DURATIONS.map { it.label },
                     selected = state.banDurationIndex,
                     onSelect = state::chooseBanDuration,
                     mod = Mod.fillWidth(),
                 )
-                Spacer(Mod.height(8))
+                Spacer(Mod.height(Space.SM))
             }
             // The error line keeps its height when empty so the dialog does not jump.
             Text(state.dialogError.orEmpty(), Mod.fillWidth(), VenusTheme.DANGER)
-            Spacer(Mod.height(6))
-            Row(Mod.fillWidth(), gap = 6, justify = Justify.End) {
+            Spacer(Mod.height(Space.SM))
+            Row(Mod.fillWidth(), gap = Space.SM, justify = Justify.End) {
                 Button(
                     "Cancel",
                     state::closeDialog,
@@ -413,5 +414,5 @@ private fun DialogOverlay(
 /** A dialog field's caption, with the 3 px gap to the field under it. */
 @Composable
 private fun FieldLabel(text: String) {
-    Text(text, Mod.padding(0, 0, 0, 3), VenusTheme.TEXT_MUTED)
+    Text(text, Mod.padding(0, 0, 0, Space.XS), VenusTheme.TEXT_MUTED)
 }

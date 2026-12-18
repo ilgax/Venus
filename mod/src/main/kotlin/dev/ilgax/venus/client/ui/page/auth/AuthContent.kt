@@ -30,20 +30,21 @@ import dev.ilgax.venus.client.ui.compose.ui.hoverable
 import dev.ilgax.venus.client.ui.compose.ui.padding
 import dev.ilgax.venus.client.ui.compose.ui.size
 import dev.ilgax.venus.client.ui.compose.ui.weight
+import dev.ilgax.venus.client.ui.core.Space
 import dev.ilgax.venus.client.ui.core.VenusDimensions
 import dev.ilgax.venus.client.ui.core.VenusSpacing
 import dev.ilgax.venus.client.ui.core.VenusTheme
 
 private const val LEFT_BUTTON = 0
-private const val CARD_PAD = 10
-private const val SEPARATOR_PAD = 8
-private const val ROW_INSET = 4
+private const val CARD_PAD = Space.MD
+private const val SEPARATOR_PAD = Space.SM
+private const val ROW_INSET = Space.XS
 private const val HEAD_SIZE = 12
-private const val DETAIL_PAD = 12
+private const val DETAIL_PAD = Space.MD
 private const val MEDALLION = 24
 private const val TIMELINE_NODE = 6
 private const val STATUS_DOT = 6
-private const val STATUS_GAP = 6
+private const val STATUS_GAP = Space.SM
 
 /**
  * The Auth page as Compose: the pending requests on the left and, on the right, the picked request
@@ -59,7 +60,7 @@ fun AuthContent(
     measurer: TextMeasurer,
 ) {
     val pad = VenusDimensions.CONTENT_PADDING
-    val gap = VenusSpacing.LG
+    val gap = VenusSpacing.MD
     val inner = width - pad * 2
     val listWidth = AuthModel.listWidth(inner, gap)
     Row(Mod.fillMaxSize().padding(pad), gap = gap) {
@@ -97,7 +98,7 @@ private fun PendingCard(
     }
 }
 
-private const val CHIP_PAD = 12
+private const val CHIP_PAD = Space.MD
 
 /** The eyebrow title with [trailing] at the right, and the faded separator under it. */
 @Composable
@@ -186,12 +187,12 @@ private fun RequestDetails(
     state: AuthPageState,
     request: AuthRequest,
 ) {
-    Column(Mod.fillWidth().padding(DETAIL_PAD, DETAIL_PAD / 2), gap = 4) {
+    Column(Mod.fillWidth().padding(DETAIL_PAD, DETAIL_PAD / 2), gap = Space.XS) {
         Text("Player: ${request.playerName}", Mod.fillWidth())
         Text("UUID: ${request.playerUuid}", Mod.fillWidth(), VenusTheme.TEXT_MUTED)
         Text("Time: ${request.time}", Mod.fillWidth(), VenusTheme.TEXT_MUTED)
         Text("Reason: ${request.reason}", Mod.fillWidth(), VenusTheme.TEXT_MUTED)
-        Spacer(Mod.height(VenusSpacing.MD))
+        Spacer(Mod.height(VenusSpacing.SM))
         Row(Mod.fillWidth(), gap = VenusSpacing.SM) {
             val button = Mod.weight(1f).height(VenusDimensions.BUTTON_HEIGHT)
             Button("Approve", state::approve, button, ButtonStyle.Secondary, horizontalPadding = 0)
@@ -212,7 +213,7 @@ private fun SessionStatus(
     val live = AuthModel.pulses(state.handshake)
     val textWidth = cardWidth - DETAIL_PAD - MEDALLION - 8 - DETAIL_PAD
     Column(Mod.fillWidth().padding(DETAIL_PAD, DETAIL_PAD), gap = DETAIL_PAD) {
-        Row(Mod.fillWidth(), gap = 8, align = Align.Center) {
+        Row(Mod.fillWidth(), gap = Space.SM, align = Align.Center) {
             Canvas(
                 mod = Mod.size(MEDALLION, MEDALLION),
                 onDraw = { scope ->
@@ -221,7 +222,7 @@ private fun SessionStatus(
                     scope.canvas.pulseDot(b.centerX, b.centerY, status.color, live)
                 },
             )
-            Column(Mod.weight(1f).clip(), gap = 2) {
+            Column(Mod.weight(1f).clip(), gap = Space.XXS) {
                 Text(AuthModel.captionFor(measurer, textWidth), Mod.fillWidth(), VenusTheme.TEXT_MUTED)
                 Text(status.label, Mod.fillWidth(), status.color)
             }

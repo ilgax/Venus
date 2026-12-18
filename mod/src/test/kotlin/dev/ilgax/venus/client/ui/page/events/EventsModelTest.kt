@@ -239,7 +239,7 @@ class EventsModelTest {
         assertEquals(VenusTheme.TEXT_DISABLED, EventsModel.logLineColor("  at line 3"))
         assertEquals(VenusTheme.TEXT_MUTED, EventsModel.logLineColor("started"))
         // 340 - the page's 28 padding, header, caption and gaps leave the card around 250 px.
-        assertEquals(12, EventsModel.logLinesThatFit(200, 9))
+        assertEquals(11, EventsModel.logLinesThatFit(200, 9))
         assertEquals(0, EventsModel.logLinesThatFit(30, 9))
         assertTrue(EventsModel.logFooterFits(200, 9, 3))
         assertFalse(EventsModel.logFooterFits(200, 9, 15))

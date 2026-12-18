@@ -1,5 +1,6 @@
 package dev.ilgax.venus.client.ui.page.backups
 
+import dev.ilgax.venus.client.ui.core.Space
 import dev.ilgax.venus.client.ui.core.VenusSpacing
 import dev.ilgax.venus.client.ui.core.VenusTheme
 import dev.ilgax.venus.client.ui.page.RunTimes
@@ -36,7 +37,7 @@ object BackupsModel {
     const val ROW_HEIGHT = 32
     const val BUTTON_H = 18
     const val CHIP_H = 14
-    const val CHIP_GAP = 4
+    const val CHIP_GAP = Space.XS
     const val ACTIVE_HEIGHT = 40
     const val REFRESH_W = 60
     const val DELETE_W = 50
@@ -45,7 +46,7 @@ object BackupsModel {
     const val CAP_W = 56
 
     /** Width the button labels add to their text, as on the classic page. */
-    const val BUTTON_PAD = 22
+    const val BUTTON_PAD = Space.XL
 
     /** How long the page waits for the first status before it says the server didn't answer. */
     const val LOAD_TIMEOUT_MS = 6_000L
@@ -141,7 +142,7 @@ object BackupsModel {
         lineHeight: Int,
     ): Int {
         var rows = 1
-        var y = BUTTON_H + VenusSpacing.MD + lineHeight + 4
+        var y = BUTTON_H + VenusSpacing.SM + lineHeight + 4
         while (true) {
             y += CHIP_H + CHIP_GAP
             if (y + CHIP_H > innerHeight / 2) return rows
@@ -214,7 +215,7 @@ object BackupsModel {
         capLabelWidth: Int,
         saveWidth: Int,
     ): Int =
-        jarsWidth + VenusSpacing.MD +
+        jarsWidth + VenusSpacing.SM +
             keepLabelWidth + 4 + KEEP_W + VenusSpacing.SM +
             capLabelWidth + 4 + CAP_W + VenusSpacing.SM +
             saveWidth

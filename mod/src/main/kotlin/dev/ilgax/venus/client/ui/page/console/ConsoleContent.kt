@@ -26,6 +26,7 @@ import dev.ilgax.venus.client.ui.compose.ui.hoverable
 import dev.ilgax.venus.client.ui.compose.ui.onKey
 import dev.ilgax.venus.client.ui.compose.ui.padding
 import dev.ilgax.venus.client.ui.compose.ui.weight
+import dev.ilgax.venus.client.ui.core.Space
 import dev.ilgax.venus.client.ui.core.VenusDimensions
 import dev.ilgax.venus.client.ui.core.VenusSpacing
 import dev.ilgax.venus.client.ui.core.VenusTheme
@@ -36,7 +37,7 @@ object ConsoleFields {
 }
 
 /** Space between the header row and the log card. */
-private const val HEADER_GAP = 6
+private const val HEADER_GAP = Space.SM
 
 /** Height of the fade at the top of the log, where lines dissolve as they scroll away. */
 private const val FADE_HEIGHT = 8
@@ -128,7 +129,7 @@ private fun ToggleButton(
     )
 }
 
-private const val BUTTON_PAD = 8
+private const val BUTTON_PAD = Space.SM
 
 // ---- Log ----
 
@@ -165,7 +166,7 @@ private fun LogList(
     LazyColumn(
         count = lines.size,
         itemHeight = lineHeight,
-        mod = Mod.fillMaxSize().padding(1, 3, 9, 1),
+        mod = Mod.fillMaxSize().padding(1, Space.XS, Space.SM, 1),
         state = state.list,
         scrollStep = lineHeight * VenusDimensions.SCROLL_LINES,
         drawOver = { scope ->
@@ -189,7 +190,7 @@ private fun LogList(
     }
 }
 
-private const val CHIP_PAD = 6
+private const val CHIP_PAD = Space.SM
 private const val CHIP_RIGHT = 13
 private const val CHIP_BOTTOM = 5
 

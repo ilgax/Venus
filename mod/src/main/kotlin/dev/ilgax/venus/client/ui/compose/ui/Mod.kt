@@ -12,7 +12,7 @@ import dev.ilgax.venus.client.ui.core.VenusTheme
 
 /**
  * Everything a [Mod] chain can say about a node, flattened. Later calls overwrite earlier
- * ones for the same property, so `Mod.padding(4).padding(8)` pads by 8.
+ * ones for the same property, so `Mod.padding(Space.XS).padding(Space.SM)` pads by 8.
  */
 @Immutable
 data class ModSpec(
@@ -54,7 +54,7 @@ data class ModSpec(
 /**
  * Venus's own modifier chain: an immutable bag of layout, look and input settings handed to
  * the composables in place of androidx's `Modifier`. Start from the [Mod] companion itself:
- * `Mod.fillWidth().padding(8).background(VenusTheme.SURFACE).clickable { ... }`.
+ * `Mod.fillWidth().padding(Space.SM).background(VenusTheme.SURFACE).clickable { ... }`.
  *
  * Sizes are GUI pixels, colours ARGB ints.
  */

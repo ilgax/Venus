@@ -35,6 +35,7 @@ import dev.ilgax.venus.client.ui.compose.ui.shrink
 import dev.ilgax.venus.client.ui.compose.ui.size
 import dev.ilgax.venus.client.ui.compose.ui.weight
 import dev.ilgax.venus.client.ui.compose.ui.width
+import dev.ilgax.venus.client.ui.core.Space
 import dev.ilgax.venus.client.ui.core.VenusDimensions
 import dev.ilgax.venus.client.ui.core.VenusSpacing
 import dev.ilgax.venus.client.ui.core.VenusTheme
@@ -50,19 +51,19 @@ import dev.ilgax.venus.protocol.EventRunPacket
 
 private const val LEFT_BUTTON = 0
 private const val DOT = 6
-private const val ROW_PAD = 8
-private const val ROW_TEXT_GAP = 3
-private const val LOG_PAD_X = 10
-private const val LOG_PAD_Y = 8
-private const val FIELD_GAP = 6
-private const val STEPPER_GAP = 2
-private const val SECTION_GAP = 8
+private const val ROW_PAD = Space.SM
+private const val ROW_TEXT_GAP = Space.XS
+private const val LOG_PAD_X = Space.MD
+private const val LOG_PAD_Y = Space.SM
+private const val FIELD_GAP = Space.SM
+private const val STEPPER_GAP = Space.XXS
+private const val SECTION_GAP = Space.SM
 private const val DELETE_W = 70
 private const val SAVE_W = 76
 private const val CANCEL_W = 66
 private const val BACK_W = 64
-private const val ROW_INSET_RIGHT = 8
-private const val LIST_INSET_LEFT = 2
+private const val ROW_INSET_RIGHT = Space.SM
+private const val LIST_INSET_LEFT = Space.XXS
 
 /**
  * The Events page as Compose: the Rules and History tabs with Refresh and New rule, the rules with their
@@ -195,7 +196,7 @@ private fun Header(
     }
 }
 
-private const val NEW_RULE_PAD = 22
+private const val NEW_RULE_PAD = Space.XL
 
 // ---- Rules ----
 
@@ -261,7 +262,7 @@ private fun RuleRow(
                 Text(summary.text, Mod.weight(1f), summary.color)
             }
         }
-        Row(gap = 4) {
+        Row(gap = Space.XS) {
             val small = Mod.size(EventsModel.ROW_BUTTON_W, EventsModel.BUTTON_H)
             ActionButton(
                 state,
@@ -346,7 +347,7 @@ private fun HistoryRow(
             )
         }
         val small = Mod.size(EventsModel.LINK_W, EventsModel.BUTTON_H)
-        Row(gap = 4) {
+        Row(gap = Space.XS) {
             // A script action's log: shown in place of the list.
             if (run.log.isNotEmpty()) Button("Log", { state.openLog(run) }, small, horizontalPadding = 0)
             // A profile action's link: open or copy it from here.
@@ -377,10 +378,10 @@ private fun ScriptLog(
         }
         Spacer(Mod.height(LOG_PAD_Y))
         Separator(Mod.fillWidth())
-        Spacer(Mod.height(6))
-        for (line in shown) Text(line, Mod.fillWidth().padding(0, 0, 0, 3), EventsModel.logLineColor(line))
+        Spacer(Mod.height(Space.SM))
+        for (line in shown) Text(line, Mod.fillWidth().padding(0, 0, 0, Space.XS), EventsModel.logLineColor(line))
         if (EventsModel.logFooterFits(cardHeight, lineHeight, shown.size)) {
-            Text(EventsModel.LOG_FOOTER, Mod.fillWidth().padding(0, 4, 0, 0), VenusTheme.TEXT_DISABLED)
+            Text(EventsModel.LOG_FOOTER, Mod.fillWidth().padding(0, Space.XS, 0, 0), VenusTheme.TEXT_DISABLED)
         }
     }
 }
@@ -403,7 +404,7 @@ private fun RuleForm(
         NameRow(state)
         Spacer(Mod.height(FIELD_GAP))
         WhenRow(state, valueWidth, measurer)
-        Spacer(Mod.height(4))
+        Spacer(Mod.height(Space.XS))
         TriggerLine(state, valueWidth, measurer)
         Spacer(Mod.height(FIELD_GAP))
         Separator(Mod.fillWidth().padding(ROW_PAD, 0))
@@ -413,7 +414,7 @@ private fun RuleForm(
             EventBlocksContent(state.blocks, blocksWidth, measurer, Mod.weight(1f).fillHeight())
         }
         if (EventsModel.showsHint(innerHeight, measurer.lineHeight)) {
-            Spacer(Mod.height(4))
+            Spacer(Mod.height(Space.XS))
             Text(
                 "Placeholders: ${EVENT_PLACEHOLDERS.joinToString(" ")}  ·  variables: {name}, {player.name}  ·  &a colors",
                 Mod.fillWidth(),
@@ -546,7 +547,7 @@ private fun TriggerLine(
     valueWidth: Int,
     measurer: TextMeasurer,
 ) {
-    Row(Mod.fillWidth().height(EventsModel.DAY_H), gap = 4, align = Align.Center) {
+    Row(Mod.fillWidth().height(EventsModel.DAY_H), gap = Space.XS, align = Align.Center) {
         if (state.triggerKey != EVENT_SCHEDULE_DAILY) {
             Spacer(Mod.width(EventsModel.LABEL_W - 4))
             val hint = EventsModel.triggerHint(state.triggerKey, state.rules.serverTime)
@@ -566,7 +567,7 @@ private fun TriggerLine(
         }
         Text(
             if (state.days.isEmpty()) "Every day" else "Only on these days",
-            Mod.weight(1f).clip().padding(4, 0, 0, 0),
+            Mod.weight(1f).clip().padding(Space.XS, 0, 0, 0),
             VenusTheme.TEXT_DISABLED,
         )
     }
@@ -575,7 +576,7 @@ private fun TriggerLine(
 @Composable
 private fun Footer(state: EventsPageState) {
     val footer = Mod.fillWidth().height(EventsModel.BUTTON_H).saveShortcut(state.pendingRequestId == null, state::saveRule)
-    Row(footer, gap = 4, align = Align.Center) {
+    Row(footer, gap = Space.XS, align = Align.Center) {
         if (state.editingId.isNotEmpty()) {
             ActionButton(state, "delete", "Delete", ButtonStyle.Danger, state::delete, Mod.size(DELETE_W, EventsModel.BUTTON_H))
         }

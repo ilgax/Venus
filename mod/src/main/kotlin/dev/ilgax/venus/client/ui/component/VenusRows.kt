@@ -125,7 +125,7 @@ class VenusConsoleLine(
         if (timestamp.isNotEmpty()) {
             val stamp = shape(timestamp)
             VenusDraw.text(g, font, stamp, x, textY, VenusTheme.CONSOLE_TIMESTAMP, false)
-            x += font.width(stamp) + VenusSpacing.MD
+            x += font.width(stamp) + VenusSpacing.SM
         }
         if (logger.isNotEmpty()) {
             val simplified = ConsoleLineParser.simplifyLoggerName(logger)

@@ -29,6 +29,7 @@ import dev.ilgax.venus.client.ui.compose.ui.padding
 import dev.ilgax.venus.client.ui.compose.ui.size
 import dev.ilgax.venus.client.ui.compose.ui.weight
 import dev.ilgax.venus.client.ui.compose.ui.width
+import dev.ilgax.venus.client.ui.core.Space
 import dev.ilgax.venus.client.ui.core.VenusDimensions
 import dev.ilgax.venus.client.ui.core.VenusSpacing
 import dev.ilgax.venus.client.ui.core.VenusTheme
@@ -38,8 +39,8 @@ import dev.ilgax.venus.protocol.BackupStatusPacket
 
 private const val LEFT_BUTTON = 0
 private const val DOT = 6
-private const val LABEL_GAP = 4
-private const val ROW_PAD = 8
+private const val LABEL_GAP = Space.XS
+private const val ROW_PAD = Space.SM
 
 /** The names of the page's native text boxes: what `TextField` asks for and what the page declares. */
 object BackupsFields {
@@ -139,7 +140,7 @@ private fun Header(
             enabled = packet != null && packet.active == null,
         )
     }
-    Spacer(Mod.height(VenusSpacing.MD))
+    Spacer(Mod.height(VenusSpacing.SM))
 }
 
 @Composable
@@ -224,7 +225,7 @@ private fun Picks(
 }
 
 /** Space a chip adds to its label's width. */
-private const val CHIP_PAD = 12
+private const val CHIP_PAD = Space.MD
 
 /** Jars, how many to keep, the size cap and Save; the nightly rule on the right. */
 @Composable
@@ -249,7 +250,7 @@ private fun SettingsRow(
             if (state.includeJars) VenusTheme.ACCENT else VenusTheme.TEXT_DISABLED,
             Mod.clickable { if (it == LEFT_BUTTON) state.toggleJars() },
         )
-        Spacer(Mod.width(VenusSpacing.MD))
+        Spacer(Mod.width(VenusSpacing.SM))
         Labelled("Keep", BackupsFields.KEEP, state.keepText, state::updateKeep, BackupsModel.KEEP_W)
         Spacer(Mod.width(VenusSpacing.SM))
         Labelled("Cap MB", BackupsFields.CAP, state.capText, state::updateCap, BackupsModel.CAP_W)
@@ -305,9 +306,9 @@ private fun ActiveCard(run: BackupRunPacket) {
     }
 }
 
-private const val ACTIVE_PAD_X = 10
+private const val ACTIVE_PAD_X = Space.MD
 private const val ACTIVE_PAD_TOP = 7
-private const val ACTIVE_PAD_BOTTOM = 5
+private const val ACTIVE_PAD_BOTTOM = Space.XS
 private const val PROGRESS_H = 4
 
 @Composable
@@ -321,7 +322,7 @@ private fun BackupRows(
     }
     val rowHeight = BackupsModel.ROW_HEIGHT
     // Rows sit inside a little inset, leaving room on the right for the scrollbar.
-    val inset = Mod.fillMaxSize().padding(2, 0, 8, 0)
+    val inset = Mod.fillMaxSize().padding(Space.XXS, 0, Space.SM, 0)
     LazyColumn(backups.size, rowHeight, inset, state.list, rowHeight * VenusDimensions.SCROLL_LINES) { index ->
         BackupRow(state, backups[index])
     }
@@ -352,7 +353,7 @@ private fun BackupRow(
                 scope.canvas.box(b.x, b.y, DOT, DOT, DOT / 2, dotColor)
             },
         )
-        Column(Mod.weight(1f).clip(), gap = 3) {
+        Column(Mod.weight(1f).clip(), gap = Space.XS) {
             Row(Mod.fillWidth(), gap = ROW_PAD) {
                 Text(BackupsModel.backupTitle(backup), Mod.weight(1f))
                 Text(BackupsModel.formatBytes(backup.sizeBytes), Mod, VenusTheme.TEXT_MUTED)

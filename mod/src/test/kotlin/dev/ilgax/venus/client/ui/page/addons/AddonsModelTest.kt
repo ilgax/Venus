@@ -162,10 +162,10 @@ class AddonsModelTest {
 
     @Test
     fun `gallery strip fits thumbnails and clamps its offset`() {
-        assertFalse(AddonsModel.galleryHasArrows(5, 510))
-        assertTrue(AddonsModel.galleryHasArrows(6, 510))
-        assertEquals(5, AddonsModel.galleryVisible(510, arrows = false))
-        assertEquals(4, AddonsModel.galleryVisible(510, arrows = true))
+        assertFalse(AddonsModel.galleryHasArrows(5, 520))
+        assertTrue(AddonsModel.galleryHasArrows(6, 520))
+        assertEquals(5, AddonsModel.galleryVisible(520, arrows = false))
+        assertEquals(4, AddonsModel.galleryVisible(520, arrows = true))
         assertEquals(1, AddonsModel.galleryVisible(10, arrows = true))
         assertEquals(2, AddonsModel.clampGalleryOffset(9, 6, 4))
         assertEquals(0, AddonsModel.clampGalleryOffset(-1, 6, 4))

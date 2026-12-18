@@ -1,5 +1,6 @@
 package dev.ilgax.venus.client.ui.page.activity
 
+import dev.ilgax.venus.client.ui.core.Space
 import dev.ilgax.venus.client.ui.core.VenusTheme
 import dev.ilgax.venus.protocol.ACTIVITY_ACCESS
 import dev.ilgax.venus.protocol.ACTIVITY_ADDONS
@@ -107,7 +108,7 @@ object ActivityModel {
         chipWidth: Int,
     ): Boolean = room >= actorWidth + CHIP_GAP + chipWidth
 
-    const val CHIP_GAP = 6
+    const val CHIP_GAP = Space.SM
 
     /** Whether the list has been scrolled close enough to its end to ask for older entries. */
     fun nearEnd(

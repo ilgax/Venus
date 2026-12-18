@@ -2,6 +2,7 @@ package dev.ilgax.venus.client.ui.widget
 
 import dev.ilgax.venus.client.ui.component.VenusEmptyState
 import dev.ilgax.venus.client.ui.core.Bounds
+import dev.ilgax.venus.client.ui.core.Space
 import dev.ilgax.venus.client.ui.core.UiRuntime
 import dev.ilgax.venus.client.ui.core.VenusDimensions
 import dev.ilgax.venus.client.ui.core.VenusTheme
@@ -96,7 +97,7 @@ class VenusList(
     }
 
     private companion object {
-        const val ROW_INSET = 2
+        const val ROW_INSET = Space.XXS
     }
 }
 

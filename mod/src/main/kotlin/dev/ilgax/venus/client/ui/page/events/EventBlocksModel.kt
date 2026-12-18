@@ -1,5 +1,6 @@
 package dev.ilgax.venus.client.ui.page.events
 
+import dev.ilgax.venus.client.ui.core.Space
 import dev.ilgax.venus.protocol.EVENT_ACTION_BACKUP
 import dev.ilgax.venus.protocol.EVENT_ACTION_BROADCAST
 import dev.ilgax.venus.protocol.EVENT_ACTION_CHANGE
@@ -94,16 +95,16 @@ object EventBlocksModel {
     const val FOOT_H = 7
     const val EMPTY_H = 12
     const val INDENT = 14
-    const val GAP = 2
+    const val GAP = Space.XXS
     const val SMALL = 12
     const val NUMBER_W = 40
     const val DRAG_THRESHOLD = 3
     const val SLOT_TOLERANCE = 6
     const val SCROLL_STEP = 18
-    const val STACK_PAD = 6
+    const val STACK_PAD = Space.SM
 
     /** Room the stack's drawing keeps beside the blocks: its padding and the scrollbar. */
-    const val STACK_INSET = 12
+    const val STACK_INSET = Space.MD
 
     private const val ACTION_COLOR = 0xFF5B8DEF.toInt()
     private const val SERVER_COLOR = 0xFF9B7BEA.toInt()

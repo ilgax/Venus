@@ -31,6 +31,7 @@ import dev.ilgax.venus.client.ui.compose.ui.shrink
 import dev.ilgax.venus.client.ui.compose.ui.size
 import dev.ilgax.venus.client.ui.compose.ui.weight
 import dev.ilgax.venus.client.ui.compose.ui.width
+import dev.ilgax.venus.client.ui.core.Space
 import dev.ilgax.venus.client.ui.core.VenusDimensions
 import dev.ilgax.venus.client.ui.core.VenusSpacing
 import dev.ilgax.venus.client.ui.core.VenusTheme
@@ -40,10 +41,10 @@ import dev.ilgax.venus.protocol.ProfileRunPacket
 
 private const val LEFT_BUTTON = 0
 private const val DOT = 6
-private const val CHIP_PAD = 12
-private const val ROW_PAD = 8
-private const val COPY_PATH_PAD = 8
-private const val ACTIVE_PAD_X = 10
+private const val CHIP_PAD = Space.MD
+private const val ROW_PAD = Space.SM
+private const val COPY_PATH_PAD = Space.SM
+private const val ACTIVE_PAD_X = Space.MD
 
 /** Labels of the options that switch on or off. */
 private const val SAVE_LABEL = "Save to file instead"
@@ -285,7 +286,7 @@ private fun RecentRows(state: ProfilerPageState) {
     }
     val rowHeight = ProfilerModel.ROW_HEIGHT
     // Rows sit inside a little inset, leaving room on the right for the scrollbar.
-    val inset = Mod.fillMaxSize().padding(2, 0, 8, 0)
+    val inset = Mod.fillMaxSize().padding(Space.XXS, 0, Space.SM, 0)
     LazyColumn(recent.size, rowHeight, inset, state.list, rowHeight * VenusDimensions.SCROLL_LINES) { index ->
         RecentRow(state, recent[index])
     }
@@ -311,7 +312,7 @@ private fun RecentRow(
         },
     ) {
         Dot(ProfilerModel.dotColor(run))
-        Column(Mod.weight(1f).clip(), gap = 3) {
+        Column(Mod.weight(1f).clip(), gap = Space.XS) {
             Row(Mod.fillWidth(), gap = ROW_PAD) {
                 Text(ProfilerModel.recentTitle(run), Mod.weight(1f))
                 Text(ProfilerModel.recentTime(run), Mod, VenusTheme.TEXT_DISABLED)

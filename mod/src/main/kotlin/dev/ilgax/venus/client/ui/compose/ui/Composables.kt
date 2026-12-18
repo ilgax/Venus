@@ -21,6 +21,7 @@ import dev.ilgax.venus.client.ui.compose.node.TextFieldNode
 import dev.ilgax.venus.client.ui.compose.node.TextMeasurer
 import dev.ilgax.venus.client.ui.compose.node.TextNode
 import dev.ilgax.venus.client.ui.compose.runtime.VenusApplier
+import dev.ilgax.venus.client.ui.core.Space
 import dev.ilgax.venus.client.ui.core.VenusDimensions
 import dev.ilgax.venus.client.ui.core.VenusTheme
 
@@ -250,4 +251,4 @@ fun Overlay(
 }
 
 /** Space kept free at each side of the page around a dialog. */
-private const val OVERLAY_MARGIN = 8
+private const val OVERLAY_MARGIN = Space.SM

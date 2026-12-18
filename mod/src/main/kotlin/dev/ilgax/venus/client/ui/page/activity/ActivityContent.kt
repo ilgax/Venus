@@ -27,6 +27,7 @@ import dev.ilgax.venus.client.ui.compose.ui.hoverable
 import dev.ilgax.venus.client.ui.compose.ui.padding
 import dev.ilgax.venus.client.ui.compose.ui.size
 import dev.ilgax.venus.client.ui.compose.ui.weight
+import dev.ilgax.venus.client.ui.core.Space
 import dev.ilgax.venus.client.ui.core.VenusDimensions
 import dev.ilgax.venus.client.ui.core.VenusSpacing
 import dev.ilgax.venus.client.ui.core.VenusTheme
@@ -37,12 +38,12 @@ object ActivityFields {
     const val SEARCH = "search"
 }
 
-private const val ROW_PAD = 6
-private const val ROW_TEXT_GAP = 3
+private const val ROW_PAD = Space.SM
+private const val ROW_TEXT_GAP = Space.XS
 private const val SCROLLBAR_ROOM = 8
-private const val AGE_GAP = 8
+private const val AGE_GAP = Space.SM
 private const val TOOLTIP_OFFSET = 8
-private const val CHIP_PAD = 12
+private const val CHIP_PAD = Space.MD
 
 /**
  * The Activity page as Compose: Refresh and the search, the category filter, and the log (a lazy

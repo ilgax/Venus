@@ -13,6 +13,7 @@ import dev.ilgax.venus.client.ui.compose.node.NodeCanvas
 import dev.ilgax.venus.client.ui.compose.node.eyebrowWidth
 import dev.ilgax.venus.client.ui.core.Animation
 import dev.ilgax.venus.client.ui.core.Bounds
+import dev.ilgax.venus.client.ui.core.Space
 import dev.ilgax.venus.client.ui.core.Spring
 import dev.ilgax.venus.client.ui.core.VenusDimensions
 import dev.ilgax.venus.client.ui.core.VenusTheme
@@ -218,7 +219,7 @@ fun Tile(
 ) {
     Canvas(
         mod = mod.padding(left = TILE_PAD_X, top = TILE_PAD_TOP, right = TILE_PAD_X, bottom = TILE_PAD_BOTTOM),
-        gap = 2,
+        gap = Space.XXS,
         onDraw = { scope ->
             val b = scope.bounds
             val fill = Colors.withAlpha(VenusTheme.RAISED, 0.6f)
@@ -231,9 +232,9 @@ fun Tile(
     }
 }
 
-private const val TILE_PAD_X = 8
-private const val TILE_PAD_TOP = 6
-private const val TILE_PAD_BOTTOM = 6
+private const val TILE_PAD_X = Space.SM
+private const val TILE_PAD_TOP = Space.SM
+private const val TILE_PAD_BOTTOM = Space.SM
 
 /** Small spaced-out uppercase label, for section and tile headings. */
 @Composable
@@ -321,7 +322,7 @@ fun Chip(
     )
 }
 
-private const val CHIP_PAD = 6
+private const val CHIP_PAD = Space.SM
 
 /** A one pixel line that fades out at both ends, inside the padding in `mod`; give it a width. */
 @Composable

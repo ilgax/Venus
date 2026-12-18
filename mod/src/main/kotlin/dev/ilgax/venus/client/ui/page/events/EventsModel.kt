@@ -1,5 +1,6 @@
 package dev.ilgax.venus.client.ui.page.events
 
+import dev.ilgax.venus.client.ui.core.Space
 import dev.ilgax.venus.client.ui.core.VenusTheme
 import dev.ilgax.venus.client.ui.page.RunTimes
 import dev.ilgax.venus.protocol.EVENT_ACTION_BACKUP
@@ -81,7 +82,7 @@ object EventsModel {
     const val BUTTON_H = 18
     const val FIELD_H = 18
     const val DAY_H = 14
-    const val PAD = 12
+    const val PAD = Space.MD
     const val LABEL_W = 40
     const val KIND_W = 104
     const val NUMBER_W = 52
@@ -438,10 +439,10 @@ object EventsModel {
     }
 
     private const val LOG_TOP = 8
-    private const val LOG_GAP = 8
+    private const val LOG_GAP = Space.SM
     private const val LOG_SEPARATOR = 6
     private const val LOG_BOTTOM = 8
-    private const val LOG_LINE_GAP = 3
+    private const val LOG_LINE_GAP = Space.XS
 
     // ---- Fit decisions ----
 

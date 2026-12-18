@@ -34,6 +34,7 @@ import dev.ilgax.venus.client.ui.compose.ui.size
 import dev.ilgax.venus.client.ui.compose.ui.weight
 import dev.ilgax.venus.client.ui.compose.ui.width
 import dev.ilgax.venus.client.ui.core.EffectsLevel
+import dev.ilgax.venus.client.ui.core.Space
 import dev.ilgax.venus.client.ui.core.VenusTheme
 import dev.ilgax.venus.client.ui.page.SettingsParts
 import dev.ilgax.venus.client.ui.render.font.FontFile
@@ -43,21 +44,21 @@ private const val LOGO_WIDTH = 26
 private const val LOGO_HEIGHT = 22
 private const val LOGO_CENTER = 9
 private const val LOGO_RADIUS = 6
-private const val NAME_GAP = 3
+private const val NAME_GAP = Space.XS
 private const val STATUS_DOT = 6
-private const val STATUS_GAP = 6
+private const val STATUS_GAP = Space.SM
 private const val GLOW_HEIGHT = 50
 private const val GLOW_ALPHA = 0.07f
-private const val HEADER_GAP = 4
+private const val HEADER_GAP = Space.XS
 private const val EFFECTS_HEADER = 16
 private const val FONT_ROW_FILL = 0.12f
 private const val FONT_ROW_BORDER = 0.45f
 private const val FONT_HOVER_FILL = 0.7f
 private const val CLOSE_WIDTH = 52
 private const val CLOSE_HEIGHT = 20
-private const val NOTE_GAP = 6
-private const val FONT_ROW_INSET = 10
-private const val FONT_ROW_PAD = 2
+private const val NOTE_GAP = Space.SM
+private const val FONT_ROW_INSET = Space.MD
+private const val FONT_ROW_PAD = Space.XXS
 
 /**
  * The Settings overview as Compose: the profile card (name, readability and motion lines, the Theme,
@@ -318,7 +319,7 @@ private fun AdvancedToggle(state: UiSettingsState) {
     )
 }
 
-private const val ADVANCED_TEXT_INSET = 4
+private const val ADVANCED_TEXT_INSET = Space.XS
 
 @Composable
 private fun SwitchRow(

@@ -124,20 +124,27 @@ object VenusTheme {
 }
 
 /**
- * Spacing scale. Small, predictable increments.
+ * The [Space] scale (4 / 8 / 12 / 16 / 24 px) scaled with the theme's density, for spacing that
+ * follows the user's compact or roomy setting.
  */
 object VenusSpacing {
-    var SM = 6
+    var XS = Space.XS
         private set
-    var MD = 8
+    var SM = Space.SM
         private set
-    var LG = 12
+    var MD = Space.MD
+        private set
+    var LG = Space.LG
+        private set
+    var XL = Space.XL
         private set
 
     internal fun apply(theme: UiTheme) {
-        SM = UiThemeRuntime.scaled(6, theme)
-        MD = UiThemeRuntime.scaled(8, theme)
-        LG = UiThemeRuntime.scaled(12, theme)
+        XS = UiThemeRuntime.scaled(Space.XS, theme)
+        SM = UiThemeRuntime.scaled(Space.SM, theme)
+        MD = UiThemeRuntime.scaled(Space.MD, theme)
+        LG = UiThemeRuntime.scaled(Space.LG, theme)
+        XL = UiThemeRuntime.scaled(Space.XL, theme)
     }
 }
 
@@ -160,7 +167,7 @@ object VenusDimensions {
     const val INPUT_HEIGHT = 20
 
     // Modal
-    const val MODAL_PADDING = 16
+    const val MODAL_PADDING = Space.LG
 
     // Icons
     const val ICON_SMALL = 12

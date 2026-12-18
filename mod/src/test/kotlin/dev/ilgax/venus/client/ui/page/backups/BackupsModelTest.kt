@@ -152,7 +152,7 @@ class BackupsModelTest {
     @Test
     fun `the nightly button needs room beside Save`() {
         val used = BackupsModel.settingsRowWidth(jarsWidth = 84, keepLabelWidth = 24, capLabelWidth = 36, saveWidth = 46)
-        assertEquals(84 + 8 + 24 + 4 + 40 + 6 + 36 + 4 + 56 + 6 + 46, used)
+        assertEquals(84 + 8 + 24 + 4 + 40 + 8 + 36 + 4 + 56 + 8 + 46, used)
         assertTrue(BackupsModel.nightlyFits(532, 130, used))
         assertFalse(BackupsModel.nightlyFits(used + 130, 130, used))
         assertFalse(BackupsModel.nightlyFits(300, 130, used))

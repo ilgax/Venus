@@ -34,6 +34,7 @@ import dev.ilgax.venus.client.ui.compose.ui.pointer
 import dev.ilgax.venus.client.ui.compose.ui.size
 import dev.ilgax.venus.client.ui.compose.ui.weight
 import dev.ilgax.venus.client.ui.compose.ui.width
+import dev.ilgax.venus.client.ui.core.Space
 import dev.ilgax.venus.client.ui.core.VenusTheme
 import dev.ilgax.venus.protocol.EVENT_ACTION_BACKUP
 import dev.ilgax.venus.protocol.EVENT_ACTION_BROADCAST
@@ -54,10 +55,10 @@ import dev.ilgax.venus.protocol.MAX_EVENT_BLOCKS
 import dev.ilgax.venus.protocol.PROFILE_SPIKE_MILLIS
 
 private const val LEFT_BUTTON = 0
-private const val GRIP_PAD = 8
+private const val GRIP_PAD = Space.SM
 private const val GRIP_TAIL = 3
-private const val CHIP_PAD = 6
-private const val CHIP_GAP = 5
+private const val CHIP_PAD = Space.SM
+private const val CHIP_GAP = Space.XS
 private const val HOOK_W = 64
 private const val OP_W = 30
 private const val TELL_TARGET_W = 64
@@ -69,7 +70,7 @@ private const val REMOVE_RIGHT = 3
 private const val FILL_ALPHA = 0.16f
 private const val PALETTE_HOVER = 0.35f
 private const val ROW_HOVER = 0.18f
-private const val BODY_MARGIN = 8
+private const val BODY_MARGIN = Space.SM
 private const val DROP_BAR_H = 3
 private const val MIN_DROP_BAR_W = 20
 
@@ -98,7 +99,7 @@ fun EventBlocksContent(
     Canvas(
         mod = mod,
         direction = Direction.Row,
-        gap = 6,
+        gap = Space.SM,
         onDraw = {},
         onDrawOver = { drawGhost(it, state) },
     ) {
@@ -146,14 +147,14 @@ private fun Palette(
             scope.canvas.box(b.x, b.y, b.width, b.height, VenusTheme.RADIUS, Colors.withAlpha(VenusTheme.BACKGROUND, 0.3f))
         },
     ) {
-        ScrollColumn(Mod.fillWidth().weight(1f).padding(4), gap = 2) {
+        ScrollColumn(Mod.fillWidth().weight(1f).padding(Space.XS), gap = Space.XXS) {
             for ((title, kinds) in groups) {
-                Text(title, Mod.fillWidth().height(EventBlocksModel.PALETTE_TITLE_H).padding(2, 0), VenusTheme.TEXT_DISABLED)
+                Text(title, Mod.fillWidth().height(EventBlocksModel.PALETTE_TITLE_H).padding(Space.XXS, 0), VenusTheme.TEXT_DISABLED)
                 for (kind in kinds) PaletteItem(state, kind, !full)
             }
         }
         if (full) {
-            Text("$MAX_EVENT_BLOCKS blocks max", Mod.fillWidth().padding(4, 0, 4, 2), VenusTheme.WARNING)
+            Text("$MAX_EVENT_BLOCKS blocks max", Mod.fillWidth().padding(Space.XS, 0, Space.XS, Space.XXS), VenusTheme.WARNING)
         }
     }
 }

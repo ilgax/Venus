@@ -3,6 +3,7 @@ package dev.ilgax.venus.client.ui.compose.runtime
 import dev.ilgax.venus.client.ui.compose.node.TextFieldNode
 import dev.ilgax.venus.client.ui.compose.node.VNode
 import dev.ilgax.venus.client.ui.core.Bounds
+import dev.ilgax.venus.client.ui.core.Space
 import dev.ilgax.venus.client.ui.core.UiRuntime
 import dev.ilgax.venus.client.ui.core.VenusTheme
 import dev.ilgax.venus.client.ui.render.VenusDraw
@@ -209,7 +210,7 @@ class NativeFieldHost(
 
     private companion object {
         /** Room left of a command line's text for its prompt glyph. */
-        const val PROMPT_INSET = 10
+        const val PROMPT_INSET = Space.MD
 
         /** Narrower command lines leave out the Enter hint. */
         const val HINT_MIN_WIDTH = 240

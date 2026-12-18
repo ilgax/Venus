@@ -10,6 +10,7 @@ import dev.ilgax.venus.client.ui.core.Bounds
 import dev.ilgax.venus.client.ui.core.Ease
 import dev.ilgax.venus.client.ui.core.ModalKind
 import dev.ilgax.venus.client.ui.core.Motion
+import dev.ilgax.venus.client.ui.core.Space
 import dev.ilgax.venus.client.ui.core.Spring
 import dev.ilgax.venus.client.ui.core.ToastKind
 import dev.ilgax.venus.client.ui.core.UiRuntime
@@ -689,7 +690,7 @@ class ModularVenusScreen(
         val tps = ConnectionStatus.tps(phase, SessionState.latestStats?.tps)
         val h = uiFont.lineHeight + 7
         val dot = profile.shell.showConnectionState
-        val gap = 8
+        val gap = Space.SM
         val w = uiFont.width(word) + (tps?.let { uiFont.width(it) + gap * 2 + 1 } ?: 0) + (if (dot) 24 else 14)
         val b = Bounds(right - w, centerY - h / 2, w, h)
         connectionBounds = b
@@ -1591,7 +1592,7 @@ class ModularVenusScreen(
             )
 
         /** The gap between groups in a top or bottom navigation bar. */
-        const val GROUP_GAP = 6
+        const val GROUP_GAP = Space.SM
 
         // Odd, so the 9px icons sit exactly centered (an even size leaves them half a pixel off).
         const val CHROME_SIZE = 21

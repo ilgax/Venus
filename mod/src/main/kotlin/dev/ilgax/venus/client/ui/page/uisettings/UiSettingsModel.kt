@@ -3,6 +3,7 @@ package dev.ilgax.venus.client.ui.page.uisettings
 import dev.ilgax.venus.client.ui.core.CornerQuality
 import dev.ilgax.venus.client.ui.core.EffectsConfig
 import dev.ilgax.venus.client.ui.core.ShadowLevel
+import dev.ilgax.venus.client.ui.core.Space
 import dev.ilgax.venus.client.ui.core.VenusTheme
 import dev.ilgax.venus.client.ui.page.SettingsParts
 
@@ -112,20 +113,20 @@ object UiSettingsModel {
 
     const val LABEL_WIDTH = 48
     const val ROW_HEIGHT = 22
-    const val ROW_GAP = 4
+    const val ROW_GAP = Space.XS
     const val ROWS_HEIGHT = ROW_HEIGHT * 3 + ROW_GAP * 2
     const val GEAR_SIZE = 22
-    const val GEAR_GAP = 4
-    const val CARD_PAD = 14
+    const val GEAR_GAP = Space.XS
+    const val CARD_PAD = Space.MD
     const val HEADER_ROW = 32
     const val DETAILS_HEIGHT = 34
     const val BUTTON_HEIGHT = 22
-    const val BUTTON_GAP = 10
+    const val BUTTON_GAP = Space.MD
     const val COMPACT_BUTTON_WIDTH = 110
     const val BUTTON_WIDTH = 150
     const val PROFILE_WIDTH = 420
-    const val CARD_GAP = 12
-    const val FULL_INSET = 12
+    const val CARD_GAP = Space.MD
+    const val FULL_INSET = Space.MD
     const val EFFECTS_CLOSED_HEIGHT = 94
     const val SWITCH_STEP = ROW_HEIGHT + ROW_GAP
     const val EFFECTS_MIN_WIDTH = 240
@@ -134,7 +135,7 @@ object UiSettingsModel {
     const val SCROLL_STEP = 20
     const val ADVANCED_WIDTH = 90
     const val ADVANCED_HEIGHT = 16
-    const val ADVANCED_GAP = 8
+    const val ADVANCED_GAP = Space.SM
 
     /** The margin around the cards: a whole page leaves one, a card in a dashboard cell fills it. */
     fun inset(parts: SettingsParts): Int = if (parts == SettingsParts.FULL) FULL_INSET else 0
@@ -242,8 +243,8 @@ object UiSettingsModel {
     const val FONT_NOTE_HEIGHT = 22
     const val FONT_COLUMN_GAP = 18
     const val FONT_HEADER_HEIGHT = 30
-    const val FONT_POPUP_PAD = 14
-    const val FONT_POPUP_MARGIN = 8
+    const val FONT_POPUP_PAD = Space.MD
+    const val FONT_POPUP_MARGIN = Space.SM
     const val FONT_NOTE = "Fonts other than Mona Sans and Neon download when first picked."
 
     /** The font popup's height with [rows] faces in its taller column. */

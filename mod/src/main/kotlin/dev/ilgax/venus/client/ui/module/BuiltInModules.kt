@@ -7,6 +7,7 @@ import dev.ilgax.venus.client.ui.core.Bounds
 import dev.ilgax.venus.client.ui.core.Ease
 import dev.ilgax.venus.client.ui.core.Motion
 import dev.ilgax.venus.client.ui.core.Smooth
+import dev.ilgax.venus.client.ui.core.Space
 import dev.ilgax.venus.client.ui.core.UiRuntime
 import dev.ilgax.venus.client.ui.core.VenusDimensions
 import dev.ilgax.venus.client.ui.core.VenusEffects
@@ -77,8 +78,8 @@ abstract class BaseUiModule(
     }
 
     protected companion object {
-        const val CARD_PADDING = 10
-        const val TITLE_TRAILING_GAP = 6
+        const val CARD_PADDING = Space.MD
+        const val TITLE_TRAILING_GAP = Space.SM
 
         /** Shortens an eyebrow title with an ellipsis so it fits within [maxWidth]. */
         fun fitEyebrow(
