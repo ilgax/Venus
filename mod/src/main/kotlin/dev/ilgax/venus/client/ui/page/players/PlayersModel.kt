@@ -1,5 +1,7 @@
 package dev.ilgax.venus.client.ui.page.players
 
+import dev.ilgax.venus.client.ui.compose.ui.SortColumn
+import dev.ilgax.venus.client.ui.compose.ui.TableSort
 import dev.ilgax.venus.client.ui.page.PlayerTimes
 import dev.ilgax.venus.protocol.PlayerDetail
 import dev.ilgax.venus.protocol.PlayerListPacket
@@ -281,6 +283,30 @@ object PlayersModel {
             if (reason != null) put("reason", reason)
             if (minutes != null) put("duration_minutes", minutes)
         }
+    }
+}
+
+/** The Players list's sortable columns and how they order players. */
+object PlayersSort {
+    val NAME = SortColumn("name", "Name")
+    val STATUS = SortColumn("status", "Status")
+    val ROLE = SortColumn("role", "Op", startAscending = false)
+    val DEFAULT = TableSort(NAME.key, true)
+
+    /** [players] in [sort]'s order; ties fall back to the name. */
+    fun sorted(
+        players: List<PlayerSummaryPacket>,
+        sort: TableSort,
+    ): List<PlayerSummaryPacket> {
+        val byName = compareBy<PlayerSummaryPacket, String>(String.CASE_INSENSITIVE_ORDER) { it.displayName }
+        val primary: Comparator<PlayerSummaryPacket> =
+            when (sort.column) {
+                STATUS.key -> compareByDescending<PlayerSummaryPacket> { it.online }
+                ROLE.key -> compareBy { it.operator }
+                else -> byName
+            }
+        val ordered = if (sort.ascending) primary else primary.reversed()
+        return players.sortedWith(ordered.then(byName))
     }
 }
 

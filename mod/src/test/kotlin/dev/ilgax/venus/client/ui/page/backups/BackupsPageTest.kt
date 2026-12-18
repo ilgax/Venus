@@ -1,5 +1,6 @@
 package dev.ilgax.venus.client.ui.page.backups
 
+import dev.ilgax.venus.client.ui.compose.runtime.Keys
 import dev.ilgax.venus.client.ui.core.ModalKind
 import dev.ilgax.venus.client.ui.core.ToastKind
 import dev.ilgax.venus.client.ui.page.RunTimes
@@ -417,6 +418,48 @@ class BackupsPageTest {
         h.answer(message = "Kept.")
         h.click(h.buttons("Unkeep")[0])
         assertEquals(BackupActionCall("unkeep", "b.zip"), h.actions.last())
+    }
+
+    @Test
+    fun `picked backups are deleted one after another after one question`() {
+        val h = harness()
+        var run: (() -> Unit)? = null
+        h.confirmHook = { run = it }
+        val rows =
+            h.state
+                .sortedBackups(
+                    h.state.status.packet!!
+                        .backups,
+                ).map { it.name }
+        h.state.picked.click(rows[0], Keys.MOD_CONTROL, rows)
+        h.state.picked.click(rows[1], Keys.MOD_SHIFT, rows)
+        h.frame()
+        assertTrue(h.buttons("Delete 2").isNotEmpty())
+        h.state.deletePicked()
+        assertEquals("Delete 2 backups?", h.confirms.single().first)
+        assertEquals(ModalKind.IRREVERSIBLE, h.confirms.single().third)
+        run!!.invoke()
+        h.frame()
+        assertEquals(listOf(BackupActionCall("delete", rows[0])), h.actions)
+        h.answer(message = "Deleted ${rows[0]}")
+        assertEquals(BackupActionCall("delete", rows[1]), h.actions.last())
+        h.answer(message = "Deleted ${rows[1]}")
+        assertEquals(Triple(ToastKind.SUCCESS, "Backups", "Deleted 2 backups"), h.toasts.last())
+        assertFalse(h.state.bulkRunning)
+    }
+
+    @Test
+    fun `the size header sorts the biggest first`() {
+        val h = harness(backupStatus(listOf(backupEntry("small.zip", sizeBytes = 10), backupEntry("big.zip", sizeBytes = 99))))
+        h.state.sort = h.state.sort.toggled(BackupsModel.SORT_SIZE)
+        assertEquals(
+            listOf("big.zip", "small.zip"),
+            h.state
+                .sortedBackups(
+                    h.state.status.packet!!
+                        .backups,
+                ).map { it.name },
+        )
     }
 
     @Test

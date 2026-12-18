@@ -8,6 +8,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.referentialEqualityPolicy
 import androidx.compose.runtime.setValue
 import dev.ilgax.venus.client.ui.compose.ui.ActionResult
+import dev.ilgax.venus.client.ui.compose.ui.RowSelection
 import dev.ilgax.venus.protocol.PlayerActionResultPacket
 import dev.ilgax.venus.protocol.PlayerDetail
 import dev.ilgax.venus.protocol.PlayerListPacket
@@ -141,7 +142,14 @@ class PlayersState(
     private var addRequestId: String? = null
     private val noticeTimer = PlayersNotice()
 
-    private val visible = derivedStateOf { PlayersModel.visiblePlayers(playerList, effectiveFilter(), query) }
+    /** Which column the list is sorted by. */
+    var sort by mutableStateOf(PlayersSort.DEFAULT)
+
+    /** The players picked with Ctrl/Shift-click for an action on all of them. */
+    val picked = RowSelection<String>()
+
+    private val visible =
+        derivedStateOf { PlayersSort.sorted(PlayersModel.visiblePlayers(playerList, effectiveFilter(), query), sort) }
 
     /** The players the list shows for the current filter and search. */
     val visiblePlayers: List<PlayerSummaryPacket> get() = visible.value
@@ -192,6 +200,31 @@ class PlayersState(
             }
         }
         resolveAdd(result)
+        if (!picked.isEmpty) picked.retain(visiblePlayers.map { it.uuid })
+    }
+
+    /** A click on [uuid]'s row with [modifiers]: true when it was a Ctrl/Shift pick rather than an open. */
+    fun pick(
+        uuid: String,
+        modifiers: Int,
+    ): Boolean = picked.click(uuid, modifiers, visiblePlayers.map { it.uuid })
+
+    /** The picked players a bulk [actionId] applies to: kick only reaches those online. */
+    fun bulkTargets(actionId: String): List<PlayerSummaryPacket> {
+        val chosen = visiblePlayers.filter { it.uuid in picked.selected }
+        return if (actionId == BULK_KICK) chosen.filter { it.online } else chosen
+    }
+
+    /** Sends [actionId] for every picked player it applies to, then clears the pick. */
+    fun runBulk(actionId: String) {
+        val targets = bulkTargets(actionId)
+        if (targets.isEmpty()) return
+        val value = if (actionId == BULK_KICK) null else true
+        targets.forEach { sendPlayerAction(it.uuid, actionId, value) }
+        val verb = if (actionId == BULK_KICK) "Kicked" else "Whitelisted"
+        noticeTimer.show("$verb ${targets.size} player${if (targets.size == 1) "" else "s"}", clock())
+        picked.clear()
+        requestPlayerList()
     }
 
     /** Closes the add dialog once the server has answered it, or shows why it refused. */
@@ -363,8 +396,10 @@ class PlayersState(
             dialog = dialog,
         )
 
-    private companion object {
+    companion object {
         /** Changes a click can put back, so their success toast offers Undo. */
-        val UNDOABLE = setOf("set_whitelisted", "set_operator")
+        private val UNDOABLE = setOf("set_whitelisted", "set_operator")
+        const val BULK_KICK = "kick"
+        const val BULK_WHITELIST = "set_whitelisted"
     }
 }

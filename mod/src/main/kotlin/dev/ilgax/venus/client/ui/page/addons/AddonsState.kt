@@ -185,7 +185,11 @@ class AddonsState(
     /** Sends the last install, update or removal again, for the error toast's Retry. */
     private var lastAction: (() -> Unit)? = null
 
-    private val shownInstalled = derivedStateOf { AddonsModel.filterInstalled(installed.entries, query) }
+    /** Which column the installed list is sorted by. */
+    var installedSort by mutableStateOf(AddonsModel.INSTALLED_DEFAULT_SORT)
+
+    private val shownInstalled =
+        derivedStateOf { AddonsModel.sortInstalled(AddonsModel.filterInstalled(installed.entries, query), installedSort) }
 
     /** The installed jars that match what was typed. */
     val installedEntries: List<AddonInstalledEntryPacket> get() = shownInstalled.value

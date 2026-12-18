@@ -1,5 +1,7 @@
 package dev.ilgax.venus.client.ui.page.backups
 
+import dev.ilgax.venus.client.ui.compose.ui.SortColumn
+import dev.ilgax.venus.client.ui.compose.ui.TableSort
 import dev.ilgax.venus.client.ui.core.Space
 import dev.ilgax.venus.client.ui.core.VenusSpacing
 import dev.ilgax.venus.client.ui.core.VenusTheme
@@ -267,6 +269,31 @@ object BackupsModel {
 
     /** The title of the question before deleting [backup]; see [DELETE_MESSAGE]. */
     fun deleteTitle(backup: BackupEntry): String = "Delete ${backup.name}?"
+
+    /** The question before deleting several backups; its object is what the user types. */
+    fun bulkDeleteTitle(count: Int): String = "Delete $count backups?"
+
+    const val BULK_DELETE_MESSAGE = "These zips are removed from the server's backups folder. This can't be undone."
+
+    val SORT_DATE = SortColumn("date", "Date", startAscending = false)
+    val SORT_NAME = SortColumn("name", "Name")
+    val SORT_SIZE = SortColumn("size", "Size", startAscending = false)
+    val DEFAULT_SORT = TableSort(SORT_DATE.key, false)
+
+    /** [backups] in [sort]'s order; ties fall back to newest first. */
+    fun sorted(
+        backups: List<BackupEntry>,
+        sort: TableSort,
+    ): List<BackupEntry> {
+        val primary: Comparator<BackupEntry> =
+            when (sort.column) {
+                SORT_NAME.key -> compareBy(String.CASE_INSENSITIVE_ORDER) { it.name }
+                SORT_SIZE.key -> compareBy { it.sizeBytes }
+                else -> compareBy { it.createdAt }
+            }
+        val ordered = if (sort.ascending) primary else primary.reversed()
+        return backups.sortedWith(ordered.then(compareByDescending { it.createdAt }))
+    }
 
     const val DELETE_MESSAGE = "The zip is removed from the server's backups folder. This can't be undone."
     const val NIGHTLY_TITLE = "Back up every night?"

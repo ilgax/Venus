@@ -26,7 +26,9 @@ import dev.ilgax.venus.client.ui.compose.ui.ScrollColumn
 import dev.ilgax.venus.client.ui.compose.ui.SegmentedControl
 import dev.ilgax.venus.client.ui.compose.ui.Separator
 import dev.ilgax.venus.client.ui.compose.ui.SkeletonList
+import dev.ilgax.venus.client.ui.compose.ui.SortHeader
 import dev.ilgax.venus.client.ui.compose.ui.Spacer
+import dev.ilgax.venus.client.ui.compose.ui.TABLE_HEADER_HEIGHT
 import dev.ilgax.venus.client.ui.compose.ui.Text
 import dev.ilgax.venus.client.ui.compose.ui.TextField
 import dev.ilgax.venus.client.ui.compose.ui.Tile
@@ -174,8 +176,50 @@ private fun PlayerListCard(
             emptyText != null && state.query.isNotBlank() && state.playerListError == null ->
                 EmptyState(emptyText, Mod.fillMaxSize(), action = "Clear search", onAction = { state.updateQuery("") })
             emptyText != null -> EmptyState(emptyText, Mod.fillMaxSize())
-            else -> PlayerRows(state, players)
+            else ->
+                Column(Mod.fillMaxSize()) {
+                    if (state.picked.isEmpty) {
+                        SortHeader(
+                            listOf(PlayersSort.NAME),
+                            state.sort,
+                            { state.sort = it },
+                            Mod.padding(Space.XS, Space.XXS, Space.SM, 0),
+                            trailing = listOf(PlayersSort.ROLE, PlayersSort.STATUS),
+                        )
+                    } else {
+                        BulkBar(state, Mod.padding(Space.XS, Space.XXS, Space.SM, 0))
+                    }
+                    PlayerRows(state, players)
+                }
         }
+    }
+}
+
+/** What the picked players can have done to all of them at once. */
+@Composable
+private fun BulkBar(
+    state: PlayersState,
+    mod: Mod,
+) {
+    Row(mod.fillWidth().height(TABLE_HEADER_HEIGHT), gap = Space.XS, align = Align.Center) {
+        Text("${state.picked.selected.size} selected", Mod.weight(1f), VenusTheme.TEXT_MUTED)
+        val kick = state.bulkTargets(PlayersState.BULK_KICK).size
+        Button(
+            if (kick > 0) "Kick $kick" else "Kick",
+            { state.runBulk(PlayersState.BULK_KICK) },
+            Mod.height(TABLE_HEADER_HEIGHT),
+            style = ButtonStyle.Danger,
+            horizontalPadding = Space.SM,
+            enabled = kick > 0,
+            disabledReason = "None of them is online",
+        )
+        Button(
+            "Whitelist",
+            { state.runBulk(PlayersState.BULK_WHITELIST) },
+            Mod.height(TABLE_HEADER_HEIGHT),
+            horizontalPadding = Space.SM,
+        )
+        Button("Clear", state.picked::clear, Mod.height(TABLE_HEADER_HEIGHT), style = ButtonStyle.Ghost, horizontalPadding = Space.SM)
     }
 }
 
@@ -186,7 +230,7 @@ private fun PlayerRows(
 ) {
     val rowHeight = VenusDimensions.ROW_HEIGHT + 4
     // Rows sit inside a little inset, leaving room on the right for the scrollbar.
-    ScrollColumn(Mod.fillMaxSize().padding(Space.XXS, 0, Space.SM, 0), scrollStep = rowHeight * VenusDimensions.SCROLL_LINES) {
+    ScrollColumn(Mod.fillWidth().weight(1f).padding(Space.XXS, 0, Space.SM, 0), scrollStep = rowHeight * VenusDimensions.SCROLL_LINES) {
         for (player in players) {
             key(player.uuid) {
                 PlayerRow(
@@ -197,6 +241,8 @@ private fun PlayerRows(
                     state.showHeads,
                     { state.select(player.uuid) },
                     Mod.fillWidth().height(rowHeight),
+                    selected = player.uuid in state.picked.selected,
+                    onPick = { state.pick(player.uuid, it) },
                 )
             }
         }

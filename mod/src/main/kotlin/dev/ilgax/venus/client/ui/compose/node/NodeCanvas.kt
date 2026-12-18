@@ -189,6 +189,7 @@ interface NodeCanvas : TextMeasurer {
         operator: Boolean,
         hovered: Boolean,
         showHeads: Boolean,
+        selected: Boolean = false,
     ) {}
 
     /** Centered icon, message and optional subtext for an area with nothing to list. */

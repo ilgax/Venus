@@ -50,7 +50,9 @@ class ComposePage(
 
     init {
         host.setContent { key(themeGeneration.intValue) { content() } }
-        host.input.modifiersProvider = { if (shiftDown()) Keys.MOD_SHIFT else 0 }
+        host.input.modifiersProvider = {
+            (if (shiftDown()) Keys.MOD_SHIFT else 0) or (if (controlDown()) Keys.MOD_CONTROL else 0)
+        }
     }
 
     /** The native text boxes, for the screen to add; empty when the page declares none. */
@@ -239,6 +241,10 @@ class ComposePage(
 private fun shiftDown(): Boolean =
     InputConstants.isKeyDown(InputConstants.KEY_LSHIFT) ||
         InputConstants.isKeyDown(InputConstants.KEY_RSHIFT)
+
+private fun controlDown(): Boolean =
+    InputConstants.isKeyDown(InputConstants.KEY_LCONTROL) ||
+        InputConstants.isKeyDown(InputConstants.KEY_RCONTROL)
 
 /** How long the pointer rests on a control before its tooltip shows. */
 private const val TOOLTIP_DELAY_MS = 450L

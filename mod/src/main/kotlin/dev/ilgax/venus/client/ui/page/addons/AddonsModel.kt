@@ -1,5 +1,7 @@
 package dev.ilgax.venus.client.ui.page.addons
 
+import dev.ilgax.venus.client.ui.compose.ui.SortColumn
+import dev.ilgax.venus.client.ui.compose.ui.TableSort
 import dev.ilgax.venus.client.ui.core.Space
 import dev.ilgax.venus.protocol.ADDON_SOURCE_HANGAR
 import dev.ilgax.venus.protocol.AddonGalleryImagePacket
@@ -84,6 +86,22 @@ object AddonsModel {
     ): String {
         val base = if (kind == "mod") "mod" else "plugin"
         return if (plural) "${base}s" else base
+    }
+
+    val INSTALLED_NAME = SortColumn("name", "Name")
+    val INSTALLED_UPDATES = SortColumn("updates", "Updates", startAscending = false)
+    val INSTALLED_DEFAULT_SORT = TableSort(INSTALLED_NAME.key, true)
+
+    /** The installed jars in [sort]'s order: by name, or the ones with an update first. */
+    fun sortInstalled(
+        entries: List<AddonInstalledEntryPacket>,
+        sort: TableSort,
+    ): List<AddonInstalledEntryPacket> {
+        val byName = compareBy<AddonInstalledEntryPacket, String>(String.CASE_INSENSITIVE_ORDER) { it.projectTitle ?: it.name }
+        val primary: Comparator<AddonInstalledEntryPacket> =
+            if (sort.column == INSTALLED_UPDATES.key) compareBy { it.updateVersionId != null } else byName
+        val ordered = if (sort.ascending) primary else primary.reversed()
+        return entries.sortedWith(ordered.then(byName))
     }
 
     /** The sort after [sort] in the Sort button's cycle. */

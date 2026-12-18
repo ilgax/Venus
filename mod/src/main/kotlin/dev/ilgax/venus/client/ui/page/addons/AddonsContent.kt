@@ -23,6 +23,7 @@ import dev.ilgax.venus.client.ui.compose.ui.Row
 import dev.ilgax.venus.client.ui.compose.ui.SegmentedControl
 import dev.ilgax.venus.client.ui.compose.ui.Separator
 import dev.ilgax.venus.client.ui.compose.ui.SkeletonList
+import dev.ilgax.venus.client.ui.compose.ui.SortHeader
 import dev.ilgax.venus.client.ui.compose.ui.Spacer
 import dev.ilgax.venus.client.ui.compose.ui.StatusButton
 import dev.ilgax.venus.client.ui.compose.ui.Text
@@ -254,8 +255,18 @@ private fun InstalledRows(
         return
     }
     val manySources = info.sources.size > 1
-    LazyColumn(entries.size, ROW_HEIGHT, listInset(), state.installedList, ROW_HEIGHT * VenusDimensions.SCROLL_LINES) { index ->
-        InstalledRow(state, entries[index], manySources)
+    Column(Mod.fillMaxSize()) {
+        SortHeader(
+            listOf(AddonsModel.INSTALLED_NAME),
+            state.installedSort,
+            { state.installedSort = it },
+            Mod.padding(Space.XS, Space.XXS, Space.SM, 0),
+            trailing = listOf(AddonsModel.INSTALLED_UPDATES),
+        )
+        val inset = Mod.fillWidth().weight(1f).padding(Space.XXS, 0, Space.SM, 0)
+        LazyColumn(entries.size, ROW_HEIGHT, inset, state.installedList, ROW_HEIGHT * VenusDimensions.SCROLL_LINES) { index ->
+            InstalledRow(state, entries[index], manySources)
+        }
     }
 }
 

@@ -310,9 +310,10 @@ class VenusNodeCanvas(
         operator: Boolean,
         hovered: Boolean,
         showHeads: Boolean,
+        selected: Boolean,
     ) {
         val g = graphics ?: return
-        VenusPlayerRow(Bounds(x, y, width, height), name, uuid, online, operator).render(g, currentFont(), hovered, false, showHeads)
+        VenusPlayerRow(Bounds(x, y, width, height), name, uuid, online, operator).render(g, currentFont(), hovered, selected, showHeads)
     }
 
     override fun emptyState(

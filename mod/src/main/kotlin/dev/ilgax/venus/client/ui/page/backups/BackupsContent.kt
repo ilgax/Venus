@@ -17,7 +17,9 @@ import dev.ilgax.venus.client.ui.compose.ui.Mod
 import dev.ilgax.venus.client.ui.compose.ui.ProgressBar
 import dev.ilgax.venus.client.ui.compose.ui.Row
 import dev.ilgax.venus.client.ui.compose.ui.SkeletonList
+import dev.ilgax.venus.client.ui.compose.ui.SortHeader
 import dev.ilgax.venus.client.ui.compose.ui.Spacer
+import dev.ilgax.venus.client.ui.compose.ui.TABLE_HEADER_HEIGHT
 import dev.ilgax.venus.client.ui.compose.ui.Text
 import dev.ilgax.venus.client.ui.compose.ui.TextField
 import dev.ilgax.venus.client.ui.compose.ui.WAIT_REASON
@@ -27,6 +29,7 @@ import dev.ilgax.venus.client.ui.compose.ui.fillMaxSize
 import dev.ilgax.venus.client.ui.compose.ui.fillWidth
 import dev.ilgax.venus.client.ui.compose.ui.height
 import dev.ilgax.venus.client.ui.compose.ui.hoverable
+import dev.ilgax.venus.client.ui.compose.ui.onMouseDown
 import dev.ilgax.venus.client.ui.compose.ui.padding
 import dev.ilgax.venus.client.ui.compose.ui.size
 import dev.ilgax.venus.client.ui.compose.ui.weight
@@ -339,10 +342,44 @@ private fun BackupRows(
         return
     }
     val rowHeight = BackupsModel.ROW_HEIGHT
-    // Rows sit inside a little inset, leaving room on the right for the scrollbar.
-    val inset = Mod.fillMaxSize().padding(Space.XXS, 0, Space.SM, 0)
-    LazyColumn(backups.size, rowHeight, inset, state.list, rowHeight * VenusDimensions.SCROLL_LINES) { index ->
-        BackupRow(state, backups[index])
+    val sorted = state.sortedBackups(backups)
+    state.picked.retain(sorted.map { it.name })
+    Column(Mod.fillMaxSize()) {
+        val header = Mod.padding(Space.XS, Space.XXS, Space.SM, 0)
+        if (state.picked.isEmpty) {
+            SortHeader(
+                listOf(BackupsModel.SORT_DATE, BackupsModel.SORT_NAME),
+                state.sort,
+                { state.sort = it },
+                header,
+                trailing = listOf(BackupsModel.SORT_SIZE),
+            )
+        } else {
+            Row(header.fillWidth().height(TABLE_HEADER_HEIGHT), gap = Space.XS, align = Align.Center) {
+                Text("${state.picked.selected.size} selected", Mod.weight(1f), VenusTheme.TEXT_MUTED)
+                Button(
+                    "Delete ${state.picked.selected.size}",
+                    state::deletePicked,
+                    Mod.height(TABLE_HEADER_HEIGHT),
+                    style = ButtonStyle.Danger,
+                    horizontalPadding = Space.SM,
+                    enabled = !state.bulkRunning && state.pendingRequestId == null,
+                    disabledReason = WAIT_REASON,
+                )
+                Button(
+                    "Clear",
+                    state.picked::clear,
+                    Mod.height(TABLE_HEADER_HEIGHT),
+                    style = ButtonStyle.Ghost,
+                    horizontalPadding = Space.SM,
+                )
+            }
+        }
+        // Rows sit inside a little inset, leaving room on the right for the scrollbar.
+        val inset = Mod.fillWidth().weight(1f).padding(Space.XXS, 0, Space.SM, 0)
+        LazyColumn(sorted.size, rowHeight, inset, state.list, rowHeight * VenusDimensions.SCROLL_LINES) { index ->
+            BackupRow(state, sorted[index])
+        }
     }
 }
 
@@ -351,14 +388,23 @@ private fun BackupRow(
     state: BackupsState,
     backup: BackupEntry,
 ) {
+    val picked = backup.name in state.picked.selected
     Canvas(
-        mod = Mod.fillMaxSize().padding(ROW_PAD, 0, ROW_PAD, 0).hoverable(),
+        mod =
+            Mod
+                .fillMaxSize()
+                .padding(ROW_PAD, 0, ROW_PAD, 0)
+                .onMouseDown { _, _, button, modifiers -> if (button == 0) state.pick(backup, modifiers) }
+                .hoverable(),
         direction = Direction.Row,
         gap = ROW_PAD,
         align = Align.Center,
         onDraw = { scope ->
-            if (scope.hovered) {
-                val b = scope.bounds.inset(0, 1)
+            val b = scope.bounds.inset(0, 1)
+            if (picked) {
+                scope.canvas.box(b.x, b.y, b.width, b.height, VenusTheme.RADIUS, VenusTheme.ACTIVE)
+                scope.canvas.box(b.x + 1, b.y + 5, 2, b.height - 10, 1, VenusTheme.ACCENT)
+            } else if (scope.hovered) {
                 scope.canvas.box(b.x, b.y, b.width, b.height, VenusTheme.RADIUS, VenusTheme.HOVER)
             }
         },

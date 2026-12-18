@@ -6,6 +6,7 @@ import androidx.compose.runtime.referentialEqualityPolicy
 import androidx.compose.runtime.setValue
 import dev.ilgax.venus.client.ui.compose.ui.ActionResult
 import dev.ilgax.venus.client.ui.compose.ui.LazyListState
+import dev.ilgax.venus.client.ui.compose.ui.RowSelection
 import dev.ilgax.venus.client.ui.core.ModalKind
 import dev.ilgax.venus.client.ui.core.ToastKind
 import dev.ilgax.venus.protocol.BackupEntry
@@ -125,6 +126,67 @@ class BackupsState(
         private set
     var pendingKey by mutableStateOf<String?>(null)
         private set
+
+    /** Which column the backup list is sorted by. */
+    var sort by mutableStateOf(BackupsModel.DEFAULT_SORT)
+
+    /** The backups picked with Ctrl/Shift-click, for deleting several at once. */
+    val picked = RowSelection<String>()
+
+    /** Backups still to delete in a bulk delete, and how many went so far. */
+    private var bulkQueue = ArrayDeque<String>()
+    private var bulkDeleted = 0
+    private var bulkFailed = 0
+
+    /** Whether a bulk delete is working through its backups. */
+    var bulkRunning by mutableStateOf(false)
+        private set
+
+    /** The server's backups in the order the list shows them. */
+    fun sortedBackups(backups: List<BackupEntry>): List<BackupEntry> = BackupsModel.sorted(backups, sort)
+
+    /** A click on [backup]'s row with [modifiers]: true when it was a Ctrl/Shift pick. */
+    fun pick(
+        backup: BackupEntry,
+        modifiers: Int,
+    ): Boolean = picked.click(backup.name, modifiers, sortedBackups(status.packet?.backups.orEmpty()).map { it.name })
+
+    /** Asks once, then deletes every picked backup, one request after another. */
+    fun deletePicked() {
+        val names = picked.selected.toList()
+        if (names.isEmpty() || bulkRunning) return
+        confirm(
+            BackupsModel.bulkDeleteTitle(names.size),
+            BackupsModel.BULK_DELETE_MESSAGE,
+            {
+                bulkQueue = ArrayDeque(names)
+                bulkDeleted = 0
+                bulkFailed = 0
+                bulkRunning = true
+                picked.clear()
+                sendNextBulk()
+            },
+            ModalKind.IRREVERSIBLE,
+        )
+    }
+
+    private fun sendNextBulk() {
+        val next = bulkQueue.removeFirstOrNull()
+        if (next == null) {
+            bulkRunning = false
+            val failed = if (bulkFailed > 0) ", $bulkFailed failed" else ""
+            toast(if (bulkFailed > 0) ToastKind.WARN else ToastKind.SUCCESS, "Backups", "Deleted $bulkDeleted backups$failed")
+            refresh()
+            return
+        }
+        send("delete:$next") { action("delete", next) }
+        // Nothing was sent (no session): stop rather than spin.
+        if (pendingRequestId == null) {
+            bulkQueue.clear()
+            bulkRunning = false
+        }
+    }
+
     var pendingRequestId by mutableStateOf<String?>(null)
         private set
 
@@ -306,6 +368,11 @@ class BackupsState(
         pendingRequestId = null
         pendingKey = null
         if (key != null) lastResult = ActionResult(key, result.success)
+        if (bulkRunning) {
+            if (result.success) bulkDeleted++ else bulkFailed++
+            sendNextBulk()
+            return
+        }
         if (result.success) {
             // A saved change becomes the new baseline, so the next status replaces the draft.
             if (key == "save") loaded = null

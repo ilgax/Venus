@@ -396,7 +396,10 @@ fun PlayerHead(
     )
 }
 
-/** One line of the player list; clicking it runs [onClick]. */
+/**
+ * One line of the player list; clicking it runs [onClick]. [onPick] sees the click's modifier keys
+ * first and returns true when it took the click as a selection gesture (Ctrl/Shift-click).
+ */
 @Composable
 fun PlayerRow(
     name: String,
@@ -406,12 +409,14 @@ fun PlayerRow(
     showHeads: Boolean,
     onClick: () -> Unit,
     mod: Mod = Mod,
+    selected: Boolean = false,
+    onPick: (modifiers: Int) -> Boolean = { false },
 ) {
     Canvas(
-        mod = mod.clickable { if (it == LEFT_BUTTON) onClick() }.hoverable(),
+        mod = mod.onMouseDown { _, _, button, modifiers -> if (button == LEFT_BUTTON && !onPick(modifiers)) onClick() }.hoverable(),
         onDraw = { scope ->
             val b = scope.bounds.inset(0, 1)
-            scope.canvas.playerRow(b.x, b.y, b.width, b.height, name, uuid, online, operator, scope.hovered, showHeads)
+            scope.canvas.playerRow(b.x, b.y, b.width, b.height, name, uuid, online, operator, scope.hovered, showHeads, selected)
         },
     )
 }
