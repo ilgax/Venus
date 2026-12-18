@@ -70,7 +70,12 @@ class PlayersState(
     private val showPlayerHeads: () -> Boolean = { true },
     private val glowEnabled: () -> Boolean = { true },
     private val clock: () -> Long = System::currentTimeMillis,
+    /** A toast saying what a whitelist or operator change did, with Undo to put it back (message, undo). */
+    private val undo: (String, () -> Unit) -> Unit = { _, _ -> },
 ) {
+    /** The last whitelist or operator change sent: player, action and the value it set, for Undo. */
+    private var lastToggle: Triple<String, String, Boolean>? = null
+
     // ---- What the session says (refreshed by poll) ----
     var sessionActive by mutableStateOf(false)
         private set
@@ -177,8 +182,14 @@ class PlayersState(
         val pending = pendingRequestId
         if (pending != null && result?.requestId == pending) {
             pendingAction?.let { lastResult = ActionResult(it, result.success) }
+            val toggle = lastToggle?.takeIf { it.second == pendingAction }
             pendingAction = null
             pendingRequestId = null
+            lastToggle = null
+            if (result.success && toggle != null) {
+                val (uuid, actionId, value) = toggle
+                undo(result.message) { if (pendingRequestId == null) sendAction(uuid, actionId, !value) }
+            }
         }
         resolveAdd(result)
     }
@@ -238,24 +249,29 @@ class PlayersState(
     /** The profile of the open player, once the server has sent it. */
     fun openDetail(): PlayerDetail? = selectedUuid?.let { uuid -> playerDetail?.takeIf { it.uuid == uuid } }
 
+    private fun sendAction(
+        uuid: String,
+        actionId: String,
+        value: Boolean?,
+    ) {
+        val id = sendPlayerAction(uuid, actionId, value)
+        // A blank id means nothing was sent, so there is nothing to wait for.
+        pendingRequestId = id.ifBlank { null }
+        pendingAction = if (id.isBlank()) null else actionId
+        lastToggle = if (value != null && actionId in UNDOABLE) Triple(uuid, actionId, value) else null
+    }
+
     /** What a click on [action] does: sends it, asks first, or opens the ban dialog. */
     fun runAction(action: PlayerAction) {
         val uuid = selectedUuid ?: return
         val detail = session.playerDetail?.takeIf { it.uuid == uuid } ?: return
         if (pendingRequestId != null) return
         val value = PlayersModel.actionValue(action.id, detail)
-        val send = {
-            val id = sendPlayerAction(uuid, action.id, value)
-            // A blank id means nothing was sent, so there is nothing to wait for.
-            pendingRequestId = id.ifBlank { null }
-            pendingAction = if (id.isBlank()) null else action.id
-        }
+        val send = { sendAction(uuid, action.id, value) }
         when (PlayersModel.route(action.id, value, historySupported())) {
             ActionRoute.BAN_DIALOG -> openDialog(PlayersDialog.BAN)
             ActionRoute.CONFIRM_BAN ->
                 confirm("Ban ${detail.name}?", "They will be kicked and blocked from joining until unbanned.", send)
-            ActionRoute.CONFIRM_KICK ->
-                confirm("Kick ${detail.name}?", "They are disconnected now and can rejoin straight away.", send)
             ActionRoute.SEND -> send()
         }
     }
@@ -346,4 +362,9 @@ class PlayersState(
             visiblePlayerUuids = visiblePlayers.map { it.uuid },
             dialog = dialog,
         )
+
+    private companion object {
+        /** Changes a click can put back, so their success toast offers Undo. */
+        val UNDOABLE = setOf("set_whitelisted", "set_operator")
+    }
 }

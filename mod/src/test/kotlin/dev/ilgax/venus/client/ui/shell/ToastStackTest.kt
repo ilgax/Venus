@@ -46,9 +46,20 @@ class ToastStackTest {
     @Test
     fun `retry runs the action and dismisses the toast`() {
         var retried = 0
-        stack.show(ToastKind.DANGER, "Couldn't install", "Timed out") { retried++ }
-        stack.retry(stack.toasts.single())
+        stack.show(ToastKind.DANGER, "Couldn't install", "Timed out", action = { retried++ })
+        stack.act(stack.toasts.single())
         assertEquals(1, retried)
+        assertTrue(stack.toasts.isEmpty())
+    }
+
+    @Test
+    fun `a toast with an action stays long enough to use it`() {
+        stack.show(ToastKind.SUCCESS, null, "Rule off", { }, ToastStack.UNDO)
+        now += ToastStack.FADE_MS
+        stack.prune()
+        assertEquals(1, stack.toasts.size)
+        now += ToastStack.ACTION_FADE_MS - ToastStack.FADE_MS
+        stack.prune()
         assertTrue(stack.toasts.isEmpty())
     }
 

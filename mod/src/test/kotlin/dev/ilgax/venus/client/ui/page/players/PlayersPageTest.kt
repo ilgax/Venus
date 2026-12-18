@@ -170,14 +170,10 @@ class PlayersPageTest {
     }
 
     @Test
-    fun `kick asks first`() {
-        var run: (() -> Unit)? = null
-        h.confirmHook = { run = it }
+    fun `kick happens at once`() {
         h.openAlice()
         h.click(h.button("Kick"))
-        assertEquals(listOf("Kick Alice?"), h.confirms)
-        assertTrue(h.actions.isEmpty())
-        run!!.invoke()
+        assertTrue(h.confirms.isEmpty())
         assertEquals("kick", h.actions.single().second)
     }
 

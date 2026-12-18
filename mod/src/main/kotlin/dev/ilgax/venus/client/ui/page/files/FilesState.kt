@@ -463,9 +463,10 @@ class FilesState(
     fun delete() {
         val root = selectedRootId ?: return
         val path = selectedPath ?: return
-        confirm("Delete file", "Permanently delete $path? Directories are deleted recursively.", {
+        val name = path.trimEnd('/').substringAfterLast('/').ifEmpty { path }
+        confirm("Delete $name?", "$path is deleted for good; a folder goes with everything in it. This can't be undone.", {
             runRequest { fileAction(root, "delete", path, null, false) }
-        }, ModalKind.DANGER)
+        }, ModalKind.IRREVERSIBLE)
     }
 
     /** Stops the newest running transfer. */

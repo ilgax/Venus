@@ -41,6 +41,8 @@ class ComposePlayersPage(
     sendPlayerAdd: (String, String, String?) -> String = { _, _, _ -> "" },
     /** Whether the server keeps player history: gates the extra filters, tiles, actions and the Add player button. */
     historySupported: () -> Boolean = { SessionState.serverProtocol.supports(VenusProtocol.PLAYER_HISTORY) },
+    /** A toast for a whitelist or operator change, with Undo (message, undo). */
+    undo: (String, () -> Unit) -> Unit = { _, _ -> },
 ) : VenusPageContract,
     PlayersPageHandle {
     override val compose: ComposePage get() = page
@@ -56,6 +58,7 @@ class ComposePlayersPage(
             historySupported = historySupported,
             showPlayerHeads = showPlayerHeads,
             glowEnabled = { VenusEffects.glow },
+            undo = undo,
         )
     private val width = mutableIntStateOf(0)
     private val page =

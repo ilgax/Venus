@@ -46,6 +46,7 @@ class ComposeEventsPage(
     services: EventServices,
     confirm: (String, String, () -> Unit, ModalKind) -> Unit = { _, _, action, _ -> action() },
     toast: (ToastKind, String, String) -> Unit = { _, _, _ -> },
+    undoToast: (String, String, () -> Unit) -> Unit = { title, message, _ -> toast(ToastKind.SUCCESS, title, message) },
 ) : VenusPageContract {
     override val compose: ComposePage get() = page
 
@@ -60,6 +61,7 @@ class ComposeEventsPage(
             toast = toast,
             copyToClipboard = { UiRuntime.copyToClipboard(it) },
             openUrl = { UiRuntime.openLink(it) },
+            undoToast = undoToast,
         )
     private val width = mutableIntStateOf(0)
     private val height = mutableIntStateOf(0)

@@ -425,7 +425,7 @@ class BackupsPageTest {
         var run: (() -> Unit)? = null
         h.confirmHook = { run = it }
         h.click(h.buttons("Delete")[1])
-        assertEquals(listOf(Triple("Delete b.zip?", BackupsModel.DELETE_MESSAGE, ModalKind.DANGER)), h.confirms)
+        assertEquals(listOf(Triple("Delete b.zip?", BackupsModel.DELETE_MESSAGE, ModalKind.IRREVERSIBLE)), h.confirms)
         assertTrue(h.actions.isEmpty())
         run!!.invoke()
         h.frame()

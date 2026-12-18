@@ -164,7 +164,7 @@ class PlayersModelTest {
         assertEquals(ActionRoute.BAN_DIALOG, PlayersModel.route("set_blocked", true, historySupported = true))
         assertEquals(ActionRoute.CONFIRM_BAN, PlayersModel.route("set_blocked", true, historySupported = false))
         assertEquals(ActionRoute.SEND, PlayersModel.route("set_blocked", false, historySupported = true))
-        assertEquals(ActionRoute.CONFIRM_KICK, PlayersModel.route("kick", null, historySupported = true))
+        assertEquals(ActionRoute.SEND, PlayersModel.route("kick", null, historySupported = true))
         assertEquals(ActionRoute.SEND, PlayersModel.route("heal", null, historySupported = true))
     }
 

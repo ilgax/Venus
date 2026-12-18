@@ -62,6 +62,7 @@ import dev.ilgax.venus.client.ui.profile.UiProfileRecovery
 import dev.ilgax.venus.client.ui.profile.UiProfilesFile
 import dev.ilgax.venus.client.ui.render.VenusDraw
 import dev.ilgax.venus.client.ui.render.VenusIcons
+import dev.ilgax.venus.client.ui.shell.ConfirmText
 import dev.ilgax.venus.client.ui.shell.ConnectionPhase
 import dev.ilgax.venus.client.ui.shell.ConnectionStatus
 import dev.ilgax.venus.client.ui.shell.NavigationGroups
@@ -113,6 +114,10 @@ class ModularVenusScreen(
     private var compact = false
     private var pageContentHeight = 0
     private var modal: VenusModalRequest? = null
+
+    // What has been typed into the open dialog, and which of its buttons Enter presses.
+    private var modalTyped = ""
+    private var modalFocus = VenusModal.FOCUS_CANCEL
 
     /** The floating popup over the panel: a metric's history or the font settings. */
     private var popup: VenusPopup? = null
@@ -326,7 +331,10 @@ class ModularVenusScreen(
         val eventsConfirm: (String, String, () -> Unit, ModalKind) -> Unit =
             { title, message, action, kind -> showConfirm(title, message, action, kind) }
         val eventsToast: (ToastKind, String, String) -> Unit = { kind, title, message -> showToast(message, kind, title) }
-        val page = ComposeEventsPage(services.events, eventsConfirm, eventsToast)
+        val eventsUndo: (String, String, () -> Unit) -> Unit = { title, message, undo ->
+            showToast(message, ToastKind.SUCCESS, title, undo, ToastStack.UNDO)
+        }
+        val page = ComposeEventsPage(services.events, eventsConfirm, eventsToast, eventsUndo)
         composeEventsPages += page
         return PageWorkflowModule(instance, page, page::widgets, dragHandler = page::mouseDragged)
     }
@@ -354,6 +362,7 @@ class ModularVenusScreen(
                 { instance.settings.showPlayerHeads },
                 ::confirmDanger,
                 services.sendPlayerAdd,
+                undo = { message, undo -> showToast(message, ToastKind.SUCCESS, null, undo, ToastStack.UNDO) },
             )
         playersPage = page
         composePlayersPages += page
@@ -1134,6 +1143,18 @@ class ModularVenusScreen(
     }
 
     override fun charTyped(event: CharacterEvent): Boolean {
+        val request = modal
+        if (request != null) {
+            val ch = event.codepoint()
+            if (request.requiredText != null &&
+                Character.isValidCodePoint(ch) &&
+                !Character.isISOControl(ch) &&
+                modalTyped.length < MAX_TYPED
+            ) {
+                modalTyped += String(Character.toChars(ch))
+            }
+            return true
+        }
         if (modal == null && popup == null && pageModules().any { it.charTyped(event.codepoint()) }) return true
         return super.charTyped(event)
     }
@@ -1171,8 +1192,7 @@ class ModularVenusScreen(
         }
         if (event.key() == InputConstants.KEY_ESCAPE) {
             if (modal != null) {
-                modal?.onCancel?.invoke()
-                modal = null
+                finishModal(false)
             } else if (popup != null) {
                 closePopup()
             } else if (playersPage?.dismissModal() == true) {
@@ -1186,7 +1206,8 @@ class ModularVenusScreen(
             }
             return true
         }
-        if (modal != null || popup != null) return true
+        if (modal != null) return modalKey(event.key()) || true
+        if (popup != null) return true
         if (pageShortcut(event)) return true
         pageModules().forEach {
             if (it.keyPressed(event.key(), 0, event.modifiers())) return true
@@ -1283,9 +1304,43 @@ class ModularVenusScreen(
             action()
             return
         }
-        modal = VenusModalRequest(kind, title, message, onConfirm = action)
+        val label = ConfirmText.label(title) { uiFont.width(it) <= MAX_CONFIRM_LABEL }
+        val required = if (kind == ModalKind.IRREVERSIBLE) ConfirmText.required(title) else null
+        openModal(VenusModalRequest(kind, title, message, confirmLabel = label, onConfirm = action, requiredText = required))
+    }
+
+    /** Opens [request] with Cancel focused and nothing typed. */
+    private fun openModal(request: VenusModalRequest) {
+        modal = request
+        modalTyped = ""
+        modalFocus = VenusModal.FOCUS_CANCEL
         modalAnim.setImmediate(0f)
         modalAnim.target = 1f
+    }
+
+    /** Closes the dialog through [confirm] or cancel; a confirm that still waits for its typed text does nothing. */
+    private fun finishModal(confirm: Boolean) {
+        val request = modal ?: return
+        if (confirm) {
+            if (!VenusModal(modalBounds(), request).confirmEnabled(modalTyped)) return
+            modal = null
+            request.onConfirm()
+        } else {
+            modal = null
+            request.onCancel()
+        }
+    }
+
+    /** Keys while a dialog is open: Tab moves focus, Enter presses the focused button, Backspace edits the typed text. */
+    private fun modalKey(key: Int): Boolean {
+        val request = modal ?: return false
+        when (key) {
+            InputConstants.KEY_TAB -> modalFocus = 1 - modalFocus
+            InputConstants.KEY_RETURN, InputConstants.KEY_NUMPADENTER -> finishModal(modalFocus == VenusModal.FOCUS_CONFIRM)
+            InputConstants.KEY_BACKSPACE -> if (request.requiredText != null) modalTyped = modalTyped.dropLast(1)
+            else -> return false
+        }
+        return true
     }
 
     private fun renderModal(
@@ -1303,7 +1358,7 @@ class ModularVenusScreen(
         pose.translate(bounds.centerX.toFloat(), bounds.centerY.toFloat() + (1f - fade) * 6f)
         pose.scale(pop, pop)
         pose.translate(-bounds.centerX.toFloat(), -bounds.centerY.toFloat())
-        VenusModal(bounds, request).render(graphics, uiFont, mouseX, mouseY)
+        VenusModal(bounds, request).render(graphics, uiFont, mouseX, mouseY, modalTyped, modalFocus)
         pose.popMatrix()
     }
 
@@ -1314,16 +1369,17 @@ class ModularVenusScreen(
         val request = modal ?: return false
         val component = VenusModal(modalBounds(), request)
         when {
-            component.confirmBounds(uiFont).contains(mouseX, mouseY) -> request.onConfirm()
-            component.cancelBounds(uiFont).contains(mouseX, mouseY) -> request.onCancel()
-            !modalBounds().contains(mouseX, mouseY) && request.dismissOnOutsideClick -> request.onCancel()
-            else -> return true
+            component.confirmBounds(uiFont).contains(mouseX, mouseY) -> finishModal(true)
+            component.cancelBounds(uiFont).contains(mouseX, mouseY) -> finishModal(false)
+            !modalBounds().contains(mouseX, mouseY) && request.dismissOnOutsideClick -> finishModal(false)
         }
-        modal = null
         return true
     }
 
-    private fun modalBounds(): Bounds = Bounds(width / 2 - 140, height / 2 - 64, 280, 128)
+    private fun modalBounds(): Bounds {
+        val h = modal?.let { VenusModal.heightFor(uiFont, it) } ?: MODAL_HEIGHT
+        return Bounds(width / 2 - MODAL_WIDTH / 2, height / 2 - h / 2, MODAL_WIDTH, h)
+    }
 
     // ------------------------------------------------------------------
     // Popups: metric history and font settings
@@ -1425,9 +1481,10 @@ class ModularVenusScreen(
         message: String,
         kind: ToastKind = ToastKind.INFO,
         title: String? = null,
-        retry: (() -> Unit)? = null,
+        action: (() -> Unit)? = null,
+        actionLabel: String = ToastStack.RETRY,
     ) {
-        toasts.show(kind, title, message, retry)
+        toasts.show(kind, title, message, action, actionLabel)
     }
 
     /** Where each toast showing now sits: the newest at the bottom right, older ones stacked above it. */
@@ -1441,16 +1498,16 @@ class ModularVenusScreen(
         }
     }
 
-    /** The Retry button at the right edge of a toast that offers one. */
+    /** The action button (Retry, Undo) at the right edge of a toast that offers one. */
     private fun retryBounds(toast: Bounds): Bounds = Bounds(toast.right - TOAST_RETRY_W - 6, toast.centerY - 7, TOAST_RETRY_W, 14)
 
-    /** A click on a toast: its Retry runs the action again, anywhere else dismisses it. */
+    /** A click on a toast: its action button (Retry, Undo) runs the action, anywhere else dismisses it. */
     private fun clickToast(
         mouseX: Int,
         mouseY: Int,
     ): Boolean {
         val (toast, bounds) = toastLayout().firstOrNull { it.second.contains(mouseX, mouseY) } ?: return false
-        if (toast.retry != null && retryBounds(bounds).contains(mouseX, mouseY)) toasts.retry(toast) else toasts.dismiss(toast)
+        if (toast.action != null && retryBounds(bounds).contains(mouseX, mouseY)) toasts.act(toast) else toasts.dismiss(toast)
         return true
     }
 
@@ -1489,7 +1546,7 @@ class ModularVenusScreen(
         val textX = bounds.x + 16
         val actionW =
             when {
-                current.retry != null -> TOAST_RETRY_W + 8
+                current.action != null -> TOAST_RETRY_W + 8
                 current.sticky -> TOAST_CLOSE_W
                 else -> 0
             }
@@ -1516,11 +1573,11 @@ class ModularVenusScreen(
                 VenusTheme.TEXT,
             )
         }
-        if (current.retry != null) {
+        if (current.action != null) {
             val retry = retryBounds(bounds)
             val fill = if (retry.contains(mouseX, mouseY)) VenusTheme.HOVER else VenusTheme.RAISED
             VenusDraw.card(graphics, retry, fill, VenusDraw.withAlpha(color, 0.5f))
-            VenusDraw.textCentered(graphics, uiFont, "Retry", retry, VenusTheme.TEXT)
+            VenusDraw.textCentered(graphics, uiFont, current.actionLabel, retry, VenusTheme.TEXT)
         } else if (current.sticky) {
             // An error stays until it is clicked away; the cross says so.
             VenusIcons.draw(graphics, "close", bounds.right - 6 - VenusIcons.SIZE, bounds.y + 6, VenusTheme.TEXT_MUTED)
@@ -1646,6 +1703,10 @@ class ModularVenusScreen(
         const val MIN_FITTED_ROW = 8
         const val TOAST_WIDTH = 236
         const val TOAST_MARGIN = 14
+        const val MODAL_WIDTH = 280
+        const val MODAL_HEIGHT = 128
+        const val MAX_CONFIRM_LABEL = 150
+        const val MAX_TYPED = 64
         const val TOAST_GAP = 6
         const val TOAST_RETRY_W = 40
         const val TOAST_CLOSE_W = 12

@@ -61,9 +61,6 @@ enum class ActionRoute {
 
     /** Ask for confirmation, then ban (servers without player history have no dialog). */
     CONFIRM_BAN,
-
-    /** Ask for confirmation, then kick. */
-    CONFIRM_KICK,
 }
 
 /** The outcome of checking the Add player dialog before it is sent. */
@@ -249,7 +246,6 @@ object PlayersModel {
         when {
             actionId == "set_blocked" && value == true && historySupported -> ActionRoute.BAN_DIALOG
             actionId == "set_blocked" && value == true -> ActionRoute.CONFIRM_BAN
-            actionId == "kick" -> ActionRoute.CONFIRM_KICK
             else -> ActionRoute.SEND
         }
 

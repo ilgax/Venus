@@ -114,6 +114,8 @@ class EventsPageState(
     private val copyToClipboard: (String) -> Unit,
     private val openUrl: (String) -> Unit,
     private val clock: () -> Long = System::currentTimeMillis,
+    /** A success toast with Undo (title, message, undo). */
+    private val undoToast: (String, String, () -> Unit) -> Unit = { title, message, _ -> toast(ToastKind.SUCCESS, title, message) },
 ) {
     // ---- What the session says (refreshed by poll) ----
     var sessionActive by mutableStateOf(false)
@@ -344,13 +346,30 @@ class EventsPageState(
         val requestId = pendingRequestId ?: return
         val result = session.result?.takeIf { it.requestId == requestId } ?: return
         pendingRequestId = null
-        pendingKey?.let { lastResult = ActionResult(it, result.success) }
+        val key = pendingKey
+        key?.let { lastResult = ActionResult(it, result.success) }
         pendingKey = null
         if (!result.success) {
             toast(ToastKind.DANGER, if (result.action == "run") "Couldn't run" else "Couldn't save", result.message)
             return
         }
         when (result.action) {
+            "enable", "disable" -> {
+                val ruleId = key?.removePrefix("toggle:")
+                if (ruleId != null) {
+                    val back = if (result.action == "enable") "disable" else "enable"
+                    undoToast(
+                        if (result.action ==
+                            "enable"
+                        ) {
+                            "Rule on"
+                        } else {
+                            "Rule off"
+                        },
+                        result.message,
+                    ) { send("toggle:$ruleId", back, ruleId) }
+                }
+            }
             "run" -> toast(ToastKind.SUCCESS, "Running", result.message)
             "save", "delete" -> {
                 toast(ToastKind.SUCCESS, if (result.action == "save") "Rule saved" else "Rule deleted", result.message)

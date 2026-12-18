@@ -273,7 +273,7 @@ class BackupsState(
             BackupsModel.deleteTitle(backup),
             BackupsModel.DELETE_MESSAGE,
             { send("delete:${backup.name}") { action("delete", backup.name) } },
-            ModalKind.DANGER,
+            ModalKind.IRREVERSIBLE,
         )
     }
 

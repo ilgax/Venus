@@ -286,13 +286,14 @@ class FilesPageTest {
     }
 
     @Test
-    fun `delete confirms as a danger before sending`() {
+    fun `delete asks to type the name before sending`() {
         h.ready()
         h.selectRow(1)
         h.click("Delete")
         assertEquals(0, h.actions.size)
         val ask = h.confirmations.single()
-        assertEquals(ModalKind.DANGER, ask.kind)
+        assertEquals(ModalKind.IRREVERSIBLE, ask.kind)
+        assertEquals("Delete notes.txt?", ask.title)
         assertTrue(ask.message.contains("notes.txt"))
         ask.action()
         assertEquals(FileActionCall("r1", "delete", "notes.txt", null, false), h.actions.last())
