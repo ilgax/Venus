@@ -89,6 +89,34 @@ class EventBlocksState(
     private val fieldSlots = IdentityHashMap<EventBlock, Int>()
     private var fieldSlotsRevision = -1
 
+    /** The if and repeat blocks folded to one line, by block id. */
+    var collapsed by mutableStateOf<Set<Int>>(emptySet())
+        private set
+
+    fun isCollapsed(block: EventBlock): Boolean = block.id in collapsed
+
+    /** Folds an if or repeat block to one line, or opens it again. */
+    fun toggleCollapsed(block: EventBlock) {
+        collapsed = if (block.id in collapsed) collapsed - block.id else collapsed + block.id
+    }
+
+    /** The if and repeat blocks anywhere in the rule. */
+    private fun controls(): List<EventBlock> = EventBlocksModel.flatten(roots).filter { it.control }
+
+    /** Whether the rule has a block that can fold. */
+    val canFold: Boolean get() = controls().isNotEmpty()
+
+    /** Whether every block that can fold is folded. */
+    val allFolded: Boolean get() = controls().let { it.isNotEmpty() && it.all { block -> block.id in collapsed } }
+
+    /**
+     * Fits the rule in view: folds every if and repeat to one line, or opens them all again when they
+     * already are.
+     */
+    fun toggleFit() {
+        collapsed = if (allFolded) emptySet() else controls().mapTo(HashSet()) { it.id }
+    }
+
     /** How many blocks the rule has, nested ones included. */
     val count: Int get() = EventBlocksModel.flatten(roots).size
 
@@ -107,6 +135,7 @@ class EventBlocksState(
 
     /** Shows [actions] as blocks. */
     fun load(actions: List<EventAction>) {
+        collapsed = emptySet()
         roots.clear()
         roots += EventBlocksModel.toBlocks(actions)
         drag = null

@@ -53,6 +53,34 @@ class EventBlocksTest {
         click(palette(kind))
     }
 
+    // ---- Fit ----
+
+    @Test
+    fun `Fit folds every if and repeat to one line and Expand all opens them`() {
+        val h = empty()
+        h.add(EVENT_ACTION_WAIT)
+        assertFalse(h.state.blocks.canFold)
+        h.add(EVENT_ACTION_REPEAT)
+        h.frame()
+        assertTrue(h.state.blocks.canFold)
+        val repeat =
+            h.state.blocks.roots
+                .last()
+        h.state.blocks.toggleFit()
+        assertTrue(h.state.blocks.isCollapsed(repeat))
+        assertTrue(h.state.blocks.allFolded)
+        h.state.blocks.toggleFit()
+        assertFalse(h.state.blocks.isCollapsed(repeat))
+        h.state.blocks.toggleCollapsed(repeat)
+        assertTrue(h.state.blocks.allFolded)
+        // Loading another rule opens everything again.
+        h.state.blocks.load(emptyList())
+        assertTrue(
+            h.state.blocks.collapsed
+                .isEmpty(),
+        )
+    }
+
     // ---- The palette ----
 
     @Test

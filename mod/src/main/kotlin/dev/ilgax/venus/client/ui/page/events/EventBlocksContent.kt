@@ -32,6 +32,7 @@ import dev.ilgax.venus.client.ui.compose.ui.onMouseDown
 import dev.ilgax.venus.client.ui.compose.ui.padding
 import dev.ilgax.venus.client.ui.compose.ui.pointer
 import dev.ilgax.venus.client.ui.compose.ui.size
+import dev.ilgax.venus.client.ui.compose.ui.tooltip
 import dev.ilgax.venus.client.ui.compose.ui.weight
 import dev.ilgax.venus.client.ui.compose.ui.width
 import dev.ilgax.venus.client.ui.core.Space
@@ -124,6 +125,19 @@ private fun drawGhost(
     val x = ghost.x - 10
     val y = ghost.y - rowH / 2
     val fill = Colors.withAlpha(Colors.blend(fillOf(color), color, 0.3f), 0.92f)
+    val target = state.dropTarget()
+    if (target != null && !ghost.removing) {
+        // Where it will snap to: an outline of the block in the gap it would drop into.
+        canvas.box(
+            target.x,
+            target.y - rowH / 2,
+            w,
+            rowH,
+            4,
+            Colors.withAlpha(color, SNAP_FILL),
+            border = Colors.withAlpha(color, SNAP_BORDER),
+        )
+    }
     canvas.box(x, y, w, rowH, 4, fill)
     canvas.box(x, y, 3, rowH, 1, color)
     canvas.text(label, x + 8, y + (rowH - canvas.lineHeight) / 2 + 1, VenusTheme.TEXT, w - 10)
@@ -236,8 +250,22 @@ private fun Stack(
             }
         },
     ) {
-        ScrollColumn(Mod.fillMaxSize().padding(EventBlocksModel.STACK_PAD), scrollToEnd = state.scrollToEnd) {
-            BlockList(state, state.roots, 0, areaWidth, measurer, Mod.fillWidth())
+        Column(Mod.fillMaxSize()) {
+            if (state.canFold) {
+                Row(Mod.fillWidth().height(FIT_ROW_H).padding(0, Space.XXS, Space.XS, 0), align = Align.Center) {
+                    Spacer(Mod.weight(1f))
+                    Button(
+                        if (state.allFolded) "Expand all" else "Fit",
+                        state::toggleFit,
+                        Mod.height(FIT_BUTTON_H),
+                        ButtonStyle.Ghost,
+                        horizontalPadding = Space.SM,
+                    )
+                }
+            }
+            ScrollColumn(Mod.fillWidth().weight(1f).padding(EventBlocksModel.STACK_PAD), scrollToEnd = state.scrollToEnd) {
+                BlockList(state, state.roots, 0, areaWidth, measurer, Mod.fillWidth())
+            }
         }
     }
 }
@@ -312,10 +340,14 @@ private fun BlockView(
     val width = EventBlocksModel.blockWidth(areaWidth, depth)
     Column(Mod.fillWidth()) {
         BlockRow(state, block, list, index, depth, areaWidth, measurer)
-        BlockBody(state, block.body, depth + 1, areaWidth, measurer, color)
-        if (block.kind == EVENT_ACTION_IF && block.hasElse) {
-            ElseTab(color, measurer)
-            BlockBody(state, block.otherwise, depth + 1, areaWidth, measurer, color)
+        if (state.isCollapsed(block)) {
+            Folded(state, block, color)
+        } else {
+            BlockBody(state, block.body, depth + 1, areaWidth, measurer, color)
+            if (block.kind == EVENT_ACTION_IF && block.hasElse) {
+                ElseTab(color, measurer)
+                BlockBody(state, block.otherwise, depth + 1, areaWidth, measurer, color)
+            }
         }
         Canvas(
             mod = Mod.width(minOf(width, FOOT_W)).height(EventBlocksModel.FOOT_H),
@@ -329,6 +361,32 @@ private fun BlockView(
 }
 
 private const val FOOT_W = 60
+
+/** A folded if or repeat: one line saying how many blocks it holds; a click opens it. */
+@Composable
+private fun Folded(
+    state: EventBlocksState,
+    block: EventBlock,
+    color: Int,
+) {
+    val inside = EventBlocksModel.flatten(listOf(block)).size - 1
+    val text = if (inside == 1) "1 block inside" else "$inside blocks inside"
+    Canvas(
+        mod =
+            Mod
+                .fillWidth()
+                .height(EventBlocksModel.ELSE_H)
+                .clickable { if (it == LEFT_BUTTON) state.toggleCollapsed(block) }
+                .hoverable(),
+        onDraw = { scope ->
+            val b = scope.bounds
+            scope.canvas.box(b.x, b.y, EventBlocksModel.INDENT - 4, b.height, 0, fillOf(color))
+            scope.canvas.box(b.x, b.y, 3, b.height, 0, color)
+            val textColor = if (scope.hovered) VenusTheme.TEXT else VenusTheme.TEXT_MUTED
+            scope.canvas.text(text, b.x + EventBlocksModel.INDENT, b.y + (b.height - scope.canvas.lineHeight) / 2 + 1, textColor, b.width)
+        },
+    )
+}
 
 /** The blocks a control block holds, beside the spine of its C. */
 @Composable
@@ -413,6 +471,7 @@ private fun BlockRow(
         },
     ) {
         Row(Mod.fillWidth().height(rowH).padding(0, 0, REMOVE_RIGHT, 0), gap = CHIP_GAP, align = Align.Center) {
+            if (block.control) FoldToggle(state, block)
             Grip(state, block, list, measurer)
             if (twoLines) {
                 Spacer(Mod.weight(1f))
@@ -447,7 +506,7 @@ private fun Grip(
     val color = EventBlocksModel.colorOf(block.kind)
     val grab =
         Mod
-            .size(measurer.width(label) + GRIP_PAD + GRIP_TAIL, EventBlocksModel.ROW_H)
+            .size(measurer.width(label) + GRIP_PAD + GRIP_DOTS + GRIP_TAIL, EventBlocksModel.ROW_H)
             .onMouseDown { x, y, button, _ -> if (button == LEFT_BUTTON) state.beginBlockDrag(block, list, x, y) }
             .onDrag { x, y -> state.dragTo(x, y) }
             .pointer(onRelease = { state.release() })
@@ -457,15 +516,67 @@ private fun Grip(
         layoutKey = label,
         onDraw = { scope ->
             val b = scope.bounds
-            if (scope.hovered &&
-                !state.dragging
-            ) {
+            val hovered = scope.hovered && !state.dragging
+            if (hovered) {
                 scope.canvas.box(b.x + 3, b.y + 2, b.width - 3, b.height - 4, 3, Colors.withAlpha(color, 0.25f))
             }
-            scope.canvas.text(label, b.x + GRIP_PAD, b.y + (b.height - scope.canvas.lineHeight) / 2 + 1, VenusTheme.TEXT, b.width)
+            // Six dots, two columns of three: the handle the block is dragged by.
+            val dots = if (hovered) VenusTheme.TEXT else Colors.withAlpha(VenusTheme.TEXT_MUTED, DOT_ALPHA)
+            val top = b.y + (b.height - DOT * 5) / 2
+            for (row in 0 until 3) {
+                for (column in 0 until 2) {
+                    scope.canvas.box(b.x + DOT_LEFT + column * DOT * 2, top + row * DOT * 2, DOT, DOT, 0, dots)
+                }
+            }
+            scope.canvas.text(
+                label,
+                b.x + GRIP_PAD + GRIP_DOTS,
+                b.y + (b.height - scope.canvas.lineHeight) / 2 + 1,
+                VenusTheme.TEXT,
+                b.width,
+            )
         },
     )
 }
+
+/** The arrow that folds an if or repeat to one line, or opens it. */
+@Composable
+private fun FoldToggle(
+    state: EventBlocksState,
+    block: EventBlock,
+) {
+    val folded = state.isCollapsed(block)
+    Canvas(
+        mod =
+            Mod
+                .size(FOLD_W, EventBlocksModel.ROW_H)
+                .clickable { if (it == LEFT_BUTTON) state.toggleCollapsed(block) }
+                .hoverable()
+                .tooltip(listOf(if (folded) "Show the blocks inside" else "Fold to one line")),
+        onDraw = { scope ->
+            val b = scope.bounds
+            val arrow = if (folded) "▸" else "▾"
+            val color = if (scope.hovered) VenusTheme.TEXT else VenusTheme.TEXT_MUTED
+            scope.canvas.text(
+                arrow,
+                b.x + (b.width - scope.canvas.width(arrow)) / 2 + 2,
+                b.y + (b.height - scope.canvas.lineHeight) / 2 + 1,
+                color,
+                b.width,
+            )
+        },
+    )
+}
+
+private const val DOT = 2
+private const val DOT_LEFT = 4
+private const val DOT_ALPHA = 0.7f
+private const val GRIP_DOTS = 6
+private const val FOLD_W = 10
+private const val FIT_ROW_H = 16
+private const val FIT_BUTTON_H = 14
+private const val SNAP_FILL = 0.12f
+private const val SNAP_BORDER = 0.7f
 
 @Composable
 private fun RemoveButton(
