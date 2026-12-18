@@ -65,6 +65,7 @@ import dev.ilgax.venus.client.ui.render.VenusIcons
 import dev.ilgax.venus.client.ui.shell.ConnectionPhase
 import dev.ilgax.venus.client.ui.shell.ConnectionStatus
 import dev.ilgax.venus.client.ui.shell.NavigationGroups
+import dev.ilgax.venus.client.ui.shell.ToastStack
 import dev.ilgax.venus.keybind.PanelKeybind
 import dev.ilgax.venus.state.AddonState
 import dev.ilgax.venus.state.SessionState
@@ -128,7 +129,7 @@ class ModularVenusScreen(
     private val composeAuthPages = mutableListOf<ComposeAuthPage>()
     private val composeActivityPages = mutableListOf<ComposeActivityPage>()
     private val composeSettingsPages = mutableListOf<ComposeSettingsOverviewPage>()
-    private var toast: ToastState? = null
+    private val toasts = ToastStack()
     private var activated = false
 
     // ---- Motion state ----
@@ -153,14 +154,6 @@ class ModularVenusScreen(
     private var pageDirection = 1f
     private val navHover = mutableMapOf<String, Animation>()
     private val chromeHover = mutableMapOf<String, Animation>()
-
-    private data class ToastState(
-        val kind: ToastKind,
-        val title: String?,
-        val message: String,
-        val createdAt: Long,
-        val durationMs: Long = TOAST_MS,
-    )
 
     internal fun initializeForJvmTest(
         width: Int,
@@ -309,7 +302,12 @@ class ModularVenusScreen(
         val backupsConfirm: (String, String, () -> Unit, ModalKind) -> Unit =
             { title, message, action, kind -> showConfirm(title, message, action, kind) }
         val backupsToast: (ToastKind, String, String) -> Unit = { kind, title, message -> showToast(message, kind, title) }
-        val page = ComposeBackupsPage(services.backups, services.events.save, backupsConfirm, backupsToast)
+        val backupsFailed: (
+            String,
+            String,
+            () -> Unit,
+        ) -> Unit = { title, message, retry -> showToast(message, ToastKind.DANGER, title, retry) }
+        val page = ComposeBackupsPage(services.backups, services.events.save, backupsConfirm, backupsToast, backupsFailed)
         composeBackupsPages += page
         return PageWorkflowModule(instance, page, page::widgets)
     }
@@ -337,7 +335,12 @@ class ModularVenusScreen(
         val addonConfirm: (String, String, () -> Unit, ModalKind) -> Unit =
             { title, message, action, kind -> showConfirm(title, message, action, kind) }
         val addonToast: (ToastKind, String, String) -> Unit = { kind, title, message -> showToast(message, kind, title) }
-        val page = ComposeAddonsPage(services.addons, addonConfirm, addonToast)
+        val addonFailed: (
+            String,
+            String,
+            () -> Unit,
+        ) -> Unit = { title, message, retry -> showToast(message, ToastKind.DANGER, title, retry) }
+        val page = ComposeAddonsPage(services.addons, addonConfirm, addonToast, addonFailed)
         composeAddonsPages += page
         return PageWorkflowModule(instance, page, page::widgets)
     }
@@ -555,7 +558,7 @@ class ModularVenusScreen(
 
         renderPopup(graphics, mouseX, mouseY, partialTick)
         renderModal(graphics, mouseX, mouseY)
-        renderToast(graphics)
+        renderToasts(graphics, mouseX, mouseY)
         renderConnectionDetails(graphics, mouseX, mouseY)
         renderNavigationTip(graphics, mouseX, mouseY)
     }
@@ -1091,10 +1094,7 @@ class ModularVenusScreen(
         if (modal != null) return if (button == InputConstants.MOUSE_BUTTON_LEFT) handleModalClick(mouseX, mouseY) else true
         if (popup != null) return if (button == InputConstants.MOUSE_BUTTON_LEFT) handlePopupClick(mouseX, mouseY) else true
         if (button == InputConstants.MOUSE_BUTTON_LEFT) {
-            if (toastBounds()?.contains(mouseX, mouseY) == true) {
-                toast = null
-                return true
-            }
+            if (clickToast(mouseX, mouseY)) return true
             if (safeMode && resetBounds().contains(mouseX, mouseY)) {
                 // Safe mode must always reach the factory profile, even if persisting the choice fails.
                 runCatching { services.profiles.activate(UiProfilesFile.FACTORY_PROFILE_ID) }
@@ -1425,28 +1425,55 @@ class ModularVenusScreen(
         message: String,
         kind: ToastKind = ToastKind.INFO,
         title: String? = null,
+        retry: (() -> Unit)? = null,
     ) {
-        toast = ToastState(kind, title, message, System.currentTimeMillis())
+        toasts.show(kind, title, message, retry)
     }
 
-    private fun toastBounds(): Bounds? {
-        val current = toast ?: return null
-        val h = if (current.title != null) 40 else 30
-        return Bounds(width - TOAST_WIDTH - 14, height - h - 14, TOAST_WIDTH, h)
-    }
-
-    private fun renderToast(graphics: GuiGraphicsExtractor) {
-        val current = toast ?: return
-        val age = System.currentTimeMillis() - current.createdAt
-        if (age >= current.durationMs) {
-            toast = null
-            return
+    /** Where each toast showing now sits: the newest at the bottom right, older ones stacked above it. */
+    private fun toastLayout(): List<Pair<ToastStack.Toast, Bounds>> {
+        var bottom = height - TOAST_MARGIN
+        return toasts.toasts.asReversed().map { toast ->
+            val h = if (toast.title != null) 40 else 30
+            val bounds = Bounds(width - TOAST_WIDTH - TOAST_MARGIN, bottom - h, TOAST_WIDTH, h)
+            bottom -= h + TOAST_GAP
+            toast to bounds
         }
-        val base = toastBounds() ?: return
+    }
+
+    /** The Retry button at the right edge of a toast that offers one. */
+    private fun retryBounds(toast: Bounds): Bounds = Bounds(toast.right - TOAST_RETRY_W - 6, toast.centerY - 7, TOAST_RETRY_W, 14)
+
+    /** A click on a toast: its Retry runs the action again, anywhere else dismisses it. */
+    private fun clickToast(
+        mouseX: Int,
+        mouseY: Int,
+    ): Boolean {
+        val (toast, bounds) = toastLayout().firstOrNull { it.second.contains(mouseX, mouseY) } ?: return false
+        if (toast.retry != null && retryBounds(bounds).contains(mouseX, mouseY)) toasts.retry(toast) else toasts.dismiss(toast)
+        return true
+    }
+
+    private fun renderToasts(
+        graphics: GuiGraphicsExtractor,
+        mouseX: Int,
+        mouseY: Int,
+    ) {
+        toasts.prune()
+        for ((toast, bounds) in toastLayout()) renderToast(graphics, toast, bounds, mouseX, mouseY)
+    }
+
+    private fun renderToast(
+        graphics: GuiGraphicsExtractor,
+        current: ToastStack.Toast,
+        base: Bounds,
+        mouseX: Int,
+        mouseY: Int,
+    ) {
+        val life = toasts.life(current)
         val enterMs = Motion.duration(VenusDimensions.ANIM_TOAST_MS)
-        val enter = if (enterMs <= 0f) 1f else Ease.standard(age / enterMs)
-        val remaining = current.durationMs - age
-        val exit = if (enterMs <= 0f) 1f else Ease.outCubic((remaining / enterMs).coerceIn(0f, 1f))
+        val enter = if (enterMs <= 0f) 1f else Ease.standard(toasts.age(current) / enterMs)
+        val exit = if (enterMs <= 0f || life == null) 1f else Ease.standard((life * ToastStack.FADE_MS / enterMs).coerceIn(0f, 1f))
         val presence = minOf(enter, exit)
         val bounds = base.translate(((1f - presence) * (TOAST_WIDTH + 24)).toInt(), 0)
         val color =
@@ -1460,7 +1487,13 @@ class ModularVenusScreen(
         VenusDraw.card(graphics, bounds, VenusTheme.OVERLAY, VenusDraw.withAlpha(color, 0.35f))
         VenusDraw.roundRect(graphics, Bounds(bounds.x + 6, bounds.y + 7, 2, bounds.height - 14), color, 1)
         val textX = bounds.x + 16
-        val maxW = bounds.width - 26
+        val actionW =
+            when {
+                current.retry != null -> TOAST_RETRY_W + 8
+                current.sticky -> TOAST_CLOSE_W
+                else -> 0
+            }
+        val maxW = bounds.width - 26 - actionW
         if (current.title != null) {
             VenusDraw.textTruncated(graphics, uiFont, current.title, textX, bounds.y + 9, maxW, VenusTheme.TEXT)
             VenusDraw.textTruncated(
@@ -1483,9 +1516,19 @@ class ModularVenusScreen(
                 VenusTheme.TEXT,
             )
         }
-        val life = (remaining.toFloat() / current.durationMs).coerceIn(0f, 1f)
-        val barW = ((bounds.width - 16) * life).toInt()
-        if (barW > 0) VenusDraw.rect(graphics, bounds.x + 8, bounds.bottom - 3, barW, 1, VenusDraw.withAlpha(color, 0.6f))
+        if (current.retry != null) {
+            val retry = retryBounds(bounds)
+            val fill = if (retry.contains(mouseX, mouseY)) VenusTheme.HOVER else VenusTheme.RAISED
+            VenusDraw.card(graphics, retry, fill, VenusDraw.withAlpha(color, 0.5f))
+            VenusDraw.textCentered(graphics, uiFont, "Retry", retry, VenusTheme.TEXT)
+        } else if (current.sticky) {
+            // An error stays until it is clicked away; the cross says so.
+            VenusIcons.draw(graphics, "close", bounds.right - 6 - VenusIcons.SIZE, bounds.y + 6, VenusTheme.TEXT_MUTED)
+        }
+        if (life != null) {
+            val barW = ((bounds.width - 16) * life).toInt()
+            if (barW > 0) VenusDraw.rect(graphics, bounds.x + 8, bounds.bottom - 3, barW, 1, VenusDraw.withAlpha(color, 0.6f))
+        }
     }
 
     override fun removed() {
@@ -1602,6 +1645,9 @@ class ModularVenusScreen(
         const val RESET_OFFSET = 120
         const val MIN_FITTED_ROW = 8
         const val TOAST_WIDTH = 236
-        const val TOAST_MS = 4200L
+        const val TOAST_MARGIN = 14
+        const val TOAST_GAP = 6
+        const val TOAST_RETRY_W = 40
+        const val TOAST_CLOSE_W = 12
     }
 }

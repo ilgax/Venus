@@ -92,7 +92,12 @@ class BackupsState(
     /** kind, title, message */
     private val toast: (ToastKind, String, String) -> Unit,
     private val clock: () -> Long = System::currentTimeMillis,
+    /** An error toast that offers to run the failed request again (title, message, retry). */
+    private val failed: (String, String, () -> Unit) -> Unit = { title, message, _ -> toast(ToastKind.DANGER, title, message) },
 ) {
+    /** Sends the last request again, for the error toast's Retry. */
+    private var lastSend: (() -> Unit)? = null
+
     // ---- What the session says (refreshed by poll) ----
     var sessionActive by mutableStateOf(false)
         private set
@@ -287,6 +292,7 @@ class BackupsState(
         request: () -> String,
     ) {
         if (pendingRequestId != null) return
+        lastSend = { send(key, request) }
         pendingKey = key
         // A blank id means nothing was sent, so there is nothing to wait for.
         pendingRequestId = request().ifBlank { null }
@@ -305,7 +311,14 @@ class BackupsState(
             if (key == "save") loaded = null
             toast(ToastKind.SUCCESS, "Backups", result.message)
         } else {
-            toast(ToastKind.DANGER, "Couldn't do that", result.message)
+            val again = lastSend
+            if (again !=
+                null
+            ) {
+                failed("Couldn't do that", result.message, again)
+            } else {
+                toast(ToastKind.DANGER, "Couldn't do that", result.message)
+            }
         }
         refresh()
     }

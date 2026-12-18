@@ -113,6 +113,8 @@ class AddonsState(
     /** kind, title, message */
     private val toast: (ToastKind, String, String) -> Unit,
     private val clock: () -> Long = System::currentTimeMillis,
+    /** An error toast that offers to run the failed request again (title, message, retry). */
+    private val failed: (String, String, () -> Unit) -> Unit = { title, message, _ -> toast(ToastKind.DANGER, title, message) },
 ) {
     // ---- What the session says (refreshed by poll) ----
     var sessionActive by mutableStateOf(false)
@@ -179,6 +181,9 @@ class AddonsState(
     private var infoRequestedAt = 0L
     private var queryChangedAt = 0L
     private var pendingProjectId: String? = null
+
+    /** Sends the last install, update or removal again, for the error toast's Retry. */
+    private var lastAction: (() -> Unit)? = null
 
     private val shownInstalled = derivedStateOf { AddonsModel.filterInstalled(installed.entries, query) }
 
@@ -391,6 +396,7 @@ class AddonsState(
         source: String = ADDON_SOURCE_MODRINTH,
     ) {
         if (pendingRequestId != null) return
+        lastAction = { sendAction(key, action, projectId, versionId, file, source) }
         pendingKey = key
         pendingProjectId = projectId
         // A blank id means nothing was sent, so there is nothing to wait for.
@@ -410,7 +416,14 @@ class AddonsState(
             toast(ToastKind.SUCCESS, "Restart to apply", result.message)
             requestInstalled(false)
         } else {
-            toast(ToastKind.DANGER, "Couldn't ${result.action}", result.message)
+            val again = lastAction
+            if (again !=
+                null
+            ) {
+                failed("Couldn't ${result.action}", result.message, again)
+            } else {
+                toast(ToastKind.DANGER, "Couldn't ${result.action}", result.message)
+            }
         }
         pendingProjectId = null
     }

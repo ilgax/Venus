@@ -44,6 +44,7 @@ class ComposeAddonsPage(
     services: AddonServices,
     confirm: (String, String, () -> Unit, ModalKind) -> Unit = { _, _, action, _ -> action() },
     toast: (ToastKind, String, String) -> Unit = { _, _, _ -> },
+    failed: (String, String, () -> Unit) -> Unit = { title, message, _ -> toast(ToastKind.DANGER, title, message) },
 ) : VenusPageContract {
     override val compose: ComposePage get() = page
 
@@ -57,6 +58,7 @@ class ComposeAddonsPage(
             actionRequest = services.action,
             confirm = confirm,
             toast = toast,
+            failed = failed,
         )
     private val width = mutableIntStateOf(0)
     private val height = mutableIntStateOf(0)
