@@ -395,7 +395,7 @@ private fun DetailView(
     val project = view.project
     val info = state.info
     val bodyWidth = innerWidth - 28
-    Card(Mod.fillMaxSize(), glass = true) {
+    Card(Mod.fillMaxSize()) {
         DetailHead(state, project)
         if (project.description.isNotEmpty()) Description(project.description, bodyWidth)
         if (view.gallery.isNotEmpty() && AddonsModel.galleryFits(innerHeight, lineHeight)) {

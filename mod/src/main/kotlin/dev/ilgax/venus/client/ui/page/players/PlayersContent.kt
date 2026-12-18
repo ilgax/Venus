@@ -206,7 +206,7 @@ private fun PlayerDetailView(
 ) {
     val summary = PlayersModel.findSummary(state.playerList, uuid)
     val detail = state.playerDetail?.takeIf { it.uuid == uuid }
-    Card(Mod.fillMaxSize(), glass = true) {
+    Card(Mod.fillMaxSize()) {
         Hero(state, uuid, summary, detail)
         Separator(Mod.fillWidth().padding(horizontal = 8))
         // The body sits 14 px in from the card's sides and bottom.
@@ -348,9 +348,9 @@ private fun DialogOverlay(
                 .minWidth(160)
                 .maxWidth(MODAL_WIDTH)
                 .padding(MODAL_PAD),
-            fill = VenusTheme.WINDOW,
+            fill = VenusTheme.OVERLAY,
             border = VenusTheme.BORDER_BRIGHT,
-            glass = true,
+            floating = true,
         ) {
             Eyebrow(state.dialogTitle(), VenusTheme.TEXT)
             Spacer(Mod.height(Space.MD))

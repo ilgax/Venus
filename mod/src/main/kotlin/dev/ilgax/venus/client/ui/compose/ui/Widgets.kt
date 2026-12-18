@@ -177,13 +177,16 @@ fun SegmentedControl(
     )
 }
 
-/** A rounded frame with [content] inside; [glass] adds the lit top edge used for primary containers. */
+/**
+ * A rounded frame with [content] inside. Cards on a page are flat with a border; a [floating] one
+ * (a dialog or popup over the page) casts a shadow and gets the glass top edge.
+ */
 @Composable
 fun Card(
     mod: Mod = Mod,
     fill: Int = VenusTheme.SURFACE,
     border: Int = VenusTheme.BORDER,
-    glass: Boolean = false,
+    floating: Boolean = false,
     gap: Int = 0,
     justify: Justify = Justify.Start,
     align: Align = Align.Start,
@@ -196,7 +199,18 @@ fun Card(
         align = align,
         onDraw = { scope ->
             val b = scope.bounds
-            if (glass) {
+            if (floating) {
+                scope.canvas.shadow(
+                    b.x,
+                    b.y,
+                    b.width,
+                    b.height,
+                    spread = 14,
+                    strength = 0.6f,
+                    color = 0xFF000000.toInt(),
+                    radius = VenusTheme.RADIUS,
+                    offsetY = 4,
+                )
                 scope.canvas.glassCard(b.x, b.y, b.width, b.height, fill, border, VenusTheme.RADIUS)
             } else {
                 scope.canvas.box(b.x, b.y, b.width, b.height, VenusTheme.RADIUS, fill, fill, border)

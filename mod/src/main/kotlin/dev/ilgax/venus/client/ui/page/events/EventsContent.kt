@@ -398,7 +398,7 @@ private fun RuleForm(
     val pad = EventsModel.PAD
     val (blocksWidth, wideThen) = EventsModel.blocksArea(innerWidth)
     val valueWidth = innerWidth - pad * 2 - EventsModel.LABEL_W
-    Card(Mod.fillMaxSize().padding(pad), glass = true) {
+    Card(Mod.fillMaxSize().padding(pad)) {
         FormTitle(state)
         Spacer(Mod.height(SECTION_GAP))
         NameRow(state)

@@ -82,7 +82,7 @@ private fun PendingCard(
     measurer: TextMeasurer,
     mod: Mod,
 ) {
-    Card(mod, glass = true) {
+    Card(mod) {
         val count = state.pending.size.toString()
         val chipWidth = measurer.width(count) + CHIP_PAD
         val title = AuthModel.fitLabel(measurer, AuthModel.PENDING_TITLE, "Pending", cardWidth - 26 - chipWidth)
@@ -171,7 +171,7 @@ private fun DetailsCard(
     measurer: TextMeasurer,
     mod: Mod,
 ) {
-    Card(mod, glass = true) {
+    Card(mod) {
         Header("Details")
         val request = state.selected
         if (request == null) {

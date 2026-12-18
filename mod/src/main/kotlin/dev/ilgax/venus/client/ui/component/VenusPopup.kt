@@ -57,7 +57,7 @@ abstract class VenusPopup(
     ) {
         val radius = VenusTheme.RADIUS + 2
         VenusDraw.shadow(g, bounds, spread = 14, strength = 0.7f, radius = radius, offsetY = 5)
-        VenusDraw.card(g, bounds, VenusTheme.WINDOW, VenusTheme.BORDER_BRIGHT, radius)
+        VenusDraw.card(g, bounds, VenusTheme.OVERLAY, VenusTheme.BORDER_BRIGHT, radius)
         if (VenusEffects.glow) {
             VenusDraw.hGradient3(
                 g,

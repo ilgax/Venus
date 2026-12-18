@@ -1451,13 +1451,13 @@ class ModularVenusScreen(
         val bounds = base.translate(((1f - presence) * (TOAST_WIDTH + 24)).toInt(), 0)
         val color =
             when (current.kind) {
-                ToastKind.INFO -> VenusTheme.ACCENT
+                ToastKind.INFO -> VenusTheme.INFO
                 ToastKind.SUCCESS -> VenusTheme.SUCCESS
                 ToastKind.WARN -> VenusTheme.WARNING
                 ToastKind.DANGER -> VenusTheme.DANGER
             }
         VenusDraw.shadow(graphics, bounds, spread = 10, strength = 0.55f)
-        VenusDraw.card(graphics, bounds, VenusTheme.RAISED, VenusDraw.withAlpha(color, 0.35f))
+        VenusDraw.card(graphics, bounds, VenusTheme.OVERLAY, VenusDraw.withAlpha(color, 0.35f))
         VenusDraw.roundRect(graphics, Bounds(bounds.x + 6, bounds.y + 7, 2, bounds.height - 14), color, 1)
         val textX = bounds.x + 16
         val maxW = bounds.width - 26

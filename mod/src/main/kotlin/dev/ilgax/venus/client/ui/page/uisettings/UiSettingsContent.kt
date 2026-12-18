@@ -123,7 +123,7 @@ private fun ProfileCard(
         mod = Mod.width(cardWidth).height(cardHeight).padding(UiSettingsModel.CARD_PAD),
         onDraw = { scope ->
             val b = scope.bounds
-            scope.canvas.glassCard(b.x, b.y, b.width, b.height, VenusTheme.SURFACE, VenusTheme.BORDER, VenusTheme.RADIUS)
+            scope.canvas.box(b.x, b.y, b.width, b.height, VenusTheme.RADIUS, VenusTheme.SURFACE, VenusTheme.SURFACE, VenusTheme.BORDER)
             if (glow) {
                 val accent = VenusTheme.ACCENT
                 scope.canvas.box(
@@ -277,7 +277,6 @@ private fun EffectsCard(
     val config = state.config
     Card(
         Mod.width(cardWidth).height(cardHeight).padding(UiSettingsModel.CARD_PAD),
-        glass = true,
     ) {
         Row(Mod.fillWidth().height(EFFECTS_HEADER), align = Align.Center) {
             Eyebrow("Effects", VenusTheme.TEXT_MUTED, Mod.weight(1f))
@@ -367,9 +366,9 @@ private fun FontSettingsOverlay(
                 .height(UiSettingsModel.fontPopupHeight(rows))
                 .padding(UiSettingsModel.FONT_POPUP_PAD)
                 .clickable { },
-            fill = VenusTheme.WINDOW,
+            fill = VenusTheme.OVERLAY,
             border = VenusTheme.BORDER_BRIGHT,
-            glass = true,
+            floating = true,
         ) {
             Row(Mod.fillWidth().height(UiSettingsModel.FONT_HEADER_HEIGHT), align = Align.Start) {
                 Eyebrow("Fonts", VenusTheme.TEXT, Mod.weight(1f))

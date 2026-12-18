@@ -65,7 +65,7 @@ abstract class BaseUiModule(
         val h = hover.eased()
         val fill = instance.style.backgroundOverride ?: VenusTheme.SURFACE
         val border = instance.style.borderOverride ?: VenusDraw.blendColor(VenusTheme.BORDER, VenusTheme.BORDER_BRIGHT, h)
-        VenusDraw.glassCard(graphics, bounds, fill, border)
+        VenusDraw.card(graphics, bounds, fill, border)
         val padding = instance.style.padding ?: CARD_PADDING
         val inner = bounds.inset(padding)
         val title = instance.title
@@ -110,7 +110,7 @@ class ServerStatusModule(
     ) {
         val active = SessionState.sessionActive
         val stateColor = if (active) VenusTheme.SUCCESS else VenusTheme.DANGER
-        VenusDraw.glassCard(
+        VenusDraw.card(
             graphics,
             bounds,
             instance.style.backgroundOverride ?: VenusTheme.SURFACE,

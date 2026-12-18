@@ -53,7 +53,7 @@ class VenusModal(
     ) {
         val radius = VenusTheme.RADIUS + 3
         VenusDraw.shadow(g, bounds, spread = 18, strength = 0.7f, radius = radius, offsetY = 6)
-        VenusDraw.roundRect(g, bounds, VenusTheme.WINDOW, radius)
+        VenusDraw.roundRect(g, bounds, VenusTheme.OVERLAY, radius)
         if (VenusEffects.glow) {
             // Header wash follows the rounded corners instead of stopping in a hard-edged band.
             VenusDraw.roundGradient(
