@@ -15,12 +15,12 @@ import dev.ilgax.venus.client.ui.compose.ui.EmptyState
 import dev.ilgax.venus.client.ui.compose.ui.LazyColumn
 import dev.ilgax.venus.client.ui.compose.ui.Mod
 import dev.ilgax.venus.client.ui.compose.ui.Row
-import dev.ilgax.venus.client.ui.compose.ui.ScaledText
 import dev.ilgax.venus.client.ui.compose.ui.SegmentedControl
 import dev.ilgax.venus.client.ui.compose.ui.Separator
 import dev.ilgax.venus.client.ui.compose.ui.Spacer
 import dev.ilgax.venus.client.ui.compose.ui.Text
 import dev.ilgax.venus.client.ui.compose.ui.TextField
+import dev.ilgax.venus.client.ui.compose.ui.Title
 import dev.ilgax.venus.client.ui.compose.ui.clickable
 import dev.ilgax.venus.client.ui.compose.ui.clip
 import dev.ilgax.venus.client.ui.compose.ui.fillHeight
@@ -429,7 +429,7 @@ private fun RuleForm(
 @Composable
 private fun FormTitle(state: EventsPageState) {
     Row(Mod.fillWidth().height(EventsModel.BUTTON_H), align = Align.Center) {
-        ScaledText(if (state.editingId.isEmpty()) "New rule" else "Edit rule", 1.25f, mod = Mod.weight(1f))
+        Title(if (state.editingId.isEmpty()) "New rule" else "Edit rule", mod = Mod.weight(1f))
         Button(
             "Back",
             state::closeEditor,

@@ -20,13 +20,13 @@ import dev.ilgax.venus.client.ui.compose.ui.Mod
 import dev.ilgax.venus.client.ui.compose.ui.Overlay
 import dev.ilgax.venus.client.ui.compose.ui.RemoteImage
 import dev.ilgax.venus.client.ui.compose.ui.Row
-import dev.ilgax.venus.client.ui.compose.ui.ScaledText
 import dev.ilgax.venus.client.ui.compose.ui.SegmentedControl
 import dev.ilgax.venus.client.ui.compose.ui.Separator
 import dev.ilgax.venus.client.ui.compose.ui.Spacer
 import dev.ilgax.venus.client.ui.compose.ui.StatusButton
 import dev.ilgax.venus.client.ui.compose.ui.Text
 import dev.ilgax.venus.client.ui.compose.ui.TextField
+import dev.ilgax.venus.client.ui.compose.ui.Title
 import dev.ilgax.venus.client.ui.compose.ui.clickable
 import dev.ilgax.venus.client.ui.compose.ui.clip
 import dev.ilgax.venus.client.ui.compose.ui.fillMaxSize
@@ -437,7 +437,7 @@ private fun DetailHead(
     Row(Mod.fillWidth().padding(Space.MD, Space.MD, Space.MD, 0), gap = Space.MD) {
         ProjectTile(project.projectId, project.title, project.iconUrl, DETAIL_TILE)
         Column(Mod.weight(1f).clip(), gap = Space.XXS) {
-            ScaledText(project.title, 1.5f)
+            Title(project.title)
             Text(AddonsModel.detailByline(project.author, project.downloads, project.follows), Mod.fillWidth(), VenusTheme.TEXT_MUTED)
             CategoryChips(project.categories)
         }

@@ -15,6 +15,7 @@ import dev.ilgax.venus.client.ui.core.Animation
 import dev.ilgax.venus.client.ui.core.Bounds
 import dev.ilgax.venus.client.ui.core.Space
 import dev.ilgax.venus.client.ui.core.Spring
+import dev.ilgax.venus.client.ui.core.TypeScale
 import dev.ilgax.venus.client.ui.core.VenusDimensions
 import dev.ilgax.venus.client.ui.core.VenusTheme
 import kotlin.math.ceil
@@ -252,7 +253,15 @@ fun Eyebrow(
     )
 }
 
-/** Text drawn larger by [scale], for headlines such as a player's name. */
+/** A title: page and card headings, names and headline numbers, at [TypeScale.TITLE]. */
+@Composable
+fun Title(
+    text: String,
+    color: Int = VenusTheme.TEXT,
+    mod: Mod = Mod,
+) = ScaledText(text, TypeScale.TITLE, color, mod)
+
+/** Text drawn larger by [scale]; prefer [Title], which keeps to the type scale. */
 @Composable
 fun ScaledText(
     text: String,

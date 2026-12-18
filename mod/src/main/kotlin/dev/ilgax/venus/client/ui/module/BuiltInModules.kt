@@ -8,6 +8,7 @@ import dev.ilgax.venus.client.ui.core.Ease
 import dev.ilgax.venus.client.ui.core.Motion
 import dev.ilgax.venus.client.ui.core.Smooth
 import dev.ilgax.venus.client.ui.core.Space
+import dev.ilgax.venus.client.ui.core.TypeScale
 import dev.ilgax.venus.client.ui.core.UiRuntime
 import dev.ilgax.venus.client.ui.core.VenusDimensions
 import dev.ilgax.venus.client.ui.core.VenusEffects
@@ -183,7 +184,7 @@ class MetricCardModule(
             }
         val value = formatMetric(primary)
         val valueColor = if (SessionState.latestStats == null) VenusTheme.TEXT_DISABLED else VenusTheme.TEXT
-        val scale = if (inner.height >= font.lineHeight * 3 / 2) 1.5f else 1f
+        val scale = if (inner.height >= font.lineHeight * 3 / 2) TypeScale.TITLE else TypeScale.BODY
         VenusDraw.scaledText(graphics, font, value, inner.x, inner.y, scale, valueColor)
         if (secondary != null) {
             val label =

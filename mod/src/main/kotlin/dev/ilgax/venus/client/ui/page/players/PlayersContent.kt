@@ -22,7 +22,6 @@ import dev.ilgax.venus.client.ui.compose.ui.Overlay
 import dev.ilgax.venus.client.ui.compose.ui.PlayerHead
 import dev.ilgax.venus.client.ui.compose.ui.PlayerRow
 import dev.ilgax.venus.client.ui.compose.ui.Row
-import dev.ilgax.venus.client.ui.compose.ui.ScaledText
 import dev.ilgax.venus.client.ui.compose.ui.ScrollColumn
 import dev.ilgax.venus.client.ui.compose.ui.SegmentedControl
 import dev.ilgax.venus.client.ui.compose.ui.Separator
@@ -30,6 +29,7 @@ import dev.ilgax.venus.client.ui.compose.ui.Spacer
 import dev.ilgax.venus.client.ui.compose.ui.Text
 import dev.ilgax.venus.client.ui.compose.ui.TextField
 import dev.ilgax.venus.client.ui.compose.ui.Tile
+import dev.ilgax.venus.client.ui.compose.ui.Title
 import dev.ilgax.venus.client.ui.compose.ui.clip
 import dev.ilgax.venus.client.ui.compose.ui.fillMaxSize
 import dev.ilgax.venus.client.ui.compose.ui.fillWidth
@@ -247,7 +247,7 @@ private fun Hero(
         Box(Mod.padding(0, Space.XXS, 0, 0)) { PlayerHead(uuid, state.showHeads, size = 32, shadow = true) }
         Column(Mod.weight(1f).padding(0, Space.XXS, 0, 0).clip()) {
             val name = summary?.displayName ?: detail?.displayName ?: "Unknown"
-            Box(Mod.height(17)) { ScaledText(name, 1.5f, mod = Mod.padding(0, 1, 0, 0)) }
+            Box(Mod.height(17)) { Title(name, mod = Mod.padding(0, 1, 0, 0)) }
             Text(uuid, color = VenusTheme.TEXT_DISABLED)
             Spacer(Mod.height(Space.XS))
             Row(gap = Space.XS) {
