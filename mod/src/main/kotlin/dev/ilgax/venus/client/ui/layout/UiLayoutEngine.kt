@@ -33,7 +33,13 @@ object UiLayoutEngine {
         val topHeight = if (shell.showTopBar) minOf(theme.topBarHeight, window.height / 4) else 0
         val body = Bounds(window.x, window.y + topHeight, window.width, window.height - topHeight)
         val placement = shell.navigationPlacement
-        val navigationSize = minOf(theme.navigationSize, if (placement.vertical) body.width / 3 else body.height / 3)
+        val navigationSize =
+            if (placement.vertical) {
+                minOf(theme.navigationSize, body.width / 3)
+            } else {
+                // A bar only needs one row of items; the theme's size is the width of a sidebar.
+                minOf(theme.navigationSize, NAVIGATION_BAR, body.height / 3)
+            }
         var navigation = navigationBounds(body, placement, navigationSize)
         var content = contentBounds(body, placement, navigationSize)
         val topBar = Bounds(window.x, window.y, window.width, topHeight)
@@ -145,8 +151,11 @@ object UiLayoutEngine {
     private val NavigationPlacement.vertical: Boolean
         get() = this == NavigationPlacement.LEFT || this == NavigationPlacement.RIGHT
 
-    private const val MIN_WINDOW_WIDTH = 320
-    private const val MIN_WINDOW_HEIGHT = 220
+    /** Height of a navigation bar along the top or bottom. */
+    const val NAVIGATION_BAR = 32
+
+    const val MIN_WINDOW_WIDTH = 320
+    const val MIN_WINDOW_HEIGHT = 220
     private const val DEFAULT_CHROME_WIDTH = 40
     private const val DEFAULT_CHROME_HEIGHT = 33
 }

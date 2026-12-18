@@ -21,6 +21,7 @@ import dev.ilgax.venus.client.ui.core.VenusModalRequest
 import dev.ilgax.venus.client.ui.core.VenusScale
 import dev.ilgax.venus.client.ui.core.VenusSpacing
 import dev.ilgax.venus.client.ui.core.VenusTheme
+import dev.ilgax.venus.client.ui.layout.PanelSize
 import dev.ilgax.venus.client.ui.layout.UiLayoutEngine
 import dev.ilgax.venus.client.ui.layout.UiShellGeometry
 import dev.ilgax.venus.client.ui.module.ActiveTransfersModule
@@ -54,6 +55,7 @@ import dev.ilgax.venus.client.ui.page.files.FilesModel
 import dev.ilgax.venus.client.ui.page.players.PlayersPageHandle
 import dev.ilgax.venus.client.ui.profile.FactoryUiProfile
 import dev.ilgax.venus.client.ui.profile.NavigationPlacement
+import dev.ilgax.venus.client.ui.profile.PanelPlaces
 import dev.ilgax.venus.client.ui.profile.UiLayoutMode
 import dev.ilgax.venus.client.ui.profile.UiModuleInstance
 import dev.ilgax.venus.client.ui.profile.UiModuleType
@@ -61,6 +63,8 @@ import dev.ilgax.venus.client.ui.profile.UiPageDefinition
 import dev.ilgax.venus.client.ui.profile.UiProfile
 import dev.ilgax.venus.client.ui.profile.UiProfileRecovery
 import dev.ilgax.venus.client.ui.profile.UiProfilesFile
+import dev.ilgax.venus.client.ui.profile.UiShell
+import dev.ilgax.venus.client.ui.profile.WindowAnchor
 import dev.ilgax.venus.client.ui.render.VenusDraw
 import dev.ilgax.venus.client.ui.render.VenusIcons
 import dev.ilgax.venus.client.ui.shell.ConfirmText
@@ -104,8 +108,11 @@ class ModularVenusScreen(
         )
 
     private lateinit var geometry: UiShellGeometry
+
+    /** Where the panel was left on this server; safe mode starts clean. */
+    private val place: PanelPlaces.Place? = if (safeMode) null else services.places?.of(SessionState.serverAddress)
     private var activePageId =
-        pageAfterEditor
+        (pageAfterEditor ?: place?.page)
             .also { pageAfterEditor = null }
             ?.takeIf { id -> profile.pages.any { it.id == id && it.visible } }
             ?: profile.pages
@@ -113,6 +120,12 @@ class ModularVenusScreen(
                 .minByOrNull { it.order }
                 ?.id ?: profile.pages.first().id
     private var compact = false
+
+    /** The profile's shell as it shows now: at the size the panel was dragged to, its menu arranged to fit. */
+    private var shell: UiShell = profile.shell
+    private var widthShare = place?.width ?: profile.shell.widthPercent
+    private var heightShare = place?.height ?: profile.shell.heightPercent
+    private var resizing = false
     private var pageContentHeight = 0
     private var modal: VenusModalRequest? = null
 
@@ -183,7 +196,7 @@ class ModularVenusScreen(
         }
         UiThemeRuntime.activate(profile.theme)
         Motion.configure(profile.behavior.animationsEnabled, profile.theme.animationScale)
-        layoutShell()
+        relayoutShell()
         if (modules.isEmpty()) buildModules()
         modules.values.flatMap(UiModule::children).forEach(::addRenderableWidget)
         layoutActiveModules()
@@ -214,13 +227,20 @@ class ModularVenusScreen(
     }
 
     private fun layoutShell() {
-        compact = isCompact(width, height)
+        // Sizes go by the panel, not the window, so dragging it smaller rearranges it too.
+        val margins = profile.shell.margin * 2
+        val panelWidth = ((width - margins) * widthShare).toInt() + margins
+        val panelHeight = ((height - margins) * heightShare).toInt() + margins
+        val size = PanelSize.of(panelWidth)
+        compact = PanelSize.compactLayout(panelWidth, panelHeight)
+        shell = size.adapt(profile.shell.copy(widthPercent = widthShare, heightPercent = heightShare))
+        navLayoutCache = null
         geometry =
             UiLayoutEngine.shell(
                 width,
                 height,
-                profile.shell,
-                profile.theme,
+                shell,
+                size.adapt(profile.theme),
                 compact,
                 chromeWidth = (if (safeMode) RESET_OFFSET else CLOSE_OFFSET) + 6,
                 chromeHeight = CHROME_SIZE + 12,
@@ -232,11 +252,120 @@ class ModularVenusScreen(
         if (!VenusScale.enter()) return
         width = minecraft.window.guiScaledWidth
         height = minecraft.window.guiScaledHeight
+        relayout()
+    }
+
+    /** Lays the shell out again, and starts and stops modules when that swaps the normal and compact layouts. */
+    private fun relayoutShell() {
+        if (!activated) {
+            layoutShell()
+            return
+        }
+        val before = activeModules()
         layoutShell()
+        val after = activeModules()
+        if (before.toSet() == after.toSet()) return
+        (before - after.toSet()).forEach(UiModule::onDeactivate)
+        (after - before.toSet()).forEach(UiModule::onActivate)
+        dataRuntime.activate(after.map(UiModule::instance))
+    }
+
+    /** Everything again at the panel's new size. */
+    private fun relayout() {
+        relayoutShell()
         layoutActiveModules()
+        val scroll = pageScroll[activePageId] ?: 0
+        if (scroll > maxPageScroll()) {
+            pageScroll[activePageId] = maxPageScroll()
+            layoutActiveModules()
+        }
         updateChildVisibility()
         popup?.let { it.layout(popupBounds(it)) }
         navHighlight.snap(navigationTargetPosition())
+    }
+
+    // ---- Resizing ----
+
+    private val anchoredRight: Boolean
+        get() = shell.anchor in setOf(WindowAnchor.TOP_RIGHT, WindowAnchor.RIGHT, WindowAnchor.BOTTOM_RIGHT)
+
+    /** The corner the panel is resized by: bottom right, or bottom left when the panel hangs on the right edge. */
+    private fun gripBounds(): Bounds {
+        val window = geometry.window
+        val x = if (anchoredRight) window.x else window.right - GRIP_SIZE
+        return Bounds(x, window.bottom - GRIP_SIZE, GRIP_SIZE, GRIP_SIZE)
+    }
+
+    /** Sizes the panel so its grip follows the pointer; near the full size it snaps to it. */
+    private fun resizeTo(
+        mouseX: Int,
+        mouseY: Int,
+    ) {
+        val margin = profile.shell.margin
+        val w =
+            when (shell.anchor) {
+                WindowAnchor.TOP_LEFT, WindowAnchor.LEFT, WindowAnchor.BOTTOM_LEFT -> mouseX - margin
+                WindowAnchor.TOP, WindowAnchor.CENTER, WindowAnchor.BOTTOM -> (mouseX - width / 2) * 2
+                WindowAnchor.TOP_RIGHT, WindowAnchor.RIGHT, WindowAnchor.BOTTOM_RIGHT -> width - margin - mouseX
+            }
+        val h =
+            when (shell.anchor) {
+                WindowAnchor.TOP_LEFT, WindowAnchor.TOP, WindowAnchor.TOP_RIGHT -> mouseY - margin
+                WindowAnchor.LEFT, WindowAnchor.CENTER, WindowAnchor.RIGHT -> (mouseY - height / 2) * 2
+                // Hanging on the bottom edge, the grip's corner can't move: the height stays.
+                WindowAnchor.BOTTOM_LEFT, WindowAnchor.BOTTOM, WindowAnchor.BOTTOM_RIGHT -> null
+            }
+        widthShare = share(w, width - margin * 2, UiLayoutEngine.MIN_WINDOW_WIDTH)
+        if (h != null) heightShare = share(h, height - margin * 2, UiLayoutEngine.MIN_WINDOW_HEIGHT)
+        relayout()
+    }
+
+    private fun share(
+        size: Int,
+        available: Int,
+        minimum: Int,
+    ): Float {
+        val room = available.coerceAtLeast(1).toFloat()
+        val share = (size / room).coerceIn(maxOf(PanelPlaces.MIN_SHARE, minimum / room).coerceAtMost(1f), 1f)
+        return if (share > SNAP_FULL) 1f else share
+    }
+
+    /** A double click on the grip: back to the profile's own size, and nothing remembered. */
+    private fun resetSize() {
+        widthShare = profile.shell.widthPercent
+        heightShare = profile.shell.heightPercent
+        relayout()
+        remember { it.copy(width = null, height = null) }
+    }
+
+    private fun remember(change: (PanelPlaces.Place) -> PanelPlaces.Place) {
+        if (!safeMode) services.places?.remember(SessionState.serverAddress, change)
+    }
+
+    private fun renderGrip(
+        graphics: GuiGraphicsExtractor,
+        mouseX: Int,
+        mouseY: Int,
+    ) {
+        val b = gripBounds()
+        val hot = resizing || b.contains(mouseX, mouseY)
+        val color = if (hot) VenusTheme.ACCENT else VenusDraw.withAlpha(VenusTheme.TEXT_MUTED, 0.6f)
+        // Three dots in the corner's triangle.
+        for ((dx, dy) in listOf(4 to 4, 8 to 4, 4 to 8)) {
+            val x = if (anchoredRight) b.x + dx else b.right - dx - 2
+            VenusDraw.rect(graphics, x, b.bottom - dy - 2, 2, 2, color)
+        }
+    }
+
+    private fun renderGripTip(
+        graphics: GuiGraphicsExtractor,
+        mouseX: Int,
+        mouseY: Int,
+    ) {
+        if (resizing || modal != null || popup != null || !gripBounds().contains(mouseX, mouseY)) return
+        val line = "Drag to resize · double-click to reset"
+        val x = if (anchoredRight) gripBounds().right else gripBounds().x - uiFont.width(line) - VenusSpacing.SM * 2
+        VenusDraw.tooltip(graphics, uiFont, listOf(line), x.coerceAtLeast(2), gripBounds().y)
     }
 
     private fun buildModules() {
@@ -560,7 +689,7 @@ class ModularVenusScreen(
         pose.pushMatrix()
         // The new page slides in from the side the highlight is heading to.
         val slide = (1f - page) * 8f * pageDirection
-        if (profile.shell.navigationPlacement.isVertical()) pose.translate(0f, slide) else pose.translate(slide, 0f)
+        if (shell.navigationPlacement.isVertical()) pose.translate(0f, slide) else pose.translate(slide, 0f)
         visibleModules().forEach { it.render(graphics, uiFont, panelX, panelY, partialTick) }
         super.extractRenderState(graphics, panelX, panelY, partialTick)
         pose.popMatrix()
@@ -575,6 +704,7 @@ class ModularVenusScreen(
             bannerActionBounds = null
         }
         graphics.disableScissor()
+        renderGrip(graphics, panelX, panelY)
         pose.popMatrix()
 
         renderPopup(graphics, mouseX, mouseY, partialTick)
@@ -583,13 +713,14 @@ class ModularVenusScreen(
         renderToasts(graphics, mouseX, mouseY)
         renderConnectionDetails(graphics, mouseX, mouseY)
         renderNavigationTip(graphics, mouseX, mouseY)
+        renderGripTip(graphics, mouseX, mouseY)
     }
 
     private fun renderBackdrop(
         graphics: GuiGraphicsExtractor,
         open: Float,
     ) {
-        val opacity = profile.shell.backgroundOpacity * open
+        val opacity = shell.backgroundOpacity * open
         graphics.fill(0, 0, width, height, VenusDraw.withAlpha(VenusTheme.BACKGROUND, opacity))
         if (!VenusEffects.glow) return
         // A faint dusk wash: rose at the top fading to nothing, gold rising from below.
@@ -653,7 +784,7 @@ class ModularVenusScreen(
         if (bar.height > 0) {
             val textY = bar.centerY - uiFont.lineHeight / 2 + 1
             var x = bar.x + 14
-            if (profile.shell.showLogo) {
+            if (shell.showLogo) {
                 logoDraw.tickFrame()
                 val drawn = logoDraw.eased(Ease::outCubic)
                 if (drawn >= 1f && logoSpinStart < 0L) logoSpinStart = Motion.timeMs
@@ -661,7 +792,7 @@ class ModularVenusScreen(
                 VenusIcons.logo(graphics, x + 7, bar.centerY, 5, drawn = drawn, spin = spin)
                 x += 24
             }
-            if (profile.shell.showTitle) {
+            if (shell.showTitle) {
                 x += VenusDraw.eyebrow(graphics, uiFont, "Venus", x, textY, VenusTheme.TEXT)
                 val page = visiblePages().firstOrNull { it.id == activePageId }
                 if (page != null) {
@@ -673,7 +804,7 @@ class ModularVenusScreen(
             if (safeMode) {
                 VenusDraw.chip(graphics, uiFont, "SAFE MODE", x + 10, bar.centerY - (uiFont.lineHeight + 5) / 2, VenusTheme.WARNING)
             }
-            if (profile.shell.showServerName || profile.shell.showConnectionState) {
+            if (shell.showServerName || shell.showConnectionState) {
                 renderConnection(graphics, (if (safeMode) resetBounds() else closeBounds()).x - 10, bar.centerY, mouseX, mouseY)
             } else {
                 connectionBounds = null
@@ -714,7 +845,7 @@ class ModularVenusScreen(
         val word = ConnectionStatus.word(phase)
         val tps = ConnectionStatus.tps(phase, SessionState.latestStats?.tps)
         val h = uiFont.lineHeight + 7
-        val dot = profile.shell.showConnectionState
+        val dot = shell.showConnectionState
         val gap = Space.SM
         val w = uiFont.width(word) + (tps?.let { uiFont.width(it) + gap * 2 + 1 } ?: 0) + (if (dot) 24 else 14)
         val b = Bounds(right - w, centerY - h / 2, w, h)
@@ -787,15 +918,31 @@ class ModularVenusScreen(
             navTipIndex = index
             navTipSince = System.currentTimeMillis()
         }
-        if (index !in 0 until PAGE_KEYS.size || System.currentTimeMillis() - navTipSince < NAV_TIP_DELAY_MS) return
-        val line = "${pages[index].title} · Ctrl+${index + 1}"
+        if (index < 0) return
+        // Without labels the tooltip is the only name an icon has, so it comes sooner.
+        val delay = if (navigationLabelled(index)) NAV_TIP_DELAY_MS else ICON_TIP_DELAY_MS
+        if (System.currentTimeMillis() - navTipSince < delay) return
+        val line = pages[index].title + if (index < PAGE_KEYS.size) " · Ctrl+${index + 1}" else ""
         val b = navigationItemBounds(index)
         val pad = VenusSpacing.SM
         val h = uiFont.lineHeight + pad * 2
-        val vertical = profile.shell.navigationPlacement.isVertical()
-        val x = if (vertical) b.right + 6 else b.x
-        val y = if (vertical) b.centerY + h / 2 else b.bottom + 4 + h
-        VenusDraw.tooltip(graphics, uiFont, listOf(line), x, y)
+        val w = uiFont.width(line) + pad * 2
+        // On the side of the menu that faces the page, and never past the window's edge. [y] is the tip's bottom.
+        val (x, y) =
+            when (shell.navigationPlacement) {
+                NavigationPlacement.LEFT -> b.right + 6 to b.centerY + h / 2
+                NavigationPlacement.RIGHT -> b.x - 6 - w to b.centerY + h / 2
+                NavigationPlacement.TOP -> b.x to b.bottom + 4 + h
+                NavigationPlacement.BOTTOM -> b.x to b.y - 4
+            }
+        VenusDraw.tooltip(graphics, uiFont, listOf(line), x.coerceAtMost(width - w), y)
+    }
+
+    /** Whether navigation item [index] shows its name beside its icon. */
+    private fun navigationLabelled(index: Int): Boolean {
+        if (!shell.showNavigationLabels) return false
+        if (shell.navigationPlacement.isVertical()) return true
+        return VenusIcons.SIZE + NAV_LABEL_ROOM + uiFont.width(visiblePages()[index].title) <= navigationItemBounds(index).width
     }
 
     /** The trusted key's short fingerprint for [address], read once per address. */
@@ -899,9 +1046,9 @@ class ModularVenusScreen(
         mouseY: Int,
     ) {
         val nav = geometry.navigation
-        val vertical = profile.shell.navigationPlacement.isVertical()
+        val vertical = shell.navigationPlacement.isVertical()
         VenusDraw.rect(graphics, nav, VenusDraw.withAlpha(VenusTheme.SIDEBAR, 0.55f))
-        when (profile.shell.navigationPlacement) {
+        when (shell.navigationPlacement) {
             NavigationPlacement.LEFT -> VenusDraw.vSeparator(graphics, nav.right - 1, nav.y + 6, nav.height - 12, VenusTheme.BORDER)
             NavigationPlacement.RIGHT -> VenusDraw.vSeparator(graphics, nav.x, nav.y + 6, nav.height - 12, VenusTheme.BORDER)
             NavigationPlacement.TOP ->
@@ -984,7 +1131,7 @@ class ModularVenusScreen(
             val textColor = VenusDraw.blendColor(idle, VenusTheme.TEXT, covered)
             val iconY = bounds.centerY - VenusIcons.SIZE / 2
             val textY = bounds.centerY - uiFont.lineHeight / 2 + 1
-            if (profile.shell.showNavigationLabels) {
+            if (shell.showNavigationLabels) {
                 if (vertical) {
                     // The hovered item's icon and label glide right by up to 2 units, at sub-pixel steps so the
                     // motion stays smooth instead of jumping a whole pixel at a time.
@@ -996,7 +1143,7 @@ class ModularVenusScreen(
                     pose.popMatrix()
                 } else {
                     val total = VenusIcons.SIZE + 5 + uiFont.width(page.title)
-                    if (total + 8 <= bounds.width) {
+                    if (navigationLabelled(index)) {
                         val sx = bounds.centerX - total / 2
                         VenusIcons.draw(graphics, page.icon, sx, iconY, iconColor)
                         VenusDraw.text(graphics, uiFont, page.title, sx + VenusIcons.SIZE + 5, textY, textColor)
@@ -1019,7 +1166,7 @@ class ModularVenusScreen(
         val nav = geometry.navigation
         if (vertical) {
             for (heading in verticalNavigation(pages).headings) {
-                if (heading.text.isEmpty() || !profile.shell.showNavigationLabels) {
+                if (heading.text.isEmpty() || !shell.showNavigationLabels) {
                     VenusDraw.rect(graphics, nav.x + 14, heading.y, nav.width - 28, 1, VenusDraw.withAlpha(VenusTheme.BORDER, 0.8f))
                 } else {
                     VenusDraw.eyebrow(graphics, uiFont, heading.text, nav.x + 14, heading.y + 4, VenusTheme.TEXT_DISABLED)
@@ -1058,7 +1205,7 @@ class ModularVenusScreen(
         val top = nav.y + geometry.navigationLead + NAV_TOP
         val key = Triple(pages.map { it.id }, top, nav.bottom)
         navLayoutCache?.let { (cachedKey, layout) -> if (cachedKey == key) return layout }
-        val labelHeight = if (profile.shell.showNavigationLabels) uiFont.lineHeight + 7 else NavigationGroups.DIVIDER
+        val labelHeight = if (shell.showNavigationLabels) uiFont.lineHeight + 7 else NavigationGroups.DIVIDER
         val layout =
             NavigationGroups.vertical(
                 pages.map { NavigationGroups.groupOf(it.id) },
@@ -1077,12 +1224,12 @@ class ModularVenusScreen(
     private fun navigationTargetPosition(): Float {
         val index = visiblePages().indexOfFirst { it.id == activePageId }.coerceAtLeast(0)
         val bounds = navigationItemBounds(index)
-        return if (profile.shell.navigationPlacement.isVertical()) bounds.y.toFloat() else bounds.x.toFloat()
+        return if (shell.navigationPlacement.isVertical()) bounds.y.toFloat() else bounds.x.toFloat()
     }
 
     private fun navigationItemBounds(index: Int): Bounds {
         val pages = visiblePages()
-        return if (profile.shell.navigationPlacement.isVertical()) {
+        return if (shell.navigationPlacement.isVertical()) {
             val layout = verticalNavigation(pages)
             val y = layout.itemY.getOrElse(index) { layout.itemY.lastOrNull() ?: geometry.navigation.y }
             Bounds(geometry.navigation.x + 8, y, geometry.navigation.width - 16, layout.itemHeight)
@@ -1142,6 +1289,10 @@ class ModularVenusScreen(
                 }
             }
         }
+        if (button == InputConstants.MOUSE_BUTTON_LEFT && gripBounds().contains(mouseX, mouseY)) {
+            if (doubleClick) resetSize() else resizing = true
+            return true
+        }
         if (visibleModules().any { it.mouseClicked(event.x(), event.y(), button) }) return true
         return super.mouseClicked(event, doubleClick)
     }
@@ -1151,6 +1302,10 @@ class ModularVenusScreen(
         dragX: Double,
         dragY: Double,
     ): Boolean {
+        if (resizing) {
+            resizeTo(event.x().toInt(), event.y().toInt())
+            return true
+        }
         if (modal == null && popup == null && pageModules().any { it.mouseDragged(event.x(), event.y()) }) return true
         return super.mouseDragged(event, dragX, dragY)
     }
@@ -1173,6 +1328,12 @@ class ModularVenusScreen(
     }
 
     override fun mouseReleased(event: MouseButtonEvent): Boolean {
+        if (resizing) {
+            resizing = false
+            val dragged = widthShare != profile.shell.widthPercent || heightShare != profile.shell.heightPercent
+            remember { it.copy(width = widthShare.takeIf { dragged }, height = heightShare.takeIf { dragged }) }
+            return true
+        }
         if (modal == null && popup == null && visibleModules().any { it.mouseReleased(event.x(), event.y(), event.button()) }) return true
         return super.mouseReleased(event)
     }
@@ -1186,13 +1347,16 @@ class ModularVenusScreen(
         if (popup != null) return true
         if (visibleModules().any { it.mouseScrolled(mouseX, mouseY, horizontalAmount, verticalAmount) }) return true
         if (!geometry.content.contains(mouseX, mouseY)) return super.mouseScrolled(mouseX, mouseY, horizontalAmount, verticalAmount)
-        val maxScroll = (pageContentHeight - geometry.content.height + profile.theme.contentPadding * 2).coerceAtLeast(0)
+        val maxScroll = maxPageScroll()
         if (maxScroll == 0) return false
         val current = pageScroll[activePageId] ?: 0
         pageScroll[activePageId] = (current - (verticalAmount * profile.theme.rowHeight).toInt()).coerceIn(0, maxScroll)
         layoutActiveModules()
         return true
     }
+
+    /** How far the active page scrolls. */
+    private fun maxPageScroll(): Int = (pageContentHeight - geometry.content.height + profile.theme.contentPadding * 2).coerceAtLeast(0)
 
     override fun keyPressed(event: KeyEvent): Boolean {
         if (PanelKeybind.matchesRecovery(event)) {
@@ -1295,6 +1459,7 @@ class ModularVenusScreen(
         activateCurrentPage()
         pageAnim.setImmediate(0f)
         pageAnim.target = 1f
+        remember { it.copy(page = pageId) }
     }
 
     private fun openEditor() {
@@ -1717,6 +1882,12 @@ class ModularVenusScreen(
 
     internal fun isCompactForTest(): Boolean = compact
 
+    internal fun geometryForTest(): UiShellGeometry = geometry
+
+    internal fun gripForTest(): Bounds = gripBounds()
+
+    internal fun navigationItemForTest(index: Int): Bounds = navigationItemBounds(index)
+
     internal fun isSafeModeForTest(): Boolean = safeMode
 
     internal fun historyPopupForTest(): MetricHistoryPopup? = popup as? MetricHistoryPopup
@@ -1754,21 +1925,23 @@ class ModularVenusScreen(
         /** When the top-bar logo's spin started (UI clock), so it carries on across panel opens; -1 before. */
         private var logoSpinStart = -1L
 
-        /** The layout mode a window of this GUI size uses; the editor opens on the same one. */
-        internal fun isCompact(
-            width: Int,
-            height: Int,
-        ): Boolean = width < COMPACT_WIDTH || height < COMPACT_HEIGHT
+        /** Side of the corner the panel is resized by. */
+        private const val GRIP_SIZE = 12
 
-        // GUI units, not pixels: GUI scale 3 on a 1080p window (about 640x339) still gets the Normal layout.
-        const val COMPACT_WIDTH = 620
-        const val COMPACT_HEIGHT = 320
+        /** A panel dragged to more than this share of the window takes all of it. */
+        private const val SNAP_FULL = 0.98f
+
+        /** Room a navigation bar's item needs besides its icon and label. */
+        private const val NAV_LABEL_ROOM = 13
         const val NAV_TOP = 10
         const val NAV_STEP = 28
         const val MIN_NAV_STEP = 16
 
         /** How long the pointer rests on a sidebar item before its tooltip shows. */
         private const val NAV_TIP_DELAY_MS = 600L
+
+        /** The same for an item that shows only its icon. */
+        private const val ICON_TIP_DELAY_MS = 200L
 
         /** The number keys that, with Ctrl, jump to the first nine sidebar items. */
         private val PAGE_KEYS =

@@ -1,5 +1,6 @@
 package dev.ilgax.venus.client.ui.module
 
+import dev.ilgax.venus.client.ui.profile.PanelPlaces
 import dev.ilgax.venus.client.ui.profile.UiProfile
 import dev.ilgax.venus.client.ui.profile.UiProfileController
 import dev.ilgax.venus.protocol.AddonProjectPacket
@@ -28,6 +29,8 @@ data class UiScreenServices(
     val saveEditedFile: (String, String, String, String, Boolean) -> String,
     val cancelFileTransfer: (String) -> Unit,
     val profiles: UiProfileController,
+    /** Where the panel was left on each server; null keeps nothing. */
+    val places: PanelPlaces? = null,
     val openEditor: (UiProfile) -> Unit = {},
     val addons: AddonServices = AddonServices(),
     val events: EventServices = EventServices(),

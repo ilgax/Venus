@@ -11,6 +11,7 @@ import dev.ilgax.venus.client.ui.core.UiRuntime
 import dev.ilgax.venus.client.ui.core.UiThemeRuntime
 import dev.ilgax.venus.client.ui.core.VenusScale
 import dev.ilgax.venus.client.ui.core.VenusTheme
+import dev.ilgax.venus.client.ui.layout.PanelSize
 import dev.ilgax.venus.client.ui.module.UiModuleRegistry
 import dev.ilgax.venus.client.ui.module.UiScreenServices
 import dev.ilgax.venus.client.ui.profile.FactoryUiProfile
@@ -104,7 +105,7 @@ class UiEditorScreen(
         UiThemeRuntime.activate(session.draft.theme)
         if (!modeChosen) {
             // Edit the layout the panel is actually showing at this window size, not always the normal one.
-            mode = if (ModularVenusScreen.isCompact(width, height)) UiLayoutMode.COMPACT else UiLayoutMode.NORMAL
+            mode = if (PanelSize.compactLayout(width, height)) UiLayoutMode.COMPACT else UiLayoutMode.NORMAL
             modeChosen = true
         }
         profileName = VenusTextField(uiFont, width = 140, placeholder = "Profile name")

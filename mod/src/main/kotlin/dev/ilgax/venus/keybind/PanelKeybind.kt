@@ -13,6 +13,7 @@ import dev.ilgax.venus.client.ui.module.ProfilerServices
 import dev.ilgax.venus.client.ui.module.ServerSettingsServices
 import dev.ilgax.venus.client.ui.module.UiScreenServices
 import dev.ilgax.venus.client.ui.profile.FactoryUiProfile
+import dev.ilgax.venus.client.ui.profile.PanelPlaces
 import dev.ilgax.venus.client.ui.profile.UiProfileController
 import dev.ilgax.venus.state.SessionState
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents
@@ -39,6 +40,7 @@ object PanelKeybind {
     fun register(
         channelClient: ChannelClient,
         profiles: UiProfileController,
+        places: PanelPlaces,
     ) {
         KeyMappingHelper.registerKeyMapping(keybind)
 
@@ -47,7 +49,7 @@ object PanelKeybind {
                 val safeMode =
                     InputConstants.isKeyDown(InputConstants.KEY_LSHIFT) ||
                         InputConstants.isKeyDown(InputConstants.KEY_RSHIFT)
-                toggle(client, channelClient, profiles, safeMode)
+                toggle(client, channelClient, profiles, places, safeMode)
             }
         }
     }
@@ -68,9 +70,10 @@ object PanelKeybind {
         client: Minecraft,
         channelClient: ChannelClient,
         profiles: UiProfileController,
+        places: PanelPlaces,
         safeMode: Boolean,
     ) {
-        val services = services(client, channelClient, profiles)
+        val services = services(client, channelClient, profiles, places)
         if (safeMode) {
             client.gui.setScreen(ModularVenusScreen(services, FactoryUiProfile.profile, safeMode = true))
         } else if (client.gui.screen() is ModularVenusScreen || client.gui.screen() is UiEditorScreen) {
@@ -85,6 +88,7 @@ object PanelKeybind {
         client: Minecraft,
         channelClient: ChannelClient,
         profiles: UiProfileController,
+        places: PanelPlaces,
     ): UiScreenServices {
         lateinit var services: UiScreenServices
         services =
@@ -116,6 +120,7 @@ object PanelKeybind {
                 saveEditedFile = channelClient::saveEditedFile,
                 cancelFileTransfer = channelClient.fileTransfers::cancel,
                 profiles = profiles,
+                places = places,
                 addons =
                     AddonServices(
                         requestInfo = channelClient::requestAddonInfo,

@@ -4,8 +4,10 @@ import com.mojang.blaze3d.platform.InputConstants
 import dev.ilgax.venus.client.ui.component.VenusControls
 import dev.ilgax.venus.client.ui.core.Bounds
 import dev.ilgax.venus.client.ui.core.UiRuntime
+import dev.ilgax.venus.client.ui.layout.PanelSize
 import dev.ilgax.venus.client.ui.module.UiScreenServices
 import dev.ilgax.venus.client.ui.profile.FactoryUiProfile
+import dev.ilgax.venus.client.ui.profile.PanelPlaces
 import dev.ilgax.venus.client.ui.profile.UiLayout
 import dev.ilgax.venus.client.ui.profile.UiProfile
 import dev.ilgax.venus.client.ui.profile.UiProfileController
@@ -31,20 +33,98 @@ class ModularVenusScreenTest : UiTestFixture() {
     fun `factory profile opens responsive non-pausing modular screen`() {
         val screen = ModularVenusScreen(services(), FactoryUiProfile.profile)
 
-        screen.initializeForJvmTest(600, 320)
+        screen.initializeForJvmTest(500, 320)
 
         assertTrue(screen.isCompactForTest())
         assertEquals("dashboard", screen.activePageForTest())
         assertFalse(screen.isPauseScreen)
 
-        assertFalse(screen.mouseClicked(UiTestSupport.mouse(20.0, 86.0, InputConstants.MOUSE_BUTTON_RIGHT), false))
+        val second = screen.navigationItemForTest(1)
+        val (x, y) = second.centerX.toDouble() to second.centerY.toDouble()
+        assertFalse(screen.mouseClicked(UiTestSupport.mouse(x, y, InputConstants.MOUSE_BUTTON_RIGHT), false))
         assertEquals("dashboard", screen.activePageForTest())
-        assertTrue(screen.mouseClicked(UiTestSupport.mouse(20.0, 86.0, InputConstants.MOUSE_BUTTON_LEFT), false))
+        assertTrue(screen.mouseClicked(UiTestSupport.mouse(x, y, InputConstants.MOUSE_BUTTON_LEFT), false))
         // The second item is Activity: it shares the Overview group with the Dashboard.
         assertEquals("activity", screen.activePageForTest())
 
         assertTrue(screen.keyPressed(UiTestSupport.key(InputConstants.KEY_F6)))
         verify(exactly = 1) { minecraft.gui.setScreen(null) }
+    }
+
+    @Test
+    fun `the panel has three sizes`() {
+        fun open(
+            width: Int,
+            height: Int = 400,
+        ) = ModularVenusScreen(services(), FactoryUiProfile.profile).also { it.initializeForJvmTest(width, height) }
+
+        val wide = open(1280)
+        assertFalse(wide.isCompactForTest())
+        assertEquals(132, wide.geometryForTest().navigation.width)
+
+        // GUI scale 3 on a 1080p window: icons only, still the normal layout.
+        val medium = open(640, 360)
+        assertFalse(medium.isCompactForTest())
+        assertEquals(PanelSize.ICON_SIDEBAR, medium.geometryForTest().navigation.width)
+
+        // Narrow: the pages sit in a bar across the top.
+        val narrow = open(480)
+        assertTrue(narrow.isCompactForTest())
+        val geometry = narrow.geometryForTest()
+        assertEquals(geometry.window.width, geometry.navigation.width)
+        assertTrue(geometry.content.y >= geometry.navigation.bottom)
+        assertTrue(narrow.navigationItemForTest(11).right <= geometry.navigation.right)
+    }
+
+    @Test
+    fun `dragging the corner resizes the panel and a double click resets it`() {
+        val places = places()
+        SessionState.setServerInfo("play.example.org", null)
+        val screen = ModularVenusScreen(services(places), FactoryUiProfile.profile)
+        screen.initializeForJvmTest(1280, 720)
+        val full = screen.geometryForTest().window
+
+        val grip = screen.gripForTest()
+        val left = InputConstants.MOUSE_BUTTON_LEFT
+        assertTrue(click(screen, grip.centerX, grip.centerY))
+        // The panel is centred, so its right edge at 960 makes it 640 wide: a sidebar of icons.
+        assertTrue(screen.mouseDragged(UiTestSupport.mouse(960.0, 600.0, left), 0.0, 0.0))
+        assertTrue(screen.mouseReleased(UiTestSupport.mouse(960.0, 600.0, left)))
+        val small = screen.geometryForTest().window
+        assertTrue(kotlin.math.abs(small.width - 640) <= 2, "$small")
+        assertTrue(kotlin.math.abs(small.height - 480) <= 2, "$small")
+        assertEquals(PanelSize.ICON_SIDEBAR, screen.geometryForTest().navigation.width)
+
+        // It opens at that size next time, on this server only.
+        val again = ModularVenusScreen(services(places), FactoryUiProfile.profile)
+        again.initializeForJvmTest(1280, 720)
+        assertEquals(small, again.geometryForTest().window)
+        SessionState.setServerInfo("other.example.org", null)
+        val other = ModularVenusScreen(services(places), FactoryUiProfile.profile)
+        other.initializeForJvmTest(1280, 720)
+        assertEquals(full, other.geometryForTest().window)
+
+        SessionState.setServerInfo("play.example.org", null)
+        val corner = again.gripForTest()
+        assertTrue(again.mouseClicked(UiTestSupport.mouse(corner.centerX.toDouble(), corner.centerY.toDouble(), left), true))
+        assertEquals(full, again.geometryForTest().window)
+        assertNull(places.of("play.example.org")?.width)
+    }
+
+    @Test
+    fun `the panel reopens on the page it was left on, per server`() {
+        val places = places()
+        SessionState.setServerInfo("play.example.org", null)
+        val screen = ModularVenusScreen(services(places), FactoryUiProfile.profile)
+        screen.initializeForJvmTest(1280, 720)
+        val item = screen.navigationItemForTest(1)
+        assertTrue(click(screen, item.centerX, item.centerY))
+
+        assertEquals("activity", ModularVenusScreen(services(places), FactoryUiProfile.profile).activePageForTest())
+        // Safe mode starts clean, and another server has its own place.
+        assertEquals("dashboard", ModularVenusScreen(services(places), FactoryUiProfile.profile, safeMode = true).activePageForTest())
+        SessionState.setServerInfo("other.example.org", null)
+        assertEquals("dashboard", ModularVenusScreen(services(places), FactoryUiProfile.profile).activePageForTest())
     }
 
     @Test
@@ -231,7 +311,9 @@ class ModularVenusScreenTest : UiTestFixture() {
         y: Int,
     ): Boolean = screen.mouseClicked(UiTestSupport.mouse(x.toDouble(), y.toDouble(), InputConstants.MOUSE_BUTTON_LEFT), false)
 
-    private fun services(): UiScreenServices =
+    private fun places() = PanelPlaces(createTempDirectory("venus-places").resolve(PanelPlaces.FILE_NAME).toFile())
+
+    private fun services(places: PanelPlaces? = null): UiScreenServices =
         UiScreenServices(
             sendConsoleCommand = {},
             subscribeLogs = {},
@@ -248,5 +330,6 @@ class ModularVenusScreenTest : UiTestFixture() {
             saveEditedFile = { _, _, _, _, _ -> "save" },
             cancelFileTransfer = {},
             profiles = UiProfileController(UiProfileStore(createTempDirectory("venus-ui-screen").toFile())),
+            places = places,
         )
 }
