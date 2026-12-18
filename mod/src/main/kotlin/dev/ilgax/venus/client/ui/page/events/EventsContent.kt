@@ -17,10 +17,12 @@ import dev.ilgax.venus.client.ui.compose.ui.Mod
 import dev.ilgax.venus.client.ui.compose.ui.Row
 import dev.ilgax.venus.client.ui.compose.ui.SegmentedControl
 import dev.ilgax.venus.client.ui.compose.ui.Separator
+import dev.ilgax.venus.client.ui.compose.ui.SkeletonList
 import dev.ilgax.venus.client.ui.compose.ui.Spacer
 import dev.ilgax.venus.client.ui.compose.ui.Text
 import dev.ilgax.venus.client.ui.compose.ui.TextField
 import dev.ilgax.venus.client.ui.compose.ui.Title
+import dev.ilgax.venus.client.ui.compose.ui.WAIT_REASON
 import dev.ilgax.venus.client.ui.compose.ui.clickable
 import dev.ilgax.venus.client.ui.compose.ui.clip
 import dev.ilgax.venus.client.ui.compose.ui.fillHeight
@@ -115,14 +117,24 @@ private fun ActionButton(
     mod: Mod,
     enabled: Boolean = true,
     shortcut: String? = null,
+    reason: String? = null,
 ) {
+    val waiting = state.pendingKey != key && state.pendingRequestId != null
     Button(
         label = label,
         onClick = onClick,
         mod = mod,
         style = style,
-        enabled = enabled && (state.pendingKey == key || state.pendingRequestId == null),
+        enabled = enabled && !waiting,
         horizontalPadding = 0,
+        disabledReason =
+            if (!enabled) {
+                reason
+            } else if (waiting) {
+                WAIT_REASON
+            } else {
+                null
+            },
         busy = state.pendingKey == key,
         result = state.lastResult?.forKey(key),
         shortcut = shortcut,
@@ -191,6 +203,7 @@ private fun Header(
                 ButtonStyle.Primary,
                 enabled = state.canChange,
                 horizontalPadding = 0,
+                disabledReason = state.rules.notice,
             )
         }
     }
@@ -209,7 +222,18 @@ private fun RuleRows(
     val rules = state.rules.rules
     val empty = EventsModel.rulesEmpty(state.rules, state.waitedOut)
     if (empty != null) {
-        EmptyState(empty, Mod.fillMaxSize())
+        val view = state.rules
+        when {
+            !view.loaded && view.error == null && !state.waitedOut ->
+                SkeletonList(
+                    EventsModel.ROW_HEIGHT,
+                    Mod.fillMaxSize(),
+                    leading = false,
+                )
+            empty == EventsModel.NO_RULES && state.canChange ->
+                EmptyState(empty, Mod.fillMaxSize(), action = "New rule", onAction = { state.openEditor(null) })
+            else -> EmptyState(empty, Mod.fillMaxSize())
+        }
         return
     }
     val rowHeight = EventsModel.ROW_HEIGHT
@@ -272,9 +296,27 @@ private fun RuleRow(
                 { state.toggle(rule) },
                 Mod.size(EventsModel.TOGGLE_W, EventsModel.BUTTON_H),
                 enabled = canChange,
+                reason = state.rules.notice,
             )
-            ActionButton(state, "run:${rule.id}", "Run", ButtonStyle.Secondary, { state.run(rule) }, small, enabled = problem == null)
-            Button("Edit", { state.openEditor(rule) }, small, ButtonStyle.Secondary, enabled = canChange, horizontalPadding = 0)
+            ActionButton(
+                state,
+                "run:${rule.id}",
+                "Run",
+                ButtonStyle.Secondary,
+                { state.run(rule) },
+                small,
+                enabled = problem == null,
+                reason = problem,
+            )
+            Button(
+                "Edit",
+                { state.openEditor(rule) },
+                small,
+                ButtonStyle.Secondary,
+                enabled = canChange,
+                horizontalPadding = 0,
+                disabledReason = state.rules.notice,
+            )
         }
     }
 }
@@ -306,7 +348,12 @@ private fun HistoryOrLog(
     val runs = state.history.runs
     val empty = EventsModel.historyEmpty(state.history)
     if (empty != null) {
-        EmptyState(empty, Mod.fillMaxSize())
+        val view = state.history
+        if (!view.loaded && view.error == null) {
+            SkeletonList(EventsModel.ROW_HEIGHT, Mod.fillMaxSize(), leading = false)
+        } else {
+            EmptyState(empty, Mod.fillMaxSize())
+        }
         return
     }
     val rowHeight = EventsModel.ROW_HEIGHT

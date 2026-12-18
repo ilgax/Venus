@@ -17,6 +17,7 @@ import dev.ilgax.venus.client.ui.compose.ui.Mod
 import dev.ilgax.venus.client.ui.compose.ui.PlayerHead
 import dev.ilgax.venus.client.ui.compose.ui.Row
 import dev.ilgax.venus.client.ui.compose.ui.SegmentedControl
+import dev.ilgax.venus.client.ui.compose.ui.SkeletonList
 import dev.ilgax.venus.client.ui.compose.ui.Spacer
 import dev.ilgax.venus.client.ui.compose.ui.Text
 import dev.ilgax.venus.client.ui.compose.ui.TextField
@@ -133,7 +134,12 @@ private fun Log(
 ) {
     val entries = state.view.entries
     if (entries.isEmpty()) {
-        EmptyState(state.emptyText, Mod.fillWidth().weight(1f), icon = "activity")
+        val view = state.view
+        if (!view.loaded && view.error == null && !state.waitedOut) {
+            Card(Mod.fillWidth().weight(1f)) { SkeletonList(ActivityModel.ROW_HEIGHT, Mod.fillMaxSize().padding(Space.XS)) }
+        } else {
+            EmptyState(state.emptyText, Mod.fillWidth().weight(1f), icon = "activity")
+        }
         return
     }
     LazyColumn(

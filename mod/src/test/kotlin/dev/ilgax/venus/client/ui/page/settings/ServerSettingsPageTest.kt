@@ -48,7 +48,7 @@ class ServerSettingsPageTest {
         h.frame()
         assertEquals(1, h.settingsRequests)
         assertEquals(SettingsView.LOADING, h.state.view)
-        assertTrue(h.hasText("Reading server.properties..."))
+        assertFalse(h.hasText("Reading server.properties..."), "the form loads behind a skeleton")
         // The search box is there while it loads; the rows are not.
         assertNotNull(h.field(SettingsFields.SEARCH))
         assertEquals(0, h.composedRows())

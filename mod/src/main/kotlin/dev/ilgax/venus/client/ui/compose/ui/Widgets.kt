@@ -63,11 +63,19 @@ fun Button(
     busy: Boolean = false,
     result: ActionResult? = null,
     shortcut: String? = null,
+    disabledReason: String? = null,
 ) {
     val fade = remember { HoverFade() }
     val live = enabled && !busy
     val clickable = if (live) mod.clickable { if (it == LEFT_BUTTON) onClick() }.focusable().ownFocusRing() else mod
-    val withTip = if (shortcut != null) clickable.tooltip(listOf("$label · $shortcut")) else clickable
+    // A greyed-out button says why it can't be used; a live one names its shortcut.
+    val tip =
+        when {
+            !enabled && disabledReason != null -> disabledReason
+            live && shortcut != null -> "$label · $shortcut"
+            else -> null
+        }
+    val withTip = if (tip != null) clickable.tooltip(listOf(tip)) else clickable
     Canvas(
         mod = withTip.hoverable(),
         // A busy button keys its layout as "...", the label it showed before spinners, so it reads the same to tests.
@@ -430,14 +438,37 @@ fun RemoteImage(
     )
 }
 
-/** Centered icon, message and optional subtext for an area with nothing to show; it fills what it is given. */
+/**
+ * Centered icon, message and optional subtext for an area with nothing to show; it fills what it is
+ * given. With an [action] it also offers the one button that fixes the emptiness.
+ */
 @Composable
 fun EmptyState(
     message: String,
     mod: Mod = Mod,
     icon: String = "dot",
     subtext: String? = null,
+    action: String? = null,
+    onAction: (() -> Unit)? = null,
 ) {
+    if (action != null && onAction != null) {
+        // The message block sits just above the one button that fixes the emptiness, centred together.
+        Column(mod, gap = Space.MD, justify = Justify.Center, align = Align.Center) {
+            Canvas(
+                mod = Mod.fillWidth(),
+                measureHeight = {
+                    NodeCanvas.ICON_SIZE + EMPTY_GLYPH_ROOM + it.lineHeight +
+                        (if (subtext != null) (it.lineHeight + 2) * 2 + 2 else 0)
+                },
+                onDraw = { scope ->
+                    val b = scope.bounds
+                    scope.canvas.emptyState(b.x, b.y, b.width, b.height, icon, message, subtext)
+                },
+            )
+            Button(action, onAction, style = ButtonStyle.Primary)
+        }
+        return
+    }
     Canvas(
         mod = mod,
         onDraw = { scope ->
@@ -446,6 +477,9 @@ fun EmptyState(
         },
     )
 }
+
+/** Room the empty state's glyph and its halo take above the message. */
+private const val EMPTY_GLYPH_ROOM = 26
 
 /** A thin horizontal bar that fills [progress] (0 to 1) of its width in [color]; give it a width and a height. */
 @Composable

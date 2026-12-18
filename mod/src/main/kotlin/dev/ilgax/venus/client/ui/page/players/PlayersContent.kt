@@ -25,11 +25,13 @@ import dev.ilgax.venus.client.ui.compose.ui.Row
 import dev.ilgax.venus.client.ui.compose.ui.ScrollColumn
 import dev.ilgax.venus.client.ui.compose.ui.SegmentedControl
 import dev.ilgax.venus.client.ui.compose.ui.Separator
+import dev.ilgax.venus.client.ui.compose.ui.SkeletonList
 import dev.ilgax.venus.client.ui.compose.ui.Spacer
 import dev.ilgax.venus.client.ui.compose.ui.Text
 import dev.ilgax.venus.client.ui.compose.ui.TextField
 import dev.ilgax.venus.client.ui.compose.ui.Tile
 import dev.ilgax.venus.client.ui.compose.ui.Title
+import dev.ilgax.venus.client.ui.compose.ui.WAIT_REASON
 import dev.ilgax.venus.client.ui.compose.ui.clip
 import dev.ilgax.venus.client.ui.compose.ui.fillMaxSize
 import dev.ilgax.venus.client.ui.compose.ui.fillWidth
@@ -156,6 +158,9 @@ private fun Filters(
     )
 }
 
+/** How tall each placeholder line of a player's details is while they load. */
+private const val DETAIL_SKELETON_ROW = 18
+
 @Composable
 private fun PlayerListCard(
     state: PlayersState,
@@ -166,6 +171,8 @@ private fun PlayerListCard(
         val emptyText = PlayersModel.emptyListText(players, state.playerListError, state.query)
         when {
             !state.sessionActive && players.isEmpty() -> Spacer(Mod.fillMaxSize())
+            emptyText != null && state.query.isNotBlank() && state.playerListError == null ->
+                EmptyState(emptyText, Mod.fillMaxSize(), action = "Clear search", onAction = { state.updateQuery("") })
             emptyText != null -> EmptyState(emptyText, Mod.fillMaxSize())
             else -> PlayerRows(state, players)
         }
@@ -212,7 +219,12 @@ private fun PlayerDetailView(
         // The body sits 14 px in from the card's sides and bottom.
         Box(Mod.fillWidth().weight(1f).padding(Space.MD, Space.XS, Space.MD, Space.MD)) {
             if (detail == null) {
-                EmptyState(state.playerDetailError ?: "Loading details...", Mod.fillMaxSize(), icon = "players")
+                val error = state.playerDetailError
+                if (error == null) {
+                    SkeletonList(DETAIL_SKELETON_ROW, Mod.fillMaxSize(), leading = false)
+                } else {
+                    EmptyState(error, Mod.fillMaxSize(), icon = "players")
+                }
             } else {
                 ScrollColumn(Mod.fillMaxSize(), scrollStep = DETAIL_SCROLL_STEP, scrollbar = false) {
                     DetailFields(state, detail, innerWidth - 28)
@@ -311,6 +323,7 @@ private fun Actions(
                         mod = Mod.size(buttonWidth, VenusDimensions.BUTTON_HEIGHT + 2),
                         style = if (action.danger) ButtonStyle.Danger else ButtonStyle.Secondary,
                         enabled = state.pendingRequestId == null || pending,
+                        disabledReason = WAIT_REASON,
                         hoverEffect = !pending,
                         busy = pending,
                         result = state.lastResult?.forKey(action.id),

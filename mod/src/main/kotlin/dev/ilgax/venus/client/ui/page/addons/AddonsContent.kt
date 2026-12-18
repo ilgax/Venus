@@ -22,11 +22,13 @@ import dev.ilgax.venus.client.ui.compose.ui.RemoteImage
 import dev.ilgax.venus.client.ui.compose.ui.Row
 import dev.ilgax.venus.client.ui.compose.ui.SegmentedControl
 import dev.ilgax.venus.client.ui.compose.ui.Separator
+import dev.ilgax.venus.client.ui.compose.ui.SkeletonList
 import dev.ilgax.venus.client.ui.compose.ui.Spacer
 import dev.ilgax.venus.client.ui.compose.ui.StatusButton
 import dev.ilgax.venus.client.ui.compose.ui.Text
 import dev.ilgax.venus.client.ui.compose.ui.TextField
 import dev.ilgax.venus.client.ui.compose.ui.Title
+import dev.ilgax.venus.client.ui.compose.ui.WAIT_REASON
 import dev.ilgax.venus.client.ui.compose.ui.clickable
 import dev.ilgax.venus.client.ui.compose.ui.clip
 import dev.ilgax.venus.client.ui.compose.ui.fillMaxSize
@@ -107,7 +109,7 @@ fun AddonsContent(
                     "plugins",
                     "Update Venus on the server to browse Modrinth",
                 )
-            AddonsView.LOADING -> MessageCard("Loading...", "plugins", null)
+            AddonsView.LOADING -> Card(Mod.fillMaxSize()) { SkeletonList(ROW_HEIGHT, listInset().padding(0, Space.SM, 0, 0)) }
             AddonsView.LIST -> state.info?.let { ListView(state, it) }
             AddonsView.DETAIL -> state.versions?.let { DetailView(state, it, width - pad * 2, height - pad * 2, lineHeight) }
         }
@@ -208,7 +210,17 @@ private fun BrowseRows(
     val hits = search.hits
     val count = hits.size + if (state.hasMore) 1 else 0
     if (count == 0) {
-        EmptyState(AddonsModel.browseEmptyText(search, state.query, state.source), Mod.fillMaxSize())
+        when {
+            search.loading -> SkeletonList(ROW_HEIGHT, listInset())
+            state.query.isNotBlank() && search.error == null ->
+                EmptyState(
+                    AddonsModel.browseEmptyText(search, state.query, state.source),
+                    Mod.fillMaxSize(),
+                    action = "Clear search",
+                    onAction = { state.updateQuery("") },
+                )
+            else -> EmptyState(AddonsModel.browseEmptyText(search, state.query, state.source), Mod.fillMaxSize())
+        }
         return
     }
     LazyColumn(count, ROW_HEIGHT, listInset(), state.list, ROW_HEIGHT * VenusDimensions.SCROLL_LINES) { index ->
@@ -231,7 +243,14 @@ private fun InstalledRows(
 ) {
     val entries = state.installedEntries
     if (entries.isEmpty()) {
-        EmptyState(AddonsModel.installedEmptyText(state.installed, state.query, info.kind), Mod.fillMaxSize())
+        val installed = state.installed
+        val text = AddonsModel.installedEmptyText(installed, state.query, info.kind)
+        when {
+            !installed.loaded && installed.error == null -> SkeletonList(ROW_HEIGHT, listInset())
+            installed.error != null -> EmptyState(text, Mod.fillMaxSize())
+            state.query.isNotBlank() -> EmptyState(text, Mod.fillMaxSize(), action = "Clear search", onAction = { state.updateQuery("") })
+            else -> EmptyState(text, Mod.fillMaxSize(), action = "Browse", onAction = { state.switchTab(AddonsTab.BROWSE) })
+        }
         return
     }
     val manySources = info.sources.size > 1
@@ -325,6 +344,7 @@ private fun InstalledRow(
                 state.canChange,
                 { state.update(entry) },
                 Mod.height(BUTTON_H),
+                reason = lockedReason(state),
                 horizontalPadding = 9,
             )
         }
@@ -336,6 +356,7 @@ private fun InstalledRow(
             state.canChange && !entry.protected,
             { state.remove(entry) },
             Mod.size(ROW_BUTTON_WIDTH, BUTTON_H),
+            reason = if (entry.protected) "Venus can't remove itself" else lockedReason(state),
         )
     }
 }
@@ -351,19 +372,33 @@ private fun ActionButton(
     onClick: () -> Unit,
     mod: Mod,
     horizontalPadding: Int = 0,
+    reason: String? = null,
 ) {
     val running = state.pendingKey == key
+    val waiting = !running && state.pendingRequestId != null
     Button(
         label = label,
         onClick = onClick,
         mod = mod,
         style = style,
-        enabled = enabled && (running || state.pendingRequestId == null),
+        enabled = enabled && !waiting,
         horizontalPadding = horizontalPadding,
+        disabledReason =
+            if (!enabled) {
+                reason
+            } else if (waiting) {
+                WAIT_REASON
+            } else {
+                null
+            },
         busy = running,
         result = state.lastResult?.forKey(key),
     )
 }
+
+/** Why a change button is greyed out on a server that doesn't let this player change its add-ons. */
+private fun lockedReason(state: AddonsState): String =
+    "You can't change ${AddonsModel.noun(state.info?.kind, plural = true)} on this server"
 
 /** The project's icon, or a colored square with its first letter until the icon loads. */
 @Composable
@@ -575,15 +610,7 @@ private fun Lightbox(
                 }
                 RemoteImage(image.url, Mod.size(boxWidth, boxHeight), LIGHTBOX_RADIUS, ImageFit.Contain) { scope ->
                     val b = scope.bounds
-                    val canvas = scope.canvas
-                    val label = "Loading image..."
-                    canvas.text(
-                        label,
-                        b.x + (b.width - canvas.width(label)) / 2,
-                        b.centerY - canvas.lineHeight / 2,
-                        VenusTheme.TEXT_MUTED,
-                        b.width,
-                    )
+                    scope.canvas.spinner(b.centerX, b.centerY, VenusTheme.TEXT_MUTED)
                 }
                 if (gallery.size > 1) {
                     Button(">", { state.stepLightbox(1) }, Mod.size(AddonsModel.GALLERY_ARROW_W, BUTTON_H), horizontalPadding = 0)
@@ -606,7 +633,11 @@ private fun VersionRows(
 ) {
     val versions = view.versions
     if (versions.isEmpty()) {
-        EmptyState(AddonsModel.versionsEmptyText(view, state.info), Mod.fillMaxSize())
+        if (view.loading) {
+            SkeletonList(ROW_HEIGHT, Mod.fillMaxSize(), leading = false)
+        } else {
+            EmptyState(AddonsModel.versionsEmptyText(view, state.info), Mod.fillMaxSize())
+        }
         return
     }
     LazyColumn(
@@ -649,6 +680,7 @@ private fun VersionRow(
                 state.canChange && !project.installed,
                 { state.installVersion(project, version) },
                 Mod.size(ROW_BUTTON_WIDTH, BUTTON_H),
+                reason = if (project.installed) "Already installed" else lockedReason(state),
             )
         }
     }

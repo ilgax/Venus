@@ -63,7 +63,7 @@ object BackupsModel {
     const val NUMBER_LENGTH = 7
     const val NIGHTLY_TIME = "04:00"
     const val HINT = "Jars are left out unless included. Download backups from Files, under Backups."
-    const val NO_BACKUPS = "No backups yet. Make one above."
+    const val NO_BACKUPS = "No backups yet"
     const val NO_ITEMS = "Nothing in the server folder to back up"
     const val ENTER_NUMBERS = "Enter whole numbers."
 

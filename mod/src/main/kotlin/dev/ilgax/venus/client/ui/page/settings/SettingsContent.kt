@@ -20,6 +20,7 @@ import dev.ilgax.venus.client.ui.compose.ui.LazyColumn
 import dev.ilgax.venus.client.ui.compose.ui.Mod
 import dev.ilgax.venus.client.ui.compose.ui.Row
 import dev.ilgax.venus.client.ui.compose.ui.SegmentedControl
+import dev.ilgax.venus.client.ui.compose.ui.SkeletonForm
 import dev.ilgax.venus.client.ui.compose.ui.Spacer
 import dev.ilgax.venus.client.ui.compose.ui.Text
 import dev.ilgax.venus.client.ui.compose.ui.TextField
@@ -110,6 +111,7 @@ fun SettingsContent(
                         when (state.view) {
                             SettingsView.CONFIGS -> ConfigFormsBody(state.configs, inner, measurer)
                             SettingsView.FORM -> SettingsForm(state, inner, measurer)
+                            SettingsView.LOADING -> SkeletonForm(Mod.fillMaxSize())
                             else -> NoticeLine(state)
                         }
                     }

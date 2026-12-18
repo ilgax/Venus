@@ -90,7 +90,7 @@ class AddonsPageTest {
         val h = harness(info = null)
         assertEquals(AddonsView.LOADING, h.state.view)
         val loading = ImageRecorder().also { h.draw(it) }
-        assertEquals(listOf("Loading..."), loading.empties)
+        assertEquals(emptyList<String>(), loading.empties, "loading shows a skeleton, not a message")
 
         h.advance(6_500)
         assertEquals(AddonsView.UNSUPPORTED, h.state.view)
@@ -130,7 +130,7 @@ class AddonsPageTest {
     fun `empty and failed searches say so`() {
         val h = harness()
         val loading = ImageRecorder().also { h.draw(it) }
-        assertEquals(listOf("Searching..."), loading.empties)
+        assertEquals(emptyList<String>(), loading.empties, "searching shows a skeleton")
         h.answerSearch(emptyList())
         val none = ImageRecorder().also { h.draw(it) }
         assertEquals(listOf("Nothing found"), none.empties)
@@ -345,7 +345,7 @@ class AddonsPageTest {
         assertFalse(h.hasButton("Sort: Relevance"))
 
         val reading = ImageRecorder().also { h.draw(it) }
-        assertEquals(listOf("Reading the plugins folder..."), reading.empties)
+        assertEquals(emptyList<String>(), reading.empties, "reading shows a skeleton")
 
         h.answerInstalled(
             listOf(installedEntry("a.jar", "Alpha", update = "2.0"), installedEntry("b.jar", "Beta"), installedEntry("c.jar", "Gamma")),
@@ -459,7 +459,7 @@ class AddonsPageTest {
         assertTrue(h.hasButton("Back"))
         assertNull(h.field(AddonsFields.SEARCH_MODRINTH))
         val loading = ImageRecorder().also { h.draw(it) }
-        assertEquals(listOf("Loading versions..."), loading.empties)
+        assertEquals(emptyList<String>(), loading.empties, "versions load behind a skeleton")
         assertTrue(h.hasText("by author  ·  1.5k downloads  ·  20 followers"))
 
         h.click("Back")

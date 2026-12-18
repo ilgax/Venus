@@ -20,6 +20,7 @@ import dev.ilgax.venus.client.ui.compose.ui.Row
 import dev.ilgax.venus.client.ui.compose.ui.SegmentedControl
 import dev.ilgax.venus.client.ui.compose.ui.Spacer
 import dev.ilgax.venus.client.ui.compose.ui.Text
+import dev.ilgax.venus.client.ui.compose.ui.WAIT_REASON
 import dev.ilgax.venus.client.ui.compose.ui.clickable
 import dev.ilgax.venus.client.ui.compose.ui.clip
 import dev.ilgax.venus.client.ui.compose.ui.fillMaxSize
@@ -110,13 +111,28 @@ private fun ActionButton(
     mod: Mod,
     enabled: Boolean = true,
 ) {
+    val waiting = state.pendingKey != key && state.pendingRequestId != null
+    val reason =
+        when {
+            !state.available -> "The profiler isn't available on this server"
+            state.active != null -> "A profile is already running"
+            else -> null
+        }
     Button(
         label = label,
         onClick = onClick,
         mod = mod,
         style = style,
-        enabled = enabled && (state.pendingKey == key || state.pendingRequestId == null),
+        enabled = enabled && !waiting,
         horizontalPadding = 0,
+        disabledReason =
+            if (!enabled) {
+                reason
+            } else if (waiting) {
+                WAIT_REASON
+            } else {
+                null
+            },
         busy = state.pendingKey == key,
         result = state.lastResult?.forKey(key),
     )

@@ -411,7 +411,7 @@ class FilesPageTest {
         h.session.active = true
         h.enter()
         assertEquals(FilesView.UNAVAILABLE, h.state.view)
-        assertEquals(listOf("Loading file roots"), h.draw().empties)
+        assertTrue("Loading file roots" in h.draw().texts, "a spinner says what it waits for")
         h.session.roots = rootsPacket(roots = emptyList())
         h.frame()
         assertEquals(listOf("File access is disabled"), h.draw().empties)

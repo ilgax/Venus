@@ -289,7 +289,17 @@ interface NodeCanvas : TextMeasurer {
         contentHeight: Int,
     ) {}
 
+    /** A small loading spinner of [SPINNER_SIZE] pixels, centred on [cx] and [cy]. A canvas that doesn't animate draws nothing. */
+    fun spinner(
+        cx: Int,
+        cy: Int,
+        color: Int,
+    ) {}
+
     companion object {
+        /** How wide and tall [spinner] draws. */
+        const val SPINNER_SIZE = 10
+
         /** Side of a Venus icon in GUI pixels. */
         const val ICON_SIZE = 9
     }

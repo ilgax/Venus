@@ -144,7 +144,8 @@ class BackupsPageTest {
     fun `no backups says to make one`() {
         val h = harness(backupStatus())
         assertEquals(0, h.rows().size)
-        assertEquals(listOf("No backups yet. Make one above."), h.draw().empties)
+        assertEquals(listOf("No backups yet"), h.draw().empties)
+        assertTrue(h.hasButton("Back up now"))
         assertTrue(h.hasText("0 backups  ·  40.0 GB free"))
     }
 

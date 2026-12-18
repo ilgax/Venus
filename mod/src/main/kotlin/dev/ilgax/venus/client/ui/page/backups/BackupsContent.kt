@@ -16,9 +16,11 @@ import dev.ilgax.venus.client.ui.compose.ui.LazyColumn
 import dev.ilgax.venus.client.ui.compose.ui.Mod
 import dev.ilgax.venus.client.ui.compose.ui.ProgressBar
 import dev.ilgax.venus.client.ui.compose.ui.Row
+import dev.ilgax.venus.client.ui.compose.ui.SkeletonList
 import dev.ilgax.venus.client.ui.compose.ui.Spacer
 import dev.ilgax.venus.client.ui.compose.ui.Text
 import dev.ilgax.venus.client.ui.compose.ui.TextField
+import dev.ilgax.venus.client.ui.compose.ui.WAIT_REASON
 import dev.ilgax.venus.client.ui.compose.ui.clickable
 import dev.ilgax.venus.client.ui.compose.ui.clip
 import dev.ilgax.venus.client.ui.compose.ui.fillMaxSize
@@ -72,7 +74,10 @@ fun BackupsContent(
             BackupsView.INACTIVE -> Spacer(Mod.fillMaxSize())
             BackupsView.UNSUPPORTED ->
                 MessageCard("backups", "This server's Venus doesn't have Backups", "Update Venus on the server to back up here")
-            BackupsView.LOADING -> Header(state, measurer)
+            BackupsView.LOADING -> {
+                Header(state, measurer)
+                Card(Mod.fillMaxSize()) { SkeletonList(BackupsModel.ROW_HEIGHT, Mod.fillMaxSize().padding(Space.XS)) }
+            }
             BackupsView.READY -> {
                 Header(state, measurer)
                 state.status.packet?.let { Body(state, it, width - pad * 2, height - pad * 2, measurer) }
@@ -100,14 +105,24 @@ private fun ActionButton(
     onClick: () -> Unit,
     mod: Mod,
     enabled: Boolean = true,
+    reason: String? = null,
 ) {
+    val waiting = state.pendingKey != key && state.pendingRequestId != null
     Button(
         label = label,
         onClick = onClick,
         mod = mod,
         style = style,
-        enabled = enabled && (state.pendingKey == key || state.pendingRequestId == null),
+        enabled = enabled && !waiting,
         horizontalPadding = 0,
+        disabledReason =
+            if (!enabled) {
+                reason
+            } else if (waiting) {
+                WAIT_REASON
+            } else {
+                null
+            },
         busy = state.pendingKey == key,
         result = state.lastResult?.forKey(key),
     )
@@ -138,6 +153,7 @@ private fun Header(
             state::start,
             Mod.size(BackupsModel.buttonWidth(measurer.width("Back up now")), BackupsModel.BUTTON_H),
             enabled = packet != null && packet.active == null,
+            reason = if (packet == null) "Waiting for the server's backup status" else "A backup is already running",
         )
     }
     Spacer(Mod.height(VenusSpacing.SM))
@@ -263,6 +279,7 @@ private fun SettingsRow(
             state::save,
             Mod.size(saveWidth, BackupsModel.BUTTON_H),
             enabled = state.dirty,
+            reason = "Nothing has changed",
         )
         Spacer(Mod.weight(1f))
         if (state.eventsSupported && BackupsModel.nightlyFits(innerWidth, nightlyWidth, used)) {
@@ -317,7 +334,8 @@ private fun BackupRows(
     backups: List<BackupEntry>,
 ) {
     if (backups.isEmpty()) {
-        EmptyState(BackupsModel.NO_BACKUPS, Mod.fillMaxSize())
+        val canStart = state.status.packet?.active == null && state.pendingRequestId == null
+        EmptyState(BackupsModel.NO_BACKUPS, Mod.fillMaxSize(), action = "Back up now".takeIf { canStart }, onAction = state::start)
         return
     }
     val rowHeight = BackupsModel.ROW_HEIGHT

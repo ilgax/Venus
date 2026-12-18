@@ -208,11 +208,18 @@ class VenusNodeCanvas(
     ) {
         val g = graphics ?: return
         VenusControls.button(g, currentFont(), Bounds(x, y, width, height), "", 0f, mapped(style), true, null)
-        // Eight dots round a small circle; the bright one travels and the rest fade behind it.
-        val cx = x + width / 2
-        val cy = y + height / 2
-        val head = Motion.phase(SPIN_MS) * SPINNER_DOTS
         val color = if (style == ButtonStyle.Primary || style == ButtonStyle.Danger) 0xFFFFFFFF.toInt() else VenusTheme.TEXT
+        spinner(x + width / 2, y + height / 2, color)
+    }
+
+    override fun spinner(
+        cx: Int,
+        cy: Int,
+        color: Int,
+    ) {
+        val g = graphics ?: return
+        // Eight dots round a small circle; the bright one travels and the rest fade behind it.
+        val head = Motion.phase(SPIN_MS) * SPINNER_DOTS
         for (i in 0 until SPINNER_DOTS) {
             val angle = i * 2.0 * Math.PI / SPINNER_DOTS - Math.PI / 2
             val dx = Math.round(Math.cos(angle) * SPINNER_RADIUS).toInt()

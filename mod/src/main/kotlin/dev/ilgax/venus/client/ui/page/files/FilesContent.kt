@@ -19,6 +19,7 @@ import dev.ilgax.venus.client.ui.compose.ui.Mod
 import dev.ilgax.venus.client.ui.compose.ui.Row
 import dev.ilgax.venus.client.ui.compose.ui.SegmentedControl
 import dev.ilgax.venus.client.ui.compose.ui.Spacer
+import dev.ilgax.venus.client.ui.compose.ui.Spinner
 import dev.ilgax.venus.client.ui.compose.ui.Text
 import dev.ilgax.venus.client.ui.compose.ui.TextField
 import dev.ilgax.venus.client.ui.compose.ui.clickable
@@ -95,14 +96,17 @@ fun FilesContent(state: FilesState) {
             FilesView.BROWSER -> BrowserView(state)
             FilesView.INACTIVE -> Spacer(Mod.fillMaxSize())
             FilesView.UNAVAILABLE ->
-                MessageView(
-                    if (state.rootsLoaded) "File access is disabled" else "Loading file roots",
-                    "folder",
-                    if (state.rootsLoaded) "Add a root under files.roots in the server's config.yml" else null,
-                )
+                if (state.rootsLoaded) {
+                    MessageView("File access is disabled", "folder", "Add a root under files.roots in the server's config.yml")
+                } else {
+                    Spinner("Loading file roots", Mod.fillMaxSize())
+                }
         }
     }
 }
+
+/** Why Remove and New wait in the roots setup. */
+private const val PICK_ROOT = "Pick a root in the list first"
 
 // ---- Empty states ----
 
@@ -227,7 +231,14 @@ private fun ControlsRow(state: FilesState) {
         )
         TextField(FilesFields.PATH, state.pathInput, state::updatePath, Mod.weight(1f).height(inputHeight))
         val small = Mod.width(SMALL_BUTTON_WIDTH).height(inputHeight)
-        Button("Roots", state::openRootSetup, small, ButtonStyle.Ghost, enabled = state.canManage)
+        Button(
+            "Roots",
+            state::openRootSetup,
+            small,
+            ButtonStyle.Ghost,
+            enabled = state.canManage,
+            disabledReason = "You can't manage roots on this server",
+        )
         Button("Refresh", state::refresh, small, ButtonStyle.Ghost)
         Button("Up", state::up, small, ButtonStyle.Ghost)
     }
@@ -312,8 +323,22 @@ private fun ActionRow(state: FilesState) {
         ActionButton("Delete", state::delete, ButtonStyle.Danger)
         Row(Mod.weight(1f).minWidth(MIN_ACTION_WIDTH), gap = ACTION_GAP) {
             val half = Mod.weight(1f).height(ACTION_HEIGHT)
-            Button("<", state::previousPage, half, horizontalPadding = 0, enabled = state.hasPreviousPage)
-            Button(">", state::nextPage, half, horizontalPadding = 0, enabled = state.hasNextPage)
+            Button(
+                "<",
+                state::previousPage,
+                half,
+                horizontalPadding = 0,
+                enabled = state.hasPreviousPage,
+                disabledReason = "Already on the first page",
+            )
+            Button(
+                ">",
+                state::nextPage,
+                half,
+                horizontalPadding = 0,
+                enabled = state.hasNextPage,
+                disabledReason = "Already on the last page",
+            )
         }
     }
 }
@@ -424,8 +449,10 @@ private fun SetupView(state: FilesState) {
             if (roots.any { it.available }) Button("Done", setup::done, Mod.width(CLOSE_WIDTH).height(ACTION_HEIGHT), ButtonStyle.Ghost)
             Spacer(Mod.weight(1f))
             val editing = setup.editingId != null
-            Button("Remove", { setup.remove(roots) }, Mod.width(REMOVE_WIDTH).height(ACTION_HEIGHT), ButtonStyle.Danger, enabled = editing)
-            Button("New", setup::startNew, Mod.width(NEW_WIDTH).height(ACTION_HEIGHT), enabled = editing)
+            Button("Remove", {
+                setup.remove(roots)
+            }, Mod.width(REMOVE_WIDTH).height(ACTION_HEIGHT), ButtonStyle.Danger, enabled = editing, disabledReason = PICK_ROOT)
+            Button("New", setup::startNew, Mod.width(NEW_WIDTH).height(ACTION_HEIGHT), enabled = editing, disabledReason = PICK_ROOT)
             Button(setup.saveLabel, { setup.save(roots) }, Mod.width(SAVE_WIDTH).height(ACTION_HEIGHT), ButtonStyle.Primary)
         }
         Spacer(Mod.height(Space.XXS))

@@ -71,7 +71,7 @@ class ActivityPageTest {
     @Test
     fun `the list says why it is empty`() {
         val h = harness()
-        assertEquals(listOf("Asking the server..."), h.draw().empties)
+        assertEquals(emptyList<String>(), h.draw().empties, "the first page loads behind a skeleton")
         h.advance(6_500)
         assertEquals(listOf("The server didn't answer; try Refresh"), h.draw().empties)
         h.answer(emptyList())
