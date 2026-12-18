@@ -133,6 +133,21 @@ class FabricBackendPlatform(
             FabricCommandExecutor.execute(it, command, output)
         } ?: false
 
+    override fun completeCommand(command: String): List<String> {
+        val server = serverProvider() ?: return emptyList()
+        val line = command.removePrefix("/")
+        return runCatching {
+            val dispatcher = server.commands.dispatcher
+            val parse = dispatcher.parse(line, server.createCommandSourceStack())
+            // Most suggestion providers answer at once; the timeout keeps a slow one from stalling the tick.
+            dispatcher
+                .getCompletionSuggestions(parse)
+                .get(COMPLETION_TIMEOUT_MS, java.util.concurrent.TimeUnit.MILLISECONDS)
+                .list
+                .map { it.apply(line) }
+        }.getOrDefault(emptyList())
+    }
+
     override fun runServerCommand(command: String): Boolean =
         serverProvider()?.let { server ->
             FabricCommandExecutor.execute(server, command) { line -> loggerDelegate.info("[Venus event] {}", line) }
@@ -710,3 +725,5 @@ private class FabricBackendPlayers(
         }
     }
 }
+
+private const val COMPLETION_TIMEOUT_MS = 250L

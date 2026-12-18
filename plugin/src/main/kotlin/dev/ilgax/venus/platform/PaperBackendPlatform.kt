@@ -167,6 +167,16 @@ class PaperBackendPlatform(
         output: (String) -> Unit,
     ): Boolean = captureServerCommand(command, output)
 
+    override fun completeCommand(command: String): List<String> {
+        val line = command.removePrefix("/")
+        // Bukkit completes the last word only; put each back on the line so the client gets whole commands.
+        val words =
+            runCatching { plugin.server.commandMap.tabComplete(plugin.server.consoleSender, line) }.getOrNull()
+                ?: return emptyList()
+        val head = line.substringBeforeLast(' ', "")
+        return words.map { if (' ' in line) "$head $it" else it }
+    }
+
     override fun runServerCommand(command: String): Boolean = plugin.server.dispatchCommand(plugin.server.consoleSender, command)
 
     override fun captureServerCommand(

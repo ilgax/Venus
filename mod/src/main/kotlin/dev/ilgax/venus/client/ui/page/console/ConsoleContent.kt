@@ -3,6 +3,7 @@ package dev.ilgax.venus.client.ui.page.console
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import dev.ilgax.venus.client.ui.component.ConsoleLineParser
+import dev.ilgax.venus.client.ui.compose.node.Align
 import dev.ilgax.venus.client.ui.compose.node.ButtonStyle
 import dev.ilgax.venus.client.ui.compose.node.Colors
 import dev.ilgax.venus.client.ui.compose.node.Justify
@@ -15,16 +16,22 @@ import dev.ilgax.venus.client.ui.compose.ui.EmptyState
 import dev.ilgax.venus.client.ui.compose.ui.LazyColumn
 import dev.ilgax.venus.client.ui.compose.ui.Mod
 import dev.ilgax.venus.client.ui.compose.ui.Row
+import dev.ilgax.venus.client.ui.compose.ui.SegmentedControl
 import dev.ilgax.venus.client.ui.compose.ui.Spacer
+import dev.ilgax.venus.client.ui.compose.ui.Text
 import dev.ilgax.venus.client.ui.compose.ui.TextField
 import dev.ilgax.venus.client.ui.compose.ui.clickable
+import dev.ilgax.venus.client.ui.compose.ui.clip
 import dev.ilgax.venus.client.ui.compose.ui.fillHeight
 import dev.ilgax.venus.client.ui.compose.ui.fillMaxSize
 import dev.ilgax.venus.client.ui.compose.ui.fillWidth
 import dev.ilgax.venus.client.ui.compose.ui.height
 import dev.ilgax.venus.client.ui.compose.ui.hoverable
+import dev.ilgax.venus.client.ui.compose.ui.onDrag
 import dev.ilgax.venus.client.ui.compose.ui.onKey
+import dev.ilgax.venus.client.ui.compose.ui.onMouseDown
 import dev.ilgax.venus.client.ui.compose.ui.padding
+import dev.ilgax.venus.client.ui.compose.ui.shrink
 import dev.ilgax.venus.client.ui.compose.ui.weight
 import dev.ilgax.venus.client.ui.core.Space
 import dev.ilgax.venus.client.ui.core.VenusDimensions
@@ -34,6 +41,7 @@ import dev.ilgax.venus.client.ui.core.VenusTheme
 /** The name of the page's native command box: what `TextField` asks for and what the page declares. */
 object ConsoleFields {
     const val INPUT = "command"
+    const val SEARCH = "console_search"
 }
 
 /** Space between the header row and the log card. */
@@ -68,10 +76,13 @@ fun ConsoleContent(
         if (state.hasLog) {
             Header(state)
             Spacer(Mod.height(HEADER_GAP))
+            FilterRow(state)
+            Spacer(Mod.height(HEADER_GAP))
             LogCard(state, lineHeight, Mod.fillWidth().weight(1f))
         }
         if (state.hasInput) {
             if (state.hasLog) Spacer(Mod.height(VenusSpacing.SM))
+            Completions(state)
             TextField(ConsoleFields.INPUT, state.input, state::updateInput, Mod.fillWidth().height(VenusDimensions.INPUT_HEIGHT))
         }
     }
@@ -104,11 +115,48 @@ private fun Header(state: ConsoleState) {
                 if (room > MIN_HINT_ROOM) canvas.text(hint, dotX + 8, y, VenusTheme.TEXT_MUTED, room)
             },
         )
+        // Reading the lines keeps the count fresh as they arrive.
+        val below = if (state.shown.isNotEmpty() && !state.list.follow) state.list.itemsBelow else 0
+        if (below > 0) {
+            Button(ConsoleModel.newerLabel(below), state::jumpToNewest, style = ButtonStyle.Primary, horizontalPadding = BUTTON_PAD)
+        }
         ToggleButton(ConsoleModel.autoLabel(state.autoScroll), state.autoScroll, state::toggleAuto)
         ToggleButton(ConsoleModel.pauseLabel(state.paused), state.paused, state::togglePause)
+        if (state.selection != null) ToggleButton("Copy", false, state::copySelection)
         ToggleButton("Clear", false, state::clear)
     }
 }
+
+/** The level chips and the search box over the log. */
+@Composable
+private fun FilterRow(state: ConsoleState) {
+    Row(Mod.fillWidth().height(VenusDimensions.BUTTON_HEIGHT), gap = VenusSpacing.SM, align = Align.Center) {
+        SegmentedControl(
+            labels = ConsoleLevel.entries.map { it.label },
+            selected = state.level.ordinal,
+            onSelect = { state.selectLevel(ConsoleLevel.entries[it]) },
+            mod = Mod.shrink(1f),
+        )
+        TextField(ConsoleFields.SEARCH, state.search, state::updateSearch, Mod.weight(1f).height(VenusDimensions.BUTTON_HEIGHT))
+    }
+}
+
+/** The other suggestions from the last Tab, the one in the box lit; Tab again steps through them. */
+@Composable
+private fun Completions(state: ConsoleState) {
+    val all = state.completions
+    if (all.size < 2) return
+    Row(Mod.fillWidth().height(COMPLETION_ROW).clip(), gap = Space.SM, align = Align.Center) {
+        val start = (state.completionIndex - 1).coerceAtLeast(0)
+        for (i in start until all.size) {
+            val word = all[i].substringAfterLast(' ').ifEmpty { all[i] }
+            Text(word, Mod, if (i == state.completionIndex) VenusTheme.ACCENT else VenusTheme.TEXT_MUTED)
+        }
+    }
+    Spacer(Mod.height(Space.XXS))
+}
+
+private const val COMPLETION_ROW = 11
 
 private const val TITLE = "Console"
 private const val MIN_HINT_ROOM = 20
@@ -150,8 +198,10 @@ private fun LogCard(
             Spacer(Mod.fillMaxSize())
         } else if (lines.isEmpty()) {
             EmptyState(ConsoleModel.emptyMessage(state.sessionActive), Mod.fillMaxSize(), icon = "console")
+        } else if (state.shown.isEmpty()) {
+            EmptyState(ConsoleModel.NO_MATCH, Mod.fillMaxSize(), icon = "console", action = "Show all", onAction = state::showAll)
         } else {
-            LogList(state, lines, lineHeight)
+            LogList(state, state.shown, lineHeight)
         }
     }
 }
@@ -174,36 +224,28 @@ private fun LogList(
             val canvas = scope.canvas
             val bg = Colors.blend(VenusTheme.WINDOW, VenusTheme.BACKGROUND, 0.5f)
             canvas.box(b.x, b.y, b.width, FADE_HEIGHT, 0, bg, Colors.withAlpha(bg, 0f))
-            // Scrolled away from the end, say how much has come in since.
-            if (!state.list.follow && state.list.itemsBelow > 0) {
-                val label = ConsoleModel.newerLabel(state.list.itemsBelow)
-                val w = canvas.width(label) + CHIP_PAD * 2
-                val h = canvas.lineHeight + 5
-                val x = b.right - w - CHIP_RIGHT
-                val y = b.bottom - h - CHIP_BOTTOM
-                canvas.box(x, y, w, h, h / 2, VenusTheme.RAISED, VenusTheme.RAISED)
-                canvas.chip(label, x, y, VenusTheme.ACCENT)
-            }
         },
     ) { index ->
-        lines.getOrNull(index)?.let { LogRow(state, index, it) }
+        lines.getOrNull(index)?.let { LogRow(state, index, it, lineHeight) }
     }
 }
-
-private const val CHIP_PAD = Space.SM
-private const val CHIP_RIGHT = 13
-private const val CHIP_BOTTOM = 5
 
 @Composable
 private fun LogRow(
     state: ConsoleState,
     index: Int,
     raw: String,
+    lineHeight: Int,
 ) {
     val parsed = remember(raw) { ConsoleLineParser.parse(raw) }
     val selected = state.isSelected(index)
     Canvas(
-        mod = Mod.fillMaxSize().clickable { if (it == LEFT_BUTTON) state.selectLine(index) }.hoverable(),
+        mod =
+            Mod
+                .fillMaxSize()
+                .onMouseDown { _, y, button, modifiers -> if (button == LEFT_BUTTON) state.pressLine(index, y, modifiers) }
+                .onDrag { _, y -> state.dragTo(y, lineHeight) }
+                .hoverable(),
         onDraw = { scope ->
             val b = scope.bounds
             scope.canvas.consoleLine(b.x, b.y, b.width, b.height, parsed, selected, scope.hovered)

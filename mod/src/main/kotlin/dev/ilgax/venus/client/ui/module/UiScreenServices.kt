@@ -9,6 +9,8 @@ import dev.ilgax.venus.protocol.EventRule
 
 data class UiScreenServices(
     val sendConsoleCommand: (String) -> Unit,
+    /** Asks the server how a typed command could go on; the request id, or "" when it can't. */
+    val requestCompletions: (String) -> String = { "" },
     val subscribeLogs: () -> Unit,
     val requestPlayerList: () -> Unit,
     val requestPlayerDetail: (String) -> Unit,

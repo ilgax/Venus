@@ -90,6 +90,7 @@ object PanelKeybind {
         services =
             UiScreenServices(
                 sendConsoleCommand = channelClient::sendConsoleCommand,
+                requestCompletions = channelClient::requestCompletions,
                 subscribeLogs = channelClient::sendLogSubscribe,
                 requestPlayerList = channelClient::sendPlayerListGet,
                 requestPlayerDetail = channelClient::sendPlayerDetailGet,

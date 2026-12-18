@@ -18,6 +18,7 @@ class FakeConsoleSession : ConsoleSession {
     override var active = true
     val all = mutableListOf<String>()
     var clears = 0
+    override var completions: dev.ilgax.venus.protocol.CommandCompletionsPacket? = null
 
     override val lines: List<String> get() = all.toList()
 

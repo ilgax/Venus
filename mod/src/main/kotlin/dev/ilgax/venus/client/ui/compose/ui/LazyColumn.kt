@@ -38,7 +38,7 @@ class LazyListState(
     var viewportHeight by mutableIntStateOf(0)
         internal set
 
-    private var itemCount = 0
+    private var itemCount by mutableIntStateOf(0)
     private var itemHeight = 1
     private var verticalPadding = 0
 

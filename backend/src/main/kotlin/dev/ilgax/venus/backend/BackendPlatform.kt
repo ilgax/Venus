@@ -136,6 +136,12 @@ interface BackendPlatform {
         output: (String) -> Unit,
     ): Boolean
 
+    /**
+     * How [command], typed so far, could go on when run as the console: whole command lines with the
+     * last word completed, best first. Empty when the platform can't tell.
+     */
+    fun completeCommand(command: String): List<String> = emptyList()
+
     /** Runs [command] as the server console, for event rules. Returns whether a command ran. */
     fun runServerCommand(command: String): Boolean
 

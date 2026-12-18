@@ -405,9 +405,16 @@ class ModularVenusScreen(
         instance: UiModuleInstance,
         parts: ConsoleParts = ConsoleParts.FULL,
     ): UiModule {
-        val page = ComposeConsolePage(services.sendConsoleCommand, services.subscribeLogs, { instance.settings.consoleHistoryLimit }, parts)
+        val page =
+            ComposeConsolePage(
+                services.sendConsoleCommand,
+                services.subscribeLogs,
+                { instance.settings.consoleHistoryLimit },
+                parts,
+                services.requestCompletions,
+            )
         composeConsolePages += page
-        return PageWorkflowModule(instance, page, page::widgets, page::keyPressed)
+        return PageWorkflowModule(instance, page, page::widgets, page::keyPressed, dragHandler = page::mouseDragged)
     }
 
     private fun layoutActiveModules() {

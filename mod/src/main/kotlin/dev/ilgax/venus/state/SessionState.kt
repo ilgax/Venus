@@ -1,6 +1,7 @@
 package dev.ilgax.venus.state
 
 import dev.ilgax.venus.protocol.CmdResponsePacket
+import dev.ilgax.venus.protocol.CommandCompletionsPacket
 import dev.ilgax.venus.protocol.FileActionResultPacket
 import dev.ilgax.venus.protocol.FileListPacket
 import dev.ilgax.venus.protocol.FileRootsPacket
@@ -28,6 +29,10 @@ object SessionState {
     ) {
         val changed: Boolean get() = previousFingerprint != null
     }
+
+    /** The latest answer to the console's Tab key. */
+    @Volatile
+    var commandCompletions: CommandCompletionsPacket? = null
 
     /** The server key waiting for the player to trust it, if any. */
     @Volatile
@@ -273,6 +278,7 @@ object SessionState {
     fun reset() {
         markIdle()
         pendingTrust = null
+        commandCompletions = null
         latestStats = null
         serverAddress = null
         serverListName = null

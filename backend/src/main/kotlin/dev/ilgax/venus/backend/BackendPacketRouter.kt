@@ -10,6 +10,7 @@ import dev.ilgax.venus.protocol.AddonVersionsGetPacket
 import dev.ilgax.venus.protocol.BackupActionPacket
 import dev.ilgax.venus.protocol.BackupSettingsSavePacket
 import dev.ilgax.venus.protocol.BackupStatusGetPacket
+import dev.ilgax.venus.protocol.CommandCompletePacket
 import dev.ilgax.venus.protocol.ConfigFilesGetPacket
 import dev.ilgax.venus.protocol.ConfigReadPacket
 import dev.ilgax.venus.protocol.ConfigSavePacket
@@ -78,6 +79,7 @@ enum class BackendCommandRoute(
     CONFIG_READ("config_read"),
     CONFIG_SAVE("config_save"),
     ACTIVITY_GET("activity_get"),
+    COMMAND_COMPLETE("command_complete"),
     ;
 
     companion object {
@@ -138,6 +140,8 @@ class BackendPacketRouter(
         try {
             when (BackendCommandRoute.fromPacketType(type)) {
                 BackendCommandRoute.CONSOLE_CMD -> dispatch(player, type, fields, ConsoleCmdPacket.serializer(), consoleHandler::handle)
+                BackendCommandRoute.COMMAND_COMPLETE ->
+                    dispatch(player, type, fields, CommandCompletePacket.serializer(), consoleHandler::complete)
                 BackendCommandRoute.LOG_SUBSCRIBE ->
                     dispatch(player, type, fields, ConsoleLogSubscribePacket.serializer(), logHandler::handleSubscribe)
                 BackendCommandRoute.STAT_SUBSCRIBE ->

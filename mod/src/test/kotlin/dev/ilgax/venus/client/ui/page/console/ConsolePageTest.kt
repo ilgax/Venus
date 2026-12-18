@@ -83,15 +83,56 @@ class ConsolePageTest {
         h.add(*lines(50).toTypedArray())
         assertEquals(held, h.state.list.position)
         assertEquals(before, h.visibleLines())
-        // The badge counts what is below the view.
-        assertTrue(
-            h
-                .draw()
-                .badges
-                .single()
-                .endsWith("newer ↓"),
-        )
+        // A button counts what is below the view, and jumps there.
         assertTrue(h.state.list.itemsBelow > 50)
+        h.frame()
+        val newer = h.button(ConsoleModel.newerLabel(h.state.list.itemsBelow))
+        assertTrue(h.click(newer))
+        h.frame()
+        assertTrue(h.state.autoScroll)
+        assertEquals(0, h.state.list.itemsBelow)
+    }
+
+    @Test
+    fun `the level filter keeps warnings, errors and their stack traces`() {
+        h.add("[10:00:00] [INFO] hello", "[10:00:01] [Server thread/WARN]: careful", "[10:00:02] [ERROR] boom", "\tat Foo.bar(Foo.java:1)")
+        h.state.selectLevel(ConsoleLevel.ERROR)
+        h.frame()
+        assertEquals(listOf("[10:00:02] [ERROR] boom", "\tat Foo.bar(Foo.java:1)"), h.state.shown)
+        h.state.selectLevel(ConsoleLevel.WARN)
+        assertEquals(3, h.state.shown.size)
+        h.state.updateSearch("CAREFUL")
+        assertEquals(listOf("[10:00:01] [Server thread/WARN]: careful"), h.state.shown)
+    }
+
+    @Test
+    fun `Tab asks the server and steps through its suggestions`() {
+        val asked = mutableListOf<String>()
+        val session = FakeConsoleSession().apply { active = true }
+        val state =
+            ConsoleState(session, {}, {}, {}, requestCompletions = {
+                asked += it
+                "r1"
+            })
+        state.poll()
+        state.updateInput("gamemode cr")
+        assertTrue(state.onKey(Keys.TAB, 0))
+        assertEquals(listOf("gamemode cr"), asked)
+        session.completions =
+            dev.ilgax.venus.protocol.CommandCompletionsPacket(
+                "command_completions",
+                "r1",
+                "gamemode cr",
+                listOf("gamemode creative", "gamemode crazy"),
+            )
+        state.poll()
+        assertEquals("gamemode creative", state.input)
+        state.onKey(Keys.TAB, 0)
+        assertEquals("gamemode crazy", state.input)
+        assertEquals(1, asked.size)
+        // Typing something else forgets the suggestions.
+        state.updateInput("gamemode crazy!")
+        assertTrue(state.completions.isEmpty())
     }
 
     @Test

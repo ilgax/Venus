@@ -10,6 +10,7 @@ import dev.ilgax.venus.client.ui.page.console.ConsoleModel
 import dev.ilgax.venus.client.ui.page.console.ConsoleSession
 import dev.ilgax.venus.client.ui.page.console.ConsoleState
 import dev.ilgax.venus.client.ui.page.console.ConsoleUiSnapshot
+import dev.ilgax.venus.protocol.CommandCompletionsPacket
 import dev.ilgax.venus.state.SessionState
 import net.minecraft.client.gui.Font
 import net.minecraft.client.gui.GuiGraphicsExtractor
@@ -31,6 +32,7 @@ class ComposeConsolePage(
     historyLimit: () -> Int = { ConsoleModel.DEFAULT_HISTORY_LIMIT },
     /** Which part this instance draws: the whole page, or one dashboard-style card of it. */
     parts: ConsoleParts = ConsoleParts.FULL,
+    requestCompletions: (String) -> String = { "" },
 ) : VenusPageContract {
     override val compose: ComposePage get() = page
 
@@ -44,17 +46,16 @@ class ComposeConsolePage(
             parts = parts,
             inputFocused = { page.isFieldFocused(ConsoleFields.INPUT) },
             blurInput = { page.setFieldFocused(ConsoleFields.INPUT, false) },
+            requestCompletions = requestCompletions,
+            searchFocused = { page.isFieldFocused(ConsoleFields.SEARCH) },
         )
     private val lineHeight = ConsoleModel.lineHeight(UiRuntime.font().lineHeight)
     private val page: ComposePage =
         ComposePage(
             { ConsoleContent(state, lineHeight) },
-            if (state.hasInput) {
-                listOf(
-                    TextFieldSpec(ConsoleFields.INPUT, "Enter command...", prompt = true, consoleFont = true),
-                )
-            } else {
-                emptyList()
+            buildList {
+                if (state.hasInput) add(TextFieldSpec(ConsoleFields.INPUT, "Enter command...", prompt = true, consoleFont = true))
+                if (state.hasLog) add(TextFieldSpec(ConsoleFields.SEARCH, "Search the log", search = true))
             },
         )
 
@@ -62,7 +63,7 @@ class ComposeConsolePage(
     fun widgets(): List<AbstractWidget> = page.widgets()
 
     /** The command box, or null when this part has none. */
-    fun inputField(): EditBox? = widgets().firstOrNull() as? EditBox
+    fun inputField(): EditBox? = if (state.hasInput) widgets().firstOrNull() as? EditBox else null
 
     /** A plain copy of the page's state, for tests. */
     internal fun currentUiState(): ConsoleUiSnapshot = state.snapshot()
@@ -107,6 +108,12 @@ class ComposeConsolePage(
         button: Int,
     ): Boolean = page.mouseReleased(mouseX, mouseY, button)
 
+    /** A drag from a log line chooses the lines it passes over. */
+    fun mouseDragged(
+        mouseX: Double,
+        mouseY: Double,
+    ): Boolean = page.mouseDragged(mouseX, mouseY)
+
     /** Enter, Up and Down in the command box, and Ctrl+C on a chosen line. */
     fun keyPressed(
         keyCode: Int,
@@ -124,4 +131,6 @@ private object ConsoleSessionView : ConsoleSession {
     override val lines: List<String> get() = SessionState.consoleLines
 
     override fun clear() = SessionState.clearConsole()
+
+    override val completions: CommandCompletionsPacket? get() = SessionState.commandCompletions
 }

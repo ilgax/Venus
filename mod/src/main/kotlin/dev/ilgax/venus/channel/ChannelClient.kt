@@ -28,6 +28,7 @@ import dev.ilgax.venus.protocol.BackupSettings
 import dev.ilgax.venus.protocol.BackupSettingsSavePacket
 import dev.ilgax.venus.protocol.BackupStatusGetPacket
 import dev.ilgax.venus.protocol.ClientKeyPacket
+import dev.ilgax.venus.protocol.CommandCompletePacket
 import dev.ilgax.venus.protocol.ConfigChange
 import dev.ilgax.venus.protocol.ConfigFilesGetPacket
 import dev.ilgax.venus.protocol.ConfigReadPacket
@@ -47,6 +48,7 @@ import dev.ilgax.venus.protocol.FileRootSavePacket
 import dev.ilgax.venus.protocol.FileRootsGetPacket
 import dev.ilgax.venus.protocol.FileUploadStartPacket
 import dev.ilgax.venus.protocol.MAX_ACTIVITY_QUERY_LENGTH
+import dev.ilgax.venus.protocol.MAX_COMMAND_LENGTH
 import dev.ilgax.venus.protocol.PlayerActionPacket
 import dev.ilgax.venus.protocol.PlayerAddPacket
 import dev.ilgax.venus.protocol.PlayerDetailGetPacket
@@ -498,6 +500,15 @@ class ChannelClient(
                 ),
             ),
         )
+        return requestId
+    }
+
+    /** Asks the server how [command] could go on, for the console's Tab key; returns the request id, or "" when unsupported. */
+    fun requestCompletions(command: String): String {
+        if (!SessionState.serverProtocol.supports(VenusProtocol.COMMAND_COMPLETION)) return ""
+        val requestId = UUID.randomUUID().toString()
+        val packet = CommandCompletePacket("command_complete", requestId, command.take(MAX_COMMAND_LENGTH))
+        sendCommand(json.encodeToString(CommandCompletePacket.serializer(), packet))
         return requestId
     }
 

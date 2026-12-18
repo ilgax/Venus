@@ -48,6 +48,9 @@ object VenusProtocol {
     /** The Activity page: who did what through Venus. */
     const val ACTIVITY = "activity"
 
+    /** The console's Tab key: `command_complete` asks, `command_completions` answers. */
+    const val COMMAND_COMPLETION = "command_completion"
+
     val CAPABILITIES: List<String> =
         listOf(
             FILE_LIST_CURSOR,
@@ -61,6 +64,7 @@ object VenusProtocol {
             EVENT_BLOCKS,
             PLAYER_HISTORY,
             ACTIVITY,
+            COMMAND_COMPLETION,
         )
 }
 

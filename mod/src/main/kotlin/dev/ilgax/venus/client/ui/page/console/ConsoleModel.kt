@@ -1,5 +1,6 @@
 package dev.ilgax.venus.client.ui.page.console
 
+import dev.ilgax.venus.client.ui.component.ConsoleLineParser
 import dev.ilgax.venus.client.ui.core.Space
 import dev.ilgax.venus.client.ui.core.VenusDimensions
 
@@ -69,8 +70,66 @@ object ConsoleModel {
 
     fun pauseLabel(paused: Boolean): String = if (paused) "Resume" else "Pause"
 
-    /** The chip that says how many lines sit below the view. */
+    /** The button that says how many lines sit below the view. */
     fun newerLabel(linesBelow: Int): String = "$linesBelow newer ↓"
+
+    const val NO_MATCH = "No lines match"
+
+    /** How serious a parsed [level] is: 2 errors, 1 warnings, 0 the rest. */
+    fun severity(level: String): Int =
+        when (level) {
+            "ERROR", "SEVERE" -> 2
+            "WARN", "WARNING" -> 1
+            else -> 0
+        }
+
+    /**
+     * The [lines] the log shows for [level] and [query]. [severityOf] gives a line's severity, or
+     * -1 for a line with no level or time of its own (a stack trace's), which takes the line above's.
+     */
+    fun filter(
+        lines: List<String>,
+        level: ConsoleLevel,
+        query: String,
+        severityOf: (String) -> Int,
+    ): List<String> {
+        val q = query.trim()
+        if (level == ConsoleLevel.ALL && q.isEmpty()) return lines
+        var last = 0
+        return lines.filter { line ->
+            val own = severityOf(line)
+            if (own >= 0) last = own
+            last >= level.minSeverity && (q.isEmpty() || line.contains(q, ignoreCase = true))
+        }
+    }
+}
+
+/** The log's level filter. */
+enum class ConsoleLevel(
+    val label: String,
+    val minSeverity: Int,
+) {
+    ALL("All", 0),
+    WARN("Warnings", 1),
+    ERROR("Errors", 2),
+}
+
+/** Remembers each line's severity, so filtering a long log does not parse it again every time. */
+class ConsoleSeverities {
+    private val known = HashMap<String, Int>()
+
+    fun of(line: String): Int {
+        known[line]?.let { return it }
+        if (known.size > MAX_KNOWN) known.clear()
+        val parsed = ConsoleLineParser.parse(line)
+        val value = if (parsed.level.isEmpty() && parsed.timestamp.isEmpty()) -1 else ConsoleModel.severity(parsed.level)
+        known[line] = value
+        return value
+    }
+
+    private companion object {
+        const val MAX_KNOWN = 4_000
+    }
 }
 
 /**

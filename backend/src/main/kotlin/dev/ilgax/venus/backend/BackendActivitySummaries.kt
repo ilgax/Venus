@@ -201,7 +201,7 @@ class BackendActivitySummaries(
     private companion object {
         const val SHORT_UUID = 8
         val READ_ONLY_SUFFIXES = listOf("_get", "_subscribe", "_list")
-        val READ_ONLY_TYPES = setOf("addon_search", "file_download_start")
+        val READ_ONLY_TYPES = setOf("addon_search", "file_download_start", "command_complete")
         val SECRET_COMMANDS =
             setOf("login", "l", "register", "reg", "changepassword", "cp", "unregister", "passwd", "password", "setpassword", "2fa")
     }

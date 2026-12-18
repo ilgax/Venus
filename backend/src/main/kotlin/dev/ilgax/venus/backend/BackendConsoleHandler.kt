@@ -1,8 +1,12 @@
 package dev.ilgax.venus.backend
 
 import dev.ilgax.venus.protocol.CmdResponsePacket
+import dev.ilgax.venus.protocol.CommandCompletePacket
+import dev.ilgax.venus.protocol.CommandCompletionsPacket
 import dev.ilgax.venus.protocol.ConsoleCmdPacket
 import dev.ilgax.venus.protocol.LogSanitizer
+import dev.ilgax.venus.protocol.MAX_COMMAND_LENGTH
+import dev.ilgax.venus.protocol.MAX_COMPLETIONS
 import dev.ilgax.venus.protocol.MAX_LINES_PER_PACKET
 import kotlinx.serialization.json.Json
 
@@ -37,6 +41,23 @@ class BackendConsoleHandler(
         platform.sendData(player, response)
     }
 
+    /** Answers the console's Tab key with the platform's completions for what was typed. */
+    fun complete(
+        player: BackendPlayer,
+        packet: CommandCompletePacket,
+    ) {
+        val suggestions = mutableListOf<String>()
+        var room = COMPLETION_BUDGET
+        for (line in platform.completeCommand(packet.command).distinct()) {
+            if (suggestions.size >= MAX_COMPLETIONS || line.length > MAX_COMMAND_LENGTH) continue
+            if (line.length > room) break
+            suggestions += line
+            room -= line.length + 4
+        }
+        val answer = CommandCompletionsPacket("command_completions", packet.requestId, packet.command, suggestions)
+        platform.sendData(player, json.encodeToString(CommandCompletionsPacket.serializer(), answer))
+    }
+
     private fun appendBoundedLine(
         command: String,
         lines: ArrayDeque<String>,
@@ -54,6 +75,11 @@ class BackendConsoleHandler(
         command: String,
         lines: Collection<String>,
     ): Boolean = runCatching { CmdResponsePacket("cmd_response", command, lines.toList()) }.isSuccess
+
+    private companion object {
+        /** Characters of suggestions per answer, well inside one packet. */
+        const val COMPLETION_BUDGET = 8_000
+    }
 
     private fun fitSingleLine(
         command: String,

@@ -11,6 +11,7 @@ import dev.ilgax.venus.protocol.AddonVersionsPacket
 import dev.ilgax.venus.protocol.BackupResultPacket
 import dev.ilgax.venus.protocol.BackupStatusPacket
 import dev.ilgax.venus.protocol.CmdResponsePacket
+import dev.ilgax.venus.protocol.CommandCompletionsPacket
 import dev.ilgax.venus.protocol.ConfigContentPacket
 import dev.ilgax.venus.protocol.ConfigFilesPacket
 import dev.ilgax.venus.protocol.ConfigResultPacket
@@ -107,6 +108,7 @@ class PacketHandler(
             "stats" -> handleStats(data)
             "console_log" -> handleConsoleLog(data)
             "cmd_response" -> handleCommandResponse(data)
+            "command_completions" -> handleCompletions(data)
             "player_action_result" -> handlePlayerActionResult(data)
             "player_list" -> handlePlayerList(data)
             "player_detail" -> handlePlayerDetail(data)
@@ -176,6 +178,17 @@ class PacketHandler(
                 return
             }
         SessionState.addCommandResponse(packet)
+    }
+
+    private fun handleCompletions(data: String) {
+        val packet =
+            try {
+                json.decodeFromString(CommandCompletionsPacket.serializer(), data)
+            } catch (e: Exception) {
+                log("Venus: invalid command_completions packet - ${e.message}")
+                return
+            }
+        SessionState.commandCompletions = packet
     }
 
     private fun handleConsoleLog(data: String) {
