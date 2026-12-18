@@ -16,6 +16,15 @@ object AuthToasts {
         show(AUTH_FAILURE, "Venus auth failed", reason)
     }
 
+    /** A server key waits for the player: a new server, or a changed key when [changed]. */
+    fun trustNeeded(changed: Boolean) {
+        if (changed) {
+            show(AUTH_FAILURE, "Venus: this server's key changed", "Open the Venus panel to compare it before trusting it.")
+        } else {
+            show(AUTH_FAILURE, "Venus: new server", "Open the Venus panel to check its key and trust it.")
+        }
+    }
+
     private fun show(
         id: SystemToast.SystemToastId,
         title: String,

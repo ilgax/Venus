@@ -215,6 +215,7 @@ class VenusModal(
         private const val FIELD_HEIGHT = 20
         private const val CARET_BLINK_MS = 530L
         private const val BASE_HEIGHT = 128
+        private const val BASE_MESSAGE_LINES = 3
 
         /** Room the fingerprints and the typing field take under the message. */
         private fun extrasHeight(
@@ -229,11 +230,16 @@ class VenusModal(
             return prints + field + if (prints + field > 0) Space.XS else 0
         }
 
-        /** How tall a dialog for [request] is: the classic height plus its fingerprints and typing field. */
+        /** How tall a dialog for [request] is at [width]: the classic height plus a long message, its fingerprints and typing field. */
         fun heightFor(
             font: Font,
             request: VenusModalRequest,
-        ): Int = BASE_HEIGHT + extrasHeight(font, request)
+            width: Int,
+        ): Int {
+            val lines = TextRenderUtil.split(font, request.message, width - VenusDimensions.MODAL_PADDING * 2).size
+            val extraLines = (lines - BASE_MESSAGE_LINES).coerceAtLeast(0)
+            return BASE_HEIGHT + extraLines * (font.lineHeight + 2) + extrasHeight(font, request)
+        }
 
         /** A SHA256 fingerprint as lines of four-character groups, without its prefix, for comparing by eye. */
         fun fingerprintLines(fingerprint: String): List<List<String>> =

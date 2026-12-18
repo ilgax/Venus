@@ -1,6 +1,7 @@
 package dev.ilgax.venus
 
 import dev.ilgax.venus.auth.AuthorizedKeys
+import dev.ilgax.venus.auth.Handshake
 import dev.ilgax.venus.auth.KeyManager
 import dev.ilgax.venus.backend.BackendIncomingChannel
 import dev.ilgax.venus.backend.BackendRuntime
@@ -39,6 +40,8 @@ class VenusPlugin :
         logger.info("Venus enabled")
         val keyManager = KeyManager(dataFolder)
         keyManager.loadOrGenerate()
+        val keyFingerprint = Handshake.fingerprint(Handshake.decodePublicKey(keyManager.publicKeyBase64))
+        logger.info("Venus server key: $keyFingerprint (players compare this on first connect; /venus key shows it again)")
         AuthorizedKeys.init(dataFolder)
 
         val sendData = { player: Player, data: String -> sendPayloadToPlayer(player, VenusChannels.DATA, data) }
@@ -59,7 +62,7 @@ class VenusPlugin :
         channelListener = ChannelListener(rt.channelHandler)
         logHandler!!.start()
 
-        registerCommand("venus", VenusCommand(this, rt.approvals, rt.files))
+        registerCommand("venus", VenusCommand(this, rt.approvals, rt.files) { keyFingerprint })
         server.pluginManager.registerEvents(this, this)
 
         BackendIncomingChannel.entries.forEach { channel ->

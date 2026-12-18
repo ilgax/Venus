@@ -34,7 +34,7 @@ class VenusMod : ClientModInitializer {
         val json = Json { ignoreUnknownKeys = true }
         val log: (String) -> Unit = { LOGGER.info(it) }
         val profiles = UiProfileController(UiProfileStore(venusFolder))
-        channelClient = ChannelClient(json, keyManager, log, AuthToasts::failure)
+        channelClient = ChannelClient(json, keyManager, log, AuthToasts::failure, AuthToasts::trustNeeded)
         val packetHandler =
             PacketHandler(
                 json = json,

@@ -119,6 +119,10 @@ class ModularVenusScreen(
     private var modalTyped = ""
     private var modalFocus = VenusModal.FOCUS_CANCEL
 
+    // The server key decision the trust dialog shows, so it opens once per decision.
+    private var shownTrust: SessionState.PendingTrust? = null
+    private var trustModal: VenusModalRequest? = null
+
     /** The floating popup over the panel: a metric's history or the font settings. */
     private var popup: VenusPopup? = null
     private var hiddenModuleIds: Set<String> = emptySet()
@@ -566,6 +570,7 @@ class ModularVenusScreen(
         pose.popMatrix()
 
         renderPopup(graphics, mouseX, mouseY, partialTick)
+        syncTrustDialog()
         renderModal(graphics, mouseX, mouseY)
         renderToasts(graphics, mouseX, mouseY)
         renderConnectionDetails(graphics, mouseX, mouseY)
@@ -1309,6 +1314,59 @@ class ModularVenusScreen(
         openModal(VenusModalRequest(kind, title, message, confirmLabel = label, onConfirm = action, requiredText = required))
     }
 
+    /**
+     * Opens the trust dialog when a server key waits for the player's decision, and closes it when
+     * the decision went away on its own (the player left the server).
+     */
+    private fun syncTrustDialog() {
+        val pending = SessionState.pendingTrust
+        if (pending == null) {
+            if (trustModal != null && modal === trustModal) modal = null
+            trustModal = null
+            shownTrust = null
+            return
+        }
+        if (pending === shownTrust || modal != null) return
+        shownTrust = pending
+        val request = trustRequest(pending)
+        trustModal = request
+        openModal(request)
+    }
+
+    private fun trustRequest(pending: SessionState.PendingTrust): VenusModalRequest {
+        val previous = pending.previousFingerprint
+        return if (previous == null) {
+            VenusModalRequest(
+                kind = ModalKind.CONFIRM,
+                title = "Trust ${pending.server}?",
+                message =
+                    "Venus hasn't met this server before. Trusting it means this panel only talks to a server " +
+                        "holding this key. To be sure, run \"venus key\" in the server console and compare.",
+                confirmLabel = "Trust",
+                cancelLabel = "Not now",
+                onConfirm = pending.accept,
+                onCancel = pending.decline,
+                dismissOnOutsideClick = false,
+                fingerprints = listOf("This server's key" to pending.fingerprint),
+            )
+        } else {
+            VenusModalRequest(
+                kind = ModalKind.DANGER,
+                title = "This server's key has changed",
+                message =
+                    "Someone may be pretending to be ${pending.server}, or its owner reinstalled Venus. Compare the " +
+                        "new key with \"venus key\" in the server console, then type trust to replace the old one.",
+                confirmLabel = "Replace key",
+                cancelLabel = "Keep old key",
+                onConfirm = pending.accept,
+                onCancel = pending.decline,
+                dismissOnOutsideClick = false,
+                requiredText = TRUST_WORD,
+                fingerprints = listOf("Trusted before" to previous, "Now" to pending.fingerprint),
+            )
+        }
+    }
+
     /** Opens [request] with Cancel focused and nothing typed. */
     private fun openModal(request: VenusModalRequest) {
         modal = request
@@ -1377,7 +1435,7 @@ class ModularVenusScreen(
     }
 
     private fun modalBounds(): Bounds {
-        val h = modal?.let { VenusModal.heightFor(uiFont, it) } ?: MODAL_HEIGHT
+        val h = modal?.let { VenusModal.heightFor(uiFont, it, MODAL_WIDTH) } ?: MODAL_HEIGHT
         return Bounds(width / 2 - MODAL_WIDTH / 2, height / 2 - h / 2, MODAL_WIDTH, h)
     }
 
@@ -1707,6 +1765,7 @@ class ModularVenusScreen(
         const val MODAL_HEIGHT = 128
         const val MAX_CONFIRM_LABEL = 150
         const val MAX_TYPED = 64
+        const val TRUST_WORD = "trust"
         const val TOAST_GAP = 6
         const val TOAST_RETRY_W = 40
         const val TOAST_CLOSE_W = 12

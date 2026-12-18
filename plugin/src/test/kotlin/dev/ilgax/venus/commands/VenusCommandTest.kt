@@ -56,6 +56,14 @@ class VenusCommandTest {
     }
 
     @Test
+    fun `key shows the server key fingerprint to anyone`() {
+        val keyed = VenusCommand(plugin, approvals, mockk(relaxed = true)) { "SHA256:abcd" }
+        every { stack.sender } returns playerSender
+        keyed.execute(stack, arrayOf("key"))
+        verify { playerSender.sendMessage("Venus server key: SHA256:abcd") }
+    }
+
+    @Test
     fun `V30 command leaves permission checks to subcommands`() {
         assertEquals(false, command.javaClass.declaredMethods.any { it.name == "permission" })
     }

@@ -14,6 +14,25 @@ import dev.ilgax.venus.protocol.StatsPacket
 object SessionState {
     enum class HandshakeState { IDLE, EXPECTING_READY, ACTIVE }
 
+    /**
+     * A server key waiting for the player's decision: a server met for the first time, or one whose
+     * key no longer matches the trusted one ([previousFingerprint] set). The handshake stays stopped
+     * until [accept] trusts the key and starts it again, or [decline] drops it.
+     */
+    class PendingTrust(
+        val server: String,
+        val fingerprint: String,
+        val previousFingerprint: String?,
+        val accept: () -> Unit,
+        val decline: () -> Unit,
+    ) {
+        val changed: Boolean get() = previousFingerprint != null
+    }
+
+    /** The server key waiting for the player to trust it, if any. */
+    @Volatile
+    var pendingTrust: PendingTrust? = null
+
     @Volatile
     var handshakeState: HandshakeState = HandshakeState.IDLE
         private set
@@ -253,6 +272,7 @@ object SessionState {
 
     fun reset() {
         markIdle()
+        pendingTrust = null
         latestStats = null
         serverAddress = null
         serverListName = null

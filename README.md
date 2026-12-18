@@ -27,7 +27,7 @@ Press `F6` in game to open the panel. `Shift+F6` opens the factory recovery prof
 
 While connected, typing `$ <command>` in chat sends the command to the server console instead of the chat.
 
-Client and server authenticate with Ed25519 keys. The client remembers each server's key on first connect, and the server only accepts client keys that an operator has approved.
+Client and server authenticate with Ed25519 keys. The client asks before it trusts a server's key the first time, and warns loudly if a trusted server's key ever changes; the server only accepts client keys that an operator has approved.
 
 ## Modules
 
@@ -105,7 +105,7 @@ Venus generates its keys on first start:
 | Fabric server | `config/venus/keys/` |
 | Client | `.minecraft/config/venus/` (known server keys in `servers/`) |
 
-The first time a client connects, its key is pending until an operator approves it from the server console:
+The first time a client connects, the Venus panel shows the server's key fingerprint and asks whether to trust it; compare it with `venus key` on the server. The client's own key is then pending until an operator approves it from the server console:
 
 ```text
 venus allow                         approve the next pending key
@@ -113,6 +113,7 @@ venus deny                          deny the next pending key
 venus list                          list authorized keys
 venus revoke <SHA256:fingerprint>   remove an authorized key
 venus reload                        reload config.yml
+venus key                           show this server's key fingerprint
 ```
 
 On Paper, run these as `/venus ...`. Approved keys are stored in `keys/authorized_keys.txt`. `max_users` in `config.yml` limits how many client keys can be authorized.

@@ -81,6 +81,8 @@ class ChannelClient(
     private val keyManager: KeyManager,
     private val log: (String) -> Unit,
     private val showAuthFailure: (String) -> Unit = {},
+    /** Tells the player a server key waits for their decision; true when the key changed. */
+    private val showTrustNeeded: (Boolean) -> Unit = {},
 ) {
     internal var payloadSender: (CustomPacketPayload) -> Unit = { payload -> ClientPlayNetworking.send(payload) }
     val fileTransfers = ClientFileTransferManager(json, ::sendTransfer, log)
@@ -632,16 +634,23 @@ class ChannelClient(
             }
         val storedKey = ServerKeyStore.getStoredKey(identity)
         if (storedKey == null) {
-            log("Venus: first connection to $identity")
-            try {
-                ServerKeyStore.storeKey(identity, serverKeyBase64)
-            } catch (e: Exception) {
-                failAuth("Invalid server key.", "Venus: invalid server key from $identity - ${e.message}")
+            val print =
+                fingerprintOf(serverKeyBase64) ?: run {
+                    failAuth("Invalid server key.", "Venus: invalid server key from $identity")
+                    return
+                }
+            log("Venus: first connection to $identity; waiting for the player to trust its key")
+            askTrust(identity, serverKeyBase64, print, null)
+            return
+        } else if (storedKey != serverKeyBase64) {
+            log("Venus: WARNING server key mismatch for $identity")
+            sendError("mitm_key_mismatch")
+            val print = fingerprintOf(serverKeyBase64)
+            if (print == null) {
+                failAuth("Server key mismatch.", "Venus: mismatched key from $identity is not even a valid key")
                 return
             }
-        } else if (storedKey != serverKeyBase64) {
-            failAuth("Server key mismatch.", "Venus: WARNING server key mismatch for $identity")
-            sendError("mitm_key_mismatch")
+            askTrust(identity, serverKeyBase64, print, fingerprintOf(storedKey) ?: "unreadable")
             return
         }
 
@@ -747,6 +756,53 @@ class ChannelClient(
                 ErrorPacket(type = "error", reason = reason),
             )
         payloadSender(ErrorPayload(data))
+    }
+
+    /** The SHA256 fingerprint `venus key` prints on the server for [keyBase64]; null for a key that won't decode. */
+    private fun fingerprintOf(keyBase64: String): String? =
+        runCatching { Handshake.fingerprint(Handshake.decodePublicKey(keyBase64)) }.getOrNull()
+
+    /**
+     * Stops the handshake until the player decides about [key]: trusting it stores it and says hello
+     * again, so the server starts over and finds the key trusted; declining keeps whatever was trusted.
+     */
+    private fun askTrust(
+        identity: ServerKeyStore.ServerIdentity,
+        key: String,
+        fingerprint: String,
+        previous: String?,
+    ) {
+        SessionState.markIdle()
+        lateinit var pending: SessionState.PendingTrust
+        pending =
+            SessionState.PendingTrust(
+                server = identity.toString(),
+                fingerprint = fingerprint,
+                previousFingerprint = previous,
+                accept = { trust(identity, key, pending) },
+                decline = { if (SessionState.pendingTrust === pending) SessionState.pendingTrust = null },
+            )
+        SessionState.pendingTrust = pending
+        showTrustNeeded(previous != null)
+    }
+
+    private fun trust(
+        identity: ServerKeyStore.ServerIdentity,
+        key: String,
+        pending: SessionState.PendingTrust,
+    ) {
+        if (SessionState.pendingTrust !== pending) return
+        SessionState.pendingTrust = null
+        // Still on the same server? Otherwise this decision belongs to a connection that is gone.
+        if (getServerAddress() != identity) return
+        try {
+            ServerKeyStore.storeKey(identity, key)
+        } catch (e: Exception) {
+            failAuth("Couldn't save the server key.", "Venus: couldn't store the key for $identity - ${e.message}")
+            return
+        }
+        log("Venus: the player trusted the key of $identity")
+        if (canSendHello()) sendHello()
     }
 
     private fun failAuth(

@@ -13,6 +13,8 @@ class VenusCommand(
     private val plugin: VenusPlugin,
     private val approvals: BackendApprovalService,
     private val files: BackendFilesHandler,
+    /** This server's key fingerprint, which players compare against the Venus trust screen. */
+    private val serverKeyFingerprint: () -> String = { "unknown" },
 ) : BasicCommand {
     override fun execute(
         stack: CommandSourceStack,
@@ -21,7 +23,7 @@ class VenusCommand(
         val sender = stack.sender
 
         if (args.isEmpty()) {
-            sender.sendMessage("Usage: venus allow | venus deny | venus reload | venus list | venus revoke <fingerprint>")
+            sender.sendMessage("Usage: venus allow | venus deny | venus reload | venus list | venus revoke <fingerprint> | venus key")
             return
         }
 
@@ -52,8 +54,14 @@ class VenusCommand(
                 sender.sendMessage(approvals.revoke(args[1], sender.name).message)
             }
 
+            "key" -> {
+                // The public key's fingerprint is no secret: anyone may read it to check a trust screen.
+                sender.sendMessage("Venus server key: ${serverKeyFingerprint()}")
+                sender.sendMessage("Players see this on the Venus trust screen the first time they connect.")
+            }
+
             else -> {
-                sender.sendMessage("Unknown subcommand. Use allow, deny, reload, list, or revoke.")
+                sender.sendMessage("Unknown subcommand. Use allow, deny, reload, list, revoke, or key.")
             }
         }
     }
