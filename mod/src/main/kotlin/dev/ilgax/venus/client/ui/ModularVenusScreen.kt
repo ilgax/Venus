@@ -1443,9 +1443,15 @@ class ModularVenusScreen(
     // Popups: metric history and font settings
     // ------------------------------------------------------------------
 
-    /** A clickable metric card: history cards open their popup, the Players card opens the Players page. */
+    /**
+     * A clickable metric card: the Players count opens the Players page, the health cards open the
+     * Profiler, or their history popup when no page hosts the Profiler.
+     */
     private fun onCardAction(card: UiModuleInstance) {
-        if (MetricCardModule.historyView(card) != null) openHistory(card) else openPlayers(null)
+        when (MetricCardModule.actionLabel(card)) {
+            MetricCardModule.PLAYERS -> openPlayers(null)
+            MetricCardModule.PROFILER -> pageHosting(UiModuleType.PROFILER_WORKFLOW)?.let(::navigate) ?: openHistory(card)
+        }
     }
 
     /** Navigate to whichever page hosts the Players workflow, optionally opening [uuid]'s profile. */

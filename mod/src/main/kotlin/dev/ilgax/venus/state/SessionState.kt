@@ -303,7 +303,9 @@ object SessionState {
     }
 
     private const val MAX_CONSOLE_LINES = 500
-    private const val MAX_STAT_HISTORY = 60
+
+    /** Ten minutes of samples at the one-second stat interval: the dashboard cards' trend lines. */
+    const val MAX_STAT_HISTORY = 600
     private const val MAX_FILE_TRANSFER_HISTORY = 8
 }
 

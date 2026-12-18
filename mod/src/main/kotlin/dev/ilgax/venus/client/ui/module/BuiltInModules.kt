@@ -184,7 +184,8 @@ class MetricCardModule(
                 if (status != null) VenusDraw.statusDot(graphics, right - 6, y + 1, status, 6)
             }
         val value = formatMetric(primary)
-        val valueColor = if (SessionState.latestStats == null) VenusTheme.TEXT_DISABLED else VenusTheme.TEXT
+        // The number itself carries the health colour, so a glance answers "is it fine?".
+        val valueColor = if (SessionState.latestStats == null) VenusTheme.TEXT_DISABLED else status ?: VenusTheme.TEXT
         val scale = if (inner.height >= font.lineHeight * 3 / 2) TypeScale.TITLE else TypeScale.BODY
         VenusDraw.scaledText(graphics, font, value, inner.x, inner.y, scale, valueColor)
         if (secondary != null) {
@@ -200,10 +201,15 @@ class MetricCardModule(
                 VenusDraw.text(graphics, font, label, inner.x + valueW + 6, baseline, VenusTheme.TEXT_MUTED)
             }
         }
+        val pad = instance.style.padding ?: CARD_PADDING
+        val trendTop = inner.y + (font.lineHeight * scale).roundToInt() + 3
+        val trendBottom = if (ratio != null) bounds.bottom - pad / 2 - 4 else inner.bottom
+        if (primary in TREND_METRICS && trendBottom - trendTop >= MIN_TREND_HEIGHT) {
+            drawTrend(graphics, primary!!, secondary, Bounds(inner.x, trendTop, inner.width, trendBottom - trendTop), status)
+        }
         if (ratio != null) {
             meter.target = ratio.toFloat()
             meter.tick()
-            val pad = instance.style.padding ?: CARD_PADDING
             VenusDraw.gradientProgress(
                 graphics,
                 Bounds(bounds.x + pad, bounds.bottom - pad / 2 - 2, bounds.width - pad * 2, 2),
@@ -214,6 +220,36 @@ class MetricCardModule(
 
     override fun onActivate() {
         meter.snap(0f)
+    }
+
+    /** The last ten minutes of [metric] as a thin line over a faint fill, coloured like the value. */
+    private fun drawTrend(
+        graphics: GuiGraphicsExtractor,
+        metric: String,
+        secondary: String?,
+        area: Bounds,
+        status: Int?,
+    ) {
+        val history = SessionState.statsHistory
+        val samples = history.mapNotNull { statValue(it, metric) }
+        if (samples.size < 2 || area.width < 2) return
+        val hi = trendCeiling(metric, secondary, history.last(), samples)
+        if (hi <= 0.0) return
+        val color = status ?: VenusTheme.ACCENT
+        val fill = VenusDraw.withAlpha(color, TREND_FILL_ALPHA)
+        val last = samples.size - 1
+        var prevY = -1
+        for (col in 0 until area.width) {
+            val at = col * last / (area.width - 1).toFloat()
+            val i = at.toInt().coerceAtMost(last - 1)
+            val v = samples[i] + (samples[i + 1] - samples[i]) * (at - i)
+            val y = area.bottom - 1 - ((v / hi).coerceIn(0.0, 1.0) * (area.height - 1)).roundToInt()
+            val top = if (prevY < 0) y else minOf(prevY, y)
+            val bottom = if (prevY < 0) y else maxOf(prevY, y)
+            VenusDraw.rect(graphics, area.x + col, top, 1, bottom - top + 1, color)
+            if (y + 1 < area.bottom) VenusDraw.rect(graphics, area.x + col, y + 1, 1, area.bottom - y - 1, fill)
+            prevY = y
+        }
     }
 
     /** What a card's history popup plots: its title and the graph's primary/secondary metrics. */
@@ -229,17 +265,46 @@ class MetricCardModule(
             mapOf(
                 "ram_used" to HistoryView("Memory History", "ram_used", "ram_max"),
                 "tps" to HistoryView("MSPT History", "mspt", "tps"),
+                "mspt" to HistoryView("MSPT History", "mspt", "tps"),
             )
 
+        /** Metrics whose card draws a trend line; uptime only ever climbs, so it gets none. */
+        val TREND_METRICS = setOf("tps", "mspt", "cpu_load", "ram_used", "online_players")
+
+        private const val MIN_TREND_HEIGHT = 6
+        private const val TREND_FILL_ALPHA = 0.14f
+        const val PROFILER = "Profiler"
+        const val PLAYERS = "Players"
+
+        /** The history popup a card falls back to when no page hosts the Profiler. */
         fun historyView(card: UiModuleInstance): HistoryView? = HISTORY_VIEWS[card.settings.primaryMetric]
 
-        /** What clicking the card opens ("History", "Players"), or null when it does nothing. */
+        /** What clicking the card opens ([PROFILER], [PLAYERS]), or null when it does nothing. */
         fun actionLabel(card: UiModuleInstance): String? =
             when {
-                historyView(card) != null -> "History"
-                card.settings.primaryMetric == "online_players" -> "Players"
+                historyView(card) != null || card.settings.primaryMetric == "cpu_load" -> PROFILER
+                card.settings.primaryMetric == "online_players" -> PLAYERS
                 else -> null
             }
+
+        /** The top of a trend line's scale: the metric's natural limit, else a little above the highest sample. */
+        internal fun trendCeiling(
+            metric: String,
+            secondary: String?,
+            latest: StatsPacket,
+            samples: List<Double>,
+        ): Double {
+            val peak = samples.maxOrNull() ?: 0.0
+            return when (metric) {
+                "tps" -> 20.0
+                // One tick's budget, unless the server is already past it.
+                "mspt" -> maxOf(50.0, peak * 1.1)
+                "cpu_load" -> 1.0
+                else ->
+                    (if (isPair(metric, secondary)) statValue(latest, secondary) else null)
+                        ?.takeIf { it > 0.0 } ?: (peak * 1.2)
+            }
+        }
     }
 }
 
@@ -872,7 +937,7 @@ private fun metricStatus(metric: String?): Int? {
     }
 }
 
-private fun statValue(
+internal fun statValue(
     stats: StatsPacket,
     metric: String?,
 ): Double? =

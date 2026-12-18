@@ -6,6 +6,8 @@ import dev.ilgax.venus.client.ui.core.Bounds
 import dev.ilgax.venus.client.ui.core.UiRuntime
 import dev.ilgax.venus.client.ui.module.UiScreenServices
 import dev.ilgax.venus.client.ui.profile.FactoryUiProfile
+import dev.ilgax.venus.client.ui.profile.UiLayout
+import dev.ilgax.venus.client.ui.profile.UiProfile
 import dev.ilgax.venus.client.ui.profile.UiProfileController
 import dev.ilgax.venus.client.ui.profile.UiProfileStore
 import dev.ilgax.venus.client.ui.render.VenusDraw
@@ -56,8 +58,20 @@ class ModularVenusScreenTest : UiTestFixture() {
     }
 
     @Test
-    fun `clicking the memory card opens a closable history popup`() {
-        val screen = ModularVenusScreen(services(), FactoryUiProfile.profile)
+    fun `health cards open the profiler`() {
+        for (card in listOf("tps", "mspt", "memory")) {
+            val screen = ModularVenusScreen(services(), FactoryUiProfile.profile)
+            screen.initializeForJvmTest(1280, 720)
+            val bounds = assertNotNull(screen.moduleBoundsForTest(card), card)
+            assertTrue(click(screen, bounds.centerX, bounds.centerY), card)
+            assertEquals(FactoryUiProfile.PROFILER_PAGE_ID, screen.activePageForTest(), card)
+            assertNull(screen.historyPopupForTest())
+        }
+    }
+
+    @Test
+    fun `without a profiler page metric cards open their history popup`() {
+        val screen = ModularVenusScreen(services(), withoutProfiler())
         screen.initializeForJvmTest(1280, 720)
         val memory = assertNotNull(screen.moduleBoundsForTest("memory"))
 
@@ -72,22 +86,29 @@ class ModularVenusScreenTest : UiTestFixture() {
         assertTrue(click(screen, close.centerX, close.centerY))
         assertNull(screen.historyPopupForTest())
 
-        // The TPS / MSPT card opens the MSPT graph.
-        val tps = assertNotNull(screen.moduleBoundsForTest("tps"))
-        assertTrue(click(screen, tps.centerX, tps.centerY))
+        // The tick time card opens the MSPT graph.
+        val mspt = assertNotNull(screen.moduleBoundsForTest("mspt"))
+        assertTrue(click(screen, mspt.centerX, mspt.centerY))
         assertEquals("MSPT History", screen.historyPopupForTest()?.title)
         assertTrue(click(screen, 2, 2))
         assertNull(screen.historyPopupForTest())
 
-        // Cards without a history view do not open a popup.
-        val players = assertNotNull(screen.moduleBoundsForTest("players_metric"))
-        click(screen, players.centerX, players.centerY)
+        // Uptime has nothing to open.
+        val uptime = assertNotNull(screen.moduleBoundsForTest("uptime"))
+        click(screen, uptime.centerX, uptime.centerY)
         assertNull(screen.historyPopupForTest())
+    }
+
+    private fun withoutProfiler(): UiProfile {
+        val p = FactoryUiProfile.profile
+
+        fun strip(layout: UiLayout) = layout.copy(placements = layout.placements.filter { it.moduleId != "profiler_workflow" })
+        return p.copy(normalLayout = strip(p.normalLayout), compactLayout = strip(p.compactLayout))
     }
 
     @Test
     fun `escape closes the history popup before the panel`() {
-        val screen = ModularVenusScreen(services(), FactoryUiProfile.profile)
+        val screen = ModularVenusScreen(services(), withoutProfiler())
         screen.initializeForJvmTest(1280, 720)
         val memory = assertNotNull(screen.moduleBoundsForTest("memory"))
         click(screen, memory.centerX, memory.centerY)

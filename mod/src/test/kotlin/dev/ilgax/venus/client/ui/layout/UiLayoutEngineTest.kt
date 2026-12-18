@@ -63,7 +63,7 @@ class UiLayoutEngineTest {
                 rowHeight = 22,
             )
 
-        assertEquals(8, geometry.modules.size)
+        assertEquals(9, geometry.modules.size)
         assertTrue(geometry.modules.values.all { it.x >= content.x && it.right <= content.right })
     }
 }
