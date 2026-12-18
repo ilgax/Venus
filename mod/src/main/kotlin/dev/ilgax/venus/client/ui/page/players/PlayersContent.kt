@@ -37,6 +37,7 @@ import dev.ilgax.venus.client.ui.compose.ui.WAIT_REASON
 import dev.ilgax.venus.client.ui.compose.ui.clip
 import dev.ilgax.venus.client.ui.compose.ui.fillMaxSize
 import dev.ilgax.venus.client.ui.compose.ui.fillWidth
+import dev.ilgax.venus.client.ui.compose.ui.foundLabel
 import dev.ilgax.venus.client.ui.compose.ui.height
 import dev.ilgax.venus.client.ui.compose.ui.maxWidth
 import dev.ilgax.venus.client.ui.compose.ui.minWidth
@@ -119,6 +120,7 @@ private fun PlayerListView(
                     .minWidth(MIN_SEARCH_WIDTH)
                     .maxWidth(MAX_SEARCH_WIDTH)
                     .height(HEADER_HEIGHT),
+                status = foundLabel(state.query, state.visiblePlayers.size),
             )
             if (history) {
                 val label = if (innerWidth < COMPACT_HEADER_WIDTH) "Add" else "Add player"

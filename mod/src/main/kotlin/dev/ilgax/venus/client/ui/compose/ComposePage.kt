@@ -211,6 +211,7 @@ class ComposePage(
         mouseY: Double,
         button: Int,
     ): Boolean {
+        if (button == 0 && nativeFields?.click(mouseX, mouseY) == true) return true
         val handled = bounds.contains(mouseX, mouseY) && host.input.mouseClicked(mouseX, mouseY, composeButton(button))
         // A click that put focus on a Compose node takes it from the native text boxes, and the other way round.
         if (hasFocusedNode()) nativeFields?.blurAll()

@@ -68,10 +68,17 @@ class NativeFieldHost(
             val node: TextFieldNode = hit.node
             entry.show(node.bounds)
             entry.hint(node.placeholder ?: entry.spec.placeholder)
+            entry.status(node.status)
             entry.sync(node.value)
             node.painter = { entry.paint(graphics, mouseX, mouseY) }
         }
     }
+
+    /** A click at [x], [y]: true when it hit a search box's clear button, which empties the box. */
+    fun click(
+        x: Double,
+        y: Double,
+    ): Boolean = entries.any { it.clickClear(x, y) }
 
     /** Whether the box named [key] has keyboard focus. */
     fun isFocused(key: String): Boolean = entries.firstOrNull { it.spec.key == key }?.widget?.isFocused == true
@@ -121,6 +128,13 @@ class NativeFieldHost(
 
         /** Shows [text] as the hint while the box is empty. */
         open fun hint(text: String) {}
+
+        open fun status(text: String?) {}
+
+        open fun clickClear(
+            x: Double,
+            y: Double,
+        ): Boolean = false
 
         abstract fun paint(
             g: GuiGraphicsExtractor,
@@ -185,6 +199,15 @@ class NativeFieldHost(
         override fun hint(text: String) {
             if (plain != null && plain.placeholder != text) plain.placeholder = text
         }
+
+        override fun status(text: String?) {
+            search?.status = text
+        }
+
+        override fun clickClear(
+            x: Double,
+            y: Double,
+        ): Boolean = editBox.isVisible && search?.clickClear(x, y) == true
 
         override fun paint(
             g: GuiGraphicsExtractor,

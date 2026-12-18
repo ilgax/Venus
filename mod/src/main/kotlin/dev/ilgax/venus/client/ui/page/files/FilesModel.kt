@@ -18,6 +18,9 @@ data class Crumb(
  * the classic and the Compose Files page use it, so they stay in step.
  */
 object FilesModel {
+    /** The question before unsaved edits to [path] are dropped; its button reads "Discard changes". */
+    fun discardTitle(path: String): String = "Discard changes to ${path.substringAfterLast('/')}?"
+
     /** Most crumbs the breadcrumb shows before it folds the middle of a deep path into "...". */
     const val MAX_CRUMBS = 4
 

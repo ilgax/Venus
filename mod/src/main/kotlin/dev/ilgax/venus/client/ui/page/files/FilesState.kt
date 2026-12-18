@@ -536,6 +536,20 @@ class FilesState(
 
     // ---- Editor ----
 
+    /** The open file's path while it has edits that are not saved, else null. */
+    val unsavedPath: String? get() = session.editor?.path?.takeIf { code.dirty }
+
+    /** The Close button: closes at once when nothing is unsaved, otherwise asks before dropping the edits. */
+    fun requestCloseEditor() {
+        val path = unsavedPath ?: return closeEditor()
+        confirm(
+            FilesModel.discardTitle(path),
+            "Your changes to $path aren't saved. Closing drops them.",
+            ::closeEditor,
+            ModalKind.DANGER,
+        )
+    }
+
     /** Closes the editor without saving; reopening the file loads its text afresh. */
     fun closeEditor() {
         session.closeEditor()

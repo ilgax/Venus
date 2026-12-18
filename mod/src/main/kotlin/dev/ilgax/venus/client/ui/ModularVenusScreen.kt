@@ -50,6 +50,7 @@ import dev.ilgax.venus.client.ui.page.ComposeSettingsOverviewPage
 import dev.ilgax.venus.client.ui.page.ConsoleParts
 import dev.ilgax.venus.client.ui.page.FontSettingsPopup
 import dev.ilgax.venus.client.ui.page.SettingsParts
+import dev.ilgax.venus.client.ui.page.files.FilesModel
 import dev.ilgax.venus.client.ui.page.players.PlayersPageHandle
 import dev.ilgax.venus.client.ui.profile.FactoryUiProfile
 import dev.ilgax.venus.client.ui.profile.NavigationPlacement
@@ -1657,6 +1658,27 @@ class ModularVenusScreen(
             val barW = ((bounds.width - 16) * life).toInt()
             if (barW > 0) VenusDraw.rect(graphics, bounds.x + 8, bounds.bottom - 3, barW, 1, VenusDraw.withAlpha(color, 0.6f))
         }
+    }
+
+    /** Set once the player chose to close with unsaved edits, so the second call goes through. */
+    private var discardConfirmed = false
+
+    /** Closing the panel drops unsaved file edits, so it asks first while there are some. */
+    override fun onClose() {
+        val unsaved = composeFilesPages.firstNotNullOfOrNull { it.unsavedPath() }
+        if (unsaved == null || discardConfirmed) {
+            super.onClose()
+            return
+        }
+        showConfirm(
+            FilesModel.discardTitle(unsaved),
+            "Your changes to $unsaved aren't saved. Closing the panel drops them.",
+            {
+                discardConfirmed = true
+                onClose()
+            },
+            ModalKind.DANGER,
+        )
     }
 
     override fun removed() {

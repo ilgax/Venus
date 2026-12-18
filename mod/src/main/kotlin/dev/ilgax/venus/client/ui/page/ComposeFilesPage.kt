@@ -99,6 +99,9 @@ class ComposeFilesPage(
     /** Whether the code editor holds keyboard focus, so typing there is not the panel's hotkey. */
     fun editorFocused(): Boolean = page.hasFocusedNode()
 
+    /** The open file's path while it has unsaved edits, so closing the panel can warn first. */
+    fun unsavedPath(): String? = state.unsavedPath
+
     /** A plain copy of the page's state, for tests. */
     internal fun currentUiState(): FilesUiSnapshot = state.snapshot()
 

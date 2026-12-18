@@ -34,6 +34,7 @@ import dev.ilgax.venus.client.ui.compose.ui.clickable
 import dev.ilgax.venus.client.ui.compose.ui.clip
 import dev.ilgax.venus.client.ui.compose.ui.fillMaxSize
 import dev.ilgax.venus.client.ui.compose.ui.fillWidth
+import dev.ilgax.venus.client.ui.compose.ui.foundLabel
 import dev.ilgax.venus.client.ui.compose.ui.height
 import dev.ilgax.venus.client.ui.compose.ui.hoverable
 import dev.ilgax.venus.client.ui.compose.ui.maxWidth
@@ -136,7 +137,13 @@ private fun ListView(
     Column(Mod.fillMaxSize()) {
         HeaderRow(state, info)
         Spacer(Mod.height(VenusSpacing.SM))
-        TextField(AddonsFields.search(state.source), state.query, state::updateQuery, Mod.fillWidth())
+        val found =
+            if (state.tab == AddonsTab.BROWSE) {
+                foundLabel(state.query, state.search.hits.size, more = state.hasMore)
+            } else {
+                foundLabel(state.query, state.installedEntries.size)
+            }
+        TextField(AddonsFields.search(state.source), state.query, state::updateQuery, Mod.fillWidth(), status = found)
         Spacer(Mod.height(VenusSpacing.SM))
         StatusRow(state, info)
         Spacer(Mod.height(VenusSpacing.SM))

@@ -121,3 +121,16 @@ class RowSelection<K> {
         anchor = null
     }
 }
+
+/** A search box's result count: "12 found" ("50+ found" when more pages wait), or null with no query. */
+fun foundLabel(
+    query: String,
+    count: Int,
+    more: Boolean = false,
+): String? =
+    when {
+        query.isBlank() -> null
+        count == 0 -> "None"
+        more -> "$count+ found"
+        else -> "$count found"
+    }

@@ -34,6 +34,8 @@ import dev.ilgax.venus.client.ui.compose.ui.minWidth
 import dev.ilgax.venus.client.ui.compose.ui.padding
 import dev.ilgax.venus.client.ui.compose.ui.saveShortcut
 import dev.ilgax.venus.client.ui.compose.ui.shrink
+import dev.ilgax.venus.client.ui.compose.ui.size
+import dev.ilgax.venus.client.ui.compose.ui.tooltip
 import dev.ilgax.venus.client.ui.compose.ui.weight
 import dev.ilgax.venus.client.ui.compose.ui.width
 import dev.ilgax.venus.client.ui.compose.ui.widthPercent
@@ -359,6 +361,16 @@ private fun EditorView(state: FilesState) {
     Column(Mod.fillMaxSize()) {
         Row(Mod.fillWidth().height(HEADER_HEIGHT), gap = VenusSpacing.SM, align = Align.Center) {
             Eyebrow("Editing", VenusTheme.ACCENT)
+            if (state.code.dirty) {
+                // A dot like an editor tab's: there are edits the server does not have yet.
+                Canvas(
+                    mod = Mod.size(UNSAVED_DOT, UNSAVED_DOT).tooltip(listOf("Unsaved changes")),
+                    onDraw = { scope ->
+                        val b = scope.bounds
+                        scope.canvas.box(b.x, b.y, UNSAVED_DOT, UNSAVED_DOT, UNSAVED_DOT / 2, VenusTheme.WARNING)
+                    },
+                )
+            }
             Text(state.editor?.path.orEmpty(), Mod.weight(1f))
         }
         Spacer(Mod.height(HEADER_GAP))
@@ -374,7 +386,7 @@ private fun EditorView(state: FilesState) {
         }
         EditorStatus(state)
         Row(Mod.fillWidth().height(ACTION_HEIGHT).saveShortcut(true, state::saveEditor), gap = Space.XS) {
-            Button("Close", state::closeEditor, Mod.width(CLOSE_WIDTH).height(ACTION_HEIGHT), ButtonStyle.Ghost)
+            Button("Close", state::requestCloseEditor, Mod.width(CLOSE_WIDTH).height(ACTION_HEIGHT), ButtonStyle.Ghost)
             Spacer(Mod.weight(1f))
             Button("Save", state::saveEditor, Mod.width(SAVE_WIDTH).height(ACTION_HEIGHT), ButtonStyle.Primary, shortcut = "Ctrl+S")
             Button("Force Save", state::forceSaveEditor, Mod.width(FORCE_WIDTH).height(ACTION_HEIGHT), ButtonStyle.Danger)
@@ -403,6 +415,7 @@ private fun EditorStatus(state: FilesState) {
 }
 
 private const val CLOSE_WIDTH = 64
+private const val UNSAVED_DOT = 6
 private const val SAVE_WIDTH = 76
 private const val FORCE_WIDTH = 78
 

@@ -46,6 +46,9 @@ class VenusTextField(
     /** Extra left padding reserved for a leading glyph (e.g. search icon). */
     var leadingInset: Int = 0
 
+    /** Extra right padding kept clear of text, for a trailing count or button. */
+    var trailingInset: Int = 0
+
     private val hover = Animation(VenusDimensions.ANIM_HOVER_MS)
     private val focus = Animation(VenusDimensions.ANIM_HOVER_MS)
 
@@ -63,7 +66,7 @@ class VenusTextField(
         // An unbordered EditBox draws its text at getY(); match the baseline the
         // rest of the panel's labels (and the console prompt) use.
         editBox.setY(textBaseline())
-        editBox.setWidth(b.width - INSET * 2 - leadingInset)
+        editBox.setWidth((b.width - INSET * 2 - leadingInset - trailingInset).coerceAtLeast(1))
         editBox.setHeight(font.lineHeight + 2)
     }
 
@@ -183,6 +186,10 @@ class VenusSearchField(
     private val onQueryChange: (String) -> Unit = {},
 ) {
     private val textField = VenusTextField(font, x, y, width, height, placeholder)
+    private val font = font
+
+    /** How many results the query found ("12 found"); shown at the right end while there is a query. */
+    var status: String? = null
 
     val bounds: Bounds get() = textField.bounds
     val query: String get() = textField.value
@@ -199,7 +206,32 @@ class VenusSearchField(
     }
 
     fun layout(b: Bounds) {
+        textField.trailingInset = trailingWidth()
         textField.layout(b)
+    }
+
+    /** Room the count and the clear button take at the right end; none while the box is empty. */
+    private fun trailingWidth(): Int {
+        if (query.isEmpty()) return 0
+        val count = status?.let { font.width(it) + COUNT_GAP } ?: 0
+        return CLEAR_SIZE + COUNT_GAP + count
+    }
+
+    /** Where the clear button sits, inside the box's right end. */
+    fun clearBounds(): Bounds {
+        val b = textField.bounds
+        return Bounds(b.right - CLEAR_SIZE - CLEAR_PAD, b.y, CLEAR_SIZE, b.height)
+    }
+
+    /** Empties the box when [x], [y] is on its clear button; true when it was. */
+    fun clickClear(
+        x: Double,
+        y: Double,
+    ): Boolean {
+        if (query.isEmpty() || !clearBounds().contains(x, y)) return false
+        textField.clear()
+        textField.setFocused(true)
+        return true
     }
 
     fun editBox(): EditBox = textField.editBox
@@ -220,6 +252,25 @@ class VenusSearchField(
         textField.renderBackground(g, mouseX, mouseY)
         val color = if (isFocused) VenusTheme.ACCENT else VenusTheme.TEXT_MUTED
         VenusIcons.draw(g, "search", textField.bounds.x + 6, textField.bounds.centerY - VenusIcons.SIZE / 2, color)
+        if (query.isEmpty()) return
+        val clear = clearBounds()
+        val hovered = clear.contains(mouseX, mouseY)
+        val y = clear.centerY - font.lineHeight / 2 + 1
+        VenusDraw.text(
+            g,
+            font,
+            "×",
+            clear.x + (clear.width - font.width("×")) / 2,
+            y,
+            if (hovered) VenusTheme.TEXT else VenusTheme.TEXT_MUTED,
+        )
+        status?.let { VenusDraw.text(g, font, it, clear.x - COUNT_GAP - font.width(it), y, VenusTheme.TEXT_DISABLED) }
+    }
+
+    private companion object {
+        const val CLEAR_SIZE = 10
+        const val CLEAR_PAD = 4
+        const val COUNT_GAP = 6
     }
 }
 

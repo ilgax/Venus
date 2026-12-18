@@ -23,6 +23,7 @@ import dev.ilgax.venus.client.ui.compose.ui.Text
 import dev.ilgax.venus.client.ui.compose.ui.TextField
 import dev.ilgax.venus.client.ui.compose.ui.fillMaxSize
 import dev.ilgax.venus.client.ui.compose.ui.fillWidth
+import dev.ilgax.venus.client.ui.compose.ui.foundLabel
 import dev.ilgax.venus.client.ui.compose.ui.height
 import dev.ilgax.venus.client.ui.compose.ui.hoverable
 import dev.ilgax.venus.client.ui.compose.ui.padding
@@ -89,7 +90,14 @@ private fun MessageCard(
 @Composable
 private fun SearchRow(state: ActivityPageState) {
     Row(Mod.fillWidth().height(ActivityModel.HEADER_H), gap = VenusSpacing.SM, align = Align.Center) {
-        TextField(ActivityFields.SEARCH, state.queryText, state::updateQuery, Mod.weight(1f))
+        val view = state.view
+        TextField(
+            ActivityFields.SEARCH,
+            state.queryText,
+            state::updateQuery,
+            Mod.weight(1f),
+            status = if (view.loaded) foundLabel(state.queryText, view.entries.size, more = view.nextBeforeId != null) else null,
+        )
         Button(
             "Refresh",
             state::requestFresh,

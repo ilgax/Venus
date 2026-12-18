@@ -98,6 +98,9 @@ class TextFieldNode : VNode() {
     /** The hint shown while empty, instead of the one the box was declared with; null keeps the declared one. */
     var placeholder: String? = null
 
+    /** A search box's result count ("12 found"), shown at its right end while it holds a query. */
+    var status: String? = null
+
     /** Draws the field's frame, set by the page that owns the widget. */
     var painter: (() -> Unit)? = null
 

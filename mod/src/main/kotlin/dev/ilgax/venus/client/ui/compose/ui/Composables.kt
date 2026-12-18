@@ -195,6 +195,8 @@ fun TextField(
     onValueChange: (String) -> Unit,
     mod: Mod = Mod,
     placeholder: String? = null,
+    /** For a search box: how many results the query found, as a word or two ("12 found"). */
+    status: String? = null,
 ) {
     val spec = if (mod.spec.height == Dimension.Wrap) mod.spec.copy(height = Dimension.Fixed(VenusDimensions.INPUT_HEIGHT)) else mod.spec
     val style = spec.toStyle(NodeStyle())
@@ -207,6 +209,7 @@ fun TextField(
             set(value) { this.value = it }
             set(onValueChange) { this.onValueChange = it }
             set(placeholder) { this.placeholder = it }
+            set(status) { this.status = it }
         },
     )
 }

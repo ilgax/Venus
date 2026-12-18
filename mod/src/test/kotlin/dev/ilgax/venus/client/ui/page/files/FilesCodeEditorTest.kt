@@ -107,6 +107,13 @@ class FilesCodeEditorTest {
         open("a.yml", "x: 1")
         type("999")
         h.click("Close")
+        // Unsaved edits: Close asks before dropping them.
+        assertEquals(0, h.session.editorCloses)
+        val ask = h.confirmations.single()
+        assertEquals("Discard changes to a.yml?", ask.title)
+        assertEquals(ModalKind.DANGER, ask.kind)
+        ask.action()
+        h.frame()
         assertEquals(1, h.session.editorCloses)
         assertEquals(FilesView.BROWSER, h.state.view)
         assertNull(h.state.snapshot().loadedEditorHash)

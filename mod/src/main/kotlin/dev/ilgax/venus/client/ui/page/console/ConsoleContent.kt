@@ -25,6 +25,7 @@ import dev.ilgax.venus.client.ui.compose.ui.clip
 import dev.ilgax.venus.client.ui.compose.ui.fillHeight
 import dev.ilgax.venus.client.ui.compose.ui.fillMaxSize
 import dev.ilgax.venus.client.ui.compose.ui.fillWidth
+import dev.ilgax.venus.client.ui.compose.ui.foundLabel
 import dev.ilgax.venus.client.ui.compose.ui.height
 import dev.ilgax.venus.client.ui.compose.ui.hoverable
 import dev.ilgax.venus.client.ui.compose.ui.onDrag
@@ -137,7 +138,13 @@ private fun FilterRow(state: ConsoleState) {
             onSelect = { state.selectLevel(ConsoleLevel.entries[it]) },
             mod = Mod.shrink(1f),
         )
-        TextField(ConsoleFields.SEARCH, state.search, state::updateSearch, Mod.weight(1f).height(VenusDimensions.BUTTON_HEIGHT))
+        TextField(
+            ConsoleFields.SEARCH,
+            state.search,
+            state::updateSearch,
+            Mod.weight(1f).height(VenusDimensions.BUTTON_HEIGHT),
+            status = foundLabel(state.search, state.shown.size),
+        )
     }
 }
 
