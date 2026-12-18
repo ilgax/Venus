@@ -32,7 +32,7 @@ class UiThemeRuntimeTest {
     @Test
     fun `a failing pair is named with its ratio`() {
         val warnings = UiThemeRuntime.contrastWarnings(UiTheme(danger = UiTheme().surface))
-        assertEquals(1, warnings.size)
+        assertTrue(warnings.all { it.startsWith("Danger on ") }, warnings.toString())
         assertTrue(warnings.first().startsWith("Danger on cards is hard to read (1.0:1"), warnings.first())
     }
 

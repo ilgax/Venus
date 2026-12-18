@@ -46,6 +46,7 @@ data class UiTheme(
     val success: Int = 0xFF86D9A8.toInt(),
     val warning: Int = 0xFFF2B86B.toInt(),
     val danger: Int = 0xFFF27C89.toInt(),
+    val info: Int = 0xFF8FB8F2.toInt(),
     val spacing: Int = 8,
     val cornerRadius: Int = 5,
     val borderWidth: Int = 1,

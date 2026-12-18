@@ -24,28 +24,35 @@ object UiThemeRuntime {
 
     /**
      * Readability problems in [theme], worst first: every pair of colours Venus draws text or status
-     * on, checked against the WCAG contrast ratio. Body text needs 4.5:1; secondary text, accents,
-     * status colours and button labels need 3:1; greyed-out text only has to stay visible (2:1).
+     * on, checked against the WCAG contrast ratio. Every text colour (body, secondary, accents, status
+     * colours, button labels) needs 4.5:1 on every background it sits on; greyed-out text only has
+     * to stay visible (2:1), as WCAG exempts disabled controls.
      */
     fun contrastWarnings(theme: UiTheme): List<String> {
         val disabled = VenusTheme.mix(theme.textMuted, theme.surface, VenusTheme.DISABLED_MIX)
-        val checks =
+        val foregrounds =
             listOf(
-                Check("Text on the window", theme.text, theme.window, BODY),
-                Check("Text on cards", theme.text, theme.surface, BODY),
-                Check("Text on buttons", theme.text, theme.raised, BODY),
-                Check("Text on hovered rows", theme.text, theme.hover, BODY),
-                Check("Muted text on the window", theme.textMuted, theme.window, SECONDARY),
-                Check("Muted text on cards", theme.textMuted, theme.surface, SECONDARY),
-                Check("Muted text on buttons", theme.textMuted, theme.raised, SECONDARY),
-                Check("Greyed-out text on cards", disabled, theme.surface, DISABLED),
-                Check("Accent on cards", theme.accent, theme.surface, SECONDARY),
-                Check("Accent on the window", theme.accent, theme.window, SECONDARY),
-                Check("Labels on accent buttons", theme.window, theme.accent, SECONDARY),
-                Check("Success on cards", theme.success, theme.surface, SECONDARY),
-                Check("Warning on cards", theme.warning, theme.surface, SECONDARY),
-                Check("Danger on cards", theme.danger, theme.surface, SECONDARY),
+                "Text" to theme.text,
+                "Muted text" to theme.textMuted,
+                "Accent" to theme.accent,
+                "Second accent" to theme.accentSecondary,
+                "Success" to theme.success,
+                "Warning" to theme.warning,
+                "Danger" to theme.danger,
+                "Info" to theme.info,
             )
+        val backgrounds =
+            listOf(
+                "cards" to theme.surface,
+                "the window" to theme.window,
+                "buttons" to theme.raised,
+                "hovered rows" to theme.hover,
+                "selected rows" to theme.active,
+            )
+        val checks =
+            foregrounds.flatMap { (fgName, fg) -> backgrounds.map { (bgName, bg) -> Check("$fgName on $bgName", fg, bg, BODY) } } +
+                Check("Labels on accent buttons", theme.window, theme.accent, BODY) +
+                Check("Greyed-out text on cards", disabled, theme.surface, DISABLED)
         return checks
             .map { it to contrastRatio(it.foreground, it.background) }
             .filter { (check, ratio) -> ratio < check.minimum }
@@ -85,6 +92,5 @@ object UiThemeRuntime {
     ): Int = (base * (theme.spacing / 8f)).roundToInt().coerceAtLeast(1)
 
     private const val BODY = 4.5
-    private const val SECONDARY = 3.0
     private const val DISABLED = 2.0
 }

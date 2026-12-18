@@ -38,6 +38,10 @@ object VenusTheme {
     var BORDER_BRIGHT = 0xFF3A3245.toInt()
         private set
 
+    /** Popups, menus and dialogs: a step above raised controls. */
+    var OVERLAY = 0xFF231E2C.toInt()
+        private set
+
     // ---- Accent ----
     var ACCENT = 0xFFF2C27F.toInt()
         private set
@@ -61,6 +65,19 @@ object VenusTheme {
         private set
     var DANGER_DIM = 0xFF3C1C25.toInt()
         private set
+    var INFO = 0xFF8FB8F2.toInt()
+        private set
+
+    // ---- Roles ----
+    // Backgrounds step up WINDOW -> SURFACE (cards) -> RAISED (controls) -> OVERLAY (popups, dialogs).
+    // Text comes in three levels; every text and status colour keeps 4.5:1 on every background
+    // in Dusk and Dawn (UiThemeRuntime.contrastWarnings checks it), greyed-out text excepted.
+
+    /** Main text. */
+    val TEXT_PRIMARY: Int get() = TEXT
+
+    /** Secondary text: captions, hints, timestamps. */
+    val TEXT_SECONDARY: Int get() = TEXT_MUTED
 
     // ---- Scrim/backdrop ----
     const val MODAL_SCRIM = 0xB8050409.toInt()
@@ -94,6 +111,7 @@ object VenusTheme {
         ACTIVE = theme.active
         BORDER = theme.border
         BORDER_BRIGHT = mix(theme.border, theme.textMuted, 0.18f)
+        OVERLAY = mix(theme.raised, theme.hover, 0.5f)
         ACCENT = theme.accent
         ACCENT_2 = theme.accentSecondary
         TEXT = theme.text
@@ -103,6 +121,7 @@ object VenusTheme {
         WARNING = theme.warning
         DANGER = theme.danger
         DANGER_DIM = mix(theme.surface, theme.danger, 0.16f)
+        INFO = theme.info
         CONSOLE_INFO = mix(theme.text, theme.textMuted, 0.25f)
         CONSOLE_WARN = theme.warning
         CONSOLE_ERROR = theme.danger

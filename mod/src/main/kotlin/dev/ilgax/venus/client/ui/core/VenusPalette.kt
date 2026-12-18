@@ -7,7 +7,8 @@ import kotlinx.serialization.Serializable
  * The two Venus looks. Dusk is the dark default (the profile's own colors);
  * dawn is the light theme: warm paper surfaces under a pale morning sky, led by
  * a deep rose gold with the gold as its second accent, both dark enough to read
- * on a light background. Its danger red leans away from the rose gold so accents
+ * on a light background: every text colour, accents and status colours included, keeps
+ * at least 4.5:1 contrast on each Dawn background. Its danger red leans away from the rose gold so accents
  * never look like errors, and the rose gold keeps clear of the warning amber.
  */
 @Serializable
@@ -43,6 +44,7 @@ enum class VenusPalette(
             success = DAWN_THEME.success,
             warning = DAWN_THEME.warning,
             danger = DAWN_THEME.danger,
+            info = DAWN_THEME.info,
         )
     }
 
@@ -59,13 +61,14 @@ enum class VenusPalette(
                 hover = 0xFFECE2DE.toInt(),
                 active = 0xFFF6DCD2.toInt(),
                 border = 0xFFE2D6D1.toInt(),
-                accent = 0xFFA35A63.toInt(),
-                accentSecondary = 0xFFB97818.toInt(),
+                accent = 0xFF915058.toInt(),
+                accentSecondary = 0xFF875812.toInt(),
                 text = 0xFF2B2230.toInt(),
-                textMuted = 0xFF6E6276.toInt(),
-                success = 0xFF2C8F59.toInt(),
-                warning = 0xFFB86E0C.toInt(),
-                danger = 0xFFC2412F.toInt(),
+                textMuted = 0xFF6A5E71.toInt(),
+                success = 0xFF227045.toInt(),
+                warning = 0xFF8E5509.toInt(),
+                danger = 0xFFAF3A2A.toInt(),
+                info = 0xFF2F64A8.toInt(),
             )
     }
 }
