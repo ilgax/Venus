@@ -5,10 +5,13 @@ import dev.ilgax.venus.client.ui.ModularVenusScreen
 import dev.ilgax.venus.client.ui.component.HoverSet
 import dev.ilgax.venus.client.ui.component.SegmentThumb
 import dev.ilgax.venus.client.ui.component.VenusControls
+import dev.ilgax.venus.client.ui.component.VenusModal
 import dev.ilgax.venus.client.ui.core.Bounds
+import dev.ilgax.venus.client.ui.core.ModalKind
 import dev.ilgax.venus.client.ui.core.Motion
 import dev.ilgax.venus.client.ui.core.UiRuntime
 import dev.ilgax.venus.client.ui.core.UiThemeRuntime
+import dev.ilgax.venus.client.ui.core.VenusModalRequest
 import dev.ilgax.venus.client.ui.core.VenusScale
 import dev.ilgax.venus.client.ui.core.VenusTheme
 import dev.ilgax.venus.client.ui.layout.PanelSize
@@ -45,6 +48,9 @@ import kotlin.math.roundToInt
  * - Right: three tabs. "Edit" is about what you clicked (a card, or the page and
  *   what to add to it), "Look" is colors and spacing, "Profile" is save-as,
  *   share and per-server use.
+ *
+ * A section shows its everyday settings first and folds the rest under "Advanced". One with settings
+ * ends in "Reset to default", which asks before it changes anything.
  */
 class UiEditorScreen(
     private val services: UiScreenServices,
@@ -70,7 +76,13 @@ class UiEditorScreen(
             .minByOrNull { it.order }!!
             .id
     private var selectedModuleId: String? = null
-    private var advancedColors = false
+
+    /** The sections whose Advanced part is unfolded. */
+    private val unfolded = mutableSetOf<String>()
+
+    /** The question on screen ("Reset Colors?"), and which of its buttons has the keyboard. */
+    private var modal: VenusModalRequest? = null
+    private var modalFocus = VenusModal.FOCUS_CANCEL
     private var panelScroll = 0
     private var panelContentHeight = 0
     private var themeToken = ThemeToken.ACCENT
@@ -128,11 +140,18 @@ class UiEditorScreen(
         Motion.frame()
         panelActions.clear()
         graphics.fill(0, 0, width, height, VenusTheme.BACKGROUND)
-        renderTopBar(graphics, mouseX, mouseY)
-        renderPages(graphics, mouseX, mouseY)
-        renderCanvas(graphics, mouseX, mouseY)
-        renderPanel(graphics, mouseX, mouseY)
-        super.extractRenderState(graphics, mouseX, mouseY, partialTick)
+        // Nothing behind a question reacts to the pointer.
+        val x = if (modal == null) mouseX else OFF_SCREEN
+        val y = if (modal == null) mouseY else OFF_SCREEN
+        renderTopBar(graphics, x, y)
+        renderPages(graphics, x, y)
+        renderCanvas(graphics, x, y)
+        renderPanel(graphics, x, y)
+        super.extractRenderState(graphics, x, y, partialTick)
+        modal?.let { request ->
+            VenusDraw.rect(graphics, 0, 0, width, height, VenusTheme.MODAL_SCRIM)
+            VenusModal(modalBounds(request), request).render(graphics, uiFont, mouseX, mouseY, focus = modalFocus)
+        }
     }
 
     // ------------------------------------------------------------------
@@ -350,6 +369,10 @@ class UiEditorScreen(
                         updateModule(module.id) { it.copy(settings = it.settings.copy(showPlayerHeads = i == 0)) }
                     }
             }
+            y =
+                resetButton(g, area, y, mouseX, mouseY, "card", "Its name and settings go back to the default. It stays where it is.") {
+                    SectionDefaults.card(it, module.id)
+                }
             y += 6
             button(g, "remove-card", "Remove card", Bounds(area.x, y, area.width, 20), mouseX, mouseY, VenusControls.Style.DANGER) {
                 session.deleteModule(module.id)
@@ -366,8 +389,23 @@ class UiEditorScreen(
 
         y = header(g, "Page", area.x, y)
         y = nameRow(g, area, y, mouseX, mouseY) { session.renamePage(selectedPageId, it) }
+        if (SectionDefaults.hasPage(selectedPageId)) {
+            val pageId = selectedPageId
+            y =
+                resetButton(
+                    g,
+                    area,
+                    y,
+                    mouseX,
+                    mouseY,
+                    "page",
+                    "Its name, cards and their places go back to how Venus came. Cards you added to it are removed.",
+                ) { SectionDefaults.page(it, pageId) }
+        }
         y = header(g, "Add to this page", area.x, y + 4)
-        ADDABLE.forEach { (type, label) ->
+        ADDABLE.forEachIndexed { index, (type, label) ->
+            if (index == BASIC_CARDS) y = fold(g, "cards", area, y, mouseX, mouseY)
+            if (index >= BASIC_CARDS && "cards" !in unfolded) return@forEachIndexed
             val b = Bounds(area.x, y, area.width, 18)
             button(g, "add:$type", "+ $label", b, mouseX, mouseY, VenusControls.Style.SECONDARY) {
                 val added = session.addModule(type, selectedPageId)
@@ -398,20 +436,23 @@ class UiEditorScreen(
     ) {
         val theme = session.draft.theme
         val shell = session.draft.shell
-        var y = header(g, "Accent color", area.x, area.y)
+        var y = header(g, "Colors", area.x, area.y)
+        y = label(g, "Accent", area.x, y)
         y = swatches(g, ACCENTS, theme.accent, area, y, mouseX, mouseY) { c -> changeTheme { it.copy(accent = c) } }
-        y = header(g, "Second accent", area.x, y)
+        y = label(g, "Second accent", area.x, y)
         y = swatches(g, ACCENTS_2, theme.accentSecondary, area, y, mouseX, mouseY) { c -> changeTheme { it.copy(accentSecondary = c) } }
-        y = header(g, "Layout", area.x, y)
+        y = fold(g, "colors", area, y, mouseX, mouseY)
+        if ("colors" in unfolded) y = renderColorToken(g, area, y, mouseX, mouseY)
+        y =
+            resetButton(g, area, y, mouseX, mouseY, "colors", "Every color goes back to the default, also the ones under Advanced.") {
+                SectionDefaults.colors(it)
+            }
+
+        y = header(g, "Layout", area.x, y + 6)
         y = label(g, "Spacing", area.x, y)
         y =
             stepper(g, "spacing", "${theme.spacing}", area, y, mouseX, mouseY) { d ->
                 changeTheme { it.copy(spacing = (it.spacing + d * 2).coerceIn(0, 32)) }
-            }
-        y = label(g, "Corner roundness", area.x, y)
-        y =
-            stepper(g, "radius", "${theme.cornerRadius}", area, y, mouseX, mouseY) { d ->
-                changeTheme { it.copy(cornerRadius = (it.cornerRadius + d).coerceIn(0, 16)) }
             }
         y = label(g, "Menu", area.x, y)
         y =
@@ -429,45 +470,65 @@ class UiEditorScreen(
             ) { i ->
                 changeShell { it.copy(navigationPlacement = NAV_OPTIONS[i].first) }
             }
+        y = fold(g, "layout", area, y, mouseX, mouseY)
+        if ("layout" in unfolded) y = renderLayoutExtras(g, area, y, mouseX, mouseY)
+        resetButton(
+            g,
+            area,
+            y,
+            mouseX,
+            mouseY,
+            "layout",
+            "Spacing, corners, menu, top bar and background dim go back to the default. Your pages and cards stay.",
+        ) { SectionDefaults.layout(it) }
+    }
+
+    /** The Layout settings most people leave alone. */
+    private fun renderLayoutExtras(
+        g: GuiGraphicsExtractor,
+        area: Bounds,
+        top: Int,
+        mouseX: Int,
+        mouseY: Int,
+    ): Int {
+        val theme = session.draft.theme
+        val shell = session.draft.shell
+        var y = label(g, "Corner roundness", area.x, top)
+        y =
+            stepper(g, "radius", "${theme.cornerRadius}", area, y, mouseX, mouseY) { d ->
+                changeTheme { it.copy(cornerRadius = (it.cornerRadius + d).coerceIn(0, 16)) }
+            }
         y = label(g, "Top bar", area.x, y)
         y =
             choice(g, "topbar", listOf("Show", "Hide"), if (shell.showTopBar) 0 else 1, area, y, mouseX, mouseY) { i ->
-                changeShell {
-                    it.copy(
-                        showTopBar =
-                            i == 0,
-                    )
-                }
+                changeShell { it.copy(showTopBar = i == 0) }
             }
         y = label(g, "Background dim", area.x, y)
-        y =
-            stepper(g, "dim", "${(shell.backgroundOpacity * 100).roundToInt()}%", area, y, mouseX, mouseY) { d ->
-                changeShell { it.copy(backgroundOpacity = (((it.backgroundOpacity + d * 0.05f) * 20).roundToInt() / 20f).coerceIn(0f, 1f)) }
-            }
+        return stepper(g, "dim", "${(shell.backgroundOpacity * 100).roundToInt()}%", area, y, mouseX, mouseY) { d ->
+            changeShell { it.copy(backgroundOpacity = (((it.backgroundOpacity + d * 0.05f) * 20).roundToInt() / 20f).coerceIn(0f, 1f)) }
+        }
+    }
 
-        val toggle = Bounds(area.x, y + 2, area.width, 14)
-        VenusDraw.text(
-            g,
-            uiFont,
-            if (advancedColors) "- Hide all colors" else "+ All colors",
-            toggle.x,
-            toggle.y + 3,
-            if (toggle.contains(mouseX, mouseY)) VenusTheme.TEXT else VenusTheme.TEXT_MUTED,
-        )
-        panelActions += toggle to { advancedColors = !advancedColors }
-        y = toggle.bottom + 6
-        if (!advancedColors) return
-        y =
-            stepper(g, "token", themeToken.label, area, y, mouseX, mouseY) { d ->
+    /** Any single color, by name and hex value. */
+    private fun renderColorToken(
+        g: GuiGraphicsExtractor,
+        area: Bounds,
+        top: Int,
+        mouseX: Int,
+        mouseY: Int,
+    ): Int {
+        val y =
+            stepper(g, "token", themeToken.label, area, top, mouseX, mouseY) { d ->
                 themeToken = ThemeToken.entries[(themeToken.ordinal + d + ThemeToken.entries.size) % ThemeToken.entries.size]
                 hexField.setValue(themeToken.hex(session.draft.theme))
             }
         val preview = Bounds(area.x, y, 20, 20)
-        VenusDraw.roundRect(g, preview, themeToken.value(theme), 4)
+        VenusDraw.roundRect(g, preview, themeToken.value(session.draft.theme), 4)
         VenusDraw.roundOutline(g, preview, VenusTheme.BORDER_BRIGHT, 4)
         hexField.layout(Bounds(area.x + 26, y, area.width - 26 - 46, 20))
         hexField.setVisible(true)
         button(g, "set-color", "Set", Bounds(area.right - 40, y, 40, 20), mouseX, mouseY) { setThemeColor() }
+        return y + 26
     }
 
     private fun renderProfileTab(
@@ -559,6 +620,74 @@ class UiEditorScreen(
     ): Int {
         VenusDraw.eyebrow(g, uiFont, title, x, y, VenusTheme.TEXT_MUTED)
         return y + uiFont.lineHeight + 6
+    }
+
+    /** The "Advanced" line that shows or hides the rest of [section]. */
+    private fun fold(
+        g: GuiGraphicsExtractor,
+        section: String,
+        area: Bounds,
+        y: Int,
+        mouseX: Int,
+        mouseY: Int,
+    ): Int {
+        val line = Bounds(area.x, y, area.width, 14)
+        VenusDraw.text(
+            g,
+            uiFont,
+            if (section in unfolded) "- Advanced" else "+ Advanced",
+            line.x,
+            line.y + 3,
+            if (line.contains(mouseX, mouseY)) VenusTheme.TEXT else VenusTheme.TEXT_MUTED,
+        )
+        panelActions += line to { if (!unfolded.remove(section)) unfolded += section }
+        return line.bottom + 6
+    }
+
+    /** "Reset to default" for the section called [name]; [message] says what goes back. Asks before doing it. */
+    private fun resetButton(
+        g: GuiGraphicsExtractor,
+        area: Bounds,
+        y: Int,
+        mouseX: Int,
+        mouseY: Int,
+        name: String,
+        message: String,
+        reset: (UiProfile) -> UiProfile,
+    ): Int {
+        button(g, "reset:$name", "Reset to default", Bounds(area.x, y, area.width, 20), mouseX, mouseY, VenusControls.Style.GHOST) {
+            if (reset(session.draft) == session.draft) {
+                status = "Already the default"
+            } else {
+                ask(
+                    VenusModalRequest(ModalKind.WARN, "Reset $name?", "$message Undo brings it back.", "Reset $name", onConfirm = {
+                        status = if (session.change(reset)) "Reset to default" else "Could not reset: a card it needs is in use elsewhere"
+                        UiThemeRuntime.activate(session.draft.theme)
+                        syncFields()
+                    }),
+                )
+            }
+        }
+        return y + 24
+    }
+
+    /** Puts [request] over the editor, with Cancel focused. */
+    private fun ask(request: VenusModalRequest) {
+        focused = null
+        modal = request
+        modalFocus = VenusModal.FOCUS_CANCEL
+    }
+
+    private fun answer(confirm: Boolean) {
+        val request = modal ?: return
+        modal = null
+        if (confirm) request.onConfirm() else request.onCancel()
+    }
+
+    private fun modalBounds(request: VenusModalRequest): Bounds {
+        val w = minOf(MODAL_WIDTH, width - 16)
+        val h = VenusModal.heightFor(uiFont, request, w)
+        return Bounds((width - w) / 2, (height - h) / 2, w, h)
     }
 
     private fun label(
@@ -703,9 +832,18 @@ class UiEditorScreen(
         event: MouseButtonEvent,
         doubleClick: Boolean,
     ): Boolean {
-        if (event.button() != InputConstants.MOUSE_BUTTON_LEFT) return super.mouseClicked(event, doubleClick)
         val x = event.x().toInt()
         val y = event.y().toInt()
+        modal?.let { request ->
+            if (event.button() != InputConstants.MOUSE_BUTTON_LEFT) return true
+            val dialog = VenusModal(modalBounds(request), request)
+            when {
+                dialog.confirmBounds(uiFont).contains(x, y) -> answer(true)
+                dialog.cancelBounds(uiFont).contains(x, y) || !dialog.bounds.contains(x, y) -> answer(false)
+            }
+            return true
+        }
+        if (event.button() != InputConstants.MOUSE_BUTTON_LEFT) return super.mouseClicked(event, doubleClick)
         tabSegments.forEachIndexed { i, b ->
             if (b.contains(x, y)) {
                 tab = Tab.entries[i]
@@ -775,6 +913,7 @@ class UiEditorScreen(
         horizontalAmount: Double,
         verticalAmount: Double,
     ): Boolean {
+        if (modal != null) return true
         if (!panelBounds().contains(mouseX, mouseY)) return super.mouseScrolled(mouseX, mouseY, horizontalAmount, verticalAmount)
         val max = (panelContentHeight - panelViewport().height).coerceAtLeast(0)
         panelScroll = (panelScroll - (verticalAmount * 20).toInt()).coerceIn(0, max)
@@ -793,6 +932,14 @@ class UiEditorScreen(
     override fun keyPressed(event: KeyEvent): Boolean {
         if (PanelKeybind.matchesRecovery(event)) {
             minecraft.gui.setScreen(ModularVenusScreen(services, FactoryUiProfile.profile, safeMode = true))
+            return true
+        }
+        if (modal != null) {
+            when (event.key()) {
+                InputConstants.KEY_ESCAPE -> answer(false)
+                InputConstants.KEY_TAB -> modalFocus = 1 - modalFocus
+                InputConstants.KEY_RETURN, InputConstants.KEY_NUMPADENTER -> answer(modalFocus == VenusModal.FOCUS_CONFIRM)
+            }
             return true
         }
         if (focused is EditBox) {
@@ -983,6 +1130,13 @@ class UiEditorScreen(
         const val TOP_HEIGHT = 32
         const val MIN_ROW_HEIGHT = 14
         const val MAX_ROW_HEIGHT = 24
+        const val MODAL_WIDTH = 280
+
+        /** A pointer position nothing is under. */
+        const val OFF_SCREEN = -1000
+
+        /** How many of [ADDABLE] show before the Advanced fold. */
+        const val BASIC_CARDS = 6
 
         /** Cards you can add, in plain words. Full-page workflows live on their own pages already. */
         val ADDABLE =
