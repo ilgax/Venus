@@ -4,6 +4,7 @@ import com.mojang.blaze3d.platform.InputConstants
 import dev.ilgax.venus.client.ui.component.VenusPlayerHead
 import dev.ilgax.venus.client.ui.core.Animation
 import dev.ilgax.venus.client.ui.core.Bounds
+import dev.ilgax.venus.client.ui.core.Durations
 import dev.ilgax.venus.client.ui.core.Ease
 import dev.ilgax.venus.client.ui.core.Motion
 import dev.ilgax.venus.client.ui.core.Smooth
@@ -249,7 +250,7 @@ class MetricCardModule(
 class StatGraphModule(
     instance: UiModuleInstance,
 ) : BaseUiModule(instance) {
-    private val reveal = Animation(900f)
+    private val reveal = Animation(Durations.SLOW)
 
     override fun onActivate() {
         reveal.setImmediate(0f)
@@ -339,7 +340,7 @@ class StatGraphModule(
             }
         }
 
-        val visibleW = (chart.width * reveal.eased(Ease::inOutCubic)).roundToInt().coerceAtLeast(1)
+        val visibleW = (chart.width * reveal.eased(Ease::standard)).roundToInt().coerceAtLeast(1)
         // Draw in screen pixels so the line is a smooth curve rather than GUI-pixel stairs.
         val s = if (VenusEffects.smoothGraphs) UiRuntime.guiScale() else 1
         val last = samples.size - 1

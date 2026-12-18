@@ -3,6 +3,7 @@ package dev.ilgax.venus.client.ui.widget
 import com.mojang.blaze3d.platform.InputConstants
 import dev.ilgax.venus.client.ui.component.VenusControls
 import dev.ilgax.venus.client.ui.core.Animation
+import dev.ilgax.venus.client.ui.core.Durations
 import dev.ilgax.venus.client.ui.core.UiRuntime
 import dev.ilgax.venus.client.ui.core.VenusDimensions
 import dev.ilgax.venus.client.ui.render.VenusDraw
@@ -132,6 +133,6 @@ class VenusButton(
     }
 
     private companion object {
-        const val PRESS_MS = 70f
+        const val PRESS_MS = Durations.FAST
     }
 }

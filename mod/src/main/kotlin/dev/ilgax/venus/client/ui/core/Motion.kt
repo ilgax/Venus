@@ -69,9 +69,25 @@ object Motion {
 }
 
 /**
- * Easing curves. All map 0..1 → 0..1 (back/elastic may overshoot slightly).
+ * The three motion speeds, in milliseconds before the profile's animation scale: [FAST] for hover
+ * and press feedback, [BASE] for pages, popups, dialogs and toasts, [SLOW] for opening the panel
+ * and revealing charts. Everything eases with [Ease.standard]. With animations off (or a scale of
+ * 0) every transition snaps to its end and ambient loops stop.
+ */
+object Durations {
+    const val FAST = 120f
+    const val BASE = 200f
+    const val SLOW = 320f
+}
+
+/**
+ * Easing curves. All map 0..1 → 0..1 (back/elastic may overshoot slightly). [standard] is the one
+ * Venus uses everywhere.
  */
 object Ease {
+    /** The house curve: a quick start that settles gently, with no overshoot. */
+    fun standard(t: Float): Float = outCubic(t)
+
     fun linear(t: Float): Float = t.coerceIn(0f, 1f)
 
     fun outCubic(t: Float): Float {

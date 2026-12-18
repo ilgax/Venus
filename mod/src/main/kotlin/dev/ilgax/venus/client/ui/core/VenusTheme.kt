@@ -203,11 +203,11 @@ object VenusDimensions {
     const val MAX_COMMAND_HISTORY = 50
 
     // Animation durations (ms)
-    const val ANIM_HOVER_MS = 140f
-    const val ANIM_MODAL_MS = 220f
-    const val ANIM_OPEN_MS = 360f
-    const val ANIM_PAGE_MS = 260f
-    const val ANIM_TOAST_MS = 280f
+    const val ANIM_HOVER_MS = Durations.FAST
+    const val ANIM_MODAL_MS = Durations.BASE
+    const val ANIM_OPEN_MS = Durations.SLOW
+    const val ANIM_PAGE_MS = Durations.BASE
+    const val ANIM_TOAST_MS = Durations.BASE
 
     internal fun apply(theme: UiTheme) {
         CONTENT_PADDING = theme.contentPadding

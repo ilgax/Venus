@@ -508,7 +508,7 @@ class ModularVenusScreen(
         // While a popup floats above the panel, the panel underneath shows no hover states.
         val panelX = if (popup != null) -1 else mouseX
         val panelY = if (popup != null) -1 else mouseY
-        val open = openAnim.eased(Ease::outQuint)
+        val open = openAnim.eased(Ease::standard)
         val window = geometry.window
         val radius = VenusTheme.RADIUS + 3
 
@@ -1297,7 +1297,7 @@ class ModularVenusScreen(
         val fade = modalAnim.eased(Ease::outCubic)
         VenusDraw.rect(graphics, 0, 0, width, height, VenusDraw.withAlpha(VenusTheme.MODAL_SCRIM, fade))
         val bounds = modalBounds()
-        val pop = 0.92f + 0.08f * modalAnim.eased(Ease::outBack)
+        val pop = 0.92f + 0.08f * modalAnim.eased(Ease::standard)
         val pose = UiRuntime.pose(graphics)
         pose.pushMatrix()
         pose.translate(bounds.centerX.toFloat(), bounds.centerY.toFloat() + (1f - fade) * 6f)
@@ -1398,7 +1398,7 @@ class ModularVenusScreen(
         val fade = popupAnim.eased(Ease::outCubic)
         VenusDraw.rect(graphics, 0, 0, width, height, VenusDraw.withAlpha(VenusTheme.MODAL_SCRIM, 0.55f * fade))
         val bounds = popup.bounds
-        val pop = 0.94f + 0.06f * popupAnim.eased(Ease::outBack)
+        val pop = 0.94f + 0.06f * popupAnim.eased(Ease::standard)
         val pose = UiRuntime.pose(graphics)
         pose.pushMatrix()
         pose.translate(bounds.centerX.toFloat(), bounds.centerY.toFloat() + (1f - fade) * 8f)
@@ -1444,7 +1444,7 @@ class ModularVenusScreen(
         }
         val base = toastBounds() ?: return
         val enterMs = Motion.duration(VenusDimensions.ANIM_TOAST_MS)
-        val enter = if (enterMs <= 0f) 1f else Ease.outQuint(age / enterMs)
+        val enter = if (enterMs <= 0f) 1f else Ease.standard(age / enterMs)
         val remaining = current.durationMs - age
         val exit = if (enterMs <= 0f) 1f else Ease.outCubic((remaining / enterMs).coerceIn(0f, 1f))
         val presence = minOf(enter, exit)
