@@ -12,6 +12,7 @@ import dev.ilgax.venus.client.ui.core.UiRuntime
 import dev.ilgax.venus.client.ui.core.VenusDimensions
 import dev.ilgax.venus.client.ui.core.VenusTheme
 import dev.ilgax.venus.client.ui.render.ScissorStack
+import dev.ilgax.venus.client.ui.render.SkinHeads
 import dev.ilgax.venus.client.ui.render.VenusDraw
 import dev.ilgax.venus.client.ui.render.VenusIcons
 import dev.ilgax.venus.client.ui.render.image.ImageDecoding
@@ -310,6 +311,7 @@ class VenusNodeCanvas(
         showHeads: Boolean,
     ) {
         val g = graphics ?: return
+        if (showHeads && SkinHeads.draw(g, uuid, x, y, size)) return
         VenusPlayerHead(x, y, uuid, size).render(g, showHeads)
     }
 

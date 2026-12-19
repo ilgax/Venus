@@ -17,6 +17,7 @@ object NodeRenderer {
         canvas: NodeCanvas,
         focusColor: Int = DEFAULT_FOCUS_COLOR,
     ) {
+        if (!node.shown) return
         node.draw(canvas)
         val b = node.bounds
         val clip = node.style.clip || node.style.scrollable

@@ -17,6 +17,8 @@ import dev.ilgax.venus.client.ui.compose.ui.Dropdown
 import dev.ilgax.venus.client.ui.compose.ui.EmptyState
 import dev.ilgax.venus.client.ui.compose.ui.Eyebrow
 import dev.ilgax.venus.client.ui.compose.ui.LazyColumn
+import dev.ilgax.venus.client.ui.compose.ui.LocalCopy
+import dev.ilgax.venus.client.ui.compose.ui.MenuItem
 import dev.ilgax.venus.client.ui.compose.ui.Mod
 import dev.ilgax.venus.client.ui.compose.ui.Overlay
 import dev.ilgax.venus.client.ui.compose.ui.RemoteImage
@@ -33,6 +35,7 @@ import dev.ilgax.venus.client.ui.compose.ui.Title
 import dev.ilgax.venus.client.ui.compose.ui.WAIT_REASON
 import dev.ilgax.venus.client.ui.compose.ui.clickable
 import dev.ilgax.venus.client.ui.compose.ui.clip
+import dev.ilgax.venus.client.ui.compose.ui.contextMenu
 import dev.ilgax.venus.client.ui.compose.ui.fillMaxSize
 import dev.ilgax.venus.client.ui.compose.ui.fillWidth
 import dev.ilgax.venus.client.ui.compose.ui.foundLabel
@@ -41,6 +44,8 @@ import dev.ilgax.venus.client.ui.compose.ui.hoverable
 import dev.ilgax.venus.client.ui.compose.ui.maxWidth
 import dev.ilgax.venus.client.ui.compose.ui.minHeight
 import dev.ilgax.venus.client.ui.compose.ui.padding
+import dev.ilgax.venus.client.ui.compose.ui.reveal
+import dev.ilgax.venus.client.ui.compose.ui.revealScope
 import dev.ilgax.venus.client.ui.compose.ui.shrink
 import dev.ilgax.venus.client.ui.compose.ui.size
 import dev.ilgax.venus.client.ui.compose.ui.weight
@@ -292,9 +297,11 @@ private fun InstalledRows(
 @Composable
 private fun RowFrame(
     onClick: (() -> Unit)?,
+    menu: (() -> List<MenuItem>)? = null,
     content: @Composable () -> Unit,
 ) {
-    val base = Mod.fillMaxSize().padding(Space.SM, 0, Space.SM, 0)
+    val frame = Mod.fillMaxSize().padding(Space.SM, 0, Space.SM, 0).revealScope()
+    val base = if (menu != null) frame.contextMenu(menu) else frame
     val mod = if (onClick != null) base.clickable { if (it == LEFT_BUTTON) onClick() }.hoverable() else base.hoverable()
     Canvas(
         mod = mod,
@@ -302,7 +309,7 @@ private fun RowFrame(
         gap = Space.SM,
         align = Align.Center,
         onDraw = { scope ->
-            if (scope.hovered) {
+            if (scope.hoveredWithin) {
                 val b = scope.bounds.inset(0, 1)
                 scope.canvas.box(b.x, b.y, b.width, b.height, VenusTheme.RADIUS, VenusTheme.HOVER)
             }
@@ -317,7 +324,17 @@ private fun ProjectRow(
     project: AddonProjectPacket,
     canInstall: Boolean,
 ) {
-    RowFrame({ state.openProject(project) }) {
+    val copy = LocalCopy.current
+    val menu = {
+        buildList {
+            add(MenuItem("View") { state.openProject(project) })
+            if (canInstall && !project.installed && !state.allVersions && state.pendingRequestId == null) {
+                add(MenuItem("Install") { state.install(project) })
+            }
+            add(MenuItem("Copy name") { copy(project.title) })
+        }
+    }
+    RowFrame({ state.openProject(project) }, menu) {
         ProjectTile(project.projectId, project.title, project.iconUrl, TILE)
         Column(Mod.weight(1f).clip(), gap = Space.XS) {
             Row(Mod.fillWidth(), gap = Space.SM) {
@@ -332,7 +349,7 @@ private fun ProjectRow(
                 project.installed ->
                     StatusButton("Installed", VenusTheme.SUCCESS, Mod.size(ROW_BUTTON_WIDTH, BUTTON_H), horizontalPadding = 0)
                 state.allVersions || !canInstall ->
-                    Button("View", { state.openProject(project) }, Mod.size(ROW_BUTTON_WIDTH, BUTTON_H), horizontalPadding = 0)
+                    Button("View", { state.openProject(project) }, Mod.size(ROW_BUTTON_WIDTH, BUTTON_H).reveal(), horizontalPadding = 0)
                 else ->
                     ActionButton(
                         state,
@@ -341,7 +358,7 @@ private fun ProjectRow(
                         ButtonStyle.Outline,
                         true,
                         { state.install(project) },
-                        Mod.size(ROW_BUTTON_WIDTH, BUTTON_H),
+                        Mod.size(ROW_BUTTON_WIDTH, BUTTON_H).reveal { state.inUse("install:${project.projectId}") },
                     )
             }
         }
@@ -354,7 +371,18 @@ private fun InstalledRow(
     entry: AddonInstalledEntryPacket,
     manySources: Boolean,
 ) {
-    RowFrame(null) {
+    val copy = LocalCopy.current
+    val menu = {
+        buildList {
+            if (state.canChange && state.pendingRequestId == null) {
+                entry.updateVersion?.let { add(MenuItem(AddonsModel.updateLabel(it)) { state.update(entry) }) }
+                if (!entry.protected) add(MenuItem("Remove", danger = true) { state.remove(entry) })
+            }
+            add(MenuItem("Copy name") { copy(entry.name) })
+            add(MenuItem("Copy file name") { copy(entry.file) })
+        }
+    }
+    RowFrame(null, menu) {
         ProjectTile(entry.projectId ?: entry.file, entry.projectTitle ?: entry.name, entry.iconUrl, TILE)
         Column(Mod.weight(1f).clip(), gap = Space.XS) {
             Row(Mod.fillWidth(), gap = Space.SM, align = Align.Center) {
@@ -364,6 +392,7 @@ private fun InstalledRow(
             }
             Text(AddonsModel.installedSubtitle(entry, manySources), Mod.fillWidth(), VenusTheme.TEXT_DISABLED)
         }
+        // Always there: that an update is waiting is news, not just something to click.
         entry.updateVersion?.let { version ->
             ActionButton(
                 state,
@@ -384,7 +413,7 @@ private fun InstalledRow(
             ButtonStyle.Danger,
             state.canChange && !entry.protected,
             { state.remove(entry) },
-            Mod.size(ROW_BUTTON_WIDTH, BUTTON_H),
+            Mod.size(ROW_BUTTON_WIDTH, BUTTON_H).reveal { state.inUse("remove:${entry.file}") },
             reason = if (entry.protected) "Venus can't remove itself" else lockedReason(state),
         )
     }
@@ -424,6 +453,9 @@ private fun ActionButton(
         result = state.lastResult?.forKey(key),
     )
 }
+
+/** Whether the button with [key] is busy or still flashing how it went, so it stays in view. */
+private fun AddonsState.inUse(key: String): Boolean = pendingKey == key || lastResult?.forKey(key)?.flash() != null
 
 /** Why a change button is greyed out on a server that doesn't let this player change its add-ons. */
 private fun lockedReason(state: AddonsState): String =
@@ -702,7 +734,7 @@ private fun VersionRow(
                 ButtonStyle.Outline,
                 state.canChange && !project.installed,
                 { state.installVersion(project, version) },
-                Mod.size(ROW_BUTTON_WIDTH, BUTTON_H),
+                Mod.size(ROW_BUTTON_WIDTH, BUTTON_H).reveal { state.inUse("install:${version.id}") },
                 reason = if (project.installed) "Already installed" else lockedReason(state),
             )
         }

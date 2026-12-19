@@ -6,10 +6,12 @@ import dev.ilgax.venus.client.ui.component.SegmentMath
 import dev.ilgax.venus.client.ui.compose.node.Align
 import dev.ilgax.venus.client.ui.compose.node.ButtonStyle
 import dev.ilgax.venus.client.ui.compose.node.Colors
+import dev.ilgax.venus.client.ui.compose.node.Direction
 import dev.ilgax.venus.client.ui.compose.node.DrawScope
 import dev.ilgax.venus.client.ui.compose.node.ImageFit
 import dev.ilgax.venus.client.ui.compose.node.Justify
 import dev.ilgax.venus.client.ui.compose.node.NodeCanvas
+import dev.ilgax.venus.client.ui.compose.node.TextAlign
 import dev.ilgax.venus.client.ui.compose.node.eyebrowWidth
 import dev.ilgax.venus.client.ui.core.Animation
 import dev.ilgax.venus.client.ui.core.Bounds
@@ -407,7 +409,7 @@ fun Separator(mod: Mod = Mod) {
     )
 }
 
-/** A player's avatar: a generated colour tile, or a plain square when [showHeads] is off; [shadow] lifts it off the card. */
+/** A player's avatar: their skin's face (a colour tile until it loads or without one), or a plain square when [showHeads] is off; [shadow] lifts it off the card. */
 @Composable
 fun PlayerHead(
     uuid: String,
@@ -452,16 +454,46 @@ fun PlayerRow(
     onClick: () -> Unit,
     mod: Mod = Mod,
     selected: Boolean = false,
+    /** What the right of the row says, with the exact time in [statusTip] on hover. */
+    status: String = if (online) "Online" else "Offline",
+    statusTip: String? = null,
     onPick: (modifiers: Int) -> Boolean = { false },
 ) {
     Canvas(
-        mod = mod.onMouseDown { _, _, button, modifiers -> if (button == LEFT_BUTTON && !onPick(modifiers)) onClick() }.hoverable(),
+        mod =
+            mod
+                .padding(Space.SM, 0, Space.SM, 0)
+                .onMouseDown { _, _, button, modifiers -> if (button == LEFT_BUTTON && !onPick(modifiers)) onClick() }
+                .hoverable(),
+        direction = Direction.Row,
+        gap = Space.SM,
+        align = Align.Center,
         onDraw = { scope ->
             val b = scope.bounds.inset(0, 1)
-            scope.canvas.playerRow(b.x, b.y, b.width, b.height, name, uuid, online, operator, scope.hovered, showHeads, selected)
+            if (selected) {
+                scope.canvas.box(b.x, b.y, b.width, b.height, VenusTheme.RADIUS, VenusTheme.ACTIVE)
+                scope.canvas.box(b.x + 1, b.y + 4, 2, b.height - 8, 1, VenusTheme.ACCENT)
+            } else if (scope.hoveredWithin) {
+                scope.canvas.box(b.x, b.y, b.width, b.height, VenusTheme.RADIUS, VenusTheme.HOVER)
+            }
         },
-    )
+    ) {
+        PlayerHead(uuid, showHeads)
+        Text(name, Mod.weight(1f), if (online) VenusTheme.TEXT else VenusTheme.TEXT_MUTED)
+        if (operator) Chip("OP", VenusTheme.TEXT_MUTED)
+        // A shared width keeps the OP chips of most rows in one column.
+        val base = Mod.minWidth(PLAYER_STATUS_W)
+        Text(
+            status,
+            if (statusTip != null) base.tooltip(listOf(statusTip)) else base,
+            if (online) VenusTheme.SUCCESS else VenusTheme.TEXT_DISABLED,
+            TextAlign.End,
+        )
+    }
 }
+
+/** The least room a player row's status takes. */
+private const val PLAYER_STATUS_W = 84
 
 /**
  * An image from a URL (an addon's icon or gallery picture) filling its box, which `mod` must size.

@@ -9,6 +9,9 @@ import dev.ilgax.venus.protocol.PlayerSummaryPacket
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 
 /** The player list filters. Whitelist and Operators need the server's player history. */
 enum class PlayerFilter(
@@ -214,17 +217,31 @@ object PlayersModel {
     fun availableActions(
         detail: PlayerDetail,
         historySupported: Boolean,
+    ): List<PlayerAction> = actions(detail.online, detail.whitelisted, detail.operator, detail.blocked, historySupported)
+
+    /** The same actions for [player]'s row in the list, for its right-click menu. */
+    fun rowActions(
+        player: PlayerSummaryPacket,
+        historySupported: Boolean,
+    ): List<PlayerAction> = actions(player.online, player.whitelisted, player.operator, player.blocked, historySupported)
+
+    private fun actions(
+        online: Boolean,
+        whitelisted: Boolean,
+        operator: Boolean,
+        blocked: Boolean,
+        historySupported: Boolean,
     ): List<PlayerAction> =
         buildList {
-            if (detail.online) {
+            if (online) {
                 add(PlayerAction("heal", "Heal"))
                 add(PlayerAction("feed", "Feed"))
                 add(PlayerAction("teleport_admin_to_player", "Teleport"))
                 if (historySupported) add(PlayerAction("kick", "Kick", danger = true))
             }
-            add(PlayerAction("set_whitelisted", if (detail.whitelisted) "Unwhitelist" else "Whitelist"))
-            if (historySupported) add(PlayerAction("set_operator", if (detail.operator) "Deop" else "Op"))
-            add(PlayerAction("set_blocked", if (detail.blocked) "Unban" else "Ban", danger = true))
+            add(PlayerAction("set_whitelisted", if (whitelisted) "Unwhitelist" else "Whitelist"))
+            if (historySupported) add(PlayerAction("set_operator", if (operator) "Deop" else "Op"))
+            add(PlayerAction("set_blocked", if (blocked) "Unban" else "Ban", danger = true))
         }
 
     /** The value that goes with an action: toggles flip the current state, the rest carry none. */
@@ -238,6 +255,38 @@ object PlayersModel {
             "set_operator" -> !detail.operator
             else -> null
         }
+
+    /** The value that goes with an action picked from [player]'s row. */
+    fun rowActionValue(
+        actionId: String,
+        player: PlayerSummaryPacket,
+    ): Boolean? =
+        when (actionId) {
+            "set_whitelisted" -> !player.whitelisted
+            "set_blocked" -> !player.blocked
+            "set_operator" -> !player.operator
+            else -> null
+        }
+
+    /** What a row says about being here: "Online", when they were last seen, or "Offline" when the server doesn't say. */
+    fun statusText(
+        online: Boolean,
+        lastSeen: Long?,
+        now: Long,
+    ): String =
+        when {
+            online -> "Online"
+            else -> lastSeen?.let { "Last seen ${PlayerTimes.ago(now, it)}" } ?: "Offline"
+        }
+
+    /** The exact time a player was last seen, or null when they are online or the server doesn't say. */
+    fun lastSeenExact(
+        online: Boolean,
+        lastSeen: Long?,
+        zone: ZoneId = ZoneId.systemDefault(),
+    ): String? = lastSeen?.takeIf { !online }?.let { EXACT_TIME.withZone(zone).format(Instant.ofEpochMilli(it)) }
+
+    private val EXACT_TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
 
     /** What a click on an action should do before (or instead of) sending it. */
     fun route(

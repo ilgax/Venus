@@ -75,6 +75,7 @@ class MenuState {
         val options: List<String>,
         val selected: Int,
         val onSelect: (Int) -> Unit,
+        val danger: Set<Int> = emptySet(),
     )
 
     private var open: Open? = null
@@ -87,7 +88,7 @@ class MenuState {
     private var mouseX = 0
     private var mouseY = 0
 
-    /** The option the pointer or the arrow keys are on. */
+    /** The option the pointer or the arrow keys are on, or -1 for none yet. */
     var highlighted = 0
         private set
 
@@ -112,6 +113,21 @@ class MenuState {
         if (options.isEmpty()) return
         open = Open(owner, anchor, options, selected, onSelect)
         highlighted = selected.coerceIn(0, options.lastIndex)
+        first = 0
+        placed = false
+    }
+
+    /** Opens a right-click menu of [items] at the pointer. */
+    fun openItems(
+        owner: Any,
+        x: Int,
+        y: Int,
+        items: List<MenuItem>,
+    ) {
+        if (items.isEmpty()) return
+        val danger = items.indices.filterTo(mutableSetOf()) { items[it].danger }
+        open = Open(owner, Bounds(x, y, 0, 0), items.map { it.label }, -1, { items[it].onClick() }, danger)
+        highlighted = -1
         first = 0
         placed = false
     }
@@ -221,7 +237,12 @@ class MenuState {
             val y = b.y + MenuMath.PAD + row * rowHeight
             if (index == highlighted) canvas.box(b.x + 1, y, rowWidth, rowHeight, VenusTheme.RADIUS - 1, VenusTheme.HOVER)
             if (index == current.selected) canvas.box(b.x + 2, y + 3, 2, rowHeight - 6, 1, VenusTheme.ACCENT)
-            val color = if (index == highlighted || index == current.selected) VenusTheme.TEXT else VenusTheme.TEXT_MUTED
+            val color =
+                when {
+                    index in current.danger -> VenusTheme.DANGER
+                    index == highlighted || index == current.selected || current.selected < 0 -> VenusTheme.TEXT
+                    else -> VenusTheme.TEXT_MUTED
+                }
             val textY = y + (rowHeight - canvas.lineHeight) / 2 + 1
             canvas.text(label, b.x + MenuMath.TEXT_PAD, textY, color, rowWidth - MenuMath.TEXT_PAD - 2)
         }
@@ -257,6 +278,24 @@ class MenuState {
         /** Space an option's row adds to a line of text. */
         const val ROW_PAD = 7
     }
+}
+
+/** One line of a right-click menu; [danger] marks one that deletes or bans. */
+class MenuItem(
+    val label: String,
+    val danger: Boolean = false,
+    val onClick: () -> Unit,
+)
+
+/** Puts text on the clipboard; `ComposePage` provides the real one. */
+val LocalCopy: ProvidableCompositionLocal<(String) -> Unit> = staticCompositionLocalOf { {} }
+
+/** Opens a menu of [items] where this node is right-clicked. [items] is asked at that moment. */
+@Composable
+fun Mod.contextMenu(items: () -> List<MenuItem>): Mod {
+    val menu = LocalMenu.current
+    val owner = remember { Any() }
+    return onContext { x, y -> menu.openItems(owner, x, y, items()) }
 }
 
 /** The menu of the page being composed; `ComposePage` provides one per page. */

@@ -3,11 +3,14 @@ package dev.ilgax.venus.client.ui.compose.ui
 import androidx.compose.runtime.Immutable
 import dev.ilgax.venus.client.ui.compose.node.Align
 import dev.ilgax.venus.client.ui.compose.node.BoxNode
+import dev.ilgax.venus.client.ui.compose.node.CanvasNode
 import dev.ilgax.venus.client.ui.compose.node.Dimension
 import dev.ilgax.venus.client.ui.compose.node.Insets
 import dev.ilgax.venus.client.ui.compose.node.NodeStyle
+import dev.ilgax.venus.client.ui.compose.node.TextMeasurer
 import dev.ilgax.venus.client.ui.compose.node.VNode
 import dev.ilgax.venus.client.ui.compose.runtime.Keys
+import dev.ilgax.venus.client.ui.core.Bounds
 import dev.ilgax.venus.client.ui.core.VenusTheme
 
 /**
@@ -49,6 +52,10 @@ data class ModSpec(
     val hoverable: Boolean = false,
     val ownFocusRing: Boolean = false,
     val tooltip: List<String>? = null,
+    val onContext: ((Int, Int) -> Unit)? = null,
+    val revealScope: Boolean = false,
+    val reveal: (() -> Boolean)? = null,
+    val fullText: ((TextMeasurer, Bounds) -> String?)? = null,
 )
 
 /**
@@ -209,6 +216,18 @@ fun Mod.hoverable(): Mod = with { it.copy(hoverable = true) }
 /** Lines shown in a tooltip while the pointer rests on the node (it becomes hoverable). */
 fun Mod.tooltip(lines: List<String>): Mod = with { it.copy(tooltip = lines, hoverable = true) }
 
+/** Runs on a right-click on this node or anything in it; see [contextMenu] for a menu. */
+fun Mod.onContext(onContext: (x: Int, y: Int) -> Unit): Mod = with { it.copy(onContext = onContext) }
+
+/** Marks a list row whose [reveal] parts show only while the pointer or keyboard focus is in it. */
+fun Mod.revealScope(): Mod = with { it.copy(revealScope = true) }
+
+/** Shows this node only while its row (see [revealScope]) is in use, or while [keep] says so. Its room stays reserved. */
+fun Mod.reveal(keep: () -> Boolean = { false }): Mod = with { it.copy(reveal = keep) }
+
+/** For a canvas that draws its own text: returns the whole text while it is cut off, which a tooltip then shows. */
+fun Mod.fullText(fullText: (measurer: TextMeasurer, bounds: Bounds) -> String?): Mod = with { it.copy(fullText = fullText) }
+
 /** The layout half of a [ModSpec], combined with what the composable itself decides. */
 internal fun ModSpec.toStyle(base: NodeStyle): NodeStyle =
     base.copy(
@@ -241,6 +260,10 @@ internal fun ModSpec.applyTo(node: VNode) {
     node.onDrag = onDrag
     node.hoverable = hoverable
     node.tooltip = tooltip
+    node.onContext = onContext
+    node.revealScope = revealScope
+    node.reveal = reveal
+    if (node is CanvasNode) node.fullText = fullText
     node.hoverColor = hoverBackground
     node.focusable = focusable
     if (node is BoxNode) {

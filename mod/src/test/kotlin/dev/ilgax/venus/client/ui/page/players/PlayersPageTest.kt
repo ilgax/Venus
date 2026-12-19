@@ -114,6 +114,57 @@ class PlayersPageTest {
         assertNull(h.field("search"))
     }
 
+    // ---- Right-click menu ----
+
+    @Test
+    fun `a row's menu offers the profile's actions and copying`() {
+        assertEquals(
+            listOf(
+                "Open profile",
+                "Heal",
+                "Feed",
+                "Teleport",
+                "Kick",
+                "Whitelist",
+                "Op",
+                "Ban",
+                "Copy name",
+                "Copy UUID",
+            ),
+            h.openMenu(0),
+        )
+        h.menu.close()
+        assertEquals(listOf("Open profile", "Whitelist", "Op", "Unban", "Copy name", "Copy UUID"), h.openMenu(3))
+        h.menu.close()
+        h.chooseInMenu(1, "Open profile")
+        assertEquals("u2", h.state.selectedUuid)
+    }
+
+    @Test
+    fun `an action from the menu says how it went and loads the list again`() {
+        h.chooseInMenu(1, "Kick")
+        assertEquals(Triple("u2", "kick", null), h.actions.single())
+        assertNull(h.state.selectedUuid)
+        // Only looking and copying are left until the server answers.
+        assertEquals(listOf("Open profile", "Copy name", "Copy UUID"), h.openMenu(0))
+        h.menu.close()
+        h.session.actionResult = actionResult("action-1", message = "Bob was kicked.")
+        h.frame()
+        assertEquals("Bob was kicked.", h.state.notice)
+        assertEquals(1, h.listRequests)
+    }
+
+    @Test
+    fun `a ban from the menu opens the dialog for that player`() {
+        h.chooseInMenu(1, "Ban")
+        assertEquals("Ban Bob", h.state.dialogTitle())
+        assertTrue(h.actions.isEmpty())
+        h.press(Keys.ENTER)
+        assertEquals("u2", h.actions.single().first)
+        assertEquals("set_blocked", h.actions.single().second)
+        assertNull(h.state.dialog)
+    }
+
     // ---- Profile ----
 
     @Test

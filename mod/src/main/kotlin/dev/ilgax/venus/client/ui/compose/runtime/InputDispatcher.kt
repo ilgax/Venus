@@ -125,6 +125,20 @@ class InputDispatcher(
         return true
     }
 
+    /**
+     * A right-click at [x] and [y]: the innermost node there, or the nearest one around it, that has a
+     * menu opens it. Something on top without a menu (a dialog) blocks what is under it. True when one did.
+     */
+    fun contextClicked(
+        x: Int,
+        y: Int,
+    ): Boolean {
+        val top = hitTest(x, y) { true } ?: return false
+        val open = generateSequence(top) { it.parent }.firstNotNullOfOrNull { it.onContext } ?: return false
+        open(x, y)
+        return true
+    }
+
     /** A mouse button came up; the node that received the press is told, wherever the pointer is. */
     fun mouseReleased(
         x: Double,

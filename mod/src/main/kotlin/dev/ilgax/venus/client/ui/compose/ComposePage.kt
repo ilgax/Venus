@@ -8,11 +8,13 @@ import com.mojang.blaze3d.platform.InputConstants
 import dev.ilgax.venus.client.ui.compose.node.TextFieldNode
 import dev.ilgax.venus.client.ui.compose.node.VenusNodeCanvas
 import dev.ilgax.venus.client.ui.compose.runtime.ComposeHost
+import dev.ilgax.venus.client.ui.compose.runtime.CutTextTip
 import dev.ilgax.venus.client.ui.compose.runtime.InputDispatcher
 import dev.ilgax.venus.client.ui.compose.runtime.Keys
 import dev.ilgax.venus.client.ui.compose.runtime.NativeFieldHost
 import dev.ilgax.venus.client.ui.compose.runtime.NodeRenderer
 import dev.ilgax.venus.client.ui.compose.runtime.TextFieldSpec
+import dev.ilgax.venus.client.ui.compose.ui.LocalCopy
 import dev.ilgax.venus.client.ui.compose.ui.LocalMenu
 import dev.ilgax.venus.client.ui.compose.ui.MenuState
 import dev.ilgax.venus.client.ui.core.Bounds
@@ -20,6 +22,7 @@ import dev.ilgax.venus.client.ui.core.Space
 import dev.ilgax.venus.client.ui.core.UiRuntime
 import dev.ilgax.venus.client.ui.core.VenusTheme
 import dev.ilgax.venus.client.ui.page.VenusPageContract
+import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.Font
 import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.gui.components.AbstractWidget
@@ -50,12 +53,16 @@ class ComposePage(
     /** The page's dropdown menu: drawn over everything, and first to get clicks and keys while it is open. */
     private val menu = MenuState()
 
+    private val cutText = CutTextTip(host.input)
+
     /** Bumped when the theme changes, so the content is built again with the new colours. */
     private val themeGeneration = mutableIntStateOf(0)
     private var themeSignature = currentThemeSignature()
 
     init {
-        host.setContent { CompositionLocalProvider(LocalMenu provides menu) { key(themeGeneration.intValue) { content() } } }
+        host.setContent {
+            CompositionLocalProvider(LocalMenu provides menu, LocalCopy provides ::copy) { key(themeGeneration.intValue) { content() } }
+        }
         host.input.modifiersProvider = {
             (if (shiftDown()) Keys.MOD_SHIFT else 0) or (if (controlDown()) Keys.MOD_CONTROL else 0)
         }
@@ -95,14 +102,26 @@ class ComposePage(
         menu.draw(canvas, bounds, mouseX, mouseY)
     }
 
-    /** The hovered node's tooltip, once the pointer has rested on it for [TOOLTIP_DELAY_MS]. */
+    /**
+     * The hovered node's tooltip, or all of a text that is cut off under the pointer, once the pointer has
+     * rested there for [TOOLTIP_DELAY_MS].
+     */
     private fun renderTooltip(
         mouseX: Int,
         mouseY: Int,
     ) {
-        val node = host.input.hovered ?: return
-        val lines = node.tooltip?.takeIf { it.isNotEmpty() } ?: return
-        if (paused || System.currentTimeMillis() - host.input.hoveredSince < TOOLTIP_DELAY_MS) return
+        if (paused || menu.isOpen || !bounds.contains(mouseX, mouseY)) {
+            cutText.clear()
+            return
+        }
+        val textWidth = (bounds.width - TOOLTIP_PAD * 4).coerceIn(1, TOOLTIP_MAX_WIDTH)
+        val cut = cutText.lines(canvas, mouseX, mouseY, textWidth, TOOLTIP_DELAY_MS)
+        val rested = System.currentTimeMillis() - host.input.hoveredSince >= TOOLTIP_DELAY_MS
+        val own =
+            host.input.hovered
+                ?.tooltip
+                ?.takeIf { it.isNotEmpty() && rested }
+        val lines = own ?: cut ?: return
         val width = lines.maxOf { canvas.width(it) } + TOOLTIP_PAD * 2
         val height = lines.size * canvas.lineHeight + TOOLTIP_PAD * 2
         // Below and right of the pointer, kept inside the page.
@@ -241,6 +260,12 @@ class ComposePage(
             menu.click(mouseX.toInt(), mouseY.toInt(), composeButton(button) == COMPOSE_LEFT_BUTTON)
             return true
         }
+        if (button == InputConstants.MOUSE_BUTTON_RIGHT &&
+            bounds.contains(mouseX, mouseY) &&
+            host.input.contextClicked(mouseX.toInt(), mouseY.toInt())
+        ) {
+            return true
+        }
         if (button == 0 && nativeFields?.click(mouseX, mouseY) == true) return true
         val handled = bounds.contains(mouseX, mouseY) && host.input.mouseClicked(mouseX, mouseY, composeButton(button))
         // A click that put focus on a Compose node takes it from the native text boxes, and the other way round.
@@ -285,6 +310,13 @@ private fun controlDown(): Boolean =
 
 /** How long the pointer rests on a control before its tooltip shows. */
 private const val TOOLTIP_DELAY_MS = 450L
+
+/** The widest line of a tooltip showing a text that was cut off. */
+private const val TOOLTIP_MAX_WIDTH = 260
+
+private fun copy(text: String) {
+    Minecraft.getInstance().keyboardHandler.setClipboard(text)
+}
 
 /** Space inside a tooltip around its text. */
 private const val TOOLTIP_PAD = Space.XS

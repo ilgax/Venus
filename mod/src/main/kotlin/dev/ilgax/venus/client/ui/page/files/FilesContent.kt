@@ -6,6 +6,7 @@ import dev.ilgax.venus.client.ui.compose.node.ButtonStyle
 import dev.ilgax.venus.client.ui.compose.node.Colors
 import dev.ilgax.venus.client.ui.compose.node.DrawScope
 import dev.ilgax.venus.client.ui.compose.node.NodeCanvas
+import dev.ilgax.venus.client.ui.compose.node.TextMeasurer
 import dev.ilgax.venus.client.ui.compose.ui.Box
 import dev.ilgax.venus.client.ui.compose.ui.Button
 import dev.ilgax.venus.client.ui.compose.ui.Canvas
@@ -16,6 +17,8 @@ import dev.ilgax.venus.client.ui.compose.ui.Dropdown
 import dev.ilgax.venus.client.ui.compose.ui.EmptyState
 import dev.ilgax.venus.client.ui.compose.ui.Eyebrow
 import dev.ilgax.venus.client.ui.compose.ui.LazyColumn
+import dev.ilgax.venus.client.ui.compose.ui.LocalCopy
+import dev.ilgax.venus.client.ui.compose.ui.MenuItem
 import dev.ilgax.venus.client.ui.compose.ui.Mod
 import dev.ilgax.venus.client.ui.compose.ui.Row
 import dev.ilgax.venus.client.ui.compose.ui.SegmentedControl
@@ -25,9 +28,11 @@ import dev.ilgax.venus.client.ui.compose.ui.Text
 import dev.ilgax.venus.client.ui.compose.ui.TextField
 import dev.ilgax.venus.client.ui.compose.ui.clickable
 import dev.ilgax.venus.client.ui.compose.ui.clip
+import dev.ilgax.venus.client.ui.compose.ui.contextMenu
 import dev.ilgax.venus.client.ui.compose.ui.fillHeight
 import dev.ilgax.venus.client.ui.compose.ui.fillMaxSize
 import dev.ilgax.venus.client.ui.compose.ui.fillWidth
+import dev.ilgax.venus.client.ui.compose.ui.fullText
 import dev.ilgax.venus.client.ui.compose.ui.height
 import dev.ilgax.venus.client.ui.compose.ui.hoverable
 import dev.ilgax.venus.client.ui.compose.ui.minHeight
@@ -40,6 +45,7 @@ import dev.ilgax.venus.client.ui.compose.ui.tooltip
 import dev.ilgax.venus.client.ui.compose.ui.weight
 import dev.ilgax.venus.client.ui.compose.ui.width
 import dev.ilgax.venus.client.ui.compose.ui.widthPercent
+import dev.ilgax.venus.client.ui.core.Bounds
 import dev.ilgax.venus.client.ui.core.Space
 import dev.ilgax.venus.client.ui.core.VenusDimensions
 import dev.ilgax.venus.client.ui.core.VenusSpacing
@@ -261,6 +267,7 @@ private fun EntriesCard(
             EmptyState("Directory is empty", Mod.fillMaxSize(), icon = "folder")
         } else {
             val rowHeight = VenusDimensions.ROW_HEIGHT
+            val copy = LocalCopy.current
             LazyColumn(
                 count = entries.size,
                 itemHeight = rowHeight,
@@ -269,7 +276,7 @@ private fun EntriesCard(
                 scrollStep = rowHeight * VenusDimensions.SCROLL_LINES,
             ) { index ->
                 entries.getOrNull(index)?.let { entry ->
-                    EntryRow(entry, entry.path == state.selectedPath) { state.select(entry) }
+                    EntryRow(entry, entry.path == state.selectedPath, { entryMenu(state, entry, copy) }) { state.select(entry) }
                 }
             }
         }
@@ -280,12 +287,46 @@ private fun EntriesCard(
 private fun EntryRow(
     entry: FileEntryPacket,
     selected: Boolean,
+    menu: () -> List<MenuItem>,
     onClick: () -> Unit,
 ) {
     Canvas(
-        mod = Mod.fillMaxSize().clickable { if (it == LEFT_BUTTON) onClick() }.hoverable(),
+        mod =
+            Mod
+                .fillMaxSize()
+                .clickable { if (it == LEFT_BUTTON) onClick() }
+                .hoverable()
+                .contextMenu(menu)
+                .fullText { measurer, b -> entry.name.takeIf { measurer.width(it) > entryNameWidth(b, measurer, entry) } },
         onDraw = { scope -> drawEntry(scope, entry, selected) },
     )
+}
+
+/** The room a row of [b]'s width leaves for the entry's name beside its icon and size. */
+private fun entryNameWidth(
+    b: Bounds,
+    measurer: TextMeasurer,
+    entry: FileEntryPacket,
+): Int = (b.width - 40 - measurer.width(FilesModel.sizeLabel(entry))).coerceAtLeast(0)
+
+/** The right-click menu of [entry]; opening it chooses the entry, since the actions work on the chosen one. */
+private fun entryMenu(
+    state: FilesState,
+    entry: FileEntryPacket,
+    copy: (String) -> Unit,
+): List<MenuItem> {
+    // Choosing it again would clear the destination typed for Move.
+    val chosen = entry.path == state.selectedPath
+    if (!chosen) state.select(entry)
+    val folder = entry.kind == "directory"
+    return buildList {
+        if (folder || entry.editable) add(MenuItem("Open", onClick = state::open))
+        if (!folder) add(MenuItem("Download", onClick = state::download))
+        if (chosen) add(MenuItem("Move to destination", onClick = state::move))
+        add(MenuItem("Delete", danger = true, onClick = state::delete))
+        add(MenuItem("Copy name") { copy(entry.name) })
+        add(MenuItem("Copy path") { copy(entry.path) })
+    }
 }
 
 private fun drawEntry(
@@ -312,7 +353,7 @@ private fun drawEntry(
     val size = FilesModel.sizeLabel(entry)
     val sizeWidth = canvas.width(size)
     val nameColor = if (entry.kind == "directory") VenusTheme.TEXT else Colors.blend(VenusTheme.TEXT, VenusTheme.TEXT_MUTED, 0.15f)
-    canvas.text(entry.name, b.x + 22, textY, nameColor, (b.width - 40 - sizeWidth).coerceAtLeast(0))
+    canvas.text(entry.name, b.x + 22, textY, nameColor, entryNameWidth(b, canvas, entry))
     if (size.isNotEmpty()) canvas.text(size, b.right - 8 - sizeWidth, textY, VenusTheme.TEXT_DISABLED, sizeWidth)
 }
 

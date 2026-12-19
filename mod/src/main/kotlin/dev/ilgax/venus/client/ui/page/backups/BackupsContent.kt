@@ -13,6 +13,8 @@ import dev.ilgax.venus.client.ui.compose.ui.Chip
 import dev.ilgax.venus.client.ui.compose.ui.Column
 import dev.ilgax.venus.client.ui.compose.ui.EmptyState
 import dev.ilgax.venus.client.ui.compose.ui.LazyColumn
+import dev.ilgax.venus.client.ui.compose.ui.LocalCopy
+import dev.ilgax.venus.client.ui.compose.ui.MenuItem
 import dev.ilgax.venus.client.ui.compose.ui.Mod
 import dev.ilgax.venus.client.ui.compose.ui.ProgressBar
 import dev.ilgax.venus.client.ui.compose.ui.Row
@@ -27,12 +29,15 @@ import dev.ilgax.venus.client.ui.compose.ui.TextField
 import dev.ilgax.venus.client.ui.compose.ui.WAIT_REASON
 import dev.ilgax.venus.client.ui.compose.ui.clickable
 import dev.ilgax.venus.client.ui.compose.ui.clip
+import dev.ilgax.venus.client.ui.compose.ui.contextMenu
 import dev.ilgax.venus.client.ui.compose.ui.fillMaxSize
 import dev.ilgax.venus.client.ui.compose.ui.fillWidth
 import dev.ilgax.venus.client.ui.compose.ui.height
 import dev.ilgax.venus.client.ui.compose.ui.hoverable
 import dev.ilgax.venus.client.ui.compose.ui.onMouseDown
 import dev.ilgax.venus.client.ui.compose.ui.padding
+import dev.ilgax.venus.client.ui.compose.ui.reveal
+import dev.ilgax.venus.client.ui.compose.ui.revealScope
 import dev.ilgax.venus.client.ui.compose.ui.size
 import dev.ilgax.venus.client.ui.compose.ui.weight
 import dev.ilgax.venus.client.ui.compose.ui.width
@@ -383,19 +388,36 @@ private fun BackupRows(
     }
 }
 
+/** Whether the button with [key] is busy or still flashing how it went, so it stays in view. */
+private fun BackupsState.inUse(key: String): Boolean = pendingKey == key || lastResult?.forKey(key)?.flash() != null
+
 @Composable
 private fun BackupRow(
     state: BackupsState,
     backup: BackupEntry,
 ) {
     val picked = backup.name in state.picked.selected
+    val copy = LocalCopy.current
+    val keepAction = BackupsModel.keepAction(backup)
+    val keepLabel = if (backup.kept) "Unkeep" else "Keep"
+    val menu = {
+        buildList {
+            if (state.pendingRequestId == null) {
+                add(MenuItem(keepLabel) { state.toggleKept(backup) })
+                add(MenuItem("Delete", danger = true) { state.delete(backup) })
+            }
+            add(MenuItem("Copy name") { copy(backup.name) })
+        }
+    }
     Canvas(
         mod =
             Mod
                 .fillMaxSize()
                 .padding(ROW_PAD, 0, ROW_PAD, 0)
                 .onMouseDown { _, _, button, modifiers -> if (button == 0) state.pick(backup, modifiers) }
-                .hoverable(),
+                .hoverable()
+                .revealScope()
+                .contextMenu(menu),
         direction = Direction.Row,
         gap = ROW_PAD,
         align = Align.Center,
@@ -404,7 +426,7 @@ private fun BackupRow(
             if (picked) {
                 scope.canvas.box(b.x, b.y, b.width, b.height, VenusTheme.RADIUS, VenusTheme.ACTIVE)
                 scope.canvas.box(b.x + 1, b.y + 5, 2, b.height - 10, 1, VenusTheme.ACCENT)
-            } else if (scope.hovered) {
+            } else if (scope.hoveredWithin) {
                 scope.canvas.box(b.x, b.y, b.width, b.height, VenusTheme.RADIUS, VenusTheme.HOVER)
             }
         },
@@ -424,14 +446,13 @@ private fun BackupRow(
             }
             Text(BackupsModel.backupDetails(backup), Mod.fillWidth(), BackupsModel.backupDetailsColor(backup))
         }
-        val keepAction = BackupsModel.keepAction(backup)
         ActionButton(
             state,
             "$keepAction:${backup.name}",
-            if (backup.kept) "Unkeep" else "Keep",
+            keepLabel,
             ButtonStyle.Ghost,
             { state.toggleKept(backup) },
-            Mod.size(BackupsModel.KEEP_BUTTON_W, BackupsModel.BUTTON_H),
+            Mod.size(BackupsModel.KEEP_BUTTON_W, BackupsModel.BUTTON_H).reveal { picked || state.inUse("$keepAction:${backup.name}") },
         )
         ActionButton(
             state,
@@ -439,7 +460,7 @@ private fun BackupRow(
             "Delete",
             ButtonStyle.Danger,
             { state.delete(backup) },
-            Mod.size(BackupsModel.DELETE_W, BackupsModel.BUTTON_H),
+            Mod.size(BackupsModel.DELETE_W, BackupsModel.BUTTON_H).reveal { picked || state.inUse("delete:${backup.name}") },
         )
     }
 }

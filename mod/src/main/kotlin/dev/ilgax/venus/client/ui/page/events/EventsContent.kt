@@ -14,6 +14,8 @@ import dev.ilgax.venus.client.ui.compose.ui.Column
 import dev.ilgax.venus.client.ui.compose.ui.Dropdown
 import dev.ilgax.venus.client.ui.compose.ui.EmptyState
 import dev.ilgax.venus.client.ui.compose.ui.LazyColumn
+import dev.ilgax.venus.client.ui.compose.ui.LocalCopy
+import dev.ilgax.venus.client.ui.compose.ui.MenuItem
 import dev.ilgax.venus.client.ui.compose.ui.Mod
 import dev.ilgax.venus.client.ui.compose.ui.Row
 import dev.ilgax.venus.client.ui.compose.ui.SegmentedControl
@@ -27,6 +29,7 @@ import dev.ilgax.venus.client.ui.compose.ui.Title
 import dev.ilgax.venus.client.ui.compose.ui.WAIT_REASON
 import dev.ilgax.venus.client.ui.compose.ui.clickable
 import dev.ilgax.venus.client.ui.compose.ui.clip
+import dev.ilgax.venus.client.ui.compose.ui.contextMenu
 import dev.ilgax.venus.client.ui.compose.ui.dropdownRoom
 import dev.ilgax.venus.client.ui.compose.ui.fillHeight
 import dev.ilgax.venus.client.ui.compose.ui.fillMaxSize
@@ -35,6 +38,8 @@ import dev.ilgax.venus.client.ui.compose.ui.height
 import dev.ilgax.venus.client.ui.compose.ui.hoverable
 import dev.ilgax.venus.client.ui.compose.ui.minWidth
 import dev.ilgax.venus.client.ui.compose.ui.padding
+import dev.ilgax.venus.client.ui.compose.ui.reveal
+import dev.ilgax.venus.client.ui.compose.ui.revealScope
 import dev.ilgax.venus.client.ui.compose.ui.saveShortcut
 import dev.ilgax.venus.client.ui.compose.ui.shrink
 import dev.ilgax.venus.client.ui.compose.ui.size
@@ -266,13 +271,24 @@ private fun RuleRow(
     // A narrow row keeps the name whole and moves the last run to the start of the second line.
     val below = if (beside == null) lastRun else null
     val summary = EventsModel.ruleSummary(rule.trigger, rule.actions, problem)
+    val copy = LocalCopy.current
+    val menu = {
+        buildList {
+            if (canChange) add(MenuItem("Edit") { state.openEditor(rule) })
+            if (state.pendingRequestId == null) {
+                if (canChange) add(MenuItem(if (rule.enabled) "Switch off" else "Switch on") { state.toggle(rule) })
+                if (problem == null) add(MenuItem("Run now") { state.run(rule) })
+            }
+            add(MenuItem("Copy name") { copy(rule.name) })
+        }
+    }
     Canvas(
-        mod = open.hoverable(),
+        mod = open.hoverable().revealScope().contextMenu(menu),
         direction = Direction.Row,
         gap = ROW_PAD,
         align = Align.Center,
         onDraw = { scope ->
-            if (scope.hovered) {
+            if (scope.hoveredWithin) {
                 val b = scope.bounds.inset(0, 1)
                 scope.canvas.box(b.x, b.y, b.width, b.height, VenusTheme.RADIUS, VenusTheme.HOVER)
             }
@@ -298,14 +314,14 @@ private fun RuleRow(
                 "Run",
                 ButtonStyle.Secondary,
                 { state.run(rule) },
-                small,
+                small.reveal { state.pendingKey == "run:${rule.id}" || state.lastResult?.forKey("run:${rule.id}")?.flash() != null },
                 enabled = problem == null,
                 reason = problem,
             )
             Button(
                 "Edit",
                 { state.openEditor(rule) },
-                small,
+                small.reveal(),
                 ButtonStyle.Secondary,
                 enabled = canChange,
                 horizontalPadding = 0,
@@ -382,13 +398,31 @@ private fun HistoryRow(
     run: EventRunPacket,
 ) {
     val link = run.link
+    val copy = LocalCopy.current
+    val menu = {
+        buildList {
+            if (run.log.isNotEmpty()) add(MenuItem("Show log") { state.openLog(run) })
+            if (link != null) {
+                add(MenuItem("Open profile") { state.openLink(link) })
+                add(MenuItem("Copy link") { state.copyLink(link) })
+            }
+            add(MenuItem("Copy name") { copy(run.ruleName) })
+            add(MenuItem("Copy message") { copy(run.message) })
+        }
+    }
     Canvas(
-        mod = Mod.fillMaxSize().padding(ROW_PAD, 0, 6, 0).hoverable(),
+        mod =
+            Mod
+                .fillMaxSize()
+                .padding(ROW_PAD, 0, 6, 0)
+                .hoverable()
+                .revealScope()
+                .contextMenu(menu),
         direction = Direction.Row,
         gap = ROW_PAD,
         align = Align.Center,
         onDraw = { scope ->
-            if (scope.hovered) {
+            if (scope.hoveredWithin) {
                 val b = scope.bounds.inset(0, 1)
                 scope.canvas.box(b.x, b.y, b.width, b.height, VenusTheme.RADIUS, VenusTheme.HOVER)
             }
@@ -407,7 +441,7 @@ private fun HistoryRow(
             )
         }
         val small = Mod.size(EventsModel.LINK_W, EventsModel.BUTTON_H)
-        Row(gap = Space.XS) {
+        Row(Mod.reveal(), gap = Space.XS) {
             // A script action's log: shown in place of the list.
             if (run.log.isNotEmpty()) Button("Log", { state.openLog(run) }, small, horizontalPadding = 0)
             // A profile action's link: open or copy it from here.

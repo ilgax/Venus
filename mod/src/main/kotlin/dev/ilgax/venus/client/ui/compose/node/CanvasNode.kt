@@ -16,6 +16,10 @@ class DrawScope internal constructor() {
         internal set
     var hovered: Boolean = false
         internal set
+
+    /** Whether the pointer is over the node or a control inside it, for a list row's wash. */
+    val hoveredWithin: Boolean get() = node.hoveredWithin
+    internal lateinit var node: VNode
     var pointerX: Int = 0
         internal set
     var pointerY: Int = 0
@@ -53,7 +57,12 @@ class CanvasNode : VNode() {
             }
         }
 
-    private val scope = DrawScope()
+    /** For a node that draws its own text: the whole text while it is cut off, else null. */
+    var fullText: ((TextMeasurer, Bounds) -> String?)? = null
+
+    private val scope = DrawScope().also { it.node = this }
+
+    override fun cutText(measurer: TextMeasurer): String? = fullText?.invoke(measurer, bounds)
 
     override fun intrinsicWidth(measurer: TextMeasurer): Int = measureWidth?.invoke(measurer) ?: 0
 

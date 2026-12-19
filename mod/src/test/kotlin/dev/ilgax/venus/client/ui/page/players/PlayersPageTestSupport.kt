@@ -1,12 +1,14 @@
 package dev.ilgax.venus.client.ui.page.players
 
 import dev.ilgax.venus.client.ui.compose.FakeMeasurer
+import dev.ilgax.venus.client.ui.compose.WithMenu
 import dev.ilgax.venus.client.ui.compose.node.BoxNode
 import dev.ilgax.venus.client.ui.compose.node.CanvasNode
 import dev.ilgax.venus.client.ui.compose.node.TextFieldNode
 import dev.ilgax.venus.client.ui.compose.node.TextNode
 import dev.ilgax.venus.client.ui.compose.node.VNode
 import dev.ilgax.venus.client.ui.compose.runtime.ComposeHost
+import dev.ilgax.venus.client.ui.compose.ui.MenuState
 import dev.ilgax.venus.client.ui.core.Bounds
 import dev.ilgax.venus.protocol.PlayerActionResultPacket
 import dev.ilgax.venus.protocol.PlayerDetail
@@ -97,12 +99,13 @@ class PlayersHarness(
             historySupported = { historyOn },
             clock = { now },
         )
+    val menu = MenuState()
     val host = ComposeHost(FakeMeasurer)
     private var nanos = 0L
 
     init {
         session.playerList = playerList()
-        host.setContent { PlayersContent(state, width) }
+        host.setContent { WithMenu(menu) { PlayersContent(state, width) } }
         host.setBounds(Bounds(0, 0, width, height))
         frame()
     }
@@ -147,6 +150,22 @@ class PlayersHarness(
         val handled = host.input.mouseClicked(node.bounds.centerX.toDouble(), node.bounds.centerY.toDouble(), 0)
         frame()
         return handled
+    }
+
+    /** Right-clicks row [index] and returns what its menu offers. */
+    fun openMenu(index: Int): List<String> {
+        val b = rows()[index].bounds
+        check(host.input.contextClicked(b.centerX, b.centerY)) { "row $index has no menu" }
+        return menu.options
+    }
+
+    /** Right-clicks row [index] and picks [label] from its menu. */
+    fun chooseInMenu(
+        index: Int,
+        label: String,
+    ) {
+        menu.pick(openMenu(index).indexOf(label).also { check(it >= 0) { "no $label" } })
+        frame()
     }
 
     fun type(

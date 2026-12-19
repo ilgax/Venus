@@ -16,6 +16,8 @@ import dev.ilgax.venus.client.ui.compose.ui.Chip
 import dev.ilgax.venus.client.ui.compose.ui.Column
 import dev.ilgax.venus.client.ui.compose.ui.EmptyState
 import dev.ilgax.venus.client.ui.compose.ui.Eyebrow
+import dev.ilgax.venus.client.ui.compose.ui.LocalCopy
+import dev.ilgax.venus.client.ui.compose.ui.MenuItem
 import dev.ilgax.venus.client.ui.compose.ui.Mod
 import dev.ilgax.venus.client.ui.compose.ui.Notice
 import dev.ilgax.venus.client.ui.compose.ui.Overlay
@@ -35,6 +37,7 @@ import dev.ilgax.venus.client.ui.compose.ui.Tile
 import dev.ilgax.venus.client.ui.compose.ui.Title
 import dev.ilgax.venus.client.ui.compose.ui.WAIT_REASON
 import dev.ilgax.venus.client.ui.compose.ui.clip
+import dev.ilgax.venus.client.ui.compose.ui.contextMenu
 import dev.ilgax.venus.client.ui.compose.ui.fillMaxSize
 import dev.ilgax.venus.client.ui.compose.ui.fillWidth
 import dev.ilgax.venus.client.ui.compose.ui.foundLabel
@@ -231,6 +234,8 @@ private fun PlayerRows(
     players: List<PlayerSummaryPacket>,
 ) {
     val rowHeight = VenusDimensions.ROW_HEIGHT + 4
+    val copy = LocalCopy.current
+    val now = state.clockMinutes * 60_000
     // Rows sit inside a little inset, leaving room on the right for the scrollbar.
     ScrollColumn(Mod.fillWidth().weight(1f).padding(Space.XXS, 0, Space.SM, 0), scrollStep = rowHeight * VenusDimensions.SCROLL_LINES) {
         for (player in players) {
@@ -242,14 +247,32 @@ private fun PlayerRows(
                     player.operator,
                     state.showHeads,
                     { state.select(player.uuid) },
-                    Mod.fillWidth().height(rowHeight),
+                    Mod.fillWidth().height(rowHeight).contextMenu { playerMenu(state, player, copy) },
                     selected = player.uuid in state.picked.selected,
+                    status = PlayersModel.statusText(player.online, null, now),
+                    statusTip = PlayersModel.lastSeenExact(player.online, null),
                     onPick = { state.pick(player.uuid, it) },
                 )
             }
         }
     }
 }
+
+private fun playerMenu(
+    state: PlayersState,
+    player: PlayerSummaryPacket,
+    copy: (String) -> Unit,
+): List<MenuItem> =
+    buildList {
+        add(MenuItem("Open profile") { state.select(player.uuid) })
+        if (state.pendingRequestId == null) {
+            for (action in PlayersModel.rowActions(player, state.history)) {
+                add(MenuItem(action.label, action.danger) { state.runRowAction(player, action) })
+            }
+        }
+        add(MenuItem("Copy name") { copy(player.displayName) })
+        add(MenuItem("Copy UUID") { copy(player.uuid) })
+    }
 
 // ---- Profile ----
 

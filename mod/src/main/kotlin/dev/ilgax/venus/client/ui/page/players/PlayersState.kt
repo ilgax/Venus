@@ -142,6 +142,14 @@ class PlayersState(
     private var addRequestId: String? = null
     private val noticeTimer = PlayersNotice()
 
+    /** The player the ban dialog is for when it was opened from the list; null for the open profile. */
+    private var banTarget: PlayerSummaryPacket? = null
+
+    private val minutes = derivedStateOf { clockSeconds / 60 }
+
+    /** Wall clock in whole minutes, for the rows' "last seen", so they don't redraw every second. */
+    val clockMinutes: Long get() = minutes.value
+
     /** Which column the list is sorted by. */
     var sort by mutableStateOf(PlayersSort.DEFAULT)
 
@@ -197,6 +205,14 @@ class PlayersState(
             if (result.success && toggle != null) {
                 val (uuid, actionId, value) = toggle
                 undo(result.message) { if (pendingRequestId == null) sendAction(uuid, actionId, !value) }
+            }
+            // An action from the list has no profile to show its outcome on.
+            if (selectedUuid == null) {
+                if (!result.success || toggle == null) {
+                    noticeTimer.show(result.message, now)
+                    notice = result.message
+                }
+                requestPlayerList()
             }
         }
         resolveAdd(result)
@@ -309,10 +325,31 @@ class PlayersState(
         }
     }
 
+    /** Runs [action] on [player] straight from the list's right-click menu; asks first where the profile would. */
+    fun runRowAction(
+        player: PlayerSummaryPacket,
+        action: PlayerAction,
+    ) {
+        if (pendingRequestId != null) return
+        val value = PlayersModel.rowActionValue(action.id, player)
+        val send = { sendAction(player.uuid, action.id, value) }
+        when (PlayersModel.route(action.id, value, historySupported())) {
+            ActionRoute.BAN_DIALOG -> openDialog(PlayersDialog.BAN, player)
+            ActionRoute.CONFIRM_BAN ->
+                confirm("Ban ${player.displayName}?", "They will be kicked and blocked from joining until unbanned.", send)
+            ActionRoute.SEND -> send()
+        }
+    }
+
     // ---- Dialogs ----
 
-    fun openDialog(kind: PlayersDialog) {
+    /** Opens the dialog of [kind]; a ban is for [target], or for the open profile without one. */
+    fun openDialog(
+        kind: PlayersDialog,
+        target: PlayerSummaryPacket? = null,
+    ) {
         dialog = kind
+        banTarget = target
         dialogError = null
         addRequestId = null
         addPending = false
@@ -353,7 +390,7 @@ class PlayersState(
     fun dialogTitle(): String =
         when (dialog) {
             PlayersDialog.ADD -> "Add player"
-            PlayersDialog.BAN -> "Ban ${openDetail()?.name ?: "player"}"
+            PlayersDialog.BAN -> "Ban ${banTarget?.displayName ?: openDetail()?.name ?: "player"}"
             null -> ""
         }
 
@@ -372,7 +409,7 @@ class PlayersState(
                 }
             }
             PlayersDialog.BAN -> {
-                val uuid = selectedUuid ?: return
+                val uuid = banTarget?.uuid ?: selectedUuid ?: return
                 if (pendingRequestId != null) return
                 val id = sendPlayerAction(uuid, "set_blocked", PlayersModel.banValue(reasonInput, banDurationIndex))
                 pendingRequestId = id.ifBlank { null }

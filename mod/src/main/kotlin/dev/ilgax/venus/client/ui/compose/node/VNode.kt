@@ -137,6 +137,18 @@ abstract class VNode {
      */
     var nativeInput: Boolean = false
 
+    /** A right-click on this node or anything in it, with the pointer's absolute position: opens its menu. */
+    var onContext: ((x: Int, y: Int) -> Unit)? = null
+
+    /** A list row whose [reveal] nodes show only while the pointer or keyboard focus is somewhere in it. */
+    var revealScope: Boolean = false
+
+    /**
+     * Draws this node and its children only while the [revealScope] around it has the pointer or focus, or
+     * while this returns true. Its room stays reserved, so nothing moves. Null always draws it.
+     */
+    var reveal: (() -> Boolean)? = null
+
     var hovered: Boolean = false
         internal set
 
@@ -148,6 +160,20 @@ abstract class VNode {
 
     var focused: Boolean = false
         internal set
+
+    /** Whether the pointer is on this node or on a node inside it that reacts to hover. */
+    val hoveredWithin: Boolean get() = hovered || childList.any { it.hoveredWithin }
+
+    /** Whether this node or a node inside it holds keyboard focus. */
+    val focusedWithin: Boolean get() = focused || childList.any { it.focusedWithin }
+
+    /** Whether the renderer draws this node now (see [reveal]). */
+    val shown: Boolean
+        get() {
+            val keep = reveal ?: return true
+            val row = generateSequence(parent) { it.parent }.firstOrNull { it.revealScope } ?: return true
+            return row.hoveredWithin || row.focusedWithin || keep()
+        }
 
     internal val wantsHover: Boolean get() = onHoverChange != null || hoverColor != 0 || hoverable
     internal val wantsPointer: Boolean get() = onClick != null || onPress != null || onPointer != null || onMouseDown != null
@@ -215,6 +241,9 @@ abstract class VNode {
     /** Content height of a childless node, excluding padding. */
     open fun intrinsicHeight(measurer: TextMeasurer): Int = 0
 
+    /** The whole text this node shows while it is cut off for lack of room, else null. */
+    open fun cutText(measurer: TextMeasurer): String? = null
+
     /** Corner radius used for the focus outline. */
     open val cornerRadius: Int get() = 0
 
@@ -271,6 +300,8 @@ class TextNode : VNode() {
     var align: TextAlign = TextAlign.Start
 
     override fun intrinsicWidth(measurer: TextMeasurer): Int = measurer.width(text)
+
+    override fun cutText(measurer: TextMeasurer): String? = text.takeIf { measurer.width(it) > bounds.width - style.padding.horizontal }
 
     override fun intrinsicHeight(measurer: TextMeasurer): Int = measurer.lineHeight
 
