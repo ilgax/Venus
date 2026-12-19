@@ -2,7 +2,9 @@ package dev.ilgax.venus.client.ui.page.uisettings
 
 import dev.ilgax.venus.client.ui.component.SegmentMath
 import dev.ilgax.venus.client.ui.compose.FakeMeasurer
+import dev.ilgax.venus.client.ui.compose.isOn
 import dev.ilgax.venus.client.ui.compose.runtime.Keys
+import dev.ilgax.venus.client.ui.compose.switches
 import dev.ilgax.venus.client.ui.core.CornerQuality
 import dev.ilgax.venus.client.ui.core.EffectsConfig
 import dev.ilgax.venus.client.ui.core.EffectsLevel
@@ -202,33 +204,29 @@ class UiSettingsPageTest {
         assertEquals(CornerQuality.OFF, h.session.config.corners)
         h.pick(ShadowLevel.entries.map { it.label }, ShadowLevel.LIGHT.ordinal)
         assertEquals(ShadowLevel.LIGHT, h.session.config.shadows)
-        // Three switches share the Off / On labels: GPU shapes, Smooth graphs and Glows, top to bottom.
-        val offOn = listOf("Off", "On")
-        assertEquals(3, h.controls().count { it.layoutKey == offOn })
-        h.pickNth(offOn, 0, 0)
+        // The others are on/off switches: GPU shapes, Smooth graphs and Glows, top to bottom.
+        assertEquals(listOf(true, true, true), h.all().switches().map { it.isOn })
+        h.click(h.all().switches()[0])
         assertFalse(h.session.config.gpuShapes)
-        h.pickNth(offOn, 1, 0)
+        h.click(h.all().switches()[1])
         assertFalse(h.session.config.smoothGraphs)
-        h.pickNth(offOn, 2, 0)
+        h.click(h.all().switches()[2])
         assertFalse(h.session.config.glow)
-        h.pickNth(offOn, 2, 1)
+        h.click(h.all().switches()[2])
         assertTrue(h.session.config.glow)
     }
 
     @Test
-    fun `shadows with the GPU path are on or off and come back at their old level`() {
+    fun `shadows with the GPU path are on or off`() {
         val h = harness(height = 700)
         h.session.config = EffectsConfig(shadows = ShadowLevel.LIGHT)
         h.frame()
         h.clickLabel("+ Advanced")
-        val offOn = listOf("Off", "On")
-        // GPU shapes, Shadows and Glows, top to bottom.
-        assertEquals(3, h.controls().count { it.layoutKey == offOn })
-        h.pickNth(offOn, 1, 1)
-        assertEquals(ShadowLevel.LIGHT, h.session.config.shadows, "on keeps the level it had")
-        h.pickNth(offOn, 1, 0)
+        // GPU shapes, Shadows and Glows, top to bottom; any level counts as on.
+        assertEquals(listOf(true, true, true), h.all().switches().map { it.isOn })
+        h.click(h.all().switches()[1])
         assertEquals(ShadowLevel.OFF, h.session.config.shadows)
-        h.pickNth(offOn, 1, 1)
+        h.click(h.all().switches()[1])
         assertEquals(ShadowLevel.FULL, h.session.config.shadows, "on from off is Full")
     }
 

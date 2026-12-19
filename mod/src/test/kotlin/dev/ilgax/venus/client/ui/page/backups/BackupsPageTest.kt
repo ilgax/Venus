@@ -1,6 +1,7 @@
 package dev.ilgax.venus.client.ui.page.backups
 
 import dev.ilgax.venus.client.ui.compose.runtime.Keys
+import dev.ilgax.venus.client.ui.compose.switch
 import dev.ilgax.venus.client.ui.core.ModalKind
 import dev.ilgax.venus.client.ui.core.ToastKind
 import dev.ilgax.venus.client.ui.page.RunTimes
@@ -224,10 +225,10 @@ class BackupsPageTest {
     @Test
     fun `include jars toggles and counts as a change`() {
         val h = harness()
-        h.clickChip("Include jars")
+        h.click(h.all().switch("Include jars"))
         assertTrue(h.state.includeJars)
         assertTrue(h.state.dirty)
-        h.clickChip("Include jars")
+        h.click(h.all().switch("Include jars"))
         assertFalse(h.state.dirty)
     }
 
@@ -248,7 +249,7 @@ class BackupsPageTest {
         val h = harness()
         h.type(BackupsFields.KEEP, "5")
         h.type(BackupsFields.CAP, "500")
-        h.clickChip("Include jars")
+        h.click(h.all().switch("Include jars"))
         h.clickChip("plugins")
         assertTrue(h.hasText("Unsaved changes"))
         h.click("Save")
@@ -261,6 +262,9 @@ class BackupsPageTest {
     fun `numbers that do not parse cannot be saved`() {
         val h = harness()
         h.type(BackupsFields.KEEP, "abc")
+        assertTrue(h.field(BackupsFields.KEEP)!!.error)
+        assertFalse(h.field(BackupsFields.CAP)!!.error)
+        assertTrue(h.hasText(BackupsModel.ENTER_NUMBERS))
         assertTrue(h.state.dirty)
         assertNull(h.state.draft)
         assertTrue(h.enabled("Save"))

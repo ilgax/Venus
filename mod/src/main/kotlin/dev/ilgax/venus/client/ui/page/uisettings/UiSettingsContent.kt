@@ -23,6 +23,7 @@ import dev.ilgax.venus.client.ui.compose.ui.Row
 import dev.ilgax.venus.client.ui.compose.ui.ScrollColumn
 import dev.ilgax.venus.client.ui.compose.ui.SegmentedControl
 import dev.ilgax.venus.client.ui.compose.ui.Spacer
+import dev.ilgax.venus.client.ui.compose.ui.Switch
 import dev.ilgax.venus.client.ui.compose.ui.Text
 import dev.ilgax.venus.client.ui.compose.ui.clickable
 import dev.ilgax.venus.client.ui.compose.ui.clip
@@ -54,8 +55,6 @@ private const val GLOW_HEIGHT = 50
 private const val GLOW_ALPHA = 0.07f
 private const val HEADER_GAP = Space.XS
 private const val EFFECTS_HEADER = 16
-private const val FONT_ROW_FILL = 0.12f
-private const val FONT_ROW_BORDER = 0.45f
 private const val FONT_HOVER_FILL = 0.7f
 private const val CLOSE_WIDTH = 52
 private const val CLOSE_HEIGHT = 20
@@ -374,12 +373,18 @@ private fun SwitchRow(
 ) {
     Row(Mod.fillWidth().height(UiSettingsModel.ROW_HEIGHT), align = Align.Center) {
         Text(switch.label, Mod.weight(1f).clip())
-        SegmentedControl(
-            switch.options(state.gpu),
-            switch.selected(state.config, state.gpu),
-            { state.pickSwitch(switch, it) },
-            Mod.width(UiSettingsModel.switchWidth(cardWidth)),
-        )
+        val options = switch.options(state.gpu)
+        val selected = switch.selected(state.config, state.gpu)
+        if (options == UiSettingsModel.OFF_ON) {
+            Switch(selected == 1, { state.pickSwitch(switch, if (it) 1 else 0) })
+        } else {
+            SegmentedControl(
+                options,
+                selected,
+                { state.pickSwitch(switch, it) },
+                Mod.width(UiSettingsModel.switchWidth(cardWidth)),
+            )
+        }
     }
 }
 
@@ -466,15 +471,15 @@ private fun FaceRow(
             val b = scope.bounds
             val fill =
                 when {
-                    selected -> Colors.withAlpha(VenusTheme.ACCENT, FONT_ROW_FILL)
+                    selected -> VenusTheme.ACTIVE
                     scope.hovered -> Colors.withAlpha(VenusTheme.HOVER, FONT_HOVER_FILL)
                     else -> 0
                 }
-            val border = if (selected) Colors.withAlpha(VenusTheme.ACCENT, FONT_ROW_BORDER) else 0
-            scope.canvas.box(b.x, b.y, b.width, b.height, VenusTheme.RADIUS, fill, fill, border)
+            scope.canvas.box(b.x, b.y, b.width, b.height, VenusTheme.RADIUS, fill)
+            if (selected) scope.canvas.box(b.x + 1, b.y + 4, 2, b.height - 8, 1, VenusTheme.ACCENT)
         },
     ) {
-        Text(face.label, Mod.weight(1f).clip(), if (selected) VenusTheme.ACCENT else VenusTheme.TEXT)
+        Text(face.label, Mod.weight(1f).clip())
         Text(UiSettingsModel.faceStatusText(status, selected), Mod, UiSettingsModel.faceStatusColor(status))
     }
 }

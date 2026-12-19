@@ -5,6 +5,7 @@ import dev.ilgax.venus.auth.ServerKeyStore
 import dev.ilgax.venus.client.ui.component.VenusControls
 import dev.ilgax.venus.client.ui.component.VenusModal
 import dev.ilgax.venus.client.ui.component.VenusPopup
+import dev.ilgax.venus.client.ui.compose.ComposePage
 import dev.ilgax.venus.client.ui.core.Animation
 import dev.ilgax.venus.client.ui.core.Bounds
 import dev.ilgax.venus.client.ui.core.Ease
@@ -1086,7 +1087,7 @@ class ModularVenusScreen(
                 VenusTheme.RADIUS.toFloat(),
                 VenusDraw.withAlpha(VenusTheme.ACTIVE, 0.9f),
                 VenusDraw.withAlpha(VenusTheme.ACTIVE, 0.7f),
-                VenusDraw.withAlpha(VenusTheme.ACCENT, 0.22f),
+                VenusTheme.BORDER_BRIGHT,
             )
             if (vertical) {
                 val barH = (hh - 10f).coerceAtLeast(4f)
@@ -1127,7 +1128,6 @@ class ModularVenusScreen(
             if (h > 0f) VenusDraw.roundRect(graphics, bounds, VenusDraw.withAlpha(VenusTheme.HOVER, 0.85f * h))
 
             val idle = VenusDraw.blendColor(VenusTheme.TEXT_MUTED, VenusTheme.TEXT, h)
-            val iconColor = VenusDraw.blendColor(idle, VenusTheme.ACCENT, covered)
             val textColor = VenusDraw.blendColor(idle, VenusTheme.TEXT, covered)
             val iconY = bounds.centerY - VenusIcons.SIZE / 2
             val textY = bounds.centerY - uiFont.lineHeight / 2 + 1
@@ -1138,21 +1138,21 @@ class ModularVenusScreen(
                     val pose = UiRuntime.pose(graphics)
                     pose.pushMatrix()
                     pose.translate(h * 2f, 0f)
-                    VenusIcons.draw(graphics, page.icon, bounds.x + 10, iconY, iconColor)
+                    VenusIcons.draw(graphics, page.icon, bounds.x + 10, iconY, textColor)
                     VenusDraw.textTruncated(graphics, uiFont, page.title, bounds.x + 25, textY, bounds.width - 32, textColor)
                     pose.popMatrix()
                 } else {
                     val total = VenusIcons.SIZE + 5 + uiFont.width(page.title)
                     if (navigationLabelled(index)) {
                         val sx = bounds.centerX - total / 2
-                        VenusIcons.draw(graphics, page.icon, sx, iconY, iconColor)
+                        VenusIcons.draw(graphics, page.icon, sx, iconY, textColor)
                         VenusDraw.text(graphics, uiFont, page.title, sx + VenusIcons.SIZE + 5, textY, textColor)
                     } else {
-                        VenusIcons.draw(graphics, page.icon, bounds.centerX - VenusIcons.SIZE / 2, iconY, iconColor)
+                        VenusIcons.draw(graphics, page.icon, bounds.centerX - VenusIcons.SIZE / 2, iconY, textColor)
                     }
                 }
             } else {
-                VenusIcons.draw(graphics, page.icon, bounds.centerX - VenusIcons.SIZE / 2, iconY, iconColor)
+                VenusIcons.draw(graphics, page.icon, bounds.centerX - VenusIcons.SIZE / 2, iconY, textColor)
             }
         }
     }
@@ -1262,6 +1262,11 @@ class ModularVenusScreen(
         val button = event.button()
         if (modal != null) return if (button == InputConstants.MOUSE_BUTTON_LEFT) handleModalClick(mouseX, mouseY) else true
         if (popup != null) return if (button == InputConstants.MOUSE_BUTTON_LEFT) handlePopupClick(mouseX, mouseY) else true
+        openMenuPage()?.let {
+            // An open dropdown menu takes the click; one that misses the menu only closes it.
+            if (!it.mouseClicked(event.x(), event.y(), button)) it.closeMenu()
+            return true
+        }
         if (button == InputConstants.MOUSE_BUTTON_LEFT) {
             if (clickToast(mouseX, mouseY)) return true
             if (safeMode && resetBounds().contains(mouseX, mouseY)) {
@@ -1367,6 +1372,12 @@ class ModularVenusScreen(
             onClose()
             return true
         }
+        if (modal == null && popup == null) {
+            openMenuPage()?.let {
+                it.menuKey(event.key())
+                return true
+            }
+        }
         if (event.key() == InputConstants.KEY_ESCAPE) {
             if (modal != null) {
                 finishModal(false)
@@ -1441,6 +1452,9 @@ class ModularVenusScreen(
         if (hadScreenField) setFocused(null)
         return hadScreenField || hadPage
     }
+
+    /** The page with an open dropdown menu, which takes clicks and keys before anything else. */
+    private fun openMenuPage(): ComposePage? = pageModules().mapNotNull { it.page.compose }.firstOrNull { it.menuOpen }
 
     private fun pageModules(): List<PageWorkflowModule> = activeModules().filterIsInstance<PageWorkflowModule>()
 

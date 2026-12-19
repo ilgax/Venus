@@ -11,6 +11,7 @@ import dev.ilgax.venus.client.ui.compose.ui.Canvas
 import dev.ilgax.venus.client.ui.compose.ui.Card
 import dev.ilgax.venus.client.ui.compose.ui.Chip
 import dev.ilgax.venus.client.ui.compose.ui.Column
+import dev.ilgax.venus.client.ui.compose.ui.Dropdown
 import dev.ilgax.venus.client.ui.compose.ui.EmptyState
 import dev.ilgax.venus.client.ui.compose.ui.LazyColumn
 import dev.ilgax.venus.client.ui.compose.ui.Mod
@@ -108,7 +109,7 @@ private fun SearchRow(state: ActivityPageState) {
     }
 }
 
-/** The category filter: segments when they fit, otherwise one button that steps through them. */
+/** The category filter: segments when they fit, otherwise a dropdown. */
 @Composable
 private fun FilterRow(
     state: ActivityPageState,
@@ -121,12 +122,12 @@ private fun FilterRow(
         if (ActivityModel.segmentsFit(segmentsWidth, inner)) {
             SegmentedControl(labels, state.filter, state::pick)
         } else {
-            Button(
-                ActivityModel.cycleLabel(state.filter),
-                state::cycleFilter,
-                Mod.size(minOf(inner, ActivityModel.CYCLE_W), ActivityModel.HEADER_H),
-                ButtonStyle.Ghost,
-                horizontalPadding = 0,
+            Dropdown(
+                labels,
+                state.filter,
+                state::pick,
+                Mod.size(minOf(inner, ActivityModel.MENU_W), ActivityModel.HEADER_H),
+                label = ActivityModel.menuLabel(state.filter),
             )
         }
     }

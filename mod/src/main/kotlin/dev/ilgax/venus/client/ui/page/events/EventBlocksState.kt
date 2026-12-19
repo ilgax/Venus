@@ -6,7 +6,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import dev.ilgax.venus.client.ui.core.Bounds
 import dev.ilgax.venus.client.ui.core.ToastKind
-import dev.ilgax.venus.protocol.EVENT_COMPARE_OPS
 import dev.ilgax.venus.protocol.EVENT_CONDITION_KINDS
 import dev.ilgax.venus.protocol.EventAction
 import dev.ilgax.venus.protocol.MAX_EVENT_BLOCKS
@@ -182,13 +181,19 @@ class EventBlocksState(
         touch()
     }
 
-    fun cycleWebhook(block: EventBlock) {
-        block.webhook = EventBlocksModel.next(webhooks, block.webhook)
+    fun pickWebhook(
+        block: EventBlock,
+        name: String,
+    ) {
+        block.webhook = name
         touch()
     }
 
-    fun cycleScript(block: EventBlock) {
-        block.script = EventBlocksModel.next(scripts, block.script)
+    fun pickScript(
+        block: EventBlock,
+        name: String,
+    ) {
+        block.script = name
         touch()
     }
 
@@ -207,8 +212,11 @@ class EventBlocksState(
         touch()
     }
 
-    fun cycleOp(block: EventBlock) {
-        block.op = EventBlocksModel.next(EVENT_COMPARE_OPS, block.op)
+    fun pickOp(
+        block: EventBlock,
+        op: String,
+    ) {
+        block.op = op
         touch()
     }
 

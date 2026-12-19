@@ -2,8 +2,11 @@ package dev.ilgax.venus.client.ui.compose.node
 
 import dev.ilgax.venus.client.ui.component.ConsoleLineParser
 
-/** Look of a [NodeCanvas.button], matching the classic `VenusControls.Style`. */
-enum class ButtonStyle { Primary, Secondary, Ghost, Danger }
+/**
+ * Look of a [NodeCanvas.button], matching the classic `VenusControls.Style`. [Primary] is for the one
+ * main action of a page; [Outline] is for an action repeated on every row of a list.
+ */
+enum class ButtonStyle { Primary, Secondary, Ghost, Outline, Danger }
 
 /** How a remote image fills its box: [Cover] crops to fill it, [Contain] shows the whole image centered. */
 enum class ImageFit { Cover, Contain }
@@ -167,6 +170,20 @@ interface NodeCanvas : TextMeasurer {
         progress: Float,
         style: ButtonStyle,
     ) = button(x, y, width, height, label, 0f, style, true, null)
+
+    /**
+     * An on/off switch: a track with a knob that is [progress] (0 off, 1 on) of the way across, [hover]
+     * (0..1) into its hover fade. The default is a plain box, so a canvas that doesn't animate still sees it.
+     */
+    fun switch(
+        x: Int,
+        y: Int,
+        width: Int,
+        height: Int,
+        progress: Float,
+        hover: Float,
+        enabled: Boolean,
+    ) = box(x, y, width, height, height / 2, 0)
 
     /** A player avatar: the generated colour tile, or a plain square when [showHeads] is off. */
     fun playerHead(

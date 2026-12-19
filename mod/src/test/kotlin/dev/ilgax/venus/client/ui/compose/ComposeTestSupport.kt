@@ -1,11 +1,18 @@
 package dev.ilgax.venus.client.ui.compose
 
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import dev.ilgax.venus.client.ui.compose.node.BoxNode
+import dev.ilgax.venus.client.ui.compose.node.CanvasNode
 import dev.ilgax.venus.client.ui.compose.node.NodeCanvas
 import dev.ilgax.venus.client.ui.compose.node.NodeStyle
 import dev.ilgax.venus.client.ui.compose.node.TextMeasurer
 import dev.ilgax.venus.client.ui.compose.node.TextNode
 import dev.ilgax.venus.client.ui.compose.node.VNode
+import dev.ilgax.venus.client.ui.compose.ui.DropdownKey
+import dev.ilgax.venus.client.ui.compose.ui.LocalMenu
+import dev.ilgax.venus.client.ui.compose.ui.MenuState
+import dev.ilgax.venus.client.ui.compose.ui.SwitchKey
 
 /** Fixed-width font: 6 px per character, 9 px tall lines. */
 object FakeMeasurer : TextMeasurer {
@@ -60,6 +67,26 @@ open class RecordingCanvas : NodeCanvas {
         calls += "pop"
     }
 }
+
+/** [content] with [menu] as the dropdown menu of its page, which `ComposePage` provides in the game. */
+@Composable
+fun WithMenu(
+    menu: MenuState,
+    content: @Composable () -> Unit,
+) = CompositionLocalProvider(LocalMenu provides menu, content)
+
+/** The dropdown saying [label], or null. */
+fun Sequence<VNode>.dropdown(label: String): CanvasNode? =
+    filterIsInstance<CanvasNode>().firstOrNull { (it.layoutKey as? DropdownKey)?.label == label }
+
+/** Every on/off switch, in tree order. */
+fun Sequence<VNode>.switches(): List<CanvasNode> = filterIsInstance<CanvasNode>().filter { it.layoutKey is SwitchKey }.toList()
+
+/** The switch labelled [label]. */
+fun Sequence<VNode>.switch(label: String): CanvasNode = switches().first { (it.layoutKey as SwitchKey).label == label }
+
+/** Whether the switch is on. */
+val CanvasNode.isOn: Boolean get() = (layoutKey as SwitchKey).on
 
 /** Builds a plain node tree without Compose, for engine tests. */
 fun node(

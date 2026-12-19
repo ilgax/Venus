@@ -23,7 +23,7 @@ object ActivityModel {
     const val ROW_HEIGHT = 32
     const val HEADER_H = 20
     const val REFRESH_W = 60
-    const val CYCLE_W = 160
+    const val MENU_W = 160
     const val HEAD_SIZE = 16
     const val CHIP_H = 12
     const val DEBOUNCE_MS = 350L
@@ -92,14 +92,14 @@ object ActivityModel {
             else -> "Nothing has happened yet."
         }
 
-    /** Whether the filter fits as segments in [innerWidth] ([segmentsWidth] wide); otherwise one button steps through them. */
+    /** Whether the filter fits as segments in [innerWidth] ([segmentsWidth] wide); otherwise it is a dropdown. */
     fun segmentsFit(
         segmentsWidth: Int,
         innerWidth: Int,
     ): Boolean = segmentsWidth <= innerWidth
 
-    /** The label of the button that steps through the filters when they do not fit. */
-    fun cycleLabel(filter: Int): String = "Show: ${FILTER_LABELS[filter]}"
+    /** What the filter's dropdown says when the segments do not fit. */
+    fun menuLabel(filter: Int): String = "Show: ${FILTER_LABELS[filter]}"
 
     /** Whether the category chip fits beside the actor on a row: [room] is what the actor and chip share. */
     fun chipFits(

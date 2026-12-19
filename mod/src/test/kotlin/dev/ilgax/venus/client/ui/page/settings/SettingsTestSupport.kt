@@ -3,12 +3,16 @@ package dev.ilgax.venus.client.ui.page.settings
 import dev.ilgax.venus.client.ui.component.SegmentMath
 import dev.ilgax.venus.client.ui.compose.FakeMeasurer
 import dev.ilgax.venus.client.ui.compose.RecordingCanvas
+import dev.ilgax.venus.client.ui.compose.WithMenu
+import dev.ilgax.venus.client.ui.compose.dropdown
 import dev.ilgax.venus.client.ui.compose.node.CanvasNode
 import dev.ilgax.venus.client.ui.compose.node.TextFieldNode
 import dev.ilgax.venus.client.ui.compose.node.TextNode
 import dev.ilgax.venus.client.ui.compose.node.VNode
 import dev.ilgax.venus.client.ui.compose.runtime.ComposeHost
 import dev.ilgax.venus.client.ui.compose.runtime.NodeRenderer
+import dev.ilgax.venus.client.ui.compose.switches
+import dev.ilgax.venus.client.ui.compose.ui.MenuState
 import dev.ilgax.venus.client.ui.core.Bounds
 import dev.ilgax.venus.client.ui.core.ModalKind
 import dev.ilgax.venus.client.ui.core.ToastKind
@@ -141,6 +145,7 @@ class SettingsHarness(
 
     val state: ServerSettingsFormState
 
+    val menu = MenuState()
     val host = ComposeHost(FakeMeasurer)
     private var nanos = 16_000_000L
 
@@ -181,7 +186,7 @@ class SettingsHarness(
                 toast = { kind, title, message -> toasts += ToastCall(kind, title, message) },
                 clock = { now },
             )
-        host.setContent { SettingsContent(state, width, FakeMeasurer) }
+        host.setContent { WithMenu(menu) { SettingsContent(state, width, FakeMeasurer) } }
         host.setBounds(Bounds(0, 0, width, height))
         // The first frame only composes; the page is polled once the test starts using it, as the screen does after onEnter.
         host.frame(nanos)
@@ -365,6 +370,9 @@ class SettingsHarness(
     /** The segmented control inside the row titled [label]. */
     fun rowSegments(label: String): CanvasNode? = below(row(label)).filterIsInstance<CanvasNode>().firstOrNull { it.layoutKey is List<*> }
 
+    /** The on/off switch inside the row titled [label]. */
+    fun rowSwitch(label: String): CanvasNode? = below(row(label)).switches().firstOrNull()
+
     /** A button inside the row titled [label], by its label. */
     fun rowButton(
         label: String,
@@ -385,6 +393,17 @@ class SettingsHarness(
     }
 
     fun click(label: String): Boolean = click(button(label))
+
+    /** Opens the dropdown saying [label] with a click and picks option [index] of its menu. */
+    fun choose(
+        label: String,
+        index: Int,
+    ) {
+        click(all().dropdown(label)!!)
+        check(menu.isOpen) { "the menu of $label did not open" }
+        menu.pick(index)
+        frame()
+    }
 
     /** Clicks segment [index] of the control [node]; draws first, which is when it learns where its segments are. */
     fun pick(

@@ -12,6 +12,7 @@ import dev.ilgax.venus.client.ui.compose.ui.Canvas
 import dev.ilgax.venus.client.ui.compose.ui.Card
 import dev.ilgax.venus.client.ui.compose.ui.CodeEditor
 import dev.ilgax.venus.client.ui.compose.ui.Column
+import dev.ilgax.venus.client.ui.compose.ui.Dropdown
 import dev.ilgax.venus.client.ui.compose.ui.EmptyState
 import dev.ilgax.venus.client.ui.compose.ui.Eyebrow
 import dev.ilgax.venus.client.ui.compose.ui.LazyColumn
@@ -224,11 +225,14 @@ private const val CANCEL_HEIGHT = 18
 private fun ControlsRow(state: FilesState) {
     val inputHeight = VenusDimensions.INPUT_HEIGHT
     Row(Mod.fillWidth().height(inputHeight), gap = Space.XS) {
+        val roots = state.roots
         val label = state.selectedRoot?.label ?: "Root"
-        Button(
-            label,
-            state::cycleRoot,
+        Dropdown(
+            roots.map { it.label },
+            roots.indexOf(state.selectedRoot),
+            { state.pickRoot(roots[it].id) },
             Mod.width(ROOT_BUTTON_WIDTH).height(inputHeight),
+            label = label,
             icon = if (label.length <= ROOT_ICON_MAX_LABEL) "folder" else null,
         )
         TextField(FilesFields.PATH, state.pathInput, state::updatePath, Mod.weight(1f).height(inputHeight))

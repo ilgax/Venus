@@ -280,11 +280,25 @@ class VenusNodeCanvas(
         }
     }
 
+    override fun switch(
+        x: Int,
+        y: Int,
+        width: Int,
+        height: Int,
+        progress: Float,
+        hover: Float,
+        enabled: Boolean,
+    ) {
+        val g = graphics ?: return
+        VenusControls.switch(g, Bounds(x, y, width, height), progress, hover, enabled)
+    }
+
     private fun mapped(style: ButtonStyle): VenusControls.Style =
         when (style) {
             ButtonStyle.Primary -> VenusControls.Style.PRIMARY
             ButtonStyle.Secondary -> VenusControls.Style.SECONDARY
             ButtonStyle.Ghost -> VenusControls.Style.GHOST
+            ButtonStyle.Outline -> VenusControls.Style.OUTLINE
             ButtonStyle.Danger -> VenusControls.Style.DANGER
         }
 

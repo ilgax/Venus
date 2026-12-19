@@ -11,6 +11,7 @@ import dev.ilgax.venus.client.ui.compose.ui.Canvas
 import dev.ilgax.venus.client.ui.compose.ui.Card
 import dev.ilgax.venus.client.ui.compose.ui.Chip
 import dev.ilgax.venus.client.ui.compose.ui.Column
+import dev.ilgax.venus.client.ui.compose.ui.Dropdown
 import dev.ilgax.venus.client.ui.compose.ui.EmptyState
 import dev.ilgax.venus.client.ui.compose.ui.LazyColumn
 import dev.ilgax.venus.client.ui.compose.ui.Mod
@@ -19,12 +20,14 @@ import dev.ilgax.venus.client.ui.compose.ui.SegmentedControl
 import dev.ilgax.venus.client.ui.compose.ui.Separator
 import dev.ilgax.venus.client.ui.compose.ui.SkeletonList
 import dev.ilgax.venus.client.ui.compose.ui.Spacer
+import dev.ilgax.venus.client.ui.compose.ui.Switch
 import dev.ilgax.venus.client.ui.compose.ui.Text
 import dev.ilgax.venus.client.ui.compose.ui.TextField
 import dev.ilgax.venus.client.ui.compose.ui.Title
 import dev.ilgax.venus.client.ui.compose.ui.WAIT_REASON
 import dev.ilgax.venus.client.ui.compose.ui.clickable
 import dev.ilgax.venus.client.ui.compose.ui.clip
+import dev.ilgax.venus.client.ui.compose.ui.dropdownRoom
 import dev.ilgax.venus.client.ui.compose.ui.fillHeight
 import dev.ilgax.venus.client.ui.compose.ui.fillMaxSize
 import dev.ilgax.venus.client.ui.compose.ui.fillWidth
@@ -47,6 +50,7 @@ import dev.ilgax.venus.protocol.EVENT_SCHEDULES
 import dev.ilgax.venus.protocol.EVENT_SCHEDULE_CRON
 import dev.ilgax.venus.protocol.EVENT_SCHEDULE_DAILY
 import dev.ilgax.venus.protocol.EVENT_TRIGGER_CHAT
+import dev.ilgax.venus.protocol.EVENT_TRIGGER_KINDS
 import dev.ilgax.venus.protocol.EVENT_TRIGGER_SCHEDULE
 import dev.ilgax.venus.protocol.EventRule
 import dev.ilgax.venus.protocol.EventRunPacket
@@ -58,7 +62,6 @@ private const val ROW_TEXT_GAP = Space.XS
 private const val LOG_PAD_X = Space.MD
 private const val LOG_PAD_Y = Space.SM
 private const val FIELD_GAP = Space.SM
-private const val STEPPER_GAP = Space.XXS
 private const val SECTION_GAP = Space.SM
 private const val DELETE_W = 70
 private const val SAVE_W = 76
@@ -288,16 +291,7 @@ private fun RuleRow(
         }
         Row(gap = Space.XS) {
             val small = Mod.size(EventsModel.ROW_BUTTON_W, EventsModel.BUTTON_H)
-            ActionButton(
-                state,
-                "toggle:${rule.id}",
-                if (rule.enabled) "On" else "Off",
-                if (rule.enabled) ButtonStyle.Secondary else ButtonStyle.Ghost,
-                { state.toggle(rule) },
-                Mod.size(EventsModel.TOGGLE_W, EventsModel.BUTTON_H),
-                enabled = canChange,
-                reason = state.rules.notice,
-            )
+            RuleSwitch(state, rule)
             ActionButton(
                 state,
                 "run:${rule.id}",
@@ -319,6 +313,25 @@ private fun RuleRow(
             )
         }
     }
+}
+
+/** Switches [rule] on or off; it waits for the server like the buttons beside it. */
+@Composable
+private fun RuleSwitch(
+    state: EventsPageState,
+    rule: EventRule,
+) {
+    val key = "toggle:${rule.id}"
+    val waiting = state.pendingKey != key && state.pendingRequestId != null
+    Switch(
+        rule.enabled,
+        { state.toggle(rule) },
+        Mod.size(EventsModel.TOGGLE_W, EventsModel.BUTTON_H),
+        enabled = state.canChange && !waiting,
+        disabledReason = if (!state.canChange) state.rules.notice else WAIT_REASON,
+        busy = state.pendingKey == key,
+        result = state.lastResult?.forKey(key),
+    )
 }
 
 @Composable
@@ -504,28 +517,11 @@ private fun NameRow(state: EventsPageState) {
             state.cooldown,
             state::updateCooldown,
             Mod.width(EventsModel.COOLDOWN_W).height(EventsModel.FIELD_H),
+            error = state.cooldownProblem != null,
         )
         Text("s", Mod, VenusTheme.TEXT_MUTED)
     }
 }
-
-/** `< value >`: the arrows step back and forward, a click on the value steps forward. */
-@Composable
-private fun Stepper(
-    value: String,
-    width: Int,
-    onStep: (Int) -> Unit,
-) {
-    Row(gap = STEPPER_GAP) {
-        val small = Mod.size(EventsModel.SMALL_BUTTON, EventsModel.FIELD_H)
-        Button("<", { onStep(-1) }, small, ButtonStyle.Ghost, horizontalPadding = 0)
-        Button(value, { onStep(1) }, Mod.size(width, EventsModel.FIELD_H), ButtonStyle.Secondary, horizontalPadding = 0)
-        Button(">", { onStep(1) }, small, ButtonStyle.Ghost, horizontalPadding = 0)
-    }
-}
-
-/** The width of a [Stepper] with a middle [width] wide. */
-private fun stepperWidth(width: Int): Int = EventsModel.SMALL_BUTTON * 2 + STEPPER_GAP * 2 + width
 
 @Composable
 private fun WhenRow(
@@ -537,9 +533,14 @@ private fun WhenRow(
     val key = state.triggerKey
     Row(Mod.fillWidth().height(EventsModel.FIELD_H), align = Align.Center) {
         FormLabel("When")
-        Stepper(EventsModel.TRIGGER_LABELS.getValue(kind), EventsModel.KIND_W) { state.stepTrigger(it) }
-        // What follows the kind stepper, with the 8 px gap before each part.
-        var left = valueWidth - stepperWidth(EventsModel.KIND_W)
+        Dropdown(
+            EVENT_TRIGGER_KINDS.map(EventsModel.TRIGGER_LABELS::getValue),
+            EVENT_TRIGGER_KINDS.indexOf(kind),
+            { state.pickTrigger(EVENT_TRIGGER_KINDS[it]) },
+            Mod.size(EventsModel.KIND_W, EventsModel.FIELD_H),
+        )
+        // What follows the kind, with the 8 px gap before each part.
+        var left = valueWidth - EventsModel.KIND_W
         if (kind == EVENT_TRIGGER_SCHEDULE) {
             Spacer(Mod.width(SECTION_GAP))
             left -= SECTION_GAP
@@ -554,10 +555,15 @@ private fun WhenRow(
                 )
                 left -= segmentsWidth
             } else {
-                // A narrow panel cycles the schedule kind instead of showing all three side by side.
-                val middle = labels.maxOf { measurer.width(it) } + 12
-                Stepper(EventsModel.SCHEDULE_LABELS.getValue(state.schedule), middle) { state.stepSchedule(it) }
-                left -= stepperWidth(middle)
+                // A narrow panel puts the schedule kinds in a menu instead of side by side.
+                val menuWidth = labels.maxOf { measurer.width(it) } + dropdownRoom()
+                Dropdown(
+                    labels,
+                    EVENT_SCHEDULES.indexOf(state.schedule).coerceAtLeast(0),
+                    { state.pickSchedule(EVENT_SCHEDULES[it]) },
+                    Mod.size(menuWidth, EventsModel.FIELD_H),
+                )
+                left -= menuWidth
             }
         }
         if (EventsModel.hasValue(kind)) {
@@ -578,6 +584,7 @@ private fun WhenRow(
                 state::updateTrigger,
                 field.height(EventsModel.FIELD_H),
                 EventsModel.TRIGGER_PLACEHOLDERS[key].orEmpty(),
+                error = state.triggerProblem != null,
             )
             if (unit != null) {
                 Spacer(Mod.width(FIELD_GAP))
@@ -587,7 +594,7 @@ private fun WhenRow(
     }
 }
 
-/** The line under the trigger: the days for a daily schedule, otherwise what the trigger means. */
+/** The line under the trigger: what is wrong with it, the days for a daily schedule, or what the trigger means. */
 @Composable
 private fun TriggerLine(
     state: EventsPageState,
@@ -595,6 +602,12 @@ private fun TriggerLine(
     measurer: TextMeasurer,
 ) {
     Row(Mod.fillWidth().height(EventsModel.DAY_H), gap = Space.XS, align = Align.Center) {
+        val problem = state.triggerProblem ?: state.cooldownProblem
+        if (problem != null) {
+            Spacer(Mod.width(EventsModel.LABEL_W - 4))
+            Text(problem, Mod.weight(1f).clip(), VenusTheme.DANGER)
+            return@Row
+        }
         if (state.triggerKey != EVENT_SCHEDULE_DAILY) {
             Spacer(Mod.width(EventsModel.LABEL_W - 4))
             val hint = EventsModel.triggerHint(state.triggerKey, state.rules.serverTime)
@@ -608,7 +621,7 @@ private fun TriggerLine(
             val on = day in state.days
             Chip(
                 EventsModel.dayLabel(day, layout.full),
-                if (on) VenusTheme.ACCENT else VenusTheme.TEXT_DISABLED,
+                if (on) VenusTheme.TEXT else VenusTheme.TEXT_DISABLED,
                 Mod.clickable { if (it == LEFT_BUTTON) state.toggleDay(day) },
             )
         }
@@ -627,7 +640,7 @@ private fun Footer(state: EventsPageState) {
         if (state.editingId.isNotEmpty()) {
             ActionButton(state, "delete", "Delete", ButtonStyle.Danger, state::delete, Mod.size(DELETE_W, EventsModel.BUTTON_H))
         }
-        Spacer(Mod.weight(1f))
+        Text(EventsModel.problemsLabel(listOfNotNull(state.triggerProblem, state.cooldownProblem).size), Mod.weight(1f), VenusTheme.DANGER)
         Button("Cancel", state::closeEditor, Mod.size(CANCEL_W, EventsModel.BUTTON_H), ButtonStyle.Ghost, horizontalPadding = 0)
         ActionButton(
             state,

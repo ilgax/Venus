@@ -13,6 +13,7 @@ import dev.ilgax.venus.client.ui.compose.ui.Canvas
 import dev.ilgax.venus.client.ui.compose.ui.Card
 import dev.ilgax.venus.client.ui.compose.ui.Chip
 import dev.ilgax.venus.client.ui.compose.ui.Column
+import dev.ilgax.venus.client.ui.compose.ui.Dropdown
 import dev.ilgax.venus.client.ui.compose.ui.EmptyState
 import dev.ilgax.venus.client.ui.compose.ui.Eyebrow
 import dev.ilgax.venus.client.ui.compose.ui.LazyColumn
@@ -176,24 +177,34 @@ private fun HeaderRow(
         }
         Spacer(Mod.weight(1f))
         if (state.tab == AddonsTab.BROWSE) {
-            Button(
-                AddonsModel.sortLabel(state.sort),
-                state::cycleSort,
+            Dropdown(
+                AddonsModel.SORTS.map(AddonsModel.SORT_LABELS::getValue),
+                AddonsModel.SORTS.indexOf(state.sort),
+                { state.pickSort(AddonsModel.SORTS[it]) },
                 Mod.height(HEADER_HEIGHT),
-                ButtonStyle.Ghost,
-                horizontalPadding = 9,
+                label = AddonsModel.sortLabel(state.sort),
             )
-            Button(
-                AddonsModel.versionFilterLabel(state.allVersions, info.gameVersion),
-                state::toggleAllVersions,
-                Mod.height(HEADER_HEIGHT),
-                ButtonStyle.Ghost,
-                horizontalPadding = 9,
-            )
+            VersionFilter(state.allVersions, info.gameVersion, state::pickAllVersions, HEADER_HEIGHT)
         } else {
             Button("Refresh", state::refreshInstalled, Mod.size(REFRESH_WIDTH, HEADER_HEIGHT), ButtonStyle.Ghost)
         }
     }
+}
+
+/** Picks between the server's Minecraft version and every version. */
+@Composable
+private fun VersionFilter(
+    all: Boolean,
+    gameVersion: String?,
+    onPick: (Boolean) -> Unit,
+    height: Int,
+) {
+    Dropdown(
+        listOf(false, true).map { AddonsModel.versionFilterLabel(it, gameVersion) },
+        if (all) 1 else 0,
+        { onPick(it == 1) },
+        Mod.height(height),
+    )
 }
 
 /** The restart reminder chip, then what is browsed or installed, or why installing is off. */
@@ -327,7 +338,7 @@ private fun ProjectRow(
                         state,
                         "install:${project.projectId}",
                         "Install",
-                        ButtonStyle.Primary,
+                        ButtonStyle.Outline,
                         true,
                         { state.install(project) },
                         Mod.size(ROW_BUTTON_WIDTH, BUTTON_H),
@@ -358,7 +369,7 @@ private fun InstalledRow(
                 state,
                 "update:${entry.file}",
                 AddonsModel.updateLabel(version),
-                ButtonStyle.Primary,
+                ButtonStyle.Outline,
                 state.canChange,
                 { state.update(entry) },
                 Mod.height(BUTTON_H),
@@ -459,13 +470,7 @@ private fun DetailView(
             Eyebrow(AddonsModel.versionsTitle(view, info))
             Spacer(Mod.weight(1f))
             if (project.installed) StatusButton("Installed", VenusTheme.SUCCESS, Mod.height(BUTTON_H), horizontalPadding = 9)
-            Button(
-                AddonsModel.versionsToggleLabel(view, info),
-                state::toggleProjectVersions,
-                Mod.height(BUTTON_H),
-                ButtonStyle.Ghost,
-                horizontalPadding = 9,
-            )
+            VersionFilter(view.allVersions, info?.gameVersion, state::pickProjectVersions, BUTTON_H)
         }
         Box(
             Mod
@@ -694,7 +699,7 @@ private fun VersionRow(
                 state,
                 "install:${version.id}",
                 "Install",
-                ButtonStyle.Primary,
+                ButtonStyle.Outline,
                 state.canChange && !project.installed,
                 { state.installVersion(project, version) },
                 Mod.size(ROW_BUTTON_WIDTH, BUTTON_H),

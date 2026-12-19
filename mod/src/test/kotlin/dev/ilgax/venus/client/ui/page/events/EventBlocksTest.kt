@@ -14,7 +14,9 @@ import dev.ilgax.venus.protocol.EVENT_ACTION_STOP
 import dev.ilgax.venus.protocol.EVENT_ACTION_TELL
 import dev.ilgax.venus.protocol.EVENT_ACTION_WAIT
 import dev.ilgax.venus.protocol.EVENT_ACTION_WEBHOOK
+import dev.ilgax.venus.protocol.EVENT_COMPARE_OPS
 import dev.ilgax.venus.protocol.EventAction
+import dev.ilgax.venus.protocol.EventCondition
 import dev.ilgax.venus.protocol.MAX_EVENT_BLOCKS
 import kotlin.test.AfterTest
 import kotlin.test.Test
@@ -404,17 +406,26 @@ class EventBlocksTest {
     // ---- Block chips ----
 
     @Test
-    fun `webhook and script chips cycle through what the server has`() {
+    fun `webhook and comparison menus list what there is to pick`() {
         val h = empty()
         h.add(EVENT_ACTION_WEBHOOK)
         val hook =
             h.state.blocks.roots
                 .single()
         assertEquals("staff", hook.webhook)
-        h.click(h.button("staff"))
+        h.choose("staff", 1)
         assertEquals("alerts", hook.webhook)
-        h.click(h.button("alerts"))
+        h.choose("alerts", 0)
         assertEquals("staff", hook.webhook)
+        h.state.blocks.load(listOf(EventAction(EVENT_ACTION_IF, condition = EventCondition("compare", "{online}", ">", "5"))))
+        h.frame()
+        h.choose(">", EVENT_COMPARE_OPS.indexOf("<="))
+        assertEquals(
+            "<=",
+            h.state.blocks.roots
+                .single()
+                .op,
+        )
     }
 
     @Test

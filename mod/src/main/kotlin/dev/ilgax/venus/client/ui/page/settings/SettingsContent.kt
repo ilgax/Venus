@@ -14,6 +14,7 @@ import dev.ilgax.venus.client.ui.compose.ui.Button
 import dev.ilgax.venus.client.ui.compose.ui.Canvas
 import dev.ilgax.venus.client.ui.compose.ui.Card
 import dev.ilgax.venus.client.ui.compose.ui.Column
+import dev.ilgax.venus.client.ui.compose.ui.Dropdown
 import dev.ilgax.venus.client.ui.compose.ui.EmptyState
 import dev.ilgax.venus.client.ui.compose.ui.Eyebrow
 import dev.ilgax.venus.client.ui.compose.ui.LazyColumn
@@ -22,6 +23,7 @@ import dev.ilgax.venus.client.ui.compose.ui.Row
 import dev.ilgax.venus.client.ui.compose.ui.SegmentedControl
 import dev.ilgax.venus.client.ui.compose.ui.SkeletonForm
 import dev.ilgax.venus.client.ui.compose.ui.Spacer
+import dev.ilgax.venus.client.ui.compose.ui.Switch
 import dev.ilgax.venus.client.ui.compose.ui.Text
 import dev.ilgax.venus.client.ui.compose.ui.TextField
 import dev.ilgax.venus.client.ui.compose.ui.background
@@ -78,6 +80,9 @@ private const val WIDE_W = 440
 private const val MIN_LIST_W = 140
 private const val MAX_LIST_W = 220
 private const val MIN_TRACK_W = 20
+
+/** From this many choices on, a setting is a dropdown even when segments would fit. */
+private const val DROPDOWN_FROM = 5
 
 /**
  * The Server Settings page as Compose: the tab strip with search and Refresh, the server.properties
@@ -222,6 +227,10 @@ private fun SettingRow(
         MotdPreview(state.value("motd"))
         return
     }
+    if (row.error != null) {
+        ErrorLine(row.error)
+        return
+    }
     val key = row.key
     val problem = state.problem(key)
     val hover = Mod.onHover { state.hover(key, ServerSettingsModel.hint(row), it) }
@@ -237,6 +246,12 @@ private fun SettingRow(
             SettingControl(state, row, controlWidth, hover, measurer)
         }
     }
+}
+
+/** Why the value in the row above can't be saved, under its field. */
+@Composable
+private fun ErrorLine(message: String) {
+    Text(message, Mod.fillMaxSize().padding(DOT_COLUMN, 0, ROW_PAD_RIGHT, 0), VenusTheme.DANGER, TextAlign.End)
 }
 
 /** The gold dot in front of a changed key; red while its value is wrong. */
@@ -294,12 +309,7 @@ private fun SettingControl(
         SettingsControl.READ_ONLY ->
             Text("too long, edit in Files", Mod.fillWidth(), VenusTheme.TEXT_MUTED, TextAlign.End)
         SettingsControl.BOOLEAN ->
-            SegmentedControl(
-                ServerSettingsModel.BOOLEAN_LABELS,
-                if (state.value(key) == "true") 1 else 0,
-                { state.edit(key, if (it == 1) "true" else "false") },
-                hover,
-            )
+            Switch(state.value(key) == "true", { state.edit(key, it.toString()) }, hover)
         SettingsControl.CHOICE -> row.spec?.let { ChoiceControl(state, key, it, controlWidth, hover, measurer) }
         SettingsControl.RANGE -> row.spec?.let { RangeControl(state, key, it, controlWidth, hover, measurer) }
         SettingsControl.NUMBER -> {
@@ -311,6 +321,7 @@ private fun SettingControl(
                     state.shown(key),
                     { state.typed(key, it) },
                     Mod.width(NUMBER_W.coerceAtMost(controlWidth - unitWidth)).height(CONTROL_H),
+                    error = state.problem(key) != null,
                 )
             }
             if (unit.isNotEmpty()) {
@@ -325,12 +336,13 @@ private fun SettingControl(
                     state.shown(key),
                     { text -> state.typed(key, text) },
                     Mod.width(controlWidth).height(CONTROL_H),
+                    error = state.problem(key) != null,
                 )
             }
     }
 }
 
-/** Segments for each choice, or one button that steps through them when they don't fit. */
+/** Segments for a few choices, a dropdown for five or more or when they don't fit. */
 @Composable
 private fun ChoiceControl(
     state: ServerSettingsFormState,
@@ -342,14 +354,15 @@ private fun ChoiceControl(
 ) {
     val labels = spec.choices.map(ServerSettingsModel::choiceLabel)
     val current = spec.choices.indexOf(state.value(key))
-    if (SegmentMath.width(labels.map(measurer::width)) <= controlWidth) {
+    if (labels.size < DROPDOWN_FROM && SegmentMath.width(labels.map(measurer::width)) <= controlWidth) {
         SegmentedControl(labels, current.coerceAtLeast(0), { state.edit(key, spec.choices[it]) }, hover)
     } else {
-        val label = if (current >= 0) labels[current] else state.value(key)
-        Button(
-            "$label  >",
-            { state.edit(key, spec.choices[(current + 1).mod(spec.choices.size)]) },
+        Dropdown(
+            labels,
+            current,
+            { state.edit(key, spec.choices[it]) },
             hover.width(controlWidth).height(CONTROL_H),
+            label = if (current >= 0) labels[current] else state.value(key),
         )
     }
 }
@@ -578,6 +591,7 @@ private fun ConfigFileEntry(
             val canvas = scope.canvas
             if (selected) {
                 canvas.box(b.x, b.y, b.width, b.height, VenusTheme.RADIUS, VenusTheme.ACTIVE)
+                canvas.box(b.x + 1, b.y + 4, 2, b.height - 8, 1, VenusTheme.ACCENT)
             } else if (scope.hovered) {
                 canvas.box(b.x, b.y, b.width, b.height, VenusTheme.RADIUS, VenusTheme.HOVER)
             }
@@ -647,6 +661,10 @@ private fun ConfigRow(
     controlWidth: Int,
     measurer: TextMeasurer,
 ) {
+    if (row.error != null) {
+        ErrorLine(row.error)
+        return
+    }
     val value = row.value
     val key = row.key
     val section = row.control == ConfigControl.SECTION
@@ -718,16 +736,12 @@ private fun ConfigControlView(
     hover: Mod,
 ) {
     val value = row.value
+    val wrong = configs.problem(value) != null
     when (row.control) {
         ConfigControl.SECTION -> {}
         ConfigControl.READ_ONLY -> Text("edit in Files", Mod.fillWidth(), VenusTheme.TEXT_MUTED, TextAlign.End)
         ConfigControl.BOOLEAN ->
-            SegmentedControl(
-                ServerSettingsModel.BOOLEAN_LABELS,
-                if (configs.shown(value).equals("true", ignoreCase = true)) 1 else 0,
-                { configs.edit(value, if (it == 1) "true" else "false") },
-                hover,
-            )
+            Switch(configs.shown(value).equals("true", ignoreCase = true), { configs.edit(value, it.toString()) }, hover)
         ConfigControl.NUMBER ->
             row.field?.let {
                 TextField(
@@ -735,6 +749,7 @@ private fun ConfigControlView(
                     configs.shown(value),
                     { text -> configs.typed(value, text) },
                     Mod.width(CONFIG_NUMBER_W.coerceAtMost(controlWidth)).height(CONTROL_H),
+                    error = wrong,
                 )
             }
         ConfigControl.TEXT, ConfigControl.LIST ->
@@ -744,6 +759,7 @@ private fun ConfigControlView(
                     configs.shown(value),
                     { text -> configs.typed(value, text) },
                     Mod.width(controlWidth).height(CONTROL_H),
+                    error = wrong,
                 )
             }
     }

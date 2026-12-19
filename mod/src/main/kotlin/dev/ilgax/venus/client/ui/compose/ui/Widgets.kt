@@ -27,6 +27,10 @@ private const val LEFT_BUTTON = 0
 /** Height of a segmented control, as on the classic pages. */
 private const val SEGMENT_HEIGHT = 22
 
+/** The accent bar under a segmented control's chosen label: its height and how far it stays from the thumb's sides. */
+private const val THUMB_BAR_H = 2
+private const val THUMB_BAR_INSET = 6
+
 /** Eases a 0..1 hover amount toward the pointer, like `HoverSet` does for the classic pages. */
 internal class HoverFade {
     private val animation = Animation(VenusDimensions.ANIM_HOVER_MS)
@@ -142,9 +146,18 @@ internal class SegmentedState {
                 w.roundToInt(),
                 target.height,
                 VenusTheme.RADIUS - 1,
-                Colors.withAlpha(VenusTheme.ACCENT, 0.22f),
-                Colors.withAlpha(VenusTheme.ACCENT, 0.12f),
-                Colors.withAlpha(VenusTheme.ACCENT, 0.45f),
+                VenusTheme.ACTIVE,
+                border = VenusTheme.BORDER_BRIGHT,
+            )
+            // The one touch of accent: a thin bar under the chosen label.
+            val barInset = minOf(THUMB_BAR_INSET, w.roundToInt() / 4)
+            canvas.box(
+                x.roundToInt() + barInset,
+                target.bottom - THUMB_BAR_H,
+                w.roundToInt() - barInset * 2,
+                THUMB_BAR_H,
+                1,
+                VenusTheme.ACCENT,
             )
         }
         labels.forEachIndexed { i, label ->
@@ -152,7 +165,7 @@ internal class SegmentedState {
             val anim = hovers[i]
             anim.target = if (scope.hovered && i != selected && seg.contains(scope.pointerX, scope.pointerY)) 1f else 0f
             anim.tickFrame()
-            val color = if (i == selected) VenusTheme.ACCENT else Colors.blend(VenusTheme.TEXT_MUTED, VenusTheme.TEXT, anim.eased())
+            val color = if (i == selected) VenusTheme.TEXT else Colors.blend(VenusTheme.TEXT_MUTED, VenusTheme.TEXT, anim.eased())
             val shown = minOf(canvas.width(label), seg.width)
             canvas.text(label, seg.x + (seg.width - shown) / 2, seg.y + (seg.height - canvas.lineHeight) / 2 + 1, color, seg.width)
         }

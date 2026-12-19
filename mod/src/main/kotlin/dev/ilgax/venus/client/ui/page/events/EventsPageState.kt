@@ -427,19 +427,22 @@ class EventsPageState(
         triggerText = value
     }
 
-    /** Steps the trigger kind forward or back. */
-    fun stepTrigger(step: Int) {
-        triggerKind = EventsModel.cycle(EVENT_TRIGGER_KINDS, triggerKind, step)
+    /** Makes the rule fire on trigger [kind]. */
+    fun pickTrigger(kind: String) {
+        triggerKind = kind
         syncTrigger()
     }
+
+    /** What is wrong with the cooldown box, or null. */
+    val cooldownProblem: String? get() = if (EventsModel.parseCooldown(cooldown) == null) EventsModel.COOLDOWN_PROBLEM else null
+
+    /** What is wrong with the trigger's value, or null. */
+    val triggerProblem: String? get() = EventsModel.buildTrigger(triggerKind, schedule, triggerText, days).problem
 
     fun pickSchedule(value: String) {
         schedule = value
         syncTrigger()
     }
-
-    /** Steps the schedule kind forward or back, for a panel too narrow to show all three. */
-    fun stepSchedule(step: Int) = pickSchedule(EventsModel.cycle(EVENT_SCHEDULES, schedule, step))
 
     fun toggleDay(day: String) {
         days = if (day in days) days - day else days + day
@@ -463,7 +466,7 @@ class EventsPageState(
     private fun buildRule(): EventRule? {
         val cooldownSeconds = EventsModel.parseCooldown(cooldown)
         if (cooldownSeconds == null) {
-            toast(ToastKind.WARN, "Can't save yet", "The cooldown has to be a number of seconds.")
+            toast(ToastKind.WARN, "Can't save yet", EventsModel.COOLDOWN_PROBLEM)
             return null
         }
         val built = EventsModel.buildTrigger(triggerKind, schedule, triggerValues[triggerKey].orEmpty(), days)

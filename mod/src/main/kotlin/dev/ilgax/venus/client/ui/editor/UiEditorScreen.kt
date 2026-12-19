@@ -6,6 +6,12 @@ import dev.ilgax.venus.client.ui.component.HoverSet
 import dev.ilgax.venus.client.ui.component.SegmentThumb
 import dev.ilgax.venus.client.ui.component.VenusControls
 import dev.ilgax.venus.client.ui.component.VenusModal
+import dev.ilgax.venus.client.ui.compose.composeKey
+import dev.ilgax.venus.client.ui.compose.node.VenusNodeCanvas
+import dev.ilgax.venus.client.ui.compose.ui.MenuState
+import dev.ilgax.venus.client.ui.compose.ui.SWITCH_H
+import dev.ilgax.venus.client.ui.compose.ui.SWITCH_W
+import dev.ilgax.venus.client.ui.compose.ui.drawDropdown
 import dev.ilgax.venus.client.ui.core.Bounds
 import dev.ilgax.venus.client.ui.core.ModalKind
 import dev.ilgax.venus.client.ui.core.Motion
@@ -83,6 +89,10 @@ class UiEditorScreen(
     /** The question on screen ("Reset Colors?"), and which of its buttons has the keyboard. */
     private var modal: VenusModalRequest? = null
     private var modalFocus = VenusModal.FOCUS_CANCEL
+
+    /** The open dropdown's menu, drawn over the editor and first to get clicks and keys. */
+    private val menu = MenuState()
+    private val menuCanvas = VenusNodeCanvas()
     private var panelScroll = 0
     private var panelContentHeight = 0
     private var themeToken = ThemeToken.ACCENT
@@ -140,14 +150,17 @@ class UiEditorScreen(
         Motion.frame()
         panelActions.clear()
         graphics.fill(0, 0, width, height, VenusTheme.BACKGROUND)
-        // Nothing behind a question reacts to the pointer.
-        val x = if (modal == null) mouseX else OFF_SCREEN
-        val y = if (modal == null) mouseY else OFF_SCREEN
+        menuCanvas.begin(graphics, uiFont)
+        // Nothing behind a question or a menu reacts to the pointer.
+        val free = modal == null && !menu.isOpen
+        val x = if (free) mouseX else OFF_SCREEN
+        val y = if (free) mouseY else OFF_SCREEN
         renderTopBar(graphics, x, y)
         renderPages(graphics, x, y)
         renderCanvas(graphics, x, y)
         renderPanel(graphics, x, y)
         super.extractRenderState(graphics, x, y, partialTick)
+        menu.draw(menuCanvas, Bounds(0, 0, width, height), mouseX, mouseY)
         modal?.let { request ->
             VenusDraw.rect(graphics, 0, 0, width, height, VenusTheme.MODAL_SCRIM)
             VenusModal(modalBounds(request), request).render(graphics, uiFont, mouseX, mouseY, focus = modalFocus)
@@ -210,8 +223,8 @@ class UiEditorScreen(
             val selected = page.id == selectedPageId
             when {
                 selected -> {
-                    VenusDraw.roundRect(g, b, VenusDraw.withAlpha(VenusTheme.ACCENT, 0.12f))
-                    VenusDraw.roundOutline(g, b, VenusDraw.withAlpha(VenusTheme.ACCENT, 0.3f))
+                    VenusDraw.roundRect(g, b, VenusTheme.ACTIVE)
+                    VenusDraw.roundRect(g, Bounds(b.x + 1, b.y + 4, 2, b.height - 8), VenusTheme.ACCENT, 1)
                 }
                 b.contains(mouseX, mouseY) -> VenusDraw.roundRect(g, b, VenusTheme.HOVER)
             }
@@ -355,18 +368,17 @@ class UiEditorScreen(
                 y = label(g, "Shows", area.x, y)
                 val current = METRICS.indexOfFirst { it.first == module.settings.primaryMetric }.coerceAtLeast(0)
                 y =
-                    stepper(g, "metric", METRICS[current].second, area, y, mouseX, mouseY) { delta ->
-                        val next = METRICS[(current + delta + METRICS.size) % METRICS.size]
+                    dropdown(g, "metric", METRICS.map { it.second }, current, area, y, mouseX, mouseY) { i ->
+                        val next = METRICS[i]
                         updateModule(
                             module.id,
                         ) { it.copy(settings = it.settings.copy(primaryMetric = next.first, secondaryMetric = next.third)) }
                     }
             }
             if (module.type == UiModuleType.ONLINE_PLAYERS || module.type == UiModuleType.PLAYERS_WORKFLOW) {
-                y = label(g, "Player pictures", area.x, y)
                 y =
-                    choice(g, "heads", listOf("On", "Off"), if (module.settings.showPlayerHeads) 0 else 1, area, y, mouseX, mouseY) { i ->
-                        updateModule(module.id) { it.copy(settings = it.settings.copy(showPlayerHeads = i == 0)) }
+                    toggle(g, "heads", "Player pictures", module.settings.showPlayerHeads, area, y, mouseX, mouseY) { on ->
+                        updateModule(module.id) { it.copy(settings = it.settings.copy(showPlayerHeads = on)) }
                     }
             }
             y =
@@ -498,10 +510,9 @@ class UiEditorScreen(
             stepper(g, "radius", "${theme.cornerRadius}", area, y, mouseX, mouseY) { d ->
                 changeTheme { it.copy(cornerRadius = (it.cornerRadius + d).coerceIn(0, 16)) }
             }
-        y = label(g, "Top bar", area.x, y)
         y =
-            choice(g, "topbar", listOf("Show", "Hide"), if (shell.showTopBar) 0 else 1, area, y, mouseX, mouseY) { i ->
-                changeShell { it.copy(showTopBar = i == 0) }
+            toggle(g, "topbar", "Top bar", shell.showTopBar, area, y, mouseX, mouseY) { on ->
+                changeShell { it.copy(showTopBar = on) }
             }
         y = label(g, "Background dim", area.x, y)
         return stepper(g, "dim", "${(shell.backgroundOpacity * 100).roundToInt()}%", area, y, mouseX, mouseY) { d ->
@@ -518,8 +529,8 @@ class UiEditorScreen(
         mouseY: Int,
     ): Int {
         val y =
-            stepper(g, "token", themeToken.label, area, top, mouseX, mouseY) { d ->
-                themeToken = ThemeToken.entries[(themeToken.ordinal + d + ThemeToken.entries.size) % ThemeToken.entries.size]
+            dropdown(g, "token", ThemeToken.entries.map { it.label }, themeToken.ordinal, area, top, mouseX, mouseY) { i ->
+                themeToken = ThemeToken.entries[i]
                 hexField.setValue(themeToken.hex(session.draft.theme))
             }
         val preview = Bounds(area.x, y, 20, 20)
@@ -542,9 +553,8 @@ class UiEditorScreen(
         val index = profiles.indexOfFirst { it.id == session.original.id }.coerceAtLeast(0)
         y = label(g, "Editing", area.x, y)
         y =
-            stepper(g, "profile", profiles[index].name, area, y, mouseX, mouseY) { d ->
-                val next = profiles[(index + d + profiles.size) % profiles.size]
-                minecraft.gui.setScreen(UiEditorScreen(services, next, serverAddress))
+            dropdown(g, "profile", profiles.map { it.name }, index, area, y, mouseX, mouseY) { i ->
+                if (i != index) minecraft.gui.setScreen(UiEditorScreen(services, profiles[i], serverAddress))
             }
         y =
             rowButton(g, "duplicate", "Save as a copy", area, y, mouseX, mouseY) {
@@ -731,7 +741,54 @@ class UiEditorScreen(
         return y + 24
     }
 
-    /** "‹ value ›" row: arrows step through choices or nudge a number. */
+    /** A row showing the current choice; a click opens a menu of all of them. */
+    private fun dropdown(
+        g: GuiGraphicsExtractor,
+        key: String,
+        options: List<String>,
+        selected: Int,
+        area: Bounds,
+        y: Int,
+        mouseX: Int,
+        mouseY: Int,
+        pick: (Int) -> Unit,
+    ): Int {
+        val b = Bounds(area.x, y, area.width, 20)
+        val open = menu.isOpenFor(key)
+        val hover = hovers.value("menu:$key", open || b.contains(mouseX, mouseY))
+        menuCanvas.begin(g, uiFont)
+        drawDropdown(menuCanvas, b, options[selected], null, hover, open)
+        panelActions += b to {
+            menu.open(key, b, options, selected) { i ->
+                pick(i)
+                UiThemeRuntime.activate(session.draft.theme)
+            }
+        }
+        return y + 26
+    }
+
+    /** A row with a label at the left and a switch at the right; a click anywhere on it flips the switch. */
+    private fun toggle(
+        g: GuiGraphicsExtractor,
+        key: String,
+        label: String,
+        on: Boolean,
+        area: Bounds,
+        y: Int,
+        mouseX: Int,
+        mouseY: Int,
+        set: (Boolean) -> Unit,
+    ): Int {
+        val row = Bounds(area.x, y, area.width, 20)
+        val hover = hovers.value("switch:$key", row.contains(mouseX, mouseY))
+        VenusDraw.text(g, uiFont, label, row.x, row.centerY - uiFont.lineHeight / 2 + 1, VenusTheme.TEXT_DISABLED, false)
+        val track = Bounds(row.right - SWITCH_W, row.centerY - SWITCH_H / 2, SWITCH_W, SWITCH_H)
+        VenusControls.switch(g, track, hovers.value("on:$key", on), hover)
+        panelActions += row to { set(!on) }
+        return y + 26
+    }
+
+    /** "‹ value ›" row: the arrows nudge a number. */
     private fun stepper(
         g: GuiGraphicsExtractor,
         key: String,
@@ -843,6 +900,10 @@ class UiEditorScreen(
             }
             return true
         }
+        if (menu.isOpen) {
+            menu.click(x, y, event.button() == InputConstants.MOUSE_BUTTON_LEFT)
+            return true
+        }
         if (event.button() != InputConstants.MOUSE_BUTTON_LEFT) return super.mouseClicked(event, doubleClick)
         tabSegments.forEachIndexed { i, b ->
             if (b.contains(x, y)) {
@@ -914,6 +975,10 @@ class UiEditorScreen(
         verticalAmount: Double,
     ): Boolean {
         if (modal != null) return true
+        if (menu.isOpen) {
+            menu.scroll(verticalAmount)
+            return true
+        }
         if (!panelBounds().contains(mouseX, mouseY)) return super.mouseScrolled(mouseX, mouseY, horizontalAmount, verticalAmount)
         val max = (panelContentHeight - panelViewport().height).coerceAtLeast(0)
         panelScroll = (panelScroll - (verticalAmount * 20).toInt()).coerceIn(0, max)
@@ -940,6 +1005,10 @@ class UiEditorScreen(
                 InputConstants.KEY_TAB -> modalFocus = 1 - modalFocus
                 InputConstants.KEY_RETURN, InputConstants.KEY_NUMPADENTER -> answer(modalFocus == VenusModal.FOCUS_CONFIRM)
             }
+            return true
+        }
+        if (menu.isOpen) {
+            menu.key(composeKey(event.key()))
             return true
         }
         if (focused is EditBox) {

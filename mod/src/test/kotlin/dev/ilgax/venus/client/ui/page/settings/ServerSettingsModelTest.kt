@@ -184,15 +184,18 @@ class ServerSettingsModelTest {
 
     @Test
     fun `the bar says the problem, then the hint, then the draft, then the saved state`() {
-        assertEquals(BarLine("bad", BarTone.DANGER), ServerSettingsModel.barLine("bad", "hint", listOf("a")))
-        assertEquals(BarLine("hint", BarTone.MUTED), ServerSettingsModel.barLine(null, "hint", listOf("a")))
+        assertEquals(
+            BarLine("2 settings need fixing: A, B", BarTone.DANGER),
+            ServerSettingsModel.barLine(listOf("A", "B"), "hint", listOf("a")),
+        )
+        assertEquals(BarLine("hint", BarTone.MUTED), ServerSettingsModel.barLine(emptyList(), "hint", listOf("a")))
         assertEquals(
             BarLine("2 unsaved changes: a, b. Applied on the next restart.", BarTone.TEXT),
-            ServerSettingsModel.barLine(null, null, listOf("a", "b")),
+            ServerSettingsModel.barLine(emptyList(), null, listOf("a", "b")),
         )
         assertEquals(
             BarLine("Saved to server.properties. Most settings apply on the next restart.", BarTone.MUTED),
-            ServerSettingsModel.barLine(null, null, emptyList()),
+            ServerSettingsModel.barLine(emptyList(), null, emptyList()),
         )
     }
 }

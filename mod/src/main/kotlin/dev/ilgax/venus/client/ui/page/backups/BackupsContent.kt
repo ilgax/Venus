@@ -16,9 +16,11 @@ import dev.ilgax.venus.client.ui.compose.ui.LazyColumn
 import dev.ilgax.venus.client.ui.compose.ui.Mod
 import dev.ilgax.venus.client.ui.compose.ui.ProgressBar
 import dev.ilgax.venus.client.ui.compose.ui.Row
+import dev.ilgax.venus.client.ui.compose.ui.SWITCH_LABEL_ROOM
 import dev.ilgax.venus.client.ui.compose.ui.SkeletonList
 import dev.ilgax.venus.client.ui.compose.ui.SortHeader
 import dev.ilgax.venus.client.ui.compose.ui.Spacer
+import dev.ilgax.venus.client.ui.compose.ui.Switch
 import dev.ilgax.venus.client.ui.compose.ui.TABLE_HEADER_HEIGHT
 import dev.ilgax.venus.client.ui.compose.ui.Text
 import dev.ilgax.venus.client.ui.compose.ui.TextField
@@ -173,7 +175,8 @@ private fun Body(
     Picks(state, packet, innerWidth, innerHeight, measurer)
     SettingsRow(state, innerWidth, measurer)
     Spacer(Mod.height(BackupsModel.CHIP_GAP))
-    val hint = BackupsModel.hint(state.dirty, state.draftProblem)
+    val notNumbers = BackupsModel.notWhole(state.keepText) || BackupsModel.notWhole(state.capText)
+    val hint = BackupsModel.hint(state.dirty, if (notNumbers) BackupsModel.ENTER_NUMBERS else state.draftProblem)
     TextLine(hint.text, hint.color)
     Spacer(Mod.height(VenusSpacing.SM))
     val active = packet.active
@@ -258,21 +261,17 @@ private fun SettingsRow(
     val nightlyWidth = BackupsModel.buttonWidth(measurer.width("Add nightly backup"))
     val used =
         BackupsModel.settingsRowWidth(
-            measurer.width(jarsLabel) + CHIP_PAD,
+            measurer.width(jarsLabel) + SWITCH_LABEL_ROOM,
             measurer.width("Keep"),
             measurer.width("Cap MB"),
             saveWidth,
         )
     Row(Mod.fillWidth().height(BackupsModel.BUTTON_H), align = Align.Center) {
-        Chip(
-            jarsLabel,
-            if (state.includeJars) VenusTheme.ACCENT else VenusTheme.TEXT_DISABLED,
-            Mod.clickable { if (it == LEFT_BUTTON) state.toggleJars() },
-        )
+        Switch(state.includeJars, { state.toggleJars() }, label = jarsLabel)
         Spacer(Mod.width(VenusSpacing.SM))
-        Labelled("Keep", BackupsFields.KEEP, state.keepText, state::updateKeep, BackupsModel.KEEP_W)
+        Labelled("Keep", BackupsFields.KEEP, state.keepText, state::updateKeep, BackupsModel.KEEP_W, BackupsModel.notWhole(state.keepText))
         Spacer(Mod.width(VenusSpacing.SM))
-        Labelled("Cap MB", BackupsFields.CAP, state.capText, state::updateCap, BackupsModel.CAP_W)
+        Labelled("Cap MB", BackupsFields.CAP, state.capText, state::updateCap, BackupsModel.CAP_W, BackupsModel.notWhole(state.capText))
         Spacer(Mod.width(VenusSpacing.SM))
         ActionButton(
             state,
@@ -298,7 +297,7 @@ private fun SettingsRow(
     }
 }
 
-/** A small number box with its label in front. */
+/** A small number box with its label in front, red while what it holds is [wrong]. */
 @Composable
 private fun Labelled(
     label: String,
@@ -306,10 +305,11 @@ private fun Labelled(
     value: String,
     onValueChange: (String) -> Unit,
     fieldWidth: Int,
+    wrong: Boolean,
 ) {
     Text(label, Mod, VenusTheme.TEXT_MUTED)
     Spacer(Mod.width(LABEL_GAP))
-    TextField(key, value, onValueChange, Mod.size(fieldWidth, BackupsModel.BUTTON_H))
+    TextField(key, value, onValueChange, Mod.size(fieldWidth, BackupsModel.BUTTON_H), error = wrong)
 }
 
 /** The backup being made: what it is doing, a bar for the bytes zipped and who started it. */

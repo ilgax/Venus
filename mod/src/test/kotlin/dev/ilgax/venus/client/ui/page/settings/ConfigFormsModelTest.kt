@@ -150,16 +150,16 @@ class ConfigFormsModelTest {
     fun `the bar says the problem, hint, progress, draft or the idle note`() {
         val reading = ConfigContentView("a.yml", values = values.take(2), total = 6, complete = false)
         val done = ConfigContentView("a.yml", complete = true)
-        assertEquals(BarLine("bad", BarTone.DANGER), ConfigFormsModel.barLine("bad", "hint", done, 1, "plugin"))
-        assertEquals(BarLine("hint", BarTone.MUTED), ConfigFormsModel.barLine(null, "hint", reading, 1, "plugin"))
-        assertEquals(BarLine("Reading 2 of 6...", BarTone.MUTED), ConfigFormsModel.barLine(null, null, reading, 0, "plugin"))
+        assertEquals(BarLine("1 setting needs fixing: A", BarTone.DANGER), ConfigFormsModel.barLine(listOf("A"), "hint", done, 1, "plugin"))
+        assertEquals(BarLine("hint", BarTone.MUTED), ConfigFormsModel.barLine(emptyList(), "hint", reading, 1, "plugin"))
+        assertEquals(BarLine("Reading 2 of 6...", BarTone.MUTED), ConfigFormsModel.barLine(emptyList(), null, reading, 0, "plugin"))
         assertEquals(
             BarLine("2 unsaved changes. Applies after a restart or the mod's reload command.", BarTone.TEXT),
-            ConfigFormsModel.barLine(null, null, done, 2, "mod"),
+            ConfigFormsModel.barLine(emptyList(), null, done, 2, "mod"),
         )
         assertEquals(
             BarLine("Changes apply after a restart or the plugin's reload command.", BarTone.MUTED),
-            ConfigFormsModel.barLine(null, null, done, 0, null),
+            ConfigFormsModel.barLine(emptyList(), null, done, 0, null),
         )
         assertEquals("Print extra logs", ConfigFormsModel.hint(values[1]))
         assertEquals("general.max-homes", ConfigFormsModel.hint(values[2]))

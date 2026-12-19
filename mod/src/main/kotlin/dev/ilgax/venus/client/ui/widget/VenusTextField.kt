@@ -56,6 +56,9 @@ class VenusTextField(
     // suggestion would trail the typed text and spill past the box, so it stays off.
     var placeholder: String = placeholder
 
+    /** Whether what the box holds is wrong; it is outlined in red. */
+    var error: Boolean = false
+
     val value: String get() = editBox.value
 
     val isFocused: Boolean get() = editBox.isFocused
@@ -113,6 +116,7 @@ class VenusTextField(
         val f = focus.eased()
         val h = hover.eased()
         val r = VenusTheme.RADIUS
+        val glow = if (error) VenusTheme.DANGER else VenusTheme.ACCENT
         if (f > 0f) {
             if (GpuShapes.available()) {
                 // A soft accent glow fades in around the field while it has focus.
@@ -125,7 +129,7 @@ class VenusTextField(
                     fh.toFloat(),
                     r.toFloat(),
                     VenusDraw.withAlpha(
-                        VenusTheme.ACCENT,
+                        glow,
                         0.3f * f,
                     ),
                     4f,
@@ -138,7 +142,7 @@ class VenusTextField(
                     bounds.y - 2,
                     bounds.width + 4,
                     bounds.height + 4,
-                    VenusDraw.withAlpha(VenusTheme.ACCENT, 0.22f * f),
+                    VenusDraw.withAlpha(glow, 0.22f * f),
                     r + 2,
                 )
             }
@@ -148,21 +152,36 @@ class VenusTextField(
             g,
             bounds,
             VenusDraw.blendColor(VenusTheme.SURFACE, VenusTheme.RAISED, 0.35f + 0.25f * h),
-            VenusDraw.blendColor(idle, VenusTheme.ACCENT, f * 0.85f),
+            if (error) VenusTheme.DANGER else VenusDraw.blendColor(idle, VenusTheme.ACCENT, f * 0.85f),
             r,
         )
-        if (value.isEmpty() && placeholder.isNotEmpty()) {
-            VenusDraw.textTruncated(
-                g,
-                font,
-                placeholder,
-                bounds.x + INSET + leadingInset,
-                textBaseline(),
-                bounds.width - INSET * 2 - leadingInset,
-                VenusTheme.TEXT_DISABLED,
-                false,
-            )
+        if (value.isEmpty() && placeholder.isNotEmpty()) drawContents(g, placeholder, VenusTheme.TEXT_DISABLED)
+    }
+
+    /** Draws the box at rest with its text, for while the native EditBox is hidden under a menu. */
+    fun renderStill(g: GuiGraphicsExtractor) {
+        VenusDraw.card(
+            g,
+            bounds,
+            VenusDraw.blendColor(VenusTheme.SURFACE, VenusTheme.RAISED, 0.35f),
+            if (error) VenusTheme.DANGER else VenusTheme.BORDER,
+            VenusTheme.RADIUS,
+        )
+        if (value.isEmpty()) {
+            drawContents(g, placeholder, VenusTheme.TEXT_DISABLED)
+        } else {
+            drawContents(g, value, VenusTheme.TEXT)
         }
+    }
+
+    private fun drawContents(
+        g: GuiGraphicsExtractor,
+        text: String,
+        color: Int,
+    ) {
+        if (text.isEmpty()) return
+        val room = bounds.width - INSET * 2 - leadingInset - trailingInset
+        VenusDraw.textTruncated(g, font, text, bounds.x + INSET + leadingInset, textBaseline(), room, color, false)
     }
 
     private fun textBaseline(): Int = bounds.centerY - font.lineHeight / 2 + 1
@@ -250,6 +269,21 @@ class VenusSearchField(
         mouseY: Int,
     ) {
         textField.renderBackground(g, mouseX, mouseY)
+        drawDetails(g, mouseX, mouseY)
+    }
+
+    /** Draws the box at rest with its text, for while the native EditBox is hidden under a menu. */
+    fun renderStill(g: GuiGraphicsExtractor) {
+        textField.renderStill(g)
+        drawDetails(g, OFF_SCREEN, OFF_SCREEN)
+    }
+
+    /** The search glyph, and while there is a query its count and the clear button. */
+    private fun drawDetails(
+        g: GuiGraphicsExtractor,
+        mouseX: Int,
+        mouseY: Int,
+    ) {
         val color = if (isFocused) VenusTheme.ACCENT else VenusTheme.TEXT_MUTED
         VenusIcons.draw(g, "search", textField.bounds.x + 6, textField.bounds.centerY - VenusIcons.SIZE / 2, color)
         if (query.isEmpty()) return
@@ -271,6 +305,9 @@ class VenusSearchField(
         const val CLEAR_SIZE = 12
         const val CLEAR_PAD = 4
         const val COUNT_GAP = 6
+
+        /** A pointer position nothing is under. */
+        const val OFF_SCREEN = -1000
     }
 }
 

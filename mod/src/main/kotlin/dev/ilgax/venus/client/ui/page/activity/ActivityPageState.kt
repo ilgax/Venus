@@ -200,9 +200,6 @@ class ActivityPageState(
         requestFresh()
     }
 
-    /** Steps to the next filter, for when they do not fit as segments. */
-    fun cycleFilter() = pick((filter + 1) % ActivityModel.FILTERS.size)
-
     /** A plain copy of the page's state. */
     fun snapshot(): ActivityUiSnapshot = ActivityUiSnapshot(screen, query, filter, view.entries.size)
 }

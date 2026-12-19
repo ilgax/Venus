@@ -50,7 +50,7 @@ object AddonsModel {
     /** Pixels the detail card keeps above its description for the project's title block. */
     private const val DETAIL_HEAD_HEIGHT = 64
 
-    /** The sort orders Modrinth and Hangar understand, in the order the Sort button cycles. */
+    /** The sort orders Modrinth and Hangar understand, in the order the Sort menu lists them. */
     val SORTS = listOf("relevance", "downloads", "follows", "newest", "updated")
     val SORT_LABELS =
         mapOf(
@@ -104,12 +104,9 @@ object AddonsModel {
         return entries.sortedWith(ordered.then(byName))
     }
 
-    /** The sort after [sort] in the Sort button's cycle. */
-    fun nextSort(sort: String): String = SORTS[(SORTS.indexOf(sort) + 1) % SORTS.size]
-
     fun sortLabel(sort: String): String = "Sort: ${SORT_LABELS[sort] ?: sort}"
 
-    /** The label of the button that widens Browse beyond the server's Minecraft version. */
+    /** The label of a version filter's choice: every version, or only the server's. */
     fun versionFilterLabel(
         allVersions: Boolean,
         gameVersion: String?,
@@ -219,18 +216,13 @@ object AddonsModel {
             view.loading -> "Loading versions..."
             view.error != null -> view.error
             view.allVersions -> "No ${info?.loaders?.firstOrNull() ?: ""} versions on ${sourceName(view.project.source)}"
-            else -> "Nothing for ${info?.gameVersion ?: "this version"} yet; try Show all"
+            else -> "Nothing for ${info?.gameVersion ?: "this version"} yet; try All versions"
         }
 
     fun versionsTitle(
         view: AddonVersionsView,
         info: AddonInfoPacket?,
     ): String = if (view.allVersions) "All versions" else "Versions for ${info?.gameVersion ?: ""}"
-
-    fun versionsToggleLabel(
-        view: AddonVersionsView,
-        info: AddonInfoPacket?,
-    ): String = if (view.allVersions) "Only ${info?.gameVersion ?: ""}" else "Show all"
 
     // ---- Rows ----
 

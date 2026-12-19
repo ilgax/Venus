@@ -88,9 +88,9 @@ class FontSettingsPopup : VenusPopup("Fonts") {
         val bounds = row.bounds
         val face = row.face
         val hover = hovers.value(face.toString() + face.javaClass.simpleName, bounds.contains(mouseX, mouseY))
-        val fill = if (selected) VenusDraw.withAlpha(VenusTheme.ACCENT, 0.12f) else VenusDraw.withAlpha(VenusTheme.HOVER, 0.7f * hover)
-        val border = if (selected) VenusDraw.withAlpha(VenusTheme.ACCENT, 0.45f) else 0
-        VenusDraw.card(g, bounds, fill, border, VenusTheme.RADIUS)
+        val fill = if (selected) VenusTheme.ACTIVE else VenusDraw.withAlpha(VenusTheme.HOVER, 0.7f * hover)
+        VenusDraw.roundRect(g, bounds, fill)
+        if (selected) VenusDraw.roundRect(g, Bounds(bounds.x + 1, bounds.y + 4, 2, bounds.height - 8), VenusTheme.ACCENT, 1)
 
         val faceStatus = fontFaceStatus(face)
         val status = UiSettingsModel.faceStatusText(faceStatus, selected)
@@ -98,7 +98,6 @@ class FontSettingsPopup : VenusPopup("Fonts") {
         val textY = bounds.centerY - font.lineHeight / 2 + 1
         VenusDraw.text(g, font, status, bounds.right - 10 - statusWidth, textY, UiSettingsModel.faceStatusColor(faceStatus), false)
 
-        val color = if (selected) VenusTheme.ACCENT else VenusTheme.TEXT
         VenusDraw.textTruncated(
             g,
             font,
@@ -106,7 +105,7 @@ class FontSettingsPopup : VenusPopup("Fonts") {
             bounds.x + 10,
             textY,
             bounds.right - 10 - statusWidth - 8 - (bounds.x + 10),
-            color,
+            VenusTheme.TEXT,
             false,
         )
     }

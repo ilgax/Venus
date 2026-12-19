@@ -13,7 +13,7 @@ enum class SettingsControl {
     READ_ONLY,
     BOOLEAN,
 
-    /** A few named values: segments, or one cycling button when they do not fit. */
+    /** A few named values: segments, or a dropdown when there are many or they do not fit. */
     CHOICE,
 
     /** A slider with minus and plus buttons. */
@@ -34,8 +34,9 @@ data class BarLine(
 )
 
 /**
- * One row of the server.properties list: a key, or the MOTD preview under it. [field] names the native
- * text box that edits the row (see [SettingsFields]); null for rows without one.
+ * One row of the server.properties list: a key, the MOTD preview under it, or the [error] line under a key
+ * whose value can't be saved. [field] names the native text box that edits the row (see [SettingsFields]);
+ * null for rows without one.
  */
 data class SettingsRow(
     val property: ServerProperty,
@@ -43,6 +44,7 @@ data class SettingsRow(
     val kind: ServerPropertyKind,
     val preview: Boolean = false,
     val field: String? = null,
+    val error: String? = null,
 ) {
     val key: String get() = property.key
 
@@ -95,8 +97,6 @@ object SettingsFields {
 object ServerSettingsModel {
     /** How long the page waits for the server's answer before it suggests Refresh. */
     const val LOAD_TIMEOUT_MS = 6_000L
-
-    val BOOLEAN_LABELS = listOf("Off", "On")
 
     /** "survival" becomes "Survival". */
     fun choiceLabel(choice: String): String = choice.replaceFirstChar(Char::uppercase)
@@ -177,6 +177,16 @@ object ServerSettingsModel {
             }
         return assignFields(expanded)
     }
+
+    /** [rows] with a line under each key that [problem] says can't be saved. */
+    fun withErrors(
+        rows: List<SettingsRow>,
+        problem: (String) -> String?,
+    ): List<SettingsRow> =
+        rows.flatMap { row ->
+            val error = if (row.preview) null else problem(row.key)
+            if (error == null) listOf(row) else listOf(row, row.copy(field = null, error = error))
+        }
 
     /** Gives each row with a text box the next name of its pool, so neighbours never share one. */
     private fun assignFields(rows: List<SettingsRow>): List<SettingsRow> {
@@ -260,14 +270,18 @@ object ServerSettingsModel {
         )
     }
 
-    /** The bar's line: the first problem, else what a hovered row says, else the draft or the saved state. */
+    /** "1 setting needs fixing: View distance"; each one says what is wrong under its field. */
+    fun problemsLabel(labels: List<String>): String =
+        (if (labels.size == 1) "1 setting needs fixing" else "${labels.size} settings need fixing") + ": ${labels.joinToString(", ")}"
+
+    /** The bar's line: the [wrong] settings by name, else what a hovered row says, else the draft or the saved state. */
     fun barLine(
-        problem: String?,
+        wrong: List<String>,
         hint: String?,
         changed: List<String>,
     ): BarLine =
         when {
-            problem != null -> BarLine(problem, BarTone.DANGER)
+            wrong.isNotEmpty() -> BarLine(problemsLabel(wrong), BarTone.DANGER)
             hint != null -> BarLine(hint, BarTone.MUTED)
             changed.isNotEmpty() ->
                 BarLine("${changesLabel(changed.size)}: ${changed.joinToString(", ")}. Applied on the next restart.", BarTone.TEXT)

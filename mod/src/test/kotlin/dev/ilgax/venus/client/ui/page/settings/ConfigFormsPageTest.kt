@@ -1,5 +1,6 @@
 package dev.ilgax.venus.client.ui.page.settings
 
+import dev.ilgax.venus.client.ui.compose.isOn
 import dev.ilgax.venus.client.ui.compose.node.CanvasNode
 import dev.ilgax.venus.client.ui.core.ModalKind
 import dev.ilgax.venus.client.ui.core.ToastKind
@@ -126,7 +127,7 @@ class ConfigFormsPageTest {
         assertTrue(h.hasText("plugins/Essentials/config.yml"))
         // A heading, a toggle, a number, text, a list and something only Files can edit.
         assertTrue(h.hasRow("General") && h.hasRow("Debug") && h.hasRow("Max homes") && h.hasRow("Prefix") && h.hasRow("Worlds"))
-        assertEquals(listOf("Off", "On"), h.rowSegments("Debug")!!.layoutKey)
+        assertFalse(h.rowSwitch("Debug")!!.isOn)
         assertEquals("3", h.rowField("Max homes")!!.value)
         assertEquals("[Home]", h.rowField("Prefix")!!.value)
         assertEquals("world, nether", h.rowField("Worlds")!!.value)
@@ -197,7 +198,7 @@ class ConfigFormsPageTest {
     fun `typing, toggling and list edits fill the draft and the dot and the buttons follow`() {
         openFile()
         h.typeInRow("Max homes", "5")
-        h.pick(h.rowSegments("Debug")!!, 1)
+        h.click(h.rowSwitch("Debug")!!)
         h.typeInRow("Worlds", "world, end")
         val draft = h.state.configs.draft
         assertEquals(
@@ -221,6 +222,8 @@ class ConfigFormsPageTest {
         h.typeInRow("Max homes", "lots")
         assertEquals("Max homes must be a whole number.", h.state.configs.firstProblem)
         assertTrue(h.hasText("Max homes must be a whole number."))
+        assertTrue(h.rowField("Max homes")!!.error)
+        assertEquals("1 setting needs fixing: Max homes", h.state.configs.barLine.text)
         assertFalse(h.enabled("Save"))
         h.click("Save")
         assertTrue(h.configSaves.isEmpty())

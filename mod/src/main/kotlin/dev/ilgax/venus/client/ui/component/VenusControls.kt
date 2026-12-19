@@ -46,6 +46,10 @@ class SegmentThumb {
  * all speak the same visual language as [dev.ilgax.venus.client.ui.widget.VenusButton].
  */
 object VenusControls {
+    /** The accent bar under a segmented control's chosen label: its height and how far it stays from the thumb's sides. */
+    private const val THUMB_BAR_H = 2f
+    private const val THUMB_BAR_INSET = 6f
+
     enum class Style {
         /** Filled gold call-to-action. */
         PRIMARY,
@@ -55,6 +59,9 @@ object VenusControls {
 
         /** Transparent until hovered. */
         GHOST,
+
+        /** Accent border and label that fill on hover: an action repeated on every row of a list. */
+        OUTLINE,
 
         /** Coral-tinted destructive action. */
         DANGER,
@@ -95,6 +102,12 @@ object VenusControls {
                         VenusDraw.blendColor(VenusDraw.blendColor(VenusTheme.BORDER, VenusTheme.DANGER, 0.45f), VenusTheme.DANGER, h),
                         VenusDraw.blendColor(VenusTheme.DANGER, 0xFFFFFFFF.toInt(), 0.2f * h),
                     )
+                style == Style.OUTLINE ->
+                    Triple(
+                        VenusDraw.withAlpha(VenusTheme.ACCENT, h),
+                        VenusTheme.ACCENT,
+                        VenusDraw.blendColor(VenusTheme.ACCENT, VenusTheme.WINDOW, h),
+                    )
                 style == Style.GHOST ->
                     Triple(
                         VenusDraw.withAlpha(VenusTheme.HOVER, h),
@@ -127,6 +140,30 @@ object VenusControls {
         val sx = bounds.centerX - total / 2
         if (icon != null) VenusIcons.draw(g, icon, sx, bounds.centerY - VenusIcons.SIZE / 2 + sink, text)
         VenusDraw.text(g, font, label, sx + iconW, bounds.centerY - font.lineHeight / 2 + 1 + sink, text)
+    }
+
+    /** An on/off switch filling [bounds]: grey with the knob at the left when off, accent with the knob at the right when on. */
+    fun switch(
+        g: GuiGraphicsExtractor,
+        bounds: Bounds,
+        progress: Float,
+        hover: Float,
+        enabled: Boolean = true,
+    ) {
+        val on = progress.coerceIn(0f, 1f)
+        val off = VenusDraw.blendColor(VenusTheme.RAISED, VenusTheme.HOVER, hover)
+        val edge = VenusDraw.blendColor(VenusTheme.BORDER_BRIGHT, VenusTheme.TEXT_MUTED, hover)
+        val alpha = if (enabled) 1f else 0.45f
+        val track = VenusDraw.withAlpha(VenusDraw.blendColor(off, VenusTheme.ACCENT, on), alpha)
+        val border = VenusDraw.withAlpha(VenusDraw.blendColor(edge, VenusTheme.ACCENT, on), alpha)
+        val x = bounds.x.toFloat()
+        val y = bounds.y.toFloat()
+        val w = bounds.width.toFloat()
+        val h = bounds.height.toFloat()
+        VenusDraw.box(g, x, y, w, h, h / 2f, track, track, border)
+        val knob = h - 4f
+        val color = VenusDraw.withAlpha(VenusDraw.blendColor(VenusTheme.TEXT_MUTED, VenusTheme.WINDOW, on), alpha)
+        VenusDraw.box(g, x + 2f + (w - h) * on, y + 2f, knob, knob, knob / 2f, color, color, 0)
     }
 
     /** [color] moved toward the RGB [toward] by [t], keeping its own alpha. */
@@ -168,15 +205,28 @@ object VenusControls {
                 w,
                 target.height.toFloat(),
                 VenusTheme.RADIUS - 1f,
-                VenusDraw.withAlpha(VenusTheme.ACCENT, 0.22f),
-                VenusDraw.withAlpha(VenusTheme.ACCENT, 0.12f),
-                VenusDraw.withAlpha(VenusTheme.ACCENT, 0.45f),
+                VenusTheme.ACTIVE,
+                VenusTheme.ACTIVE,
+                VenusTheme.BORDER_BRIGHT,
+            )
+            // The one touch of accent: a thin bar under the chosen label.
+            val inset = minOf(THUMB_BAR_INSET, w / 4)
+            VenusDraw.box(
+                g,
+                left + inset,
+                target.bottom - THUMB_BAR_H,
+                w - inset * 2,
+                THUMB_BAR_H,
+                1f,
+                VenusTheme.ACCENT,
+                VenusTheme.ACCENT,
+                0,
             )
         }
         labels.forEachIndexed { i, label ->
             val sb = segments[i]
             val h = hovers.value("seg:$label", sb.contains(mouseX, mouseY) && i != selected)
-            val color = if (i == selected) VenusTheme.ACCENT else VenusDraw.blendColor(VenusTheme.TEXT_MUTED, VenusTheme.TEXT, h)
+            val color = if (i == selected) VenusTheme.TEXT else VenusDraw.blendColor(VenusTheme.TEXT_MUTED, VenusTheme.TEXT, h)
             VenusDraw.textCentered(g, font, label, sb, color, false)
         }
         return segments

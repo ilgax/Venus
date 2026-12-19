@@ -631,7 +631,7 @@ class OnlinePlayersModule(
                     "OP",
                     row.right - 16,
                     row.centerY - font.lineHeight / 2 + 1,
-                    VenusTheme.ACCENT,
+                    VenusTheme.TEXT_MUTED,
                 )
             }
             VenusDraw.statusDot(graphics, row.right - 9, row.centerY - 2, VenusTheme.SUCCESS, 4)

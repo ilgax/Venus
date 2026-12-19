@@ -293,15 +293,17 @@ class AddonsState(
         runSearch(append = false)
     }
 
-    /** Moves on to the next sort order and searches again. */
-    fun cycleSort() {
-        sort = AddonsModel.nextSort(sort)
+    /** Sorts by [next] and searches again. */
+    fun pickSort(next: String) {
+        if (sort == next) return
+        sort = next
         runSearch(append = false)
     }
 
-    /** Switches between the server's Minecraft version and every version, and searches again. */
-    fun toggleAllVersions() {
-        allVersions = !allVersions
+    /** Looks at every Minecraft version ([all]) or only the server's, and searches again. */
+    fun pickAllVersions(all: Boolean) {
+        if (allVersions == all) return
+        allVersions = all
         runSearch(append = false)
     }
 
@@ -338,9 +340,9 @@ class AddonsState(
     }
 
     /** Lists the open project's versions for every Minecraft version, or only the server's. */
-    fun toggleProjectVersions() {
+    fun pickProjectVersions(all: Boolean) {
         val view = versions ?: return
-        requestVersions(view.project, !view.allVersions)
+        if (view.allVersions != all) requestVersions(view.project, all)
     }
 
     /** Moves the gallery strip by [step] thumbnails, keeping it within the [count] images when [visible] show. */

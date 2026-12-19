@@ -190,6 +190,9 @@ object BackupsModel {
         return base.copy(selection = selection.toList(), includeJars = includeJars, keep = keep, maxTotalMb = cap)
     }
 
+    /** Whether the Keep or Cap box holds something that isn't a whole number; empty is fine. */
+    fun notWhole(text: String): Boolean = text.isNotBlank() && text.toLongOrNull() == null
+
     /** Whether [draft] differs from [base] (null means the numbers don't parse, which counts as a change). */
     fun isDirty(
         base: BackupSettings,
@@ -205,7 +208,7 @@ object BackupsModel {
         problem: String?,
     ): BackupsLine =
         when {
-            dirty && problem != null -> BackupsLine(problem, VenusTheme.WARNING)
+            dirty && problem != null -> BackupsLine(problem, VenusTheme.DANGER)
             dirty -> BackupsLine("Unsaved changes", VenusTheme.WARNING)
             else -> BackupsLine(HINT, VenusTheme.TEXT_DISABLED)
         }

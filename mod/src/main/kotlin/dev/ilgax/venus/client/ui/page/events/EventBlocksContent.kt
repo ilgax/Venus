@@ -13,6 +13,7 @@ import dev.ilgax.venus.client.ui.compose.node.TextMeasurer
 import dev.ilgax.venus.client.ui.compose.ui.Button
 import dev.ilgax.venus.client.ui.compose.ui.Canvas
 import dev.ilgax.venus.client.ui.compose.ui.Column
+import dev.ilgax.venus.client.ui.compose.ui.Dropdown
 import dev.ilgax.venus.client.ui.compose.ui.HoverFade
 import dev.ilgax.venus.client.ui.compose.ui.Mod
 import dev.ilgax.venus.client.ui.compose.ui.Row
@@ -21,6 +22,7 @@ import dev.ilgax.venus.client.ui.compose.ui.Spacer
 import dev.ilgax.venus.client.ui.compose.ui.Text
 import dev.ilgax.venus.client.ui.compose.ui.TextField
 import dev.ilgax.venus.client.ui.compose.ui.clickable
+import dev.ilgax.venus.client.ui.compose.ui.dropdownRoom
 import dev.ilgax.venus.client.ui.compose.ui.fillHeight
 import dev.ilgax.venus.client.ui.compose.ui.fillMaxSize
 import dev.ilgax.venus.client.ui.compose.ui.fillWidth
@@ -50,6 +52,7 @@ import dev.ilgax.venus.protocol.EVENT_ACTION_STOP
 import dev.ilgax.venus.protocol.EVENT_ACTION_TELL
 import dev.ilgax.venus.protocol.EVENT_ACTION_WAIT
 import dev.ilgax.venus.protocol.EVENT_ACTION_WEBHOOK
+import dev.ilgax.venus.protocol.EVENT_COMPARE_OPS
 import dev.ilgax.venus.protocol.EVENT_CONDITION_CHANCE
 import dev.ilgax.venus.protocol.EVENT_CONDITION_OP
 import dev.ilgax.venus.protocol.MAX_EVENT_BLOCKS
@@ -61,7 +64,7 @@ private const val GRIP_TAIL = 3
 private const val CHIP_PAD = Space.SM
 private const val CHIP_GAP = Space.XS
 private const val HOOK_W = 64
-private const val OP_W = 30
+private const val OP_W = 42
 private const val TELL_TARGET_W = 64
 private const val VARIABLE_W = 76
 private const val MIN_FIELD_W = 24
@@ -621,6 +624,26 @@ private fun BlockChip(
     Button(label, onClick, mod.height(EventBlocksModel.FIELD_H), style, enabled, horizontalPadding = CHIP_PAD)
 }
 
+/** A small dropdown inside a block, greyed out while there is nothing to pick. */
+@Composable
+private fun BlockMenu(
+    label: String,
+    values: List<String>,
+    current: String,
+    onPick: (String) -> Unit,
+    width: Int,
+    labelOf: (String) -> String = { it },
+) {
+    Dropdown(
+        values.map(labelOf),
+        values.indexOf(current),
+        { onPick(values[it]) },
+        Mod.size(width, EventBlocksModel.FIELD_H),
+        label = label,
+        enabled = values.isNotEmpty(),
+    )
+}
+
 /** A pooled text box of [block]; a block past the pool's reach gets an empty space instead. */
 @Composable
 private fun Field(
@@ -675,7 +698,7 @@ private fun BlockFields(
         EVENT_ACTION_WEBHOOK -> {
             Field(state, block, 0, fill())
             val name = block.webhook.ifEmpty { if (state.webhooks.isEmpty()) "no webhook" else "pick" }
-            BlockChip(name, { state.cycleWebhook(block) }, enabled = state.webhooks.isNotEmpty(), mod = fixed(HOOK_W))
+            BlockMenu(name, state.webhooks, block.webhook, { state.pickWebhook(block, it) }, HOOK_W)
         }
         EVENT_ACTION_WAIT -> {
             Field(state, block, 0, fixed(EventBlocksModel.NUMBER_W))
@@ -706,8 +729,13 @@ private fun BlockFields(
         }
         EVENT_ACTION_SCRIPT -> {
             val name = block.script.ifEmpty { if (state.scripts.isEmpty()) "no scripts" else "pick a script" }
-            val chipWidth = minOf(SCRIPT_CHIP_MAX, measurer.width(name) + 14)
-            BlockChip(name, { state.cycleScript(block) }, enabled = state.scripts.isNotEmpty(), mod = fixed(chipWidth))
+            BlockMenu(
+                name,
+                state.scripts,
+                block.script,
+                { state.pickScript(block, it) },
+                minOf(SCRIPT_CHIP_MAX, measurer.width(name) + dropdownRoom()),
+            )
             Field(state, block, 0, fill())
         }
         EVENT_ACTION_REPEAT -> {
@@ -749,7 +777,14 @@ private fun IfFields(
         }
         else -> {
             Field(state, block, 0, fill())
-            BlockChip(EventBlocksModel.opLabel(block.op), { state.cycleOp(block) }, mod = fixed(OP_W))
+            BlockMenu(
+                EventBlocksModel.opLabel(block.op),
+                EVENT_COMPARE_OPS,
+                block.op,
+                { state.pickOp(block, it) },
+                OP_W,
+                EventBlocksModel::opLabel,
+            )
             Field(state, block, 1, fill())
         }
     }

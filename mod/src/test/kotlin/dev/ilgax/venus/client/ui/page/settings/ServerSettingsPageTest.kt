@@ -1,5 +1,7 @@
 package dev.ilgax.venus.client.ui.page.settings
 
+import dev.ilgax.venus.client.ui.compose.dropdown
+import dev.ilgax.venus.client.ui.compose.isOn
 import dev.ilgax.venus.client.ui.compose.node.CanvasNode
 import dev.ilgax.venus.client.ui.core.ModalKind
 import dev.ilgax.venus.client.ui.core.ToastKind
@@ -98,12 +100,12 @@ class ServerSettingsPageTest {
         for (label in listOf("Message of the day", "Max players", "Default game mode", "Difficulty", "PvP", "Spawn protection")) {
             assertTrue(h.hasRow(label), label)
         }
-        // A toggle, choices as segments, numbers and text in native boxes.
-        assertEquals(listOf("Off", "On"), h.rowSegments("PvP")!!.layoutKey)
+        // A switch, choices as segments, numbers and text in native boxes.
+        assertTrue(h.rowSwitch("PvP")!!.isOn)
         assertEquals(listOf("Peaceful", "Easy", "Normal", "Hard"), h.rowSegments("Difficulty")!!.layoutKey)
-        // Four longer names don't fit beside the label: one button steps through them.
+        // Four longer names don't fit beside the label: a dropdown lists them.
         assertNull(h.rowSegments("Default game mode"))
-        assertTrue(h.hasButton("Survival  >"))
+        assertNotNull(h.all().dropdown("Survival"))
         assertEquals(SettingsFields.value(0), h.rowField("Message of the day")!!.key)
         assertEquals(SettingsFields.value(1), h.rowField("Max players")!!.key)
         assertNull(h.rowField("PvP"))
@@ -224,47 +226,57 @@ class ServerSettingsPageTest {
     }
 
     @Test
-    fun `wrong values show an error on the bar and block Save`() {
+    fun `wrong values say why under the field, count on the bar and block Save`() {
         h.ready()
         h.typeInRow("Max players", "many")
         assertEquals("Max players must be a whole number.", h.state.firstProblem)
-        assertEquals("Max players must be a whole number.", h.state.barLine.text)
+        assertEquals("1 setting needs fixing: Max players", h.state.barLine.text)
+        assertEquals(BarTone.DANGER, h.state.barLine.tone)
         assertTrue(h.hasText("Max players must be a whole number."))
+        assertTrue(h.rowField("Max players")!!.error)
         assertFalse(h.enabled("Save"))
+        // The line is under the row it belongs to, and the boxes below keep their names.
+        val rows = h.state.rows
+        assertEquals("Max players must be a whole number.", rows[rows.indexOfFirst { it.key == "max-players" } + 1].error)
+        val below = h.rowField("Spawn protection")!!.key
+        h.typeInRow("Spawn protection", "x")
+        assertEquals("2 settings need fixing: Max players, Spawn protection", h.state.barLine.text)
+        h.typeInRow("Spawn protection", "16")
+        assertEquals(below, h.rowField("Spawn protection")!!.key)
         h.click("Save")
         assertTrue(h.saves.isEmpty())
         h.typeInRow("Max players", "-5")
         assertTrue(h.state.firstProblem!!.startsWith("Max players must be"))
         h.typeInRow("Max players", "25")
         assertNull(h.state.firstProblem)
+        assertFalse(h.rowField("Max players")!!.error)
+        assertEquals(below, h.rowField("Spawn protection")!!.key)
+        assertTrue(h.state.rows.none { it.error != null })
         assertTrue(h.enabled("Save"))
     }
 
     @Test
     fun `toggles and choices edit the draft and flipping back drops the change`() {
         h.ready()
-        h.pick(h.rowSegments("PvP")!!, 0)
+        h.click(h.rowSwitch("PvP")!!)
         assertEquals(mapOf("pvp" to "false"), h.state.draft)
         assertEquals("false", h.state.value("pvp"))
-        h.pick(h.rowSegments("PvP")!!, 1)
+        h.click(h.rowSwitch("PvP")!!)
         assertFalse(h.state.dirty)
         h.pick(h.rowSegments("Difficulty")!!, 3)
         assertEquals(mapOf("difficulty" to "hard"), h.state.draft)
     }
 
     @Test
-    fun `a choice that does not fit steps through its values with one button`() {
+    fun `a choice that does not fit is picked from a menu`() {
         val narrow = SettingsHarness(width = 300)
         narrow.ready()
         assertNull(narrow.rowSegments("Difficulty"))
-        assertTrue(narrow.hasButton("Easy  >"))
-        narrow.click("Easy  >")
-        assertEquals("normal", narrow.state.value("difficulty"))
-        assertTrue(narrow.hasButton("Normal  >"))
-        // After the last one it wraps to the first.
-        narrow.click("Normal  >")
-        narrow.click("Hard  >")
+        narrow.choose("Easy", 3)
+        assertEquals("hard", narrow.state.value("difficulty"))
+        narrow.choose("Hard", 0)
         assertEquals("peaceful", narrow.state.value("difficulty"))
+        assertNotNull(narrow.all().dropdown("Peaceful"))
         narrow.dispose()
     }
 
@@ -334,7 +346,7 @@ class ServerSettingsPageTest {
     fun `save sends only the changed keys with the file's modified time`() {
         h.ready(modifiedAt = 42)
         h.typeInRow("Max players", "30")
-        h.pick(h.rowSegments("PvP")!!, 0)
+        h.click(h.rowSwitch("PvP")!!)
         h.click("Save")
         assertEquals(listOf(mapOf("max-players" to "30", "pvp" to "false") to 42L), h.saves)
         assertEquals("save-1", h.state.pendingRequestId)
@@ -397,7 +409,7 @@ class ServerSettingsPageTest {
         h.confirmHook = { }
         h.ready()
         h.tab("Players")
-        h.pick(h.rowSegments("Online mode")!!, 0)
+        h.click(h.rowSwitch("Online mode")!!)
         h.click("Save")
         val confirm = h.confirms.single()
         assertEquals(ModalKind.DANGER, confirm.kind)
@@ -420,7 +432,7 @@ class ServerSettingsPageTest {
     fun `discard drops every change and the boxes show the file again`() {
         h.ready()
         h.typeInRow("Max players", "30")
-        h.pick(h.rowSegments("PvP")!!, 0)
+        h.click(h.rowSwitch("PvP")!!)
         h.click("Discard")
         assertFalse(h.state.dirty)
         assertEquals("20", h.rowField("Max players")!!.value)

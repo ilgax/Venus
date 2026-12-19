@@ -84,12 +84,11 @@ object EventsModel {
     const val DAY_H = 14
     const val PAD = Space.MD
     const val LABEL_W = 40
-    const val KIND_W = 104
+    const val KIND_W = 120
     const val NUMBER_W = 52
-    const val SMALL_BUTTON = 14
     const val LINK_W = 44
     const val REFRESH_W = 70
-    const val TOGGLE_W = 40
+    const val TOGGLE_W = 26
     const val ROW_BUTTON_W = 44
     const val COOLDOWN_W = 44
 
@@ -101,6 +100,7 @@ object EventsModel {
 
     const val DEFAULT_TIME = "04:00"
     const val NO_RULES = "No rules yet. New rule makes the first one."
+    const val COOLDOWN_PROBLEM = "The cooldown has to be a number of seconds."
     const val NO_RUNS = "Nothing has run since the server started"
     const val DELETE_MESSAGE = "The rule is removed from the server's events.json. A run in progress stops."
     const val LOG_FOOTER = "Read when the history was loaded; it refreshes on its own"
@@ -144,15 +144,13 @@ object EventsModel {
             EVENT_TRIGGER_PLAYERS_REACH to "10",
         )
 
-    fun <T> cycle(
-        values: List<T>,
-        current: T,
-        step: Int,
-    ): T {
-        if (values.isEmpty()) return current
-        val index = values.indexOf(current).coerceAtLeast(0)
-        return values[Math.floorMod(index + step, values.size)]
-    }
+    /** What the form's footer says while [count] of its boxes can't be saved. */
+    fun problemsLabel(count: Int): String =
+        when (count) {
+            0 -> ""
+            1 -> "1 field needs fixing"
+            else -> "$count fields need fixing"
+        }
 
     fun triggerSummary(trigger: EventTrigger): String =
         when (trigger.kind) {
@@ -463,7 +461,7 @@ object EventsModel {
         labelWidth: Int,
     ): Boolean = textWidth - labelWidth - 8 >= MIN_NAME_W
 
-    /** Whether the schedule's three kinds fit side by side, given the width of the trigger row after the kind stepper. */
+    /** Whether the schedule's three kinds fit side by side, given the width of the trigger row after the kind. */
     fun schedulesSideBySide(
         available: Int,
         segmentsWidth: Int,

@@ -87,11 +87,13 @@ class ConfigFormsState(
     private val shownFileRows = derivedStateOf { ConfigFormsModel.fileRows(files.packet, fileQuery()) }
     private val shownFormRows = derivedStateOf { ConfigFormsModel.formRows(openContent?.values.orEmpty(), query()) }
 
+    private val rowsWithErrors = derivedStateOf { ConfigFormsModel.withErrors(shownFormRows.value, ::problem) }
+
     /** While no file is open the search narrows the file list; once one is, it narrows the form. */
     private fun fileQuery(): String = if (openPath == null) query() else ""
 
     val fileRows: List<ConfigFileRow> get() = shownFileRows.value
-    val formRows: List<ConfigValueRow> get() = shownFormRows.value
+    val formRows: List<ConfigValueRow> get() = rowsWithErrors.value
 
     /** "Plugins" or "Mods". */
     val tabLabel: String get() = ConfigFormsModel.tabLabel(files.packet?.addonKind)
@@ -116,7 +118,14 @@ class ConfigFormsState(
 
     /** The bar's line for the open file. */
     val barLine: BarLine
-        get() = ConfigFormsModel.barLine(firstProblem, hoveredHint, openContent, draft.size, files.packet?.addonKind)
+        get() =
+            ConfigFormsModel.barLine(
+                ConfigFormsModel.wrong(draft, content.values),
+                hoveredHint,
+                openContent,
+                draft.size,
+                files.packet?.addonKind,
+            )
 
     // ---- Per frame ----
 

@@ -85,10 +85,7 @@ class EventsModelTest {
         assertEquals("0.5", EventsModel.formatNumber(0.5))
         assertEquals("2 h", EventsModel.formatMinutes(120))
         assertEquals("90 min", EventsModel.formatMinutes(90))
-        assertEquals("b", EventsModel.cycle(listOf("a", "b", "c"), "a", 1))
-        assertEquals("c", EventsModel.cycle(listOf("a", "b", "c"), "a", -1))
-        assertEquals("a", EventsModel.cycle(listOf("a", "b", "c"), "c", 1))
-        assertEquals("x", EventsModel.cycle(emptyList(), "x", 1))
+        assertEquals(listOf("", "1 field needs fixing", "2 fields need fixing"), (0..2).map(EventsModel::problemsLabel))
     }
 
     @Test

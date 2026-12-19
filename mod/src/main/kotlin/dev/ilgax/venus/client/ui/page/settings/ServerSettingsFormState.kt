@@ -9,6 +9,7 @@ import dev.ilgax.venus.client.ui.compose.ui.LazyListState
 import dev.ilgax.venus.client.ui.core.ModalKind
 import dev.ilgax.venus.client.ui.core.ToastKind
 import dev.ilgax.venus.protocol.ConfigChange
+import dev.ilgax.venus.protocol.ServerProperties
 import dev.ilgax.venus.protocol.ServerSettingsPacket
 import dev.ilgax.venus.protocol.ServerSettingsResultPacket
 import dev.ilgax.venus.protocol.ServerSettingsTab
@@ -160,11 +161,13 @@ class ServerSettingsFormState(
     private val shownRows =
         derivedStateOf { packet?.takeIf { it.problem == null }?.let { ServerSettingsModel.rows(it, tab, query) }.orEmpty() }
 
+    private val rowsWithErrors = derivedStateOf { ServerSettingsModel.withErrors(shownRows.value, ::problem) }
+
     /** The search text, trimmed. */
     val query: String get() = searchText.trim()
 
-    /** The rows of the open tab that match the search. */
-    val rows: List<SettingsRow> get() = shownRows.value
+    /** The rows of the open tab that match the search, with a line under each one that can't be saved. */
+    val rows: List<SettingsRow> get() = rowsWithErrors.value
 
     /** What the page shows right now. */
     val view: SettingsView
@@ -332,6 +335,10 @@ class ServerSettingsFormState(
     /** The first problem among the changes, or null when all can be saved. */
     val firstProblem: String? get() = draft.keys.firstNotNullOfOrNull(::problem)
 
+    /** The labels of the changed settings that can't be saved, on any tab. */
+    private val wrong: List<String>
+        get() = draft.keys.filter { problem(it) != null }.map { ServerProperties.spec(it)?.label ?: it }
+
     val dirty: Boolean get() = draft.isNotEmpty()
 
     fun changesLabel(): String = ServerSettingsModel.changesLabel(draft.size)
@@ -357,7 +364,7 @@ class ServerSettingsFormState(
     }
 
     /** The bar's line. */
-    val barLine: BarLine get() = ServerSettingsModel.barLine(firstProblem, hoveredHint, draft.keys.toList())
+    val barLine: BarLine get() = ServerSettingsModel.barLine(wrong, hoveredHint, draft.keys.toList())
 
     val saving: Boolean get() = pendingRequestId != null
 

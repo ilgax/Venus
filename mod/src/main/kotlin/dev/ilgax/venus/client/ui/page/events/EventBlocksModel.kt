@@ -161,7 +161,7 @@ object EventBlocksModel {
     fun conditionLabel(block: EventBlock): String =
         CONDITION_LABELS[block.conditionKind] ?: CONDITION_LABELS.getValue(EVENT_CONDITION_COMPARE)
 
-    /** The label on the chip that cycles a comparison. */
+    /** What a comparison is called in its menu. */
     fun opLabel(op: String): String = OP_LABELS[op] ?: op
 
     /** The next value after [current] in [values], wrapping; [current] itself when there are none. */

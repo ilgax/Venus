@@ -47,13 +47,18 @@ class NativeFieldHost(
     /** The text boxes, in declaration order, for the screen to add as widgets. */
     fun widgets(): List<AbstractWidget> = entries.map { it.widget }
 
-    /** Places, shows, hides and paints the boxes for the laid-out tree under [root]. */
+    /**
+     * Places, shows, hides and paints the boxes for the laid-out tree under [root]. Minecraft draws the
+     * boxes over the page, so while something has to lie on top of them (a dropdown menu) [still] hides
+     * them and their nodes draw a picture of them instead.
+     */
     fun sync(
         root: VNode,
         area: Bounds,
         graphics: GuiGraphicsExtractor,
         mouseX: Int,
         mouseY: Int,
+        still: Boolean = false,
     ) {
         val found = TextFieldScan.scan(root, area)
         for (entry in entries) {
@@ -66,9 +71,15 @@ class NativeFieldHost(
                 continue
             }
             val node: TextFieldNode = hit.node
+            if (still) {
+                entry.hide()
+                node.painter = { entry.paintStill(graphics) }
+                continue
+            }
             entry.show(node.bounds)
             entry.hint(node.placeholder ?: entry.spec.placeholder)
             entry.status(node.status)
+            entry.error(node.error)
             entry.sync(node.value)
             node.painter = { entry.paint(graphics, mouseX, mouseY) }
         }
@@ -131,6 +142,9 @@ class NativeFieldHost(
 
         open fun status(text: String?) {}
 
+        /** Outlines the box in red while what it holds is wrong. */
+        open fun error(wrong: Boolean) {}
+
         open fun clickClear(
             x: Double,
             y: Double,
@@ -141,6 +155,9 @@ class NativeFieldHost(
             mouseX: Int,
             mouseY: Int,
         )
+
+        /** Draws the box as it looks at rest, while the widget itself is hidden. */
+        abstract fun paintStill(g: GuiGraphicsExtractor)
 
         /** The node left the tree (not just scrolled out of view). */
         open fun detached() {}
@@ -202,6 +219,15 @@ class NativeFieldHost(
 
         override fun status(text: String?) {
             search?.status = text
+        }
+
+        override fun error(wrong: Boolean) {
+            plain?.error = wrong
+        }
+
+        override fun paintStill(g: GuiGraphicsExtractor) {
+            if (search != null) search.renderStill(g) else plain?.renderStill(g)
+            if (spec.prompt) plain?.let { paintPrompt(g, it) }
         }
 
         override fun clickClear(

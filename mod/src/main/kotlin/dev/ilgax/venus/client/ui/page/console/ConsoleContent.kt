@@ -157,7 +157,7 @@ private fun Completions(state: ConsoleState) {
         val start = (state.completionIndex - 1).coerceAtLeast(0)
         for (i in start until all.size) {
             val word = all[i].substringAfterLast(' ').ifEmpty { all[i] }
-            Text(word, Mod, if (i == state.completionIndex) VenusTheme.ACCENT else VenusTheme.TEXT_MUTED)
+            Text(word, Mod, if (i == state.completionIndex) VenusTheme.TEXT else VenusTheme.TEXT_DISABLED)
         }
     }
     Spacer(Mod.height(Space.XXS))
@@ -168,7 +168,7 @@ private const val COMPLETION_ROW = 11
 private const val TITLE = "Console"
 private const val MIN_HINT_ROOM = 20
 
-/** A header button that is plain when off and raised with an accent outline when on. */
+/** A header button that is plain when off and raised with a brighter outline when on. */
 @Composable
 private fun ToggleButton(
     label: String,
@@ -180,7 +180,7 @@ private fun ToggleButton(
         onClick,
         style = if (active) ButtonStyle.Secondary else ButtonStyle.Ghost,
         horizontalPadding = BUTTON_PAD,
-        outline = if (active) Colors.withAlpha(VenusTheme.ACCENT, 0.5f) else 0,
+        outline = if (active) VenusTheme.BORDER_BRIGHT else 0,
     )
 }
 

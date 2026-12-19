@@ -11,17 +11,17 @@ import dev.ilgax.venus.client.ui.compose.node.TextMeasurer
 import dev.ilgax.venus.client.ui.compose.ui.Button
 import dev.ilgax.venus.client.ui.compose.ui.Canvas
 import dev.ilgax.venus.client.ui.compose.ui.Card
-import dev.ilgax.venus.client.ui.compose.ui.Chip
 import dev.ilgax.venus.client.ui.compose.ui.Column
 import dev.ilgax.venus.client.ui.compose.ui.EmptyState
 import dev.ilgax.venus.client.ui.compose.ui.LazyColumn
 import dev.ilgax.venus.client.ui.compose.ui.Mod
 import dev.ilgax.venus.client.ui.compose.ui.Row
+import dev.ilgax.venus.client.ui.compose.ui.SWITCH_LABEL_ROOM
 import dev.ilgax.venus.client.ui.compose.ui.SegmentedControl
 import dev.ilgax.venus.client.ui.compose.ui.Spacer
+import dev.ilgax.venus.client.ui.compose.ui.Switch
 import dev.ilgax.venus.client.ui.compose.ui.Text
 import dev.ilgax.venus.client.ui.compose.ui.WAIT_REASON
-import dev.ilgax.venus.client.ui.compose.ui.clickable
 import dev.ilgax.venus.client.ui.compose.ui.clip
 import dev.ilgax.venus.client.ui.compose.ui.fillMaxSize
 import dev.ilgax.venus.client.ui.compose.ui.fillWidth
@@ -46,6 +46,9 @@ private const val CHIP_PAD = Space.MD
 private const val ROW_PAD = Space.SM
 private const val COPY_PATH_PAD = Space.SM
 private const val ACTIVE_PAD_X = Space.MD
+
+/** Space between the two options. */
+private const val OPTION_GAP = Space.MD
 
 /** Labels of the options that switch on or off. */
 private const val SAVE_LABEL = "Save to file instead"
@@ -177,8 +180,8 @@ private fun OptionsAndButtons(
     val spikes = ProfilerModel.spikesLabel(PROFILE_SPIKE_MILLIS)
     val startWidth = ProfilerModel.buttonWidth(measurer.width("Start profiler"))
     val heapWidth = ProfilerModel.buttonWidth(measurer.width("Heap summary"))
-    val chipsWidth = measurer.width(spikes) + CHIP_PAD + ProfilerModel.CHIP_GAP + measurer.width(SAVE_LABEL) + CHIP_PAD
-    val shared = ProfilerModel.buttonsShareRow(innerWidth, chipsWidth, startWidth + ProfilerModel.CHIP_GAP + heapWidth)
+    val optionsWidth = measurer.width(spikes) + measurer.width(SAVE_LABEL) + SWITCH_LABEL_ROOM * 2 + OPTION_GAP
+    val shared = ProfilerModel.buttonsShareRow(innerWidth, optionsWidth, startWidth + ProfilerModel.CHIP_GAP + heapWidth)
     val rowMod = Mod.fillWidth().height(ProfilerModel.BUTTON_H)
     if (shared) {
         Row(rowMod, align = Align.Center) {
@@ -198,17 +201,9 @@ private fun Options(
     state: ProfilerPageState,
     spikes: String,
 ) {
-    Chip(
-        spikes,
-        if (state.onlySpikes) VenusTheme.ACCENT else VenusTheme.TEXT_DISABLED,
-        Mod.clickable { if (it == LEFT_BUTTON) state.toggleSpikes() },
-    )
-    Spacer(Mod.width(ProfilerModel.CHIP_GAP))
-    Chip(
-        SAVE_LABEL,
-        if (state.saveToFile) VenusTheme.ACCENT else VenusTheme.TEXT_DISABLED,
-        Mod.clickable { if (it == LEFT_BUTTON) state.toggleSaveToFile() },
-    )
+    Switch(state.onlySpikes, { state.toggleSpikes() }, label = spikes)
+    Spacer(Mod.width(OPTION_GAP))
+    Switch(state.saveToFile, { state.toggleSaveToFile() }, label = SAVE_LABEL)
 }
 
 @Composable

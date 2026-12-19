@@ -1,6 +1,7 @@
 package dev.ilgax.venus.client.ui.compose
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import com.mojang.blaze3d.platform.InputConstants
@@ -12,6 +13,8 @@ import dev.ilgax.venus.client.ui.compose.runtime.Keys
 import dev.ilgax.venus.client.ui.compose.runtime.NativeFieldHost
 import dev.ilgax.venus.client.ui.compose.runtime.NodeRenderer
 import dev.ilgax.venus.client.ui.compose.runtime.TextFieldSpec
+import dev.ilgax.venus.client.ui.compose.ui.LocalMenu
+import dev.ilgax.venus.client.ui.compose.ui.MenuState
 import dev.ilgax.venus.client.ui.core.Bounds
 import dev.ilgax.venus.client.ui.core.Space
 import dev.ilgax.venus.client.ui.core.UiRuntime
@@ -44,12 +47,15 @@ class ComposePage(
     private var bounds = Bounds(0, 0, 0, 0)
     private var paused = false
 
+    /** The page's dropdown menu: drawn over everything, and first to get clicks and keys while it is open. */
+    private val menu = MenuState()
+
     /** Bumped when the theme changes, so the content is built again with the new colours. */
     private val themeGeneration = mutableIntStateOf(0)
     private var themeSignature = currentThemeSignature()
 
     init {
-        host.setContent { key(themeGeneration.intValue) { content() } }
+        host.setContent { CompositionLocalProvider(LocalMenu provides menu) { key(themeGeneration.intValue) { content() } } }
         host.input.modifiersProvider = {
             (if (shiftDown()) Keys.MOD_SHIFT else 0) or (if (controlDown()) Keys.MOD_CONTROL else 0)
         }
@@ -60,6 +66,8 @@ class ComposePage(
     fun widgets(): List<AbstractWidget> = nativeFields?.widgets().orEmpty()
 
     override fun layout(contentBounds: Bounds) {
+        // The menu hangs off a button that is about to move.
+        if (contentBounds != bounds) menu.close()
         bounds = contentBounds
         host.setBounds(contentBounds)
     }
@@ -80,10 +88,11 @@ class ComposePage(
             themeGeneration.intValue++
         }
         host.frame(System.nanoTime())
-        if (!paused) nativeFields?.sync(host.root, bounds, g, mouseX, mouseY)
-        host.input.mouseMoved(mouseX, mouseY, !paused && bounds.contains(mouseX, mouseY))
+        if (!paused) nativeFields?.sync(host.root, bounds, g, mouseX, mouseY, still = menu.isOpen)
+        host.input.mouseMoved(mouseX, mouseY, !paused && !menu.isOpen && bounds.contains(mouseX, mouseY))
         NodeRenderer.draw(host.root, canvas, VenusTheme.ACCENT)
         renderTooltip(mouseX, mouseY)
+        menu.draw(canvas, bounds, mouseX, mouseY)
     }
 
     /** The hovered node's tooltip, once the pointer has rested on it for [TOOLTIP_DELAY_MS]. */
@@ -153,6 +162,7 @@ class ComposePage(
 
     override fun onLeave() {
         paused = true
+        menu.close()
         nativeFields?.hideAll()
         host.input.clearFocus()
         host.input.mouseMoved(0, 0, inside = false)
@@ -188,8 +198,17 @@ class ComposePage(
         modifiers: Int = 0,
     ): Boolean = host.input.keyPressed(key, modifiers)
 
+    /** Whether a dropdown menu is open; it takes every key and click until it closes. */
+    val menuOpen: Boolean get() = menu.isOpen
+
+    /** Closes the dropdown menu, for a click outside the page. */
+    fun closeMenu() = menu.close()
+
+    /** A key went down (in Minecraft's numbers) while the dropdown menu is open. */
+    fun menuKey(key: Int) = menu.key(composeKey(key))
+
     /** A character was typed: the focused node (the code editor) takes it. True when one did. */
-    fun charTyped(codepoint: Int): Boolean = !paused && host.input.charTyped(codepoint)
+    fun charTyped(codepoint: Int): Boolean = !paused && (menu.isOpen || host.input.charTyped(codepoint))
 
     /** Whether a Compose node (the code editor) holds keyboard focus, so typing belongs to it and not to a text box. */
     fun hasFocusedNode(): Boolean = host.input.focusedId != InputDispatcher.NO_FOCUS
@@ -205,13 +224,23 @@ class ComposePage(
         mouseY: Double,
         scrollX: Double,
         scrollY: Double,
-    ): Boolean = bounds.contains(mouseX, mouseY) && host.input.mouseScrolled(mouseX.toInt(), mouseY.toInt(), scrollY)
+    ): Boolean {
+        if (menu.isOpen) {
+            menu.scroll(scrollY)
+            return true
+        }
+        return bounds.contains(mouseX, mouseY) && host.input.mouseScrolled(mouseX.toInt(), mouseY.toInt(), scrollY)
+    }
 
     override fun mouseClicked(
         mouseX: Double,
         mouseY: Double,
         button: Int,
     ): Boolean {
+        if (menu.isOpen) {
+            menu.click(mouseX.toInt(), mouseY.toInt(), composeButton(button) == COMPOSE_LEFT_BUTTON)
+            return true
+        }
         if (button == 0 && nativeFields?.click(mouseX, mouseY) == true) return true
         val handled = bounds.contains(mouseX, mouseY) && host.input.mouseClicked(mouseX, mouseY, composeButton(button))
         // A click that put focus on a Compose node takes it from the native text boxes, and the other way round.
@@ -299,7 +328,7 @@ private val composeKeyTable: Map<Int, Int> =
 /** Added to every Minecraft key that has no [Keys] name. */
 private const val COMPOSE_OTHER_KEYS = 100_000
 
-private fun composeKey(key: Int): Int = composeKeyTable[key] ?: (COMPOSE_OTHER_KEYS + key)
+internal fun composeKey(key: Int): Int = composeKeyTable[key] ?: (COMPOSE_OTHER_KEYS + key)
 
 /** Minecraft's modifier bits turned into the [Keys] ones. */
 private fun composeModifiers(modifiers: Int): Int {

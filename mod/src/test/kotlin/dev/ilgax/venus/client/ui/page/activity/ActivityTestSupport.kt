@@ -3,6 +3,8 @@ package dev.ilgax.venus.client.ui.page.activity
 import dev.ilgax.venus.client.ui.component.SegmentMath
 import dev.ilgax.venus.client.ui.compose.FakeMeasurer
 import dev.ilgax.venus.client.ui.compose.RecordingCanvas
+import dev.ilgax.venus.client.ui.compose.WithMenu
+import dev.ilgax.venus.client.ui.compose.dropdown
 import dev.ilgax.venus.client.ui.compose.node.BoxNode
 import dev.ilgax.venus.client.ui.compose.node.CanvasNode
 import dev.ilgax.venus.client.ui.compose.node.TextFieldNode
@@ -10,6 +12,7 @@ import dev.ilgax.venus.client.ui.compose.node.TextNode
 import dev.ilgax.venus.client.ui.compose.node.VNode
 import dev.ilgax.venus.client.ui.compose.runtime.ComposeHost
 import dev.ilgax.venus.client.ui.compose.runtime.NodeRenderer
+import dev.ilgax.venus.client.ui.compose.ui.MenuState
 import dev.ilgax.venus.client.ui.core.Bounds
 import dev.ilgax.venus.protocol.ActivityEntry
 import dev.ilgax.venus.state.ActivityView
@@ -90,13 +93,14 @@ class ActivityHarness(
             showPlayerHeads = { heads },
             clock = { now },
         )
+    val menu = MenuState()
     val host = ComposeHost(FakeMeasurer)
     private var nanos = 0L
 
     init {
         session.active = active
         session.view = view
-        host.setContent { ActivityContent(state, width, FakeMeasurer) }
+        host.setContent { WithMenu(menu) { ActivityContent(state, width, FakeMeasurer) } }
         host.setBounds(Bounds(0, 0, width, height))
         frame()
     }
@@ -189,6 +193,17 @@ class ActivityHarness(
     }
 
     fun click(label: String): Boolean = click(button(label))
+
+    /** Opens the dropdown saying [label] with a click and picks option [index] of its menu. */
+    fun choose(
+        label: String,
+        index: Int,
+    ) {
+        click(all().dropdown(label)!!)
+        check(menu.isOpen) { "the menu of $label did not open" }
+        menu.pick(index)
+        frame()
+    }
 
     /** Clicks the filter segment [index]. */
     fun pickFilter(index: Int) {

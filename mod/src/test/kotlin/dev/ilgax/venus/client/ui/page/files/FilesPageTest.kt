@@ -1,5 +1,6 @@
 package dev.ilgax.venus.client.ui.page.files
 
+import dev.ilgax.venus.client.ui.compose.dropdown
 import dev.ilgax.venus.client.ui.core.ModalKind
 import dev.ilgax.venus.client.ui.core.ToastKind
 import dev.ilgax.venus.protocol.FileRootPacket
@@ -9,6 +10,7 @@ import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -47,9 +49,10 @@ class FilesPageTest {
         assertEquals(FilesView.BROWSER, h.state.view)
         val drawn = h.draw()
         assertTrue(drawn.texts.containsAll(listOf("world", "notes.txt", "link", "2.0 KiB")))
-        assertEquals(listOf("folder", "file", "link"), drawn.icons)
+        // The root menu's own icon comes first.
+        assertEquals(listOf("folder", "folder", "file", "link"), drawn.icons)
         assertEquals(emptyList(), drawn.empties)
-        assertEquals("World", h.button("World").layoutKey.let { (it as Pair<*, *>).first })
+        assertNotNull(h.all().dropdown("World"))
     }
 
     @Test
@@ -121,7 +124,7 @@ class FilesPageTest {
     }
 
     @Test
-    fun `the root button cycles through the browsable roots`() {
+    fun `the root menu lists the browsable roots`() {
         h.session.roots =
             rootsPacket(
                 roots =
@@ -134,12 +137,11 @@ class FilesPageTest {
         h.enter()
         h.frame()
         h.state.navigate("deep")
-        h.click(h.button("World"))
+        h.choose("World", 1)
         assertEquals("r2", h.state.snapshot().selectedRootId)
         assertEquals("", h.state.snapshot().currentPath)
         assertEquals(ListRequest("r2", "", 0, null), h.listRequests.last())
-        assertTrue(h.hasButton("Logs"))
-        h.click(h.button("Logs"))
+        h.choose("Logs", 0)
         assertEquals("r1", h.state.snapshot().selectedRootId)
     }
 

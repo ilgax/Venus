@@ -40,11 +40,15 @@ enum class ConfigControl {
     LIST,
 }
 
-/** One row of the open config file: a value, and the native text box that edits it ([field], when it has one). */
+/**
+ * One row of the open config file: a value and the native text box that edits it ([field], when it has one),
+ * or the [error] line under a value that can't be saved.
+ */
 data class ConfigValueRow(
     val value: ConfigValue,
     val control: ConfigControl,
     val field: String? = null,
+    val error: String? = null,
 ) {
     val key: String get() = ConfigFormsModel.keyOf(value)
 }
@@ -112,6 +116,25 @@ object ConfigFormsModel {
         draft: Map<String, ConfigChange>,
         values: List<ConfigValue>,
     ): String? = draft.keys.firstNotNullOfOrNull { key -> values.firstOrNull { keyOf(it) == key }?.let { problem(it, draft[key]) } }
+
+    /** The labels of the changed values that can't be saved, in the order they were changed. */
+    fun wrong(
+        draft: Map<String, ConfigChange>,
+        values: List<ConfigValue>,
+    ): List<String> =
+        draft.keys.mapNotNull { key ->
+            values.firstOrNull { keyOf(it) == key && problem(it, draft[key]) != null }?.let(::label)
+        }
+
+    /** [rows] with a line under each value that [problem] says can't be saved. */
+    fun withErrors(
+        rows: List<ConfigValueRow>,
+        problem: (ConfigValue) -> String?,
+    ): List<ConfigValueRow> =
+        rows.flatMap { row ->
+            val error = problem(row.value)
+            if (error == null) listOf(row) else listOf(row, row.copy(field = null, error = error))
+        }
 
     /** The files grouped by plugin or mod, those matching [query] on path or owner. */
     fun fileRows(
@@ -194,9 +217,9 @@ object ConfigFormsModel {
             else -> "This file has no settings."
         }
 
-    /** The bar's line: the first problem, a hovered key's comment, the read progress, the draft or the idle note. */
+    /** The bar's line: the [wrong] settings by name, a hovered key's comment, the read progress, the draft or the idle note. */
     fun barLine(
-        problem: String?,
+        wrong: List<String>,
         hint: String?,
         content: ConfigContentView?,
         changes: Int,
@@ -204,7 +227,7 @@ object ConfigFormsModel {
     ): BarLine {
         val owner = if (addonKind == "mod") "the mod" else "the plugin"
         return when {
-            problem != null -> BarLine(problem, BarTone.DANGER)
+            wrong.isNotEmpty() -> BarLine(ServerSettingsModel.problemsLabel(wrong), BarTone.DANGER)
             hint != null -> BarLine(hint, BarTone.MUTED)
             content != null && !content.complete -> BarLine("Reading ${content.values.size} of ${content.total}...", BarTone.MUTED)
             changes > 0 ->

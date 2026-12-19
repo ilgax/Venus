@@ -2,6 +2,8 @@ package dev.ilgax.venus.client.ui.page.addons
 
 import dev.ilgax.venus.client.ui.compose.FakeMeasurer
 import dev.ilgax.venus.client.ui.compose.RecordingCanvas
+import dev.ilgax.venus.client.ui.compose.WithMenu
+import dev.ilgax.venus.client.ui.compose.dropdown
 import dev.ilgax.venus.client.ui.compose.node.BoxNode
 import dev.ilgax.venus.client.ui.compose.node.CanvasNode
 import dev.ilgax.venus.client.ui.compose.node.ImageFit
@@ -10,6 +12,7 @@ import dev.ilgax.venus.client.ui.compose.node.TextNode
 import dev.ilgax.venus.client.ui.compose.node.VNode
 import dev.ilgax.venus.client.ui.compose.runtime.ComposeHost
 import dev.ilgax.venus.client.ui.compose.runtime.NodeRenderer
+import dev.ilgax.venus.client.ui.compose.ui.MenuState
 import dev.ilgax.venus.client.ui.core.Bounds
 import dev.ilgax.venus.client.ui.core.ModalKind
 import dev.ilgax.venus.client.ui.core.ToastKind
@@ -257,13 +260,14 @@ class AddonsHarness(
             toast = { kind, title, message -> toasts += Triple(kind, title, message) },
             clock = { now },
         )
+    val menu = MenuState()
     val host = ComposeHost(FakeMeasurer)
     private var nanos = 0L
 
     init {
         session.active = active
         session.info = info
-        host.setContent { AddonsContent(state, width, height, FakeMeasurer.lineHeight) }
+        host.setContent { WithMenu(menu) { AddonsContent(state, width, height, FakeMeasurer.lineHeight) } }
         host.setBounds(Bounds(0, 0, width, height))
         frame()
     }
@@ -353,6 +357,17 @@ class AddonsHarness(
         text: String,
     ) {
         field(key)!!.onValueChange!!.invoke(text)
+        frame()
+    }
+
+    /** Opens the dropdown saying [label] with a click and picks option [index] of its menu. */
+    fun choose(
+        label: String,
+        index: Int,
+    ) {
+        click(all().dropdown(label)!!)
+        check(menu.isOpen) { "the menu of $label did not open" }
+        menu.pick(index)
         frame()
     }
 

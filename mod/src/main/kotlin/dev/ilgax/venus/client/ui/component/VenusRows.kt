@@ -65,7 +65,7 @@ class VenusPlayerRow(
                 "OP",
                 nameX + font.width(drawn) + 6,
                 bounds.centerY - (font.lineHeight + 3) / 2,
-                VenusTheme.ACCENT,
+                VenusTheme.TEXT_MUTED,
                 font.lineHeight + 3,
             )
         }
@@ -102,7 +102,7 @@ class VenusConsoleLine(
         selected: Boolean = false,
     ) {
         if (selected) {
-            VenusDraw.rect(g, bounds, VenusDraw.withAlpha(VenusTheme.ACCENT, 0.12f))
+            VenusDraw.rect(g, bounds, VenusTheme.ACTIVE)
         }
         val textColor = if (level.isNotEmpty()) levelColor(level) else VenusTheme.CONSOLE_DEFAULT
         val severity = level.uppercase()

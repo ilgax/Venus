@@ -309,12 +309,10 @@ class FilesState(
 
     // ---- Folder ----
 
-    /** Switches to the next root and lists its top. */
-    fun cycleRoot() {
-        val all = roots
-        if (all.isEmpty()) return
-        val index = all.indexOfFirst { it.id == selectedRootId }.coerceAtLeast(0)
-        selectedRootId = all[(index + 1) % all.size].id
+    /** Switches to the root [id] and lists its top. */
+    fun pickRoot(id: String) {
+        if (id == selectedRootId || roots.none { it.id == id }) return
+        selectedRootId = id
         navigate("")
     }
 

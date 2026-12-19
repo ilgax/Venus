@@ -101,6 +101,9 @@ class TextFieldNode : VNode() {
     /** A search box's result count ("12 found"), shown at its right end while it holds a query. */
     var status: String? = null
 
+    /** Whether what the box holds is wrong; its outline turns red. */
+    var error: Boolean = false
+
     /** Draws the field's frame, set by the page that owns the widget. */
     var painter: (() -> Unit)? = null
 

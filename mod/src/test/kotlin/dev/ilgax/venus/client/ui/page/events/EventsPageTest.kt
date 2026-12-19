@@ -1,6 +1,9 @@
 package dev.ilgax.venus.client.ui.page.events
 
+import dev.ilgax.venus.client.ui.compose.dropdown
+import dev.ilgax.venus.client.ui.compose.isOn
 import dev.ilgax.venus.client.ui.compose.node.CanvasNode
+import dev.ilgax.venus.client.ui.compose.switches
 import dev.ilgax.venus.client.ui.core.ModalKind
 import dev.ilgax.venus.client.ui.core.ToastKind
 import dev.ilgax.venus.protocol.EVENT_ACTION_BROADCAST
@@ -12,6 +15,7 @@ import dev.ilgax.venus.protocol.EVENT_SCHEDULE_CRON
 import dev.ilgax.venus.protocol.EVENT_SCHEDULE_DAILY
 import dev.ilgax.venus.protocol.EVENT_SCHEDULE_INTERVAL
 import dev.ilgax.venus.protocol.EVENT_TRIGGER_CHAT
+import dev.ilgax.venus.protocol.EVENT_TRIGGER_KINDS
 import dev.ilgax.venus.protocol.EVENT_TRIGGER_PLAYERS_REACH
 import dev.ilgax.venus.protocol.EVENT_TRIGGER_PLAYER_JOIN
 import dev.ilgax.venus.protocol.EVENT_TRIGGER_SCHEDULE
@@ -138,7 +142,7 @@ class EventsPageTest {
         assertTrue(h.texts().any { it.startsWith("failed ") })
         assertTrue(h.hasButton("Edit"))
         assertEquals(2, h.buttons("Edit").size)
-        assertEquals(2, h.buttons("On").size)
+        assertEquals(listOf(true, true), h.all().switches().map { it.isOn })
     }
 
     @Test
@@ -165,7 +169,13 @@ class EventsPageTest {
         h.answerRules(listOf(nightly), notice = "events.json can't be read")
         assertFalse(h.enabled("New rule"))
         assertFalse(h.enabled("Edit"))
-        assertFalse(h.enabled("On"))
+        assertNull(
+            h
+                .all()
+                .switches()
+                .single()
+                .onClick,
+        )
         // The row doesn't open the editor either.
         h.click(h.all().filterIsInstance<CanvasNode>().first { it.layoutKey == null && it.bounds.height == 32 })
         assertFalse(h.state.editing)
@@ -175,10 +185,10 @@ class EventsPageTest {
     fun `the switch sends enable or disable and waits for the answer`() {
         val h = harness()
         h.answerRules(listOf(nightly, nightly.copy(id = "off", name = "Off one", enabled = false)))
-        h.click(h.buttons("On").first())
+        h.click(h.all().switches()[0])
         assertEquals(listOf(ActionCall("disable", "nightly")), h.actions)
         assertEquals("toggle:nightly", h.state.pendingKey)
-        assertFalse(h.enabled("Off"))
+        assertTrue(h.all().switches().all { it.onClick == null })
         // Others wait while one request runs.
         assertFalse(h.enabled("Run"))
         h.answer("disable")
@@ -186,7 +196,7 @@ class EventsPageTest {
         assertEquals(2, h.ruleRequests)
         assertEquals(2, h.historyRequests)
         h.answerRules(listOf(nightly, nightly.copy(id = "off", name = "Off one", enabled = false)))
-        h.click(h.buttons("Off").first())
+        h.click(h.all().switches()[1])
         assertEquals(ActionCall("enable", "off"), h.actions.last())
     }
 
@@ -194,7 +204,7 @@ class EventsPageTest {
     fun `a failed switch says so`() {
         val h = harness()
         h.answerRules(listOf(nightly))
-        h.click("On")
+        h.click(h.all().switches().single())
         h.answer("disable", success = false, message = "events.json is read-only")
         assertEquals(ToastCall(ToastKind.DANGER, "Couldn't save", "events.json is read-only"), h.toasts.last())
         assertEquals(1, h.ruleRequests)
@@ -239,10 +249,16 @@ class EventsPageTest {
         val h = harness()
         h.answerRules(listOf(nightly))
         h.requestId = { "" }
-        h.click("On")
+        h.click(h.all().switches().single())
         assertNull(h.state.pendingRequestId)
         assertNull(h.state.pendingKey)
-        assertTrue(h.enabled("On"))
+        assertNotNull(
+            h
+                .all()
+                .switches()
+                .single()
+                .onClick,
+        )
     }
 
     // ---- Refresh and tabs ----
@@ -457,6 +473,9 @@ class EventsPageTest {
         h.newRule()
         h.type(EventsFields.NAME, "x")
         h.type(EventsFields.COOLDOWN, "soon")
+        assertTrue(h.field(EventsFields.COOLDOWN)!!.error)
+        assertTrue(h.hasText(EventsModel.COOLDOWN_PROBLEM))
+        assertTrue(h.hasText("1 field needs fixing"))
         h.click("Save")
         assertTrue(h.saves.isEmpty())
         assertEquals("The cooldown has to be a number of seconds.", h.toasts.last().message)
@@ -582,16 +601,15 @@ class EventsPageTest {
     // ---- The trigger ----
 
     @Test
-    fun `the trigger kind steps through every kind and wraps`() {
+    fun `the trigger kind is picked from a menu of every kind`() {
         val h = harness()
         h.newRule()
-        h.click(">")
+        h.choose("On a schedule", EVENT_TRIGGER_KINDS.indexOf(EVENT_TRIGGER_PLAYER_JOIN))
         assertEquals(EVENT_TRIGGER_PLAYER_JOIN, h.state.triggerKind)
         // Kinds without a value hide the box and say what {player} is.
         assertNull(h.field(EventsFields.TRIGGER))
         assertTrue(h.hasText("{player} is the player who joined"))
-        h.click("<")
-        h.click("<")
+        h.choose("Player joins", EVENT_TRIGGER_KINDS.indexOf(EVENT_TRIGGER_CHAT))
         assertEquals(EVENT_TRIGGER_CHAT, h.state.triggerKind)
         assertEquals("Text, e.g. help", h.field(EventsFields.TRIGGER)!!.placeholder)
         assertEquals("", h.field(EventsFields.TRIGGER)!!.value)
@@ -602,15 +620,15 @@ class EventsPageTest {
         val h = harness()
         h.newRule()
         h.type(EventsFields.TRIGGER, "05:15")
-        h.state.stepTrigger(4)
+        h.state.pickTrigger(EVENT_TRIGGER_TPS_BELOW)
         h.frame()
         assertEquals(EVENT_TRIGGER_TPS_BELOW, h.state.triggerKind)
         assertEquals("15", h.field(EventsFields.TRIGGER)!!.value)
         h.type(EventsFields.TRIGGER, "12")
-        h.state.stepTrigger(-4)
+        h.state.pickTrigger(EVENT_TRIGGER_SCHEDULE)
         h.frame()
         assertEquals("05:15", h.field(EventsFields.TRIGGER)!!.value)
-        h.state.stepTrigger(4)
+        h.state.pickTrigger(EVENT_TRIGGER_TPS_BELOW)
         h.frame()
         assertEquals("12", h.field(EventsFields.TRIGGER)!!.value)
     }
@@ -632,15 +650,12 @@ class EventsPageTest {
     }
 
     @Test
-    fun `a narrow form steps through the schedule kinds instead`() {
+    fun `a narrow form picks the schedule kind from a menu`() {
         val h = harness(width = 330)
         h.newRule()
-        assertTrue(h.buttons("Daily at").isNotEmpty())
-        h.state.stepSchedule(1)
-        h.frame()
+        h.choose("Daily at", 1)
         assertEquals(EVENT_SCHEDULE_INTERVAL, h.state.schedule)
-        h.state.stepSchedule(1)
-        h.state.stepSchedule(1)
+        h.choose("Every", 0)
         assertEquals(EVENT_SCHEDULE_DAILY, h.state.schedule)
     }
 
@@ -675,7 +690,7 @@ class EventsPageTest {
         val h = harness()
         h.newRule()
         h.type(EventsFields.NAME, "Lag")
-        h.state.stepTrigger(4)
+        h.state.pickTrigger(EVENT_TRIGGER_TPS_BELOW)
         h.frame()
         h.type(EventsFields.TRIGGER, "17,5")
         h.click("Save")
@@ -687,11 +702,13 @@ class EventsPageTest {
         val h = harness()
         h.newRule()
         h.type(EventsFields.NAME, "Lag")
-        h.state.stepTrigger(6)
+        h.state.pickTrigger(EVENT_TRIGGER_PLAYERS_REACH)
         h.frame()
         assertEquals(EVENT_TRIGGER_PLAYERS_REACH, h.state.triggerKind)
         assertTrue(h.hasText("online"))
         h.type(EventsFields.TRIGGER, "many")
+        assertTrue(h.field(EventsFields.TRIGGER)!!.error)
+        assertTrue(h.hasText("Players reach needs a number."))
         h.click("Save")
         assertTrue(h.saves.isEmpty())
         assertEquals("Players reach needs a number.", h.toasts.last().message)
@@ -702,7 +719,7 @@ class EventsPageTest {
         val h = harness()
         h.newRule()
         h.type(EventsFields.NAME, "Help")
-        h.state.stepTrigger(-1)
+        h.state.pickTrigger(EVENT_TRIGGER_CHAT)
         h.frame()
         h.type(EventsFields.TRIGGER, "help")
         h.click("Save")
@@ -732,9 +749,8 @@ class EventsPageTest {
             .clear()
         h.state.blocks.load(listOf(EventAction(EVENT_ACTION_WEBHOOK, "joined", "staff")))
         h.frame()
-        assertTrue(h.hasButton("staff"))
-        h.click("staff")
-        assertTrue(h.hasButton("alerts"))
+        h.choose("staff", 1)
+        assertNotNull(h.all().dropdown("alerts"))
         h.click("Save")
         assertEquals(
             EventAction(EVENT_ACTION_WEBHOOK, "joined", "alerts"),
@@ -752,8 +768,7 @@ class EventsPageTest {
         h.type(EventsFields.NAME, "Notify")
         h.state.blocks.load(listOf(EventAction(EVENT_ACTION_WEBHOOK, "joined")))
         h.frame()
-        assertTrue(h.hasButton("no webhook"))
-        assertFalse(h.enabled("no webhook"))
+        assertNull(h.all().dropdown("no webhook")!!.onClick)
         h.click("Save")
         assertTrue(h.saves.isEmpty())
         assertEquals("Block 1: pick a webhook.", h.toasts.last().message)
@@ -772,8 +787,7 @@ class EventsPageTest {
         h.type(EventsFields.NAME, "Scripted")
         h.state.blocks.load(listOf(EventAction(EVENT_ACTION_SCRIPT, "{player} \"two words\"", script = "greet")))
         h.frame()
-        assertTrue(h.hasButton("greet"))
-        h.click("greet")
+        h.choose("greet", 1)
         h.type(EventsFields.block(0), "{player} later")
         h.click("Save")
         assertEquals(

@@ -197,16 +197,14 @@ class ActivityPageTest {
     }
 
     @Test
-    fun `a narrow page steps through the filters with one button`() {
+    fun `a narrow page picks the filter from a menu`() {
         val h = harness(width = 150)
         assertFalse(h.hasFilterSegments())
-        assertTrue(h.hasButton("Show: All"))
-        h.click("Show: All")
+        h.choose("Show: All", 1)
         assertEquals(1, h.state.filter)
         assertEquals("console", h.calls.last().categories)
-        assertTrue(h.hasButton("Show: Console"))
-        repeat(ActivityModel.FILTERS.size - 1) { h.click(h.button("Show: ${ActivityModel.FILTER_LABELS[h.state.filter]}")) }
-        assertEquals(0, h.state.filter, "after the last it wraps to All")
+        h.choose("Show: Console", 0)
+        assertEquals(0, h.state.filter)
     }
 
     @Test

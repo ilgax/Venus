@@ -30,14 +30,8 @@ class AddonsModelTest {
     }
 
     @Test
-    fun `sort cycles through every order and wraps`() {
-        var sort = "relevance"
-        val seen = mutableListOf<String>()
-        repeat(AddonsModel.SORTS.size) {
-            sort = AddonsModel.nextSort(sort)
-            seen += sort
-        }
-        assertEquals(listOf("downloads", "follows", "newest", "updated", "relevance"), seen)
+    fun `every sort order has a label`() {
+        assertEquals(AddonsModel.SORTS, AddonsModel.SORT_LABELS.keys.toList())
         assertEquals("Sort: Downloads", AddonsModel.sortLabel("downloads"))
     }
 
@@ -115,10 +109,8 @@ class AddonsModelTest {
         val view = AddonVersionsView("r", addonProject("a", source = "hangar"), allVersions = true)
         assertEquals("Loading versions...", AddonsModel.versionsEmptyText(view.copy(loading = true), addonInfo()))
         assertEquals("No paper versions on Hangar", AddonsModel.versionsEmptyText(view, addonInfo()))
-        assertEquals("Nothing for 1.21.4 yet; try Show all", AddonsModel.versionsEmptyText(view.copy(allVersions = false), addonInfo()))
+        assertEquals("Nothing for 1.21.4 yet; try All versions", AddonsModel.versionsEmptyText(view.copy(allVersions = false), addonInfo()))
         assertEquals("Versions for 1.21.4", AddonsModel.versionsTitle(view.copy(allVersions = false), addonInfo()))
-        assertEquals("Only 1.21.4", AddonsModel.versionsToggleLabel(view, addonInfo()))
-        assertEquals("Show all", AddonsModel.versionsToggleLabel(view.copy(allVersions = false), addonInfo()))
     }
 
     @Test

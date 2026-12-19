@@ -197,6 +197,8 @@ fun TextField(
     placeholder: String? = null,
     /** For a search box: how many results the query found, as a word or two ("12 found"). */
     status: String? = null,
+    /** Outlines the box in red: what it holds can't be saved. */
+    error: Boolean = false,
 ) {
     val spec = if (mod.spec.height == Dimension.Wrap) mod.spec.copy(height = Dimension.Fixed(VenusDimensions.INPUT_HEIGHT)) else mod.spec
     val style = spec.toStyle(NodeStyle())
@@ -210,6 +212,7 @@ fun TextField(
             set(onValueChange) { this.onValueChange = it }
             set(placeholder) { this.placeholder = it }
             set(status) { this.status = it }
+            set(error) { this.error = it }
         },
     )
 }

@@ -1,5 +1,6 @@
 package dev.ilgax.venus.client.ui.page.profiler
 
+import dev.ilgax.venus.client.ui.compose.switch
 import dev.ilgax.venus.client.ui.core.ModalKind
 import dev.ilgax.venus.client.ui.core.ToastKind
 import dev.ilgax.venus.client.ui.page.RunTimes
@@ -136,10 +137,10 @@ class ProfilerPageTest {
         assertTrue(h.hasText("spark uploads the result and gives a link to its viewer"))
         assertTrue(h.enabled("Start profiler"))
         assertTrue(h.enabled("Heap summary"))
-        h.clickChip("Save to file instead")
+        h.click(h.all().switch("Save to file instead"))
         assertTrue(h.state.saveToFile)
         assertTrue(h.hasText("spark saves the result in its folder on the server; open it at spark.lucko.me"))
-        h.clickChip("Save to file instead")
+        h.click(h.all().switch("Save to file instead"))
         assertFalse(h.state.saveToFile)
     }
 
@@ -163,10 +164,22 @@ class ProfilerPageTest {
 
     @Test
     fun `Start and Heap summary move below the options when the page is narrow`() {
-        val wide = harness()
-        assertTrue(wide.button("Start profiler").bounds.y < wide.chip("Save to file instead").bounds.bottom)
+        val wide = harness(width = 640)
+        assertTrue(
+            wide.button("Start profiler").bounds.y <
+                wide
+                    .all()
+                    .switch("Save to file instead")
+                    .bounds.bottom,
+        )
         val narrow = harness(width = 420)
-        assertTrue(narrow.button("Start profiler").bounds.y > narrow.chip("Save to file instead").bounds.bottom)
+        assertTrue(
+            narrow.button("Start profiler").bounds.y >
+                narrow
+                    .all()
+                    .switch("Save to file instead")
+                    .bounds.bottom,
+        )
         assertEquals(narrow.button("Start profiler").bounds.y, narrow.button("Heap summary").bounds.y)
     }
 
@@ -176,8 +189,8 @@ class ProfilerPageTest {
     fun `Start sends the picked length and the options`() {
         val h = harness()
         h.pickLength(2)
-        h.clickChip("Only lag spikes (> 50 ms)")
-        h.clickChip("Save to file instead")
+        h.click(h.all().switch("Only lag spikes (> 50 ms)"))
+        h.click(h.all().switch("Save to file instead"))
         h.click("Start profiler")
         assertEquals(listOf(ProfilerActionCall("start", 300, true, true)), h.actions)
         assertEquals("start", h.state.pendingKey)
@@ -227,7 +240,7 @@ class ProfilerPageTest {
     @Test
     fun `the lag spike option only applies to a profile`() {
         val h = harness()
-        h.clickChip("Only lag spikes (> 50 ms)")
+        h.click(h.all().switch("Only lag spikes (> 50 ms)"))
         h.click("Heap summary")
         assertEquals(listOf(ProfilerActionCall("heap", 0, false, false)), h.actions)
     }
@@ -287,7 +300,7 @@ class ProfilerPageTest {
     @Test
     fun `Stop says save when results go to a file`() {
         val h = harness(profilerStatus(active = runningProfile()))
-        h.clickChip("Save to file instead")
+        h.click(h.all().switch("Save to file instead"))
         assertTrue(h.hasButton("Stop & save"))
         val run = harness(profilerStatus(active = runningProfile().copy(saveToFile = true)))
         assertTrue(run.hasButton("Stop & save"))
@@ -412,7 +425,7 @@ class ProfilerPageTest {
     fun `the snapshot copies the page's state`() {
         val h = harness()
         h.pickLength(3)
-        h.clickChip("Only lag spikes (> 50 ms)")
+        h.click(h.all().switch("Only lag spikes (> 50 ms)"))
         h.click("Start profiler")
         val snap = h.state.snapshot()
         assertEquals(ProfilerView.READY, snap.view)

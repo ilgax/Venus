@@ -313,7 +313,7 @@ private fun Hero(
             Row(gap = Space.XS) {
                 val online = detail?.online ?: summary?.online ?: false
                 Chip(if (online) "Online" else "Offline", if (online) VenusTheme.SUCCESS else VenusTheme.TEXT_MUTED)
-                if (detail?.operator == true || summary?.operator == true) Chip("Operator", VenusTheme.ACCENT)
+                if (detail?.operator == true || summary?.operator == true) Chip("Operator", VenusTheme.TEXT_MUTED)
                 if (detail?.whitelisted == true || summary?.whitelisted == true) Chip("Whitelisted", VenusTheme.ACCENT_2)
                 if (detail?.blocked == true || summary?.blocked == true) Chip("Banned", VenusTheme.DANGER)
             }

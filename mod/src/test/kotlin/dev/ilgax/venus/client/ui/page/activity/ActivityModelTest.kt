@@ -66,7 +66,7 @@ class ActivityModelTest {
     fun `layout decisions`() {
         assertTrue(ActivityModel.segmentsFit(200, 200))
         assertFalse(ActivityModel.segmentsFit(201, 200))
-        assertEquals("Show: Files", ActivityModel.cycleLabel(2))
+        assertEquals("Show: Files", ActivityModel.menuLabel(2))
         assertTrue(ActivityModel.chipFits(102, 40, 54))
         assertFalse(ActivityModel.chipFits(101, 40, 54))
         // Three rows from the end counts as the end.

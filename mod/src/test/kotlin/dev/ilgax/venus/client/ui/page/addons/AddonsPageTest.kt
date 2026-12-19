@@ -1,6 +1,7 @@
 package dev.ilgax.venus.client.ui.page.addons
 
 import dev.ilgax.venus.client.ui.compose.RecordingCanvas
+import dev.ilgax.venus.client.ui.compose.dropdown
 import dev.ilgax.venus.client.ui.compose.node.CanvasNode
 import dev.ilgax.venus.client.ui.compose.node.ImageFit
 import dev.ilgax.venus.client.ui.core.ToastKind
@@ -120,8 +121,8 @@ class AddonsPageTest {
         assertTrue(h.rowTexts()[0].contains("Project a"))
         assertTrue(h.rowTexts()[0].contains("by author  1.5k downloads"))
         assertEquals(2, h.buttons("Install").size)
-        assertTrue(h.hasButton("Sort: Relevance"))
-        assertTrue(h.hasButton("1.21.4 only"))
+        assertNotNull(h.all().dropdown("Sort: Relevance"))
+        assertNotNull(h.all().dropdown("1.21.4 only"))
         assertFalse(h.hasButton("Refresh"))
         assertTrue(h.hasText("Paper plugins for 1.21.4 on Modrinth - 3 found"))
     }
@@ -161,16 +162,16 @@ class AddonsPageTest {
     }
 
     @Test
-    fun `sort and version buttons search again`() {
+    fun `sort and version menus search again`() {
         val h = harness()
         h.answerSearch(hits(2))
-        h.click("Sort: Relevance")
+        h.choose("Sort: Relevance", 1)
         assertEquals(SearchCall("", "downloads", false, ADDON_SOURCE_MODRINTH, false), h.searches.last())
-        assertTrue(h.hasButton("Sort: Downloads"))
+        assertNotNull(h.all().dropdown("Sort: Downloads"))
         h.answerSearch(hits(2))
-        h.click("1.21.4 only")
+        h.choose("1.21.4 only", 1)
         assertEquals(SearchCall("", "downloads", true, ADDON_SOURCE_MODRINTH, false), h.searches.last())
-        assertTrue(h.hasButton("All versions"))
+        assertNotNull(h.all().dropdown("All versions"))
         h.answerSearch(hits(2))
         // For other Minecraft versions the page opens the project instead of installing straight away.
         assertEquals(0, h.buttons("Install").size)
@@ -342,7 +343,7 @@ class AddonsPageTest {
         h.frame()
         assertEquals(1, h.installedRequests.size)
         assertTrue(h.hasButton("Refresh"))
-        assertFalse(h.hasButton("Sort: Relevance"))
+        assertNull(h.all().dropdown("Sort: Relevance"))
 
         val reading = ImageRecorder().also { h.draw(it) }
         assertEquals(emptyList<String>(), reading.empties, "reading shows a skeleton")
@@ -493,16 +494,15 @@ class AddonsPageTest {
     }
 
     @Test
-    fun `show all asks for every version again`() {
+    fun `the version menu asks for every version again`() {
         val h = harness()
         h.openDetail()
-        h.click("Show all")
+        h.choose("1.21.4 only", 1)
         assertEquals("p1" to true, h.versionRequests.last())
         h.answerVersions(emptyList())
-        assertTrue(h.hasButton("Only 1.21.4"))
         val none = ImageRecorder().also { h.draw(it) }
         assertEquals(listOf("No paper versions on Modrinth"), none.empties)
-        h.click("Only 1.21.4")
+        h.choose("All versions", 0)
         assertEquals("p1" to false, h.versionRequests.last())
     }
 
@@ -663,7 +663,7 @@ class AddonsPageTest {
     fun `the snapshot copies the page's state`() {
         val h = harness()
         h.state.updateQuery("x")
-        h.state.cycleSort()
+        h.state.pickSort("downloads")
         val snap = h.state.snapshot()
         assertEquals("x", snap.query)
         assertEquals("downloads", snap.sort)
