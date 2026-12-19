@@ -76,6 +76,25 @@ class BackendPlayerHistoryHandlerTest {
     }
 
     @Test
+    fun `offline players on any list say when they were last here`() {
+        val alice = summary("Alice", online = true)
+        val carol = summary("Carol")
+        val stranger = summary("Stranger")
+        for (player in listOf(alice, carol)) history.onJoin(UUID.fromString(player.uuid), player.name)
+        now += 1000
+        history.onLeave(UUID.fromString(carol.uuid), "Carol")
+        // A whitelist entry for someone online says offline on Fabric; they still get no time.
+        val whitelist = listOf(alice.copy(online = false), carol, stranger)
+        every { players.list(admin) } returns snapshot(listOf(alice)).copy(whitelistedPlayers = whitelist)
+
+        handler().handleListGet(admin, PlayerListGetPacket("player_list_get", "r3"))
+
+        val page = json.decodeFromString<PlayerListPacket>(sent.removeFirst())
+        assertNull(page.onlinePlayers.single().lastSeen)
+        assertEquals(listOf(null, now, null), page.whitelistedPlayers.map { it.lastSeen })
+    }
+
+    @Test
     fun `many known players page under the packet limit and none are lost`() {
         val known = (1..450).map { summary("Player$it-${"x".repeat(10)}") }
         known.forEach { history.remember(UUID.fromString(it.uuid), it.name) }

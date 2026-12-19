@@ -221,6 +221,8 @@ data class PlayerSummaryPacket(
     val operator: Boolean,
     val whitelisted: Boolean,
     val blocked: Boolean,
+    /** When an offline player was last on the server, in epoch milliseconds; null when unknown or from an older server. */
+    @SerialName("last_seen") val lastSeen: Long? = null,
 )
 
 @Serializable

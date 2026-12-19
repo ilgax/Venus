@@ -37,7 +37,7 @@ class BackendPlayersHandler(
     ) {
         val state =
             if (packet.cursor == null) {
-                createCursorState(packet.requestId, withKnownPlayers(platform.players().list(player))).also {
+                createCursorState(packet.requestId, withLastSeen(withKnownPlayers(platform.players().list(player)))).also {
                     listSnapshots[player.uuid] =
                         it
                 }
@@ -159,6 +159,24 @@ class BackendPlayersHandler(
                 .sortedWith(compareByDescending<PlayerSummaryPacket> { records[it.uuid]?.lastSeen ?: 0L }.thenBy { it.name.lowercase() })
                 .take(MAX_KNOWN_PLAYERS)
         return snapshot.copy(knownPlayers = known)
+    }
+
+    /** Adds when each offline player was last here, where Venus has seen them. */
+    private fun withLastSeen(snapshot: BackendPlayerListSnapshot): BackendPlayerListSnapshot {
+        val store = history ?: return snapshot
+        val online = snapshot.onlinePlayers.mapTo(HashSet()) { it.uuid }
+        val seen = store.all().associate { it.first.toString() to it.second.lastSeen }
+
+        fun List<PlayerSummaryPacket>.dated() =
+            map { player ->
+                val time = seen[player.uuid]?.takeIf { it > 0 && !player.online && player.uuid !in online }
+                if (time == null) player else player.copy(lastSeen = time)
+            }
+        return snapshot.copy(
+            whitelistedPlayers = snapshot.whitelistedPlayers.dated(),
+            blockedPlayers = snapshot.blockedPlayers.dated(),
+            knownPlayers = snapshot.knownPlayers.dated(),
+        )
     }
 
     private fun withHistory(detail: PlayerDetail): PlayerDetail {

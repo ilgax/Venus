@@ -114,6 +114,20 @@ class PlayersPageTest {
         assertNull(h.field("search"))
     }
 
+    @Test
+    fun `offline rows say when the player was last here, and older servers just say offline`() {
+        val known = summary("u5", "Erin").copy(lastSeen = h.now - 3 * 3_600_000 - 60_000)
+        h.session.playerList = playerList().copy(knownPlayers = listOf(known))
+        h.frame()
+        assertTrue("Last seen 3 hours ago" in h.texts())
+        assertTrue("Offline" in h.texts())
+        assertTrue("Online" in h.texts())
+        assertEquals("Last seen just now", PlayersModel.statusText(false, h.now, h.now))
+        assertEquals("1970-01-01 00:01", PlayersModel.lastSeenExact(false, 60_000, java.time.ZoneOffset.UTC))
+        assertNull(PlayersModel.lastSeenExact(true, 60_000))
+        assertNull(PlayersModel.lastSeenExact(false, null))
+    }
+
     // ---- Right-click menu ----
 
     @Test

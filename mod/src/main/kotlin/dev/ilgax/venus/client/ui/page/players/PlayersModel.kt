@@ -276,7 +276,7 @@ object PlayersModel {
     ): String =
         when {
             online -> "Online"
-            else -> lastSeen?.let { "Last seen ${PlayerTimes.ago(now, it)}" } ?: "Offline"
+            else -> lastSeen?.let { "Last seen ${PlayerTimes.ago(now, it).replaceFirstChar(Char::lowercase)}" } ?: "Offline"
         }
 
     /** The exact time a player was last seen, or null when they are online or the server doesn't say. */

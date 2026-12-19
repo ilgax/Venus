@@ -249,8 +249,8 @@ private fun PlayerRows(
                     { state.select(player.uuid) },
                     Mod.fillWidth().height(rowHeight).contextMenu { playerMenu(state, player, copy) },
                     selected = player.uuid in state.picked.selected,
-                    status = PlayersModel.statusText(player.online, null, now),
-                    statusTip = PlayersModel.lastSeenExact(player.online, null),
+                    status = PlayersModel.statusText(player.online, player.lastSeen, now),
+                    statusTip = PlayersModel.lastSeenExact(player.online, player.lastSeen),
                     onPick = { state.pick(player.uuid, it) },
                 )
             }
