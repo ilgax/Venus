@@ -153,6 +153,18 @@ object ProfilerModel {
         }
     }
 
+    /** How far a timed CPU profile has got, from 0 to 1; null for one that runs until stopped or is not running. */
+    fun activeFraction(
+        run: ProfileRunPacket,
+        receivedAt: Long,
+        now: Long,
+    ): Float? {
+        val remaining = run.remainingSeconds ?: return null
+        if (run.kind == PROFILE_KIND_HEAP || run.state != PROFILE_STATE_RUNNING || run.durationSeconds <= 0) return null
+        val left = (remaining - ((now - receivedAt) / 1000).toInt()).coerceAtLeast(0)
+        return (1f - left.toFloat() / run.durationSeconds).coerceIn(0f, 1f)
+    }
+
     // ---- Recent profiles ----
 
     /** The colour of the dot before a recent profile. */

@@ -182,6 +182,10 @@ class EventsPageState(
     /** The blocks of the rule being edited. */
     val blocks = EventBlocksState(toast)
 
+    /** What the Test button found the rule would do, one step a line; null while the form shows the blocks. */
+    var testLines by mutableStateOf<List<String>?>(null)
+        private set
+
     private var requested = false
     private var requestedAt = 0L
     private var historyRequestedAt = 0L
@@ -463,6 +467,27 @@ class EventsPageState(
         pendingKey = "save"
         pendingRequestId = save(rule).ifBlank { null }
         if (pendingRequestId == null) pendingKey = null
+    }
+
+    /** The form's one line on what the rule does, as it is typed; null while the trigger or a block doesn't read. */
+    fun draftSentence(): String? {
+        // Reading the revision recomposes the line as blocks change.
+        blocks.revision
+        val trigger = EventsModel.buildTrigger(triggerKind, schedule, triggerText, days).trigger ?: return null
+        val actions = blocks.previewActions() ?: return null
+        return EventsModel.sentence(trigger, actions)
+    }
+
+    /** Shows what the rule would do if it fired now, without running anything. */
+    fun test() {
+        val actions = blocks.toActions() ?: return
+        val lines = EventsModel.dryRun(actions, name.trim().ifEmpty { "this rule" })
+        testLines = lines.ifEmpty { listOf("Nothing: the rule has no actions yet.") }
+    }
+
+    /** Back from the test to the blocks. */
+    fun closeTest() {
+        testLines = null
     }
 
     /** The rule as the form shows it, or null (after a toast) when a number doesn't read. */

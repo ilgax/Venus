@@ -141,6 +141,9 @@ class EventBlocksState(
         touch()
     }
 
+    /** The blocks as actions as far as they read, without a toast; null when a number doesn't read. */
+    fun previewActions(): List<EventAction>? = EventBlocksModel.toActions(roots).actions
+
     /** The blocks as actions, or null (after a toast) when a number doesn't read. */
     fun toActions(): List<EventAction>? {
         val result = EventBlocksModel.toActions(roots)

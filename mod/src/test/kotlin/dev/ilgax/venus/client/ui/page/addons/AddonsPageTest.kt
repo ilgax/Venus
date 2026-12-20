@@ -445,7 +445,7 @@ class AddonsPageTest {
         val canvas = ImageRecorder().also { h.draw(it) }
         assertEquals(2, h.state.pendingChanges)
         assertTrue(canvas.calls.isNotEmpty())
-        assertEquals("Restart to apply 2 changes", AddonsModel.restartLabel(h.state.pendingChanges))
+        assertEquals("2 changes apply after a restart", AddonsModel.restartLabel(h.state.pendingChanges))
     }
 
     // ---- Detail ----

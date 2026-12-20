@@ -76,6 +76,8 @@ import dev.ilgax.venus.client.ui.shell.PageAttention
 import dev.ilgax.venus.client.ui.shell.QuickJump
 import dev.ilgax.venus.client.ui.shell.ToastStack
 import dev.ilgax.venus.keybind.PanelKeybind
+import dev.ilgax.venus.protocol.VenusProtocol
+import dev.ilgax.venus.state.AccessState
 import dev.ilgax.venus.state.AddonState
 import dev.ilgax.venus.state.SessionState
 import net.minecraft.client.gui.Font
@@ -85,6 +87,8 @@ import net.minecraft.client.input.CharacterEvent
 import net.minecraft.client.input.KeyEvent
 import net.minecraft.client.input.MouseButtonEvent
 import net.minecraft.network.chat.Component
+import java.nio.file.Files
+import java.nio.file.Path
 import kotlin.math.abs
 
 class ModularVenusScreen(
@@ -436,7 +440,10 @@ class ModularVenusScreen(
     }
 
     private fun authModule(instance: UiModuleInstance): UiModule {
-        val page = ComposeAuthPage({}, {}, {})
+        val decide = { id: String, allow: Boolean ->
+            accessRequest = services.access.decide(id, allow).ifBlank { null }
+        }
+        val page = ComposeAuthPage({ decide(it, true) }, { decide(it, false) }, { decide(it, true) })
         composeAuthPages += page
         return PageWorkflowModule(instance, page)
     }
@@ -667,6 +674,7 @@ class ModularVenusScreen(
         val pathShown = shell.showTitle && geometry.topBar.height > 0
         pageModules().forEach { it.page.showPath(pathShown) }
         markNeedsSeen()
+        pollAccess()
         openAnim.tickFrame()
         pageAnim.tickFrame()
         modalAnim.tickFrame()
@@ -1368,6 +1376,20 @@ class ModularVenusScreen(
         return super.mouseReleased(event)
     }
 
+    /** Files dragged onto the window from the desktop: the Files page uploads them; folders are skipped. */
+    override fun onFilesDrop(paths: List<Path>) {
+        if (modal != null || popup != null) return
+        val files = paths.filter { Files.isRegularFile(it) }.map { it.toAbsolutePath().toString() }
+        val skipped = paths.size - files.size
+        val taken = files.isNotEmpty() && pageModules().any { it.page.filesDropped(files) }
+        when {
+            !taken && pageModules().none { it.page is ComposeFilesPage } ->
+                showToast("Drop files on the Files page to upload them to the server.", ToastKind.INFO, "Open Files to upload")
+            skipped > 0 ->
+                showToast("Only files can be uploaded; drop the files inside a folder instead.", ToastKind.WARN, "Folders skipped")
+        }
+    }
+
     override fun mouseScrolled(
         mouseX: Double,
         mouseY: Double,
@@ -1574,6 +1596,23 @@ class ModularVenusScreen(
         if (pageId == activePageId) return null
         return pageTypes(pageId).firstNotNullOfOrNull { type -> PageAttention.of(type)?.takeIf { it.key !in seenNeeds } }
     }
+
+    /** Asks once a session for who waits to be let in, then toasts the answer to each Approve or Deny. */
+    private fun pollAccess() {
+        val supported = SessionState.sessionActive && SessionState.serverProtocol.supports(VenusProtocol.ACCESS_REQUESTS)
+        if (supported && !AccessState.asked) services.access.request()
+        val result = AccessState.result ?: return
+        if (result.requestId != accessRequest) return
+        accessRequest = null
+        showToast(
+            result.message,
+            if (result.success) ToastKind.SUCCESS else ToastKind.DANGER,
+            if (result.success) "Done" else "Couldn't do that",
+        )
+    }
+
+    /** The Approve or Deny waiting for the server's answer. */
+    private var accessRequest: String? = null
 
     /** What the open page shows counts as seen, so its dot stays away until something new comes up. */
     private fun markNeedsSeen() {

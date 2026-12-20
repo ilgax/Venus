@@ -11,8 +11,21 @@ import dev.ilgax.venus.protocol.ACTIVITY_PLAYERS
 import dev.ilgax.venus.protocol.ActivityEntry
 import dev.ilgax.venus.state.ActivityView
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+/** A row of the Activity list: a day heading or an entry. */
+sealed interface ActivityRow {
+    data class Day(
+        val label: String,
+    ) : ActivityRow
+
+    data class Entry(
+        val entry: ActivityEntry,
+    ) : ActivityRow
+}
 
 /**
  * The Activity page's decisions that need no screen: the category filters, wording, colours and
@@ -46,6 +59,44 @@ object ActivityModel {
     val FILTER_LABELS: List<String> = FILTERS.map { it.first }
 
     private val FULL_DATE: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")
+    private val DAY: DateTimeFormatter = DateTimeFormatter.ofPattern("EEEE d MMMM", Locale.ENGLISH)
+    private val DAY_WITH_YEAR: DateTimeFormatter = DateTimeFormatter.ofPattern("EEEE d MMMM yyyy", Locale.ENGLISH)
+
+    /**
+     * The log as rows: each entry, with a day heading ("Today", "Yesterday", "Monday 14 December") before
+     * the first entry of each day. [now] is epoch milliseconds.
+     */
+    fun rows(
+        entries: List<ActivityEntry>,
+        now: Long,
+        zone: ZoneId = ZoneId.systemDefault(),
+    ): List<ActivityRow> {
+        val today = Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
+        val out = ArrayList<ActivityRow>(entries.size + DAYS_GUESS)
+        var last: LocalDate? = null
+        for (entry in entries) {
+            val day = Instant.ofEpochMilli(entry.time).atZone(zone).toLocalDate()
+            if (day != last) {
+                out += ActivityRow.Day(dayLabel(day, today))
+                last = day
+            }
+            out += ActivityRow.Entry(entry)
+        }
+        return out
+    }
+
+    fun dayLabel(
+        day: LocalDate,
+        today: LocalDate,
+    ): String =
+        when {
+            day == today -> "Today"
+            day == today.minusDays(1) -> "Yesterday"
+            day.year == today.year -> DAY.format(day)
+            else -> DAY_WITH_YEAR.format(day)
+        }
+
+    private const val DAYS_GUESS = 8
 
     /** The category list the server is asked for under filter [index]; empty for everything. */
     fun categories(index: Int): String = FILTERS[index].second.orEmpty()

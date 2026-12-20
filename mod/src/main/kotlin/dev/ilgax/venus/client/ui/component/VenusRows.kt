@@ -127,11 +127,14 @@ class VenusConsoleLine(
             VenusDraw.text(g, font, stamp, x, textY, VenusTheme.CONSOLE_TIMESTAMP, false)
             x += font.width(stamp) + VenusSpacing.SM
         }
+        // Warnings and errors carry a tag, so they read without the colour too.
+        val tag = levelTag(severity)
+        if (tag != null) x += VenusDraw.chip(g, font, tag, x, bounds.y, textColor, bounds.height - 1) + VenusSpacing.SM
         if (logger.isNotEmpty()) {
             val simplified = ConsoleLineParser.simplifyLoggerName(logger)
             val sourceLabel =
                 shape(
-                    if (level.isNotEmpty()) {
+                    if (level.isNotEmpty() && tag == null) {
                         "[$simplified/$level]"
                     } else {
                         "[$simplified]"
@@ -145,6 +148,13 @@ class VenusConsoleLine(
             VenusDraw.textTruncated(g, font, shape(text), x, textY, bounds.right - x, textColor, false)
         }
     }
+
+    private fun levelTag(severity: String): String? =
+        when (severity) {
+            "WARN", "WARNING" -> "WARN"
+            "ERROR", "SEVERE" -> "ERROR"
+            else -> null
+        }
 
     private fun levelColor(level: String): Int =
         when (level.uppercase()) {

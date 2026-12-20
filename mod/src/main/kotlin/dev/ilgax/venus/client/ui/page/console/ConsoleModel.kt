@@ -148,6 +148,16 @@ class CommandHistory(
     var index: Int? = null
         private set
 
+    val size: Int get() = items.size
+
+    operator fun get(index: Int): String = items[index]
+
+    /** The newest command before [before] that holds [query] (any case), for Ctrl+R; null when none does. */
+    fun find(
+        query: String,
+        before: Int = items.size,
+    ): Int? = (before.coerceAtMost(items.size) - 1 downTo 0).firstOrNull { items[it].contains(query, ignoreCase = true) }
+
     /** Remembers a sent [command] and returns the walk to its start. */
     fun record(command: String) {
         if (items.lastOrNull() != command) {

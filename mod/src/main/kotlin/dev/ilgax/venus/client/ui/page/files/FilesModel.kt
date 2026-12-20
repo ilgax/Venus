@@ -124,6 +124,25 @@ object FilesModel {
             else -> "$bytes B"
         }
 
+    /** Why a file can't open in the editor: too big, or not text. */
+    fun cannotOpenReason(
+        name: String,
+        sizeBytes: Long,
+    ): String =
+        if (sizeBytes > MAX_EDIT_BYTES) {
+            "$name is ${formatBytes(sizeBytes)}, and the editor opens files up to 1 MiB. Download it to open it on this computer."
+        } else {
+            "$name isn't a text file, so the editor can't show it. Download it to open it on this computer."
+        }
+
+    /** The toast for files dropped from the desktop: how many go where. */
+    fun dropSummary(
+        count: Int,
+        folder: String,
+    ): String = (if (count == 1) "1 file" else "$count files") + " to " + folder.ifEmpty { "the top folder" }
+
+    private const val MAX_EDIT_BYTES = 1L shl 20
+
     /** The file name of the local path [local], or null when it names nothing (blank, or not a path). */
     fun localFileName(local: String): String? = runCatching { Path.of(local).fileName?.toString() }.getOrNull()?.takeIf { it.isNotBlank() }
 

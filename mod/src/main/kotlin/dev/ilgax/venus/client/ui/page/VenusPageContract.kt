@@ -47,6 +47,9 @@ interface VenusPageContract {
     /** Tells the page whether the top bar shows its path, which then stands in for its Back buttons. */
     fun showPath(shown: Boolean) {}
 
+    /** Files dropped on the window from the desktop, as absolute paths. True when the page took them. */
+    fun filesDropped(paths: List<String>): Boolean = false
+
     /** What the page offers in the quick jump (Ctrl+K) right now. */
     fun quickActions(): List<QuickAction> = emptyList()
 

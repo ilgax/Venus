@@ -18,6 +18,8 @@ import dev.ilgax.venus.protocol.EVENT_ACTION_TELL
 import dev.ilgax.venus.protocol.EVENT_ACTION_WAIT
 import dev.ilgax.venus.protocol.EVENT_ACTION_WEBHOOK
 import dev.ilgax.venus.protocol.EVENT_BLOCK_KINDS
+import dev.ilgax.venus.protocol.EVENT_CONDITION_CHANCE
+import dev.ilgax.venus.protocol.EVENT_CONDITION_OP
 import dev.ilgax.venus.protocol.EVENT_DAYS
 import dev.ilgax.venus.protocol.EVENT_SCHEDULE_CRON
 import dev.ilgax.venus.protocol.EVENT_SCHEDULE_DAILY
@@ -31,6 +33,7 @@ import dev.ilgax.venus.protocol.EVENT_TRIGGER_SCHEDULE
 import dev.ilgax.venus.protocol.EVENT_TRIGGER_SERVER_START
 import dev.ilgax.venus.protocol.EVENT_TRIGGER_TPS_BELOW
 import dev.ilgax.venus.protocol.EventAction
+import dev.ilgax.venus.protocol.EventCondition
 import dev.ilgax.venus.protocol.EventRunPacket
 import dev.ilgax.venus.protocol.EventTrigger
 import dev.ilgax.venus.protocol.MAX_EVENT_BLOCKS
@@ -344,6 +347,80 @@ object EventsModel {
             problem != null -> VenusTheme.DANGER
             enabled -> VenusTheme.SUCCESS
             else -> VenusTheme.TEXT_DISABLED
+        }
+
+    /** The form's one line on what the rule does: "Every day at 03:00: backup". */
+    fun sentence(
+        trigger: EventTrigger,
+        actions: List<EventAction>,
+    ): String =
+        if (actions.isEmpty()) "${triggerSummary(trigger)}: nothing yet" else "${triggerSummary(trigger)}: ${actionsSummary(actions)}"
+
+    /** Sample values the test puts in place of the placeholders. */
+    private val SAMPLES: Map<String, String> =
+        mapOf(
+            "{player}" to "Steve",
+            "{message}" to "hello",
+            "{tps}" to "19.8",
+            "{mspt}" to "12",
+            "{online}" to "3",
+            "{time}" to "03:00",
+            "{link}" to "https://spark.lucko.me/example",
+            "{backup}" to "backup-example.zip",
+        )
+
+    private fun fill(
+        text: String,
+        rule: String,
+    ): String = SAMPLES.entries.fold(text.replace("{rule}", rule)) { acc, (key, value) -> acc.replace(key, value) }
+
+    /**
+     * What the rule would do if it fired now, one step a line and nested blocks indented, with sample values in
+     * the placeholders. Nothing runs; conditions can't be judged, so both branches of an "if" are shown.
+     */
+    fun dryRun(
+        actions: List<EventAction>,
+        rule: String,
+        depth: Int = 0,
+    ): List<String> {
+        val pad = "    ".repeat(depth)
+        return actions.flatMap { action ->
+            val text = fill(action.text, rule)
+            when (action.kind) {
+                EVENT_ACTION_COMMAND -> listOf("${pad}Run /${text.removePrefix("/")}")
+                EVENT_ACTION_BROADCAST -> listOf("${pad}Say to everyone: $text")
+                EVENT_ACTION_TELL -> listOf("${pad}Tell ${fill(action.target, rule)}: $text")
+                EVENT_ACTION_WEBHOOK -> listOf("${pad}Post to webhook ${action.webhook}: $text")
+                EVENT_ACTION_WAIT -> listOf("${pad}Wait ${formatSeconds(action.seconds)}")
+                EVENT_ACTION_PROFILE -> listOf("${pad}Profile the server for ${formatSeconds(action.seconds)}")
+                EVENT_ACTION_BACKUP -> listOf("${pad}Make a backup")
+                EVENT_ACTION_SCRIPT -> listOf("${pad}Run the script ${action.script}")
+                EVENT_ACTION_SET -> listOf("${pad}Set {${action.variable}} to $text")
+                EVENT_ACTION_CHANGE -> listOf("${pad}Add $text to {${action.variable}}")
+                EVENT_ACTION_STOP -> listOf("${pad}Stop here")
+                EVENT_ACTION_REPEAT -> listOf("${pad}Do this ${action.times} times:") + dryRun(action.body, rule, depth + 1)
+                EVENT_ACTION_IF ->
+                    listOf("${pad}If ${conditionText(action.condition, rule)}:") + dryRun(action.body, rule, depth + 1) +
+                        if (action.otherwise.isEmpty()) {
+                            emptyList()
+                        } else {
+                            listOf("${pad}Otherwise:") +
+                                dryRun(action.otherwise, rule, depth + 1)
+                        }
+                else -> listOf("$pad${action.kind}")
+            }
+        }
+    }
+
+    private fun conditionText(
+        condition: EventCondition?,
+        rule: String,
+    ): String =
+        when (condition?.kind) {
+            null -> "always"
+            EVENT_CONDITION_OP -> "${fill(condition.left, rule)} is an operator"
+            EVENT_CONDITION_CHANCE -> "a ${condition.right}% chance comes up"
+            else -> "${fill(condition.left, rule)} ${condition.op} ${fill(condition.right, rule)}"
         }
 
     /** A rule row's second line: why the server won't run it, or what it does. */

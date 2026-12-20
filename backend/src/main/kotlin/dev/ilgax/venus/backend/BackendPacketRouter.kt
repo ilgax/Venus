@@ -1,6 +1,8 @@
 package dev.ilgax.venus.backend
 
 import dev.ilgax.venus.auth.SessionManager
+import dev.ilgax.venus.protocol.AccessDecisionPacket
+import dev.ilgax.venus.protocol.AccessRequestsGetPacket
 import dev.ilgax.venus.protocol.ActivityGetPacket
 import dev.ilgax.venus.protocol.AddonActionPacket
 import dev.ilgax.venus.protocol.AddonInfoGetPacket
@@ -80,6 +82,8 @@ enum class BackendCommandRoute(
     CONFIG_SAVE("config_save"),
     ACTIVITY_GET("activity_get"),
     COMMAND_COMPLETE("command_complete"),
+    ACCESS_REQUESTS_GET("access_requests_get"),
+    ACCESS_DECIDE("access_decide"),
     ;
 
     companion object {
@@ -105,6 +109,7 @@ class BackendPacketRouter(
     private val activityHandler: BackendActivityHandler? = null,
     private val activityLog: BackendActivityLog? = null,
     private val errors: BackendRequestErrors = BackendRequestErrors(platform, json),
+    private val accessHandler: BackendAccessHandler? = null,
 ) {
     private val summaries = BackendActivitySummaries(platform) { id -> eventsHandler?.ruleName(id) }
 
@@ -219,6 +224,9 @@ class BackendPacketRouter(
                 BackendCommandRoute.CONFIG_READ -> configFiles(player, type, fields, ConfigReadPacket.serializer()) { it::handleRead }
                 BackendCommandRoute.CONFIG_SAVE -> configFiles(player, type, fields, ConfigSavePacket.serializer()) { it::handleSave }
                 BackendCommandRoute.ACTIVITY_GET -> activity(player, type, fields, ActivityGetPacket.serializer()) { it::handleGet }
+                BackendCommandRoute.ACCESS_REQUESTS_GET ->
+                    access(player, type, fields, AccessRequestsGetPacket.serializer()) { it::handleGet }
+                BackendCommandRoute.ACCESS_DECIDE -> access(player, type, fields, AccessDecisionPacket.serializer()) { it::handleDecide }
                 null -> {
                     platform.logger.warning("${player.name} sent unknown cmd packet type: $type")
                     errors.send(player, fields, "unsupported", "This server's Venus version doesn't support that request.")
@@ -340,6 +348,22 @@ class BackendPacketRouter(
             return
         }
         dispatch(player, type, fields, serializer, handler(activity))
+    }
+
+    /** Like [dispatch] for the Access page. */
+    private fun <T> access(
+        player: BackendPlayer,
+        type: String,
+        fields: JsonObject,
+        serializer: KSerializer<T>,
+        handler: (BackendAccessHandler) -> (BackendPlayer, T) -> Unit,
+    ) {
+        val access = accessHandler
+        if (access == null) {
+            errors.send(player, fields, "unsupported", "This server's Venus can't answer access requests from the panel.")
+            return
+        }
+        dispatch(player, type, fields, serializer, handler(access))
     }
 
     /** Writes the activity line for a decoded packet; reading routes have none. Logging must never stop a request. */

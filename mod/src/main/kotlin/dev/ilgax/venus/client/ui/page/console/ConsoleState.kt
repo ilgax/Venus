@@ -106,6 +106,15 @@ class ConsoleState(
     var completionIndex by mutableStateOf(-1)
         private set
     private var completionRequest: String? = null
+
+    /** What Ctrl+R looks for in the sent commands while a search is on, else null. */
+    var historyQuery by mutableStateOf<String?>(null)
+        private set
+
+    /** Whether the last Ctrl+R found nothing older. */
+    var historyMissed by mutableStateOf(false)
+        private set
+    private var historyHit = 0
     private var completionBase = ""
 
     // Where a drag across the log started.
@@ -255,6 +264,7 @@ class ConsoleState(
 
     fun updateInput(value: String) {
         if (value != completions.getOrNull(completionIndex)) dropCompletions()
+        if (historyQuery != null && value != input) endHistorySearch()
         input = value
     }
 
@@ -280,12 +290,33 @@ class ConsoleState(
         completionRequest = requestCompletions(input).ifBlank { null }
     }
 
+    /**
+     * Ctrl+R: puts the newest sent command that holds what is typed in the box; pressed again, the next
+     * older one. Typing ends the search.
+     */
+    fun searchHistory() {
+        val query = historyQuery ?: input
+        val found = history.find(query, if (historyQuery == null) history.size else historyHit)
+        historyQuery = query
+        historyMissed = found == null
+        if (found == null) return
+        historyHit = found
+        input = history[found]
+        dropCompletions()
+    }
+
+    private fun endHistorySearch() {
+        historyQuery = null
+        historyMissed = false
+    }
+
     /** Sends the typed command (if there is one and the session is live) and remembers it. */
     fun submit() {
         val command = ConsoleModel.commandToSend(input, sessionActive) ?: return
         sendCommand(command)
         history.record(command)
         input = ""
+        endHistorySearch()
         dropCompletions()
     }
 
@@ -306,6 +337,7 @@ class ConsoleState(
         val typing = hasInput && inputFocused()
         if (typing) {
             when (key) {
+                Keys.R -> if (modifiers and Keys.MOD_CONTROL != 0) searchHistory() else return false
                 Keys.UP -> navigateHistory(-1)
                 Keys.DOWN -> navigateHistory(1)
                 Keys.TAB -> if (modifiers and Keys.MOD_CONTROL == 0) complete() else return false

@@ -9,6 +9,7 @@ import dev.ilgax.venus.protocol.ACTIVITY_FILES
 import dev.ilgax.venus.protocol.ACTIVITY_PLAYERS
 import dev.ilgax.venus.protocol.ACTIVITY_PROFILER
 import dev.ilgax.venus.protocol.ACTIVITY_SETTINGS
+import dev.ilgax.venus.protocol.AccessDecisionPacket
 import dev.ilgax.venus.protocol.AddonActionPacket
 import dev.ilgax.venus.protocol.BackupActionPacket
 import dev.ilgax.venus.protocol.BackupSettingsSavePacket
@@ -73,6 +74,8 @@ class BackendActivitySummaries(
                 )
             is ConfigSavePacket -> ActivitySummary(ACTIVITY_CONFIGS, configSave(packet))
             is ProfilerActionPacket -> ActivitySummary(ACTIVITY_PROFILER, profilerAction(packet))
+            // The approval service writes its own line, naming who was let in.
+            is AccessDecisionPacket -> null
             else -> if (isReadOnly(type)) null else ActivitySummary(ACTIVITY_SETTINGS, "sent $type")
         }
 

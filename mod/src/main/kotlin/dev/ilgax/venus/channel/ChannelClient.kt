@@ -14,6 +14,8 @@ import dev.ilgax.venus.network.VenusRawAuthPayload
 import dev.ilgax.venus.network.VenusRawDataPayload
 import dev.ilgax.venus.network.VenusRawPayload
 import dev.ilgax.venus.network.VenusRawReadyPayload
+import dev.ilgax.venus.protocol.AccessDecisionPacket
+import dev.ilgax.venus.protocol.AccessRequestsGetPacket
 import dev.ilgax.venus.protocol.ActivityGetPacket
 import dev.ilgax.venus.protocol.AddonActionPacket
 import dev.ilgax.venus.protocol.AddonInfoGetPacket
@@ -59,6 +61,7 @@ import dev.ilgax.venus.protocol.ServerKeyPacket
 import dev.ilgax.venus.protocol.ServerSettingsGetPacket
 import dev.ilgax.venus.protocol.ServerSettingsSavePacket
 import dev.ilgax.venus.protocol.VenusProtocol
+import dev.ilgax.venus.state.AccessState
 import dev.ilgax.venus.state.ActivityState
 import dev.ilgax.venus.state.AddonState
 import dev.ilgax.venus.state.BackupState
@@ -289,6 +292,24 @@ class ChannelClient(
                 categories.takeIf { it.isNotBlank() },
             )
         sendCommand(json.encodeToString(ActivityGetPacket.serializer(), packet))
+        return requestId
+    }
+
+    /** Asks for the clients waiting to be let in. */
+    fun requestAccessRequests(): String {
+        val requestId = UUID.randomUUID().toString()
+        AccessState.begin()
+        sendCommand(json.encodeToString(AccessRequestsGetPacket.serializer(), AccessRequestsGetPacket("access_requests_get", requestId)))
+        return requestId
+    }
+
+    /** Lets the client of request [id] in ([allow]) or turns it away. */
+    fun decideAccess(
+        id: String,
+        allow: Boolean,
+    ): String {
+        val requestId = UUID.randomUUID().toString()
+        sendCommand(json.encodeToString(AccessDecisionPacket.serializer(), AccessDecisionPacket("access_decide", requestId, id, allow)))
         return requestId
     }
 

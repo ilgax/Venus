@@ -37,6 +37,7 @@ data class UiScreenServices(
     val profiler: ProfilerServices = ProfilerServices(),
     val backups: BackupServices = BackupServices(),
     val activity: ActivityServices = ActivityServices(),
+    val access: AccessServices = AccessServices(),
     val serverSettings: ServerSettingsServices = ServerSettingsServices(),
     val configFiles: ConfigFileServices = ConfigFileServices(),
 )
@@ -80,6 +81,13 @@ data class BackupServices(
 data class ActivityServices(
     /** before id (null for the newest), search text, categories separated by commas (empty for all); returns the request id */
     val request: (Long?, String, String) -> String = { _, _, _ -> "" },
+)
+
+/** Requests for the Access page. Each returns the request id it sent. */
+data class AccessServices(
+    val request: () -> String = { "" },
+    /** request id (the player's UUID), allow */
+    val decide: (String, Boolean) -> String = { _, _ -> "" },
 )
 
 /** Requests for the Server Settings page. Each returns the request id it sent. */

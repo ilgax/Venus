@@ -150,8 +150,16 @@ class ActivityHarness(
 
     fun hasSearchBox(): Boolean = all().any { it is TextFieldNode && it.key == ActivityFields.SEARCH }
 
-    /** The rows of the list showing, top to bottom. */
-    fun rows(): List<BoxNode> =
+    /** The entry rows of the list showing, top to bottom; day headings are left out. */
+    fun rows(): List<BoxNode> = items().filter { it.hasText() }
+
+    /** The day headings showing, top to bottom. */
+    fun days(): List<String> =
+        items().filterNot { it.hasText() }.mapNotNull { row ->
+            (row.children.firstOrNull() as? CanvasNode)?.layoutKey as? String
+        }
+
+    private fun items(): List<BoxNode> =
         all()
             .filterIsInstance<CanvasNode>()
             .firstOrNull { it.style.scrollable }
@@ -159,6 +167,8 @@ class ActivityHarness(
             ?.filterIsInstance<BoxNode>()
             .orEmpty()
             .sortedBy { it.bounds.y }
+
+    private fun VNode.hasText(): Boolean = this is TextNode || children.any { it.hasText() }
 
     /** What each row says, joined. */
     fun rowTexts(): List<String> =

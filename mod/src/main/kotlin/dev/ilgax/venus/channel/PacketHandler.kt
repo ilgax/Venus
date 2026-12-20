@@ -1,5 +1,7 @@
 package dev.ilgax.venus.channel
 
+import dev.ilgax.venus.protocol.AccessRequestsPacket
+import dev.ilgax.venus.protocol.AccessResultPacket
 import dev.ilgax.venus.protocol.ActivityListPacket
 import dev.ilgax.venus.protocol.AddonActionResultPacket
 import dev.ilgax.venus.protocol.AddonErrorPacket
@@ -39,6 +41,7 @@ import dev.ilgax.venus.protocol.ServerSettingsPacket
 import dev.ilgax.venus.protocol.ServerSettingsResultPacket
 import dev.ilgax.venus.protocol.StatSubscribePacket
 import dev.ilgax.venus.protocol.StatsPacket
+import dev.ilgax.venus.state.AccessState
 import dev.ilgax.venus.state.ActivityState
 import dev.ilgax.venus.state.AddonState
 import dev.ilgax.venus.state.BackupState
@@ -130,6 +133,8 @@ class PacketHandler(
             "backup_status" -> decodeInto(data, BackupStatusPacket.serializer(), BackupState::updateStatus)
             "backup_result" -> decodeInto(data, BackupResultPacket.serializer(), BackupState::updateResult)
             "activity_list" -> decodeInto(data, ActivityListPacket.serializer(), ActivityState::update)
+            "access_requests" -> decodeInto(data, AccessRequestsPacket.serializer(), AccessState::update)
+            "access_result" -> decodeInto(data, AccessResultPacket.serializer(), AccessState::updateResult)
             "server_settings" -> decodeInto(data, ServerSettingsPacket.serializer(), ServerSettingsState::updateStatus)
             "server_settings_result" -> decodeInto(data, ServerSettingsResultPacket.serializer(), ServerSettingsState::updateResult)
             "config_files" -> decodeInto(data, ConfigFilesPacket.serializer(), ConfigState::updateFiles)
@@ -312,6 +317,8 @@ class PacketHandler(
                     ConfigState.updateError(requestId, message.take(MAX_ACTION_MESSAGE_LENGTH))
                 } else if (packet.requestType.startsWith("server_settings_")) {
                     ServerSettingsState.updateError(requestId, message.take(MAX_ACTION_MESSAGE_LENGTH))
+                } else if (packet.requestType == "access_decide") {
+                    AccessState.updateResult(AccessResultPacket("access_result", requestId, false, message.take(MAX_ACTION_MESSAGE_LENGTH)))
                 } else if (packet.requestType == "activity_get") {
                     ActivityState.updateError(requestId, message.take(MAX_ACTION_MESSAGE_LENGTH))
                 } else if (packet.requestType.startsWith("backup_")) {

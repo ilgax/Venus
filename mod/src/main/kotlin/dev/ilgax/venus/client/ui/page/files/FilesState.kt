@@ -169,6 +169,10 @@ class FilesState(
         private set
     var selectedEditable by mutableStateOf(false)
         private set
+    private var selectedSize = 0L
+
+    /** Files dropped from the desktop that wait for the upload before them to be answered. */
+    private val dropped = ArrayDeque<String>()
     var nextOffset by mutableStateOf<Int?>(null)
         private set
     private var nextAfter: String? = null
@@ -401,6 +405,7 @@ class FilesState(
         selectedPath = entry.path
         selectedKind = entry.kind
         selectedEditable = entry.editable
+        selectedSize = entry.sizeBytes
         // Type a name after it to rename on Move.
         destinationInput = FilesModel.destinationFolderOf(entry.path)
     }
@@ -414,8 +419,39 @@ class FilesState(
         } else if (selectedEditable) {
             runRequest { openFile(root, path) }
         } else {
-            toast(ToastKind.WARN, "Cannot edit file", "Only UTF-8 files up to 1 MiB can be opened in the editor.")
+            val name = path.substringAfterLast('/')
+            confirm("Download $name?", FilesModel.cannotOpenReason(name, selectedSize), ::download, ModalKind.INFO)
         }
+    }
+
+    /**
+     * Files dropped on the window from the desktop ([paths] absolute): each is uploaded into the open
+     * folder, one after another, asking before replacing one that is there. False when no root is open.
+     */
+    fun dropFiles(paths: List<String>): Boolean {
+        if (selectedRootId == null || session.editor != null) return false
+        val files = paths.filter { FilesModel.localFileName(it) != null }
+        if (files.isEmpty()) return false
+        val idle = dropped.isEmpty()
+        dropped.addAll(files)
+        if (idle) nextDrop()
+        toast(ToastKind.INFO, "Uploading", FilesModel.dropSummary(files.size, currentPath))
+        return true
+    }
+
+    private fun nextDrop() {
+        val root = selectedRootId ?: return dropped.clear()
+        val local = dropped.firstOrNull() ?: return
+        val name = FilesModel.localFileName(local) ?: return
+        val destination = FilesModel.destinationFor("", currentPath, entries, name)
+        sendReplaceable(destination) { overwrite -> uploadFile(local, root, destination, overwrite) }
+    }
+
+    /** The answer to a dropped file's upload came: the next one goes. */
+    private fun dropAnswered() {
+        if (dropped.isEmpty()) return
+        dropped.removeFirst()
+        nextDrop()
     }
 
     fun upload() {
@@ -513,8 +549,10 @@ class FilesState(
             confirm("Replace file", "${replace.path} already exists on the server. Replace it?", {
                 runRequest(replace.retry)
             }, ModalKind.WARN)
+            dropAnswered()
             return
         }
+        dropAnswered()
         toast(
             if (result.success) ToastKind.SUCCESS else ToastKind.DANGER,
             if (result.success) "File action complete" else "File action failed",

@@ -233,6 +233,8 @@ private fun StartButtons(
     )
 }
 
+private const val PROGRESS_H = 4
+
 /** The profile in progress: what it is doing and who started it, with Stop and Cancel while it can be stopped. */
 @Composable
 private fun ActiveCard(
@@ -240,8 +242,10 @@ private fun ActiveCard(
     run: ProfileRunPacket,
     measurer: TextMeasurer,
 ) {
+    val fraction = state.activeFraction
+    val barRoom = if (fraction != null) PROGRESS_H + ProfilerModel.CHIP_GAP else 0
     Card(
-        Mod.fillWidth().height(ProfilerModel.ACTIVE_HEIGHT),
+        Mod.fillWidth().height(ProfilerModel.ACTIVE_HEIGHT + barRoom),
         border = Colors.withAlpha(VenusTheme.ACCENT, 0.45f),
     ) {
         Row(Mod.fillMaxSize().padding(ACTIVE_PAD_X, 0), gap = ROW_PAD, align = Align.Center) {
@@ -249,6 +253,16 @@ private fun ActiveCard(
             Column(Mod.weight(1f).clip(), gap = ProfilerModel.CHIP_GAP) {
                 Text(state.activeHeadline, Mod.fillWidth())
                 Text(ProfilerModel.details(run, withTime = true), Mod.fillWidth(), VenusTheme.TEXT_DISABLED)
+                if (fraction != null) {
+                    Canvas(
+                        mod = Mod.fillWidth().height(PROGRESS_H),
+                        layoutKey = fraction,
+                        onDraw = { scope ->
+                            val b = scope.bounds
+                            scope.canvas.progress(b.x, b.y, b.width, PROGRESS_H, fraction, VenusTheme.ACCENT)
+                        },
+                    )
+                }
             }
             if (ProfilerModel.stoppable(run)) {
                 val stopLabel = ProfilerModel.stopLabel(run, state.saveToFile)

@@ -337,11 +337,11 @@ class FilesPageTest {
     }
 
     @Test
-    fun `open on a file that cannot be edited warns`() {
+    fun `open on a file that cannot be edited offers to download it`() {
         h.ready(listOf(fileEntry("big.bin", editable = false), fileEntry("notes.txt")))
         h.selectRow(0)
         h.click("Open")
-        assertEquals("Cannot edit file", h.toasts.single().title)
+        assertEquals("Download big.bin?", h.confirmations.single().title)
         assertEquals(0, h.opens.size)
         h.selectRow(1)
         h.click("Open")

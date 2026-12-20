@@ -12,10 +12,7 @@ interface AuthSession {
     /** How far the handshake has got. */
     val handshake: AuthHandshake
 
-    /**
-     * Access requests waiting for a decision. Venus has no pending-request packet yet, so the game's
-     * session returns none; the page is ready for the day it does.
-     */
+    /** Access requests waiting for a decision, as the server last sent them. */
     val pending: List<AuthRequest> get() = emptyList()
 }
 

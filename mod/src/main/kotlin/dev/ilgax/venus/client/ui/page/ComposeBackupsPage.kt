@@ -146,4 +146,6 @@ private object BackupsSessionView : BackupsSession {
     override val status: BackupStatusView get() = BackupState.status
     override val result: BackupResultPacket? get() = BackupState.result
     override val ruleResult: EventResultPacket? get() = EventState.result
+    override val rules: List<EventRule> get() = EventState.rules.rules
+    override val serverTime: String get() = EventState.rules.serverTime
 }

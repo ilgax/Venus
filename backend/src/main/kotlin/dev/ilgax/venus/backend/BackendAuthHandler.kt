@@ -101,6 +101,7 @@ class BackendAuthHandler(
 
             val approval = PendingApproval(clientPublicKey, clientPublicKeyBase64)
             sessionManager.addPendingApproval(player.uuid, approval)
+            onApprovalsChanged()
             val fingerprint = Handshake.fingerprint(clientPublicKey)
             platform.logger.info(
                 "Venus connect request from key $fingerprint (claimed name: ${player.name}). Type 'venus allow' or 'venus deny'",
@@ -259,7 +260,11 @@ class BackendAuthHandler(
 
     fun cancelPendingApproval(uuid: UUID) {
         approvalTimeoutTasks.remove(uuid)?.cancel()
+        onApprovalsChanged()
     }
+
+    /** Called whenever a request to be let in is added or goes away, so the panels can update. */
+    var onApprovalsChanged: () -> Unit = {}
 
     fun cancelPendingAuth(uuid: UUID) {
         approvalTimeoutTasks.remove(uuid)?.cancel()
@@ -269,9 +274,10 @@ class BackendAuthHandler(
     fun onPlayerQuit(player: BackendPlayer) {
         approvalTimeoutTasks.remove(player.uuid)?.cancel()
         sessionTimeoutTasks.remove(player.uuid)?.cancel()
-        sessionManager.removePendingApproval(player.uuid)
+        val wasWaiting = sessionManager.removePendingApproval(player.uuid) != null
         sessionManager.removePending(player.uuid)
         sessionManager.forgetPeer(player.uuid)
+        if (wasWaiting) onApprovalsChanged()
         if (sessionManager.isActive(player.uuid)) {
             sessionManager.deactivate(player.uuid)
             subscriptions.cancel(player.uuid)
@@ -337,6 +343,7 @@ class BackendAuthHandler(
                 if (currentApproval?.requestId == approval.requestId) {
                     platform.player(uuid)?.let { sendAuthError(it, "auth_timeout") }
                     sessionManager.removePendingApproval(uuid)
+                    onApprovalsChanged()
                     platform.logger.info("Venus request from ${player.name} timed out.")
                 }
                 approvalTimeoutTasks.remove(uuid)

@@ -93,6 +93,10 @@ class ProfilerPageState(
     var activeHeadline by mutableStateOf("")
         private set
 
+    /** How far a timed profile has got, for its bar; null when it has no end. */
+    var activeFraction by mutableStateOf<Float?>(null)
+        private set
+
     // ---- The page itself ----
 
     /** The length of the next CPU profile in seconds; 0 runs until stopped. */
@@ -157,6 +161,8 @@ class ProfilerPageState(
                 ?.let { ProfilerModel.activeHeadline(it, current.receivedAt, clock()) }
                 .orEmpty()
         if (headline != activeHeadline) activeHeadline = headline
+        val fraction = current.packet?.active?.let { ProfilerModel.activeFraction(it, current.receivedAt, clock()) }
+        if (fraction != activeFraction) activeFraction = fraction
     }
 
     /** The page became active: ask for the status again. */

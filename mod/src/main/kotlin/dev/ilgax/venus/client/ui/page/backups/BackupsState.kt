@@ -40,6 +40,12 @@ interface BackupsSession {
 
     /** The newest answer to an Events rule save, which settles the nightly backup. */
     val ruleResult: EventResultPacket?
+
+    /** The Events rules the panel knows, for when the next scheduled backup runs. */
+    val rules: List<EventRule> get() = emptyList()
+
+    /** The server's clock and time zone as Events sends it, e.g. "14:05 Europe/Istanbul". */
+    val serverTime: String get() = ""
 }
 
 /** What the Backups page shows right now. */
@@ -111,6 +117,10 @@ class BackupsState(
 
     /** Whether the first status has been asked for so long that the server is not going to answer. */
     var waitedOut by mutableStateOf(false)
+        private set
+
+    /** When the next scheduled backup runs ("Next backup tomorrow at 03:00"), or null when none is scheduled. */
+    var nextBackup by mutableStateOf<String?>(null)
         private set
 
     // ---- The panel's edits on top of the server's settings ----
@@ -251,6 +261,8 @@ class BackupsState(
         current.packet?.let { syncSettings(it.settings) }
         val timedOut = current.packet == null && clock() - requestedAt > BackupsModel.LOAD_TIMEOUT_MS
         if (timedOut != waitedOut) waitedOut = timedOut
+        val next = if (eventsSupported) BackupsModel.nextBackup(session.rules, session.serverTime, clock()) else null
+        if (next != nextBackup) nextBackup = next
     }
 
     /** The page became active: ask for the status again. */

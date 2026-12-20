@@ -97,6 +97,8 @@ class ActivityPageTest {
         assertEquals(2, h.rows().size)
         assertEquals(listOf("Steve | 5m ago | banned Alex", "console | 3h ago | edited server.properties"), h.rowTexts())
         assertEquals(listOf("players", "files"), h.rowChips())
+        // The second entry may fall on yesterday in this computer's time zone.
+        assertEquals("Today", h.days().first())
         assertTrue(h.draw().empties.isEmpty())
     }
 

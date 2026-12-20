@@ -73,7 +73,7 @@ class AuthContentTest {
     }
 
     @Test
-    fun `picking a request shows its details with the three actions`() {
+    fun `picking a request shows its details with Approve and Deny`() {
         val h = harness()
         withRequests(h)
         assertTrue(h.click(h.row("Alex")))
@@ -81,22 +81,20 @@ class AuthContentTest {
         assertTrue(h.hasText("Player: Alex"))
         assertTrue(h.hasText("UUID: uuid-2"))
         assertTrue(h.hasText("Time: 12:30"))
-        assertTrue(h.hasText("Reason: Wants to join"))
+        assertTrue(h.hasText("Key: Wants to join"))
         assertFalse(h.hasText("Current Session"))
-        assertTrue(h.hasButton("Approve") && h.hasButton("Deny") && h.hasButton("Trust"))
+        assertTrue(h.hasButton("Approve") && h.hasButton("Deny") && !h.hasButton("Trust"))
     }
 
     @Test
-    fun `Approve, Deny and Trust act on the picked request`() {
+    fun `Approve and Deny act on the picked request`() {
         val h = harness()
         withRequests(h)
         h.click(h.row("Steve"))
         h.click("Approve")
         h.click("Deny")
-        h.click("Trust")
         assertEquals(listOf("1"), h.approved)
         assertEquals(listOf("1"), h.denied)
-        assertEquals(listOf("1"), h.trusted)
         h.click(h.row("Alex"))
         h.click("Deny")
         assertEquals(listOf("1", "2"), h.denied)

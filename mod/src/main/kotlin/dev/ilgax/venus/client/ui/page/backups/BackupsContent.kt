@@ -166,8 +166,30 @@ private fun Header(
             reason = if (packet == null) "Waiting for the server's backup status" else "A backup is already running",
         )
     }
+    val fraction = packet?.let(BackupsModel::spaceFraction)
+    val next = state.nextBackup
+    if (fraction != null || next != null) {
+        Spacer(Mod.height(Space.XS))
+        Row(Mod.fillWidth().height(SPACE_ROW), gap = LABEL_GAP, align = Align.Center) {
+            Text(next.orEmpty(), Mod.weight(1f), VenusTheme.TEXT_MUTED)
+            if (fraction != null) {
+                Canvas(
+                    mod = Mod.size(SPACE_BAR_W, SPACE_ROW),
+                    layoutKey = fraction,
+                    onDraw = { scope ->
+                        val b = scope.bounds
+                        scope.canvas.progress(b.x, b.centerY - 2, b.width, 4, fraction, BackupsModel.spaceColor(fraction))
+                    },
+                )
+                Text("${Math.round(fraction * 100)}% used", color = VenusTheme.TEXT_DISABLED)
+            }
+        }
+    }
     Spacer(Mod.height(VenusSpacing.SM))
 }
+
+private const val SPACE_ROW = 10
+private const val SPACE_BAR_W = 90
 
 @Composable
 private fun Body(

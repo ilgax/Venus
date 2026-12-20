@@ -1,6 +1,7 @@
 package dev.ilgax.venus.client.ui.shell
 
 import dev.ilgax.venus.client.ui.profile.UiModuleType
+import dev.ilgax.venus.state.AccessState
 import dev.ilgax.venus.state.AddonState
 import dev.ilgax.venus.state.BackupState
 import dev.ilgax.venus.state.EventState
@@ -27,10 +28,17 @@ object PageAttention {
             UiModuleType.ADDONS_WORKFLOW ->
                 AddonState.pendingChanges.takeIf { it > 0 }?.let { Need("restart:$it", restartReason(it)) }
             UiModuleType.EVENTS_WORKFLOW -> rulesNeed(EventState.rules.problems.keys)
+            UiModuleType.AUTH_WORKFLOW -> accessNeed(AccessState.requests.map { it.id })
             else -> null
         }
 
     internal fun restartReason(changes: Int): String = "Restart to apply $changes change${if (changes == 1) "" else "s"}"
+
+    internal fun accessNeed(waiting: List<String>): Need? {
+        if (waiting.isEmpty()) return null
+        val reason = if (waiting.size == 1) "Someone asks to use Venus" else "${waiting.size} people ask to use Venus"
+        return Need("access:" + waiting.joinToString(","), reason)
+    }
 
     internal fun rulesNeed(broken: Set<String>): Need? {
         if (broken.isEmpty()) return null

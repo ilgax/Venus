@@ -371,6 +371,7 @@ object Keys {
     const val BACKSPACE = 259
     const val SPACE = 32
     const val S = 83
+    const val R = 82
     const val DELETE = 261
 
     /** The Shift modifier bit in a key event's modifiers. */

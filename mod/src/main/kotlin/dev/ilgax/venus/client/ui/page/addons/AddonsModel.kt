@@ -116,8 +116,13 @@ object AddonsModel {
     fun tabLabels(installedCount: Int): List<String> =
         listOf(AddonsTab.BROWSE.label, if (installedCount > 0) "Installed ($installedCount)" else AddonsTab.INSTALLED.label)
 
-    /** The chip that reminds the user a restart applies [pending] changes; null when there are none. */
-    fun restartLabel(pending: Int): String? = if (pending > 0) "Restart to apply $pending change${if (pending == 1) "" else "s"}" else null
+    /** The banner that reminds the user a restart applies [pending] changes; null when there are none. */
+    fun restartLabel(pending: Int): String? =
+        when {
+            pending == 1 -> "1 change applies after a restart"
+            pending > 1 -> "$pending changes apply after a restart"
+            else -> null
+        }
 
     /** The chip on an installed jar whose [pending] change waits for a restart. */
     fun pendingLabel(pending: String?): String? =

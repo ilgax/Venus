@@ -198,4 +198,13 @@ class ServerSettingsModelTest {
             ServerSettingsModel.barLine(emptyList(), null, emptyList()),
         )
     }
+
+    @Test
+    fun `number steps stay inside the key's limits`() {
+        val spec = ServerProperties.spec("view-distance")!!
+        assertEquals(11, ServerSettingsModel.step(10, 1, spec))
+        assertEquals(spec.min, ServerSettingsModel.step(spec.min, -1, spec))
+        assertEquals(spec.max, ServerSettingsModel.step(spec.max + 5, 1, spec))
+        assertEquals(spec.max, ServerSettingsModel.step(spec.max + 5, -1, spec))
+    }
 }

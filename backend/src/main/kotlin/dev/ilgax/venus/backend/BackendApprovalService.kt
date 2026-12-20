@@ -4,6 +4,10 @@ import dev.ilgax.venus.auth.AuthorizedKeys
 import dev.ilgax.venus.auth.Handshake
 import dev.ilgax.venus.auth.SessionManager
 import dev.ilgax.venus.protocol.ACTIVITY_ACCESS
+import dev.ilgax.venus.protocol.AccessRequestEntry
+import dev.ilgax.venus.protocol.MAX_ACCESS_FINGERPRINT_LENGTH
+import dev.ilgax.venus.protocol.MAX_ACCESS_NAME_LENGTH
+import java.util.UUID
 
 data class BackendApprovalResult(
     val success: Boolean,
@@ -72,6 +76,51 @@ class BackendApprovalService(
             return BackendApprovalResult(success = true, message = "${player.name} (key $fingerprint) denied.")
         }
     }
+
+    /** The waiting requests whose player is still online, oldest first. */
+    fun pending(): List<AccessRequestEntry> =
+        sessionManager.pendingApprovalsInOrder().mapNotNull { (uuid, approval) ->
+            val player = platform.player(uuid) ?: return@mapNotNull null
+            AccessRequestEntry(
+                uuid.toString(),
+                player.name.take(MAX_ACCESS_NAME_LENGTH),
+                Handshake.fingerprint(approval.clientPublicKey).take(MAX_ACCESS_FINGERPRINT_LENGTH),
+                approval.requestedAt,
+            )
+        }
+
+    /** Lets the client of request [id] in, or turns it away; [actor] is the Venus user who decided. */
+    fun decide(
+        id: String,
+        allow: Boolean,
+        actor: BackendPlayer,
+    ): BackendApprovalResult {
+        val uuid = runCatching { UUID.fromString(id) }.getOrNull() ?: return gone()
+        val approval = sessionManager.removePendingApproval(uuid) ?: return gone()
+        authHandler.cancelPendingApproval(uuid)
+        val player = platform.player(uuid) ?: return gone()
+        val fingerprint = Handshake.fingerprint(approval.clientPublicKey)
+        if (!allow) {
+            authHandler.notifyDenied(player)
+            platform.logger.info("${player.name} (key $fingerprint) denied by ${actor.name}.")
+            activityLog?.record(actor, ACTIVITY_ACCESS, "denied ${player.name} (key ${shortKey(fingerprint)})")
+            return BackendApprovalResult(success = true, message = "${player.name} was turned away.")
+        }
+        if (!AuthorizedKeys.tryAuthorize(approval.clientPublicKeyBase64, player.name, platform.config.maxUsers)) {
+            authHandler.notifyMaxUsers(player)
+            return BackendApprovalResult(
+                success = false,
+                message = "Can't let ${player.name} in: the server allows ${platform.config.maxUsers} Venus users (max_users).",
+            )
+        }
+        authHandler.startApprovedChallenge(player, approval.clientPublicKey)
+        platform.logger.info("${player.name} (key $fingerprint) authorized by ${actor.name}.")
+        activityLog?.record(actor, ACTIVITY_ACCESS, "approved ${player.name} (key ${shortKey(fingerprint)})")
+        return BackendApprovalResult(success = true, message = "${player.name} can use Venus now.")
+    }
+
+    private fun gone() =
+        BackendApprovalResult(success = false, message = "That request is gone: it was answered, timed out or the player left.")
 
     fun listAuthorized(): List<String> {
         val entries = AuthorizedKeys.list()

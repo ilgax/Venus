@@ -290,6 +290,27 @@ class ConsolePageTest {
     }
 
     @Test
+    fun `ctrl r finds older commands holding what is typed`() {
+        for (command in listOf("whitelist add Steve", "say hi", "whitelist remove Alex")) {
+            h.type(command)
+            h.press(Keys.ENTER)
+        }
+        h.type("white")
+        assertTrue(h.state.onKey(Keys.R, Keys.MOD_CONTROL))
+        h.frame()
+        assertEquals("whitelist remove Alex", h.state.input)
+        assertEquals("white", h.state.historyQuery)
+        h.state.onKey(Keys.R, Keys.MOD_CONTROL)
+        assertEquals("whitelist add Steve", h.state.input)
+        h.state.onKey(Keys.R, Keys.MOD_CONTROL)
+        assertTrue(h.state.historyMissed)
+        assertEquals("whitelist add Steve", h.state.input)
+        h.type("say")
+        assertNull(h.state.historyQuery)
+        assertEquals(1, CommandHistory().also { it.record("a") }.size)
+    }
+
+    @Test
     fun `history is bounded`() {
         repeat(60) {
             h.type("cmd $it")

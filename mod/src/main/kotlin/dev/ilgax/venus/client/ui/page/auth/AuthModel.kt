@@ -4,6 +4,8 @@ import dev.ilgax.venus.client.ui.compose.node.TextMeasurer
 import dev.ilgax.venus.client.ui.compose.node.eyebrowWidth
 import dev.ilgax.venus.client.ui.core.Space
 import dev.ilgax.venus.client.ui.core.VenusTheme
+import dev.ilgax.venus.client.ui.page.RunTimes
+import dev.ilgax.venus.protocol.AccessRequestEntry
 
 /** Where the handshake with the server has got to; the Auth page's only live input today. */
 enum class AuthHandshake {
@@ -38,6 +40,10 @@ object AuthModel {
     const val PENDING_TITLE = "Pending Requests"
     const val EMPTY_MESSAGE = "No pending requests"
     const val EMPTY_SUBTEXT = "New access requests will appear here"
+
+    /** A request as the server sends it, as the page shows it: the key's fingerprint in place of a reason. */
+    fun request(entry: AccessRequestEntry): AuthRequest =
+        AuthRequest(entry.id, entry.playerName, entry.id, RunTimes.formatWhen(entry.requestedAt), entry.fingerprint)
 
     /** The current session's label ("Active") and the colour that goes with it. */
     fun status(handshake: AuthHandshake): AuthStatus =

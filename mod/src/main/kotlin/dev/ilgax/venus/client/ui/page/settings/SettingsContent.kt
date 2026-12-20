@@ -240,7 +240,7 @@ private fun SettingRow(
         align = Align.Center,
     ) {
         ChangeDot(state.isChanged(key), problem != null)
-        SettingLabel(row, problem != null)
+        SettingLabel(row, problem != null, state.isChanged(key) && row.spec?.live != true)
         Spacer(Mod.width(VenusSpacing.SM))
         Row(Mod.width(controlWidth), justify = Justify.End, align = Align.Center) {
             SettingControl(state, row, controlWidth, hover, measurer)
@@ -272,29 +272,43 @@ private fun ChangeDot(
     )
 }
 
-/** The key's label, with the key itself after it when there is room. */
+/**
+ * The key's label, and under it the raw key in a dim colour for those who know server.properties. A changed
+ * key that only takes effect after a restart says so after its label.
+ */
 @Composable
 private fun SettingLabel(
     row: SettingsRow,
     problem: Boolean,
+    needsRestart: Boolean,
 ) {
     val label = row.label
     val key = row.key
     val showKey = row.spec != null
     Canvas(
         mod = Mod.weight(1f),
-        layoutKey = label to problem,
-        measureHeight = { it.lineHeight },
+        layoutKey = Triple(label, problem, needsRestart),
+        measureHeight = { if (showKey) it.lineHeight * 2 + 1 else it.lineHeight },
         onDraw = { scope ->
             val b = scope.bounds
             val canvas = scope.canvas
             val y = b.y + 1
+            val labelWidth = canvas.width(label).coerceAtMost(b.width)
             canvas.text(label, b.x, y, if (problem) VenusTheme.DANGER else VenusTheme.TEXT, b.width)
-            val keyX = b.x + canvas.width(label) + 6
-            if (showKey && keyX + canvas.width(key) <= b.right) canvas.text(key, keyX, y, VenusTheme.TEXT_MUTED, canvas.width(key))
+            if (needsRestart) {
+                val noteX = b.x + labelWidth + 6
+                if (noteX + canvas.width(RESTART_NOTE) <=
+                    b.right
+                ) {
+                    canvas.text(RESTART_NOTE, noteX, y, VenusTheme.WARNING, canvas.width(RESTART_NOTE))
+                }
+            }
+            if (showKey) canvas.text(key, b.x, y + canvas.lineHeight + 1, VenusTheme.TEXT_DISABLED, b.width)
         },
     )
 }
+
+private const val RESTART_NOTE = "needs restart"
 
 @Composable
 private fun SettingControl(
@@ -315,12 +329,13 @@ private fun SettingControl(
         SettingsControl.NUMBER -> {
             val unit = row.spec?.unit.orEmpty()
             val unitWidth = if (unit.isEmpty()) 0 else measurer.width(unit) + 6
+            val steps = STEP_W * 2 + Space.XXS + Space.SM
             row.field?.let { field ->
                 TextField(
                     field,
                     state.shown(key),
                     { state.typed(key, it) },
-                    Mod.width(NUMBER_W.coerceAtMost(controlWidth - unitWidth)).height(CONTROL_H),
+                    Mod.width(NUMBER_W.coerceAtMost(controlWidth - unitWidth - steps)).height(CONTROL_H),
                     error = state.problem(key) != null,
                 )
             }
@@ -328,6 +343,7 @@ private fun SettingControl(
                 Spacer(Mod.width(Space.SM))
                 Text(unit, color = VenusTheme.TEXT_MUTED)
             }
+            row.spec?.let { NumberSteps(state, key, it, hover) }
         }
         SettingsControl.TEXT ->
             row.field?.let {
@@ -340,6 +356,35 @@ private fun SettingControl(
                 )
             }
     }
+}
+
+/** Minus and plus beside a number box: one step down or up, inside the key's limits. */
+@Composable
+private fun NumberSteps(
+    state: ServerSettingsFormState,
+    key: String,
+    spec: ServerPropertySpec,
+    hover: Mod,
+) {
+    val current = state.value(key).trim().toLongOrNull()
+    Spacer(Mod.width(Space.SM))
+    Button(
+        "-",
+        { current?.let { state.edit(key, ServerSettingsModel.step(it, -1, spec).toString()) } },
+        hover.width(STEP_W).height(CONTROL_H),
+        ButtonStyle.Ghost,
+        current != null && current > spec.min,
+        horizontalPadding = 0,
+    )
+    Spacer(Mod.width(Space.XXS))
+    Button(
+        "+",
+        { current?.let { state.edit(key, ServerSettingsModel.step(it, 1, spec).toString()) } },
+        hover.width(STEP_W).height(CONTROL_H),
+        ButtonStyle.Ghost,
+        current != null && current < spec.max,
+        horizontalPadding = 0,
+    )
 }
 
 /** Segments for a few choices, a dropdown for five or more or when they don't fit. */

@@ -250,6 +250,17 @@ object ServerSettingsModel {
         fraction: Float,
     ): Long = spec.min + Math.round(fraction.coerceIn(0f, 1f) * (spec.max - spec.min).coerceAtLeast(1))
 
+    /** [current] moved one step in [direction] (-1 or 1), kept inside the key's limits. */
+    fun step(
+        current: Long,
+        direction: Int,
+        spec: ServerPropertySpec,
+    ): Long {
+        if (direction > 0 && current >= spec.max) return spec.max
+        if (direction < 0 && current <= spec.min) return spec.min
+        return (current + direction).coerceIn(spec.min, spec.max)
+    }
+
     // ---- Saving ----
 
     /** The warning to confirm before saving [changes] (key to new value), or null when none is risky. */

@@ -3,6 +3,7 @@ package dev.ilgax.venus.client.ui.page.addons
 import androidx.compose.runtime.Composable
 import dev.ilgax.venus.client.ui.compose.node.Align
 import dev.ilgax.venus.client.ui.compose.node.ButtonStyle
+import dev.ilgax.venus.client.ui.compose.node.Colors
 import dev.ilgax.venus.client.ui.compose.node.Direction
 import dev.ilgax.venus.client.ui.compose.node.ImageFit
 import dev.ilgax.venus.client.ui.compose.node.Justify
@@ -141,6 +142,7 @@ private fun ListView(
     info: AddonInfoPacket,
 ) {
     Column(Mod.fillMaxSize()) {
+        RestartBanner(state)
         HeaderRow(state, info)
         Spacer(Mod.height(VenusSpacing.SM))
         val found =
@@ -212,14 +214,36 @@ private fun VersionFilter(
     )
 }
 
-/** The restart reminder chip, then what is browsed or installed, or why installing is off. */
+/** A band across the page while changes wait for a restart, with a way to see them. */
+@Composable
+private fun RestartBanner(state: AddonsState) {
+    val label = AddonsModel.restartLabel(state.pendingChanges) ?: return
+    Card(
+        Mod.fillWidth().height(BANNER_HEIGHT),
+        fill = Colors.withAlpha(VenusTheme.WARNING, BANNER_FILL),
+        border = Colors.withAlpha(VenusTheme.WARNING, BANNER_BORDER),
+    ) {
+        Row(Mod.fillMaxSize().padding(Space.MD, 0), gap = Space.SM, align = Align.Center) {
+            Text(label, Mod.weight(1f), VenusTheme.WARNING)
+            if (state.tab != AddonsTab.INSTALLED) {
+                Button("Show", { state.switchTab(AddonsTab.INSTALLED) }, style = ButtonStyle.Ghost, horizontalPadding = Space.SM)
+            }
+        }
+    }
+    Spacer(Mod.height(VenusSpacing.SM))
+}
+
+private const val BANNER_HEIGHT = 22
+private const val BANNER_FILL = 0.12f
+private const val BANNER_BORDER = 0.4f
+
+/** What is browsed or installed, or why installing is off. */
 @Composable
 private fun StatusRow(
     state: AddonsState,
     info: AddonInfoPacket,
 ) {
     Row(Mod.fillWidth().height(STATUS_HEIGHT), gap = Space.SM, align = Align.Center) {
-        AddonsModel.restartLabel(state.pendingChanges)?.let { Chip(it, VenusTheme.WARNING) }
         val caption = AddonsModel.statusCaption(info, state.tab, state.search, state.installed, state.source, state.allVersions)
         Text(caption, Mod.weight(1f), VenusTheme.TEXT_DISABLED)
     }

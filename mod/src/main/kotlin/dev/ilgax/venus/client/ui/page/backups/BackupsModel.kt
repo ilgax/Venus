@@ -15,12 +15,20 @@ import dev.ilgax.venus.protocol.BackupRunPacket
 import dev.ilgax.venus.protocol.BackupSettings
 import dev.ilgax.venus.protocol.BackupStatusPacket
 import dev.ilgax.venus.protocol.EVENT_ACTION_BACKUP
+import dev.ilgax.venus.protocol.EVENT_DAYS
 import dev.ilgax.venus.protocol.EVENT_SCHEDULE_DAILY
+import dev.ilgax.venus.protocol.EVENT_SCHEDULE_INTERVAL
 import dev.ilgax.venus.protocol.EVENT_TRIGGER_SCHEDULE
 import dev.ilgax.venus.protocol.EventAction
 import dev.ilgax.venus.protocol.EventRule
 import dev.ilgax.venus.protocol.EventTrigger
 import dev.ilgax.venus.state.BackupStatusView
+import java.time.Instant
+import java.time.ZoneId
+import java.time.ZonedDateTime
+import java.time.format.DateTimeFormatter
+import java.time.format.TextStyle
+import java.time.temporal.ChronoUnit
 import java.util.Locale
 
 /** A line of text with the colour the page draws it in. */
@@ -104,6 +112,100 @@ object BackupsModel {
             bytes >= 1024 -> "${bytes / 1024} KB"
             else -> "$bytes B"
         }
+
+    /**
+     * When the next enabled scheduled rule with a backup action runs, on the server's clock: "Next backup
+     * today at 03:00", "tomorrow", or the weekday. Interval rules say how often; cron rules only that they
+     * are scheduled. Null when no rule backs up on a schedule.
+     */
+    fun nextBackup(
+        rules: List<EventRule>,
+        serverTime: String,
+        now: Long,
+    ): String? {
+        val scheduled =
+            rules.filter { rule ->
+                rule.enabled && rule.trigger.kind == EVENT_TRIGGER_SCHEDULE && rule.actions.any { it.kind == EVENT_ACTION_BACKUP }
+            }
+        if (scheduled.isEmpty()) return null
+        val zone = runCatching { ZoneId.of(serverTime.substringAfter(' ', "").trim()) }.getOrNull() ?: ZoneId.systemDefault()
+        val at = Instant.ofEpochMilli(now).atZone(zone)
+        val daily =
+            scheduled
+                .filter { it.trigger.schedule == EVENT_SCHEDULE_DAILY }
+                .mapNotNull { nextDaily(it.trigger.time, it.trigger.days, at) }
+                .minOrNull()
+        if (daily != null) {
+            val days = ChronoUnit.DAYS.between(at.toLocalDate(), daily.toLocalDate())
+            val day =
+                when (days) {
+                    0L -> "today"
+                    1L -> "tomorrow"
+                    else -> daily.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.ENGLISH)
+                }
+            return "Next backup $day at ${TIME.format(daily)}"
+        }
+        val every = scheduled.filter { it.trigger.schedule == EVENT_SCHEDULE_INTERVAL }.minOfOrNull { it.trigger.intervalMinutes }
+        if (every != null && every > 0) {
+            return "Backs up every " + if (every % MINUTES_PER_HOUR == 0) "${every / MINUTES_PER_HOUR} h" else "$every min"
+        }
+        return "Backs up on a schedule"
+    }
+
+    /** The next time a daily rule at [time] (HH:MM) on [days] (empty for every day) runs after [at]. */
+    private fun nextDaily(
+        time: String,
+        days: List<String>,
+        at: ZonedDateTime,
+    ): ZonedDateTime? {
+        val parts = time.split(':')
+        val hour =
+            parts
+                .getOrNull(0)
+                ?.trim()
+                ?.toIntOrNull()
+                ?.takeIf { it in 0..23 } ?: return null
+        val minute =
+            parts
+                .getOrNull(1)
+                ?.trim()
+                ?.toIntOrNull()
+                ?.takeIf { it in 0..59 } ?: return null
+        for (offset in 0..DAYS_PER_WEEK) {
+            val candidate =
+                at
+                    .toLocalDate()
+                    .plusDays(offset.toLong())
+                    .atTime(hour, minute)
+                    .atZone(at.zone)
+            val day = EVENT_DAYS[candidate.dayOfWeek.value - 1]
+            if (candidate.isAfter(at) && (days.isEmpty() || day in days)) return candidate
+        }
+        return null
+    }
+
+    private val TIME: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
+    private const val DAYS_PER_WEEK = 7
+    private const val MINUTES_PER_HOUR = 60
+
+    /** How full the backups' room is: their size against their size plus the free space, from 0 to 1; null when unknown or empty. */
+    fun spaceFraction(packet: BackupStatusPacket): Float? {
+        val free = packet.freeBytes ?: return null
+        if (packet.totalBytes <= 0) return null
+        val all = packet.totalBytes + free
+        return if (all <= 0) null else packet.totalBytes.toFloat() / all
+    }
+
+    /** The space bar's colour: calm until the free space runs low. */
+    fun spaceColor(fraction: Float): Int =
+        when {
+            fraction >= SPACE_DANGER -> VenusTheme.DANGER
+            fraction >= SPACE_WARNING -> VenusTheme.WARNING
+            else -> VenusTheme.ACCENT
+        }
+
+    private const val SPACE_WARNING = 0.8f
+    private const val SPACE_DANGER = 0.95f
 
     // ---- Header ----
 

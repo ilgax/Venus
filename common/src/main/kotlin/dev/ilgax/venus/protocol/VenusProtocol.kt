@@ -51,6 +51,9 @@ object VenusProtocol {
     /** The console's Tab key: `command_complete` asks, `command_completions` answers. */
     const val COMMAND_COMPLETION = "command_completion"
 
+    /** The Access page: waiting clients are listed and approved or denied from the panel. */
+    const val ACCESS_REQUESTS = "access_requests"
+
     val CAPABILITIES: List<String> =
         listOf(
             FILE_LIST_CURSOR,
@@ -65,6 +68,7 @@ object VenusProtocol {
             PLAYER_HISTORY,
             ACTIVITY,
             COMMAND_COMPLETION,
+            ACCESS_REQUESTS,
         )
 }
 

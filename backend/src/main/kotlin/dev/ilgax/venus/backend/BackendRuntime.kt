@@ -89,6 +89,9 @@ class BackendRuntime private constructor(
                 filesHandler.cleanupPlayer(uuid)
                 playersHandler.cleanupPlayer(uuid)
             }
+            val approvals = BackendApprovalService(platform, authHandler, sessionManager, endSession, activityLog)
+            val accessHandler = BackendAccessHandler(platform, json, sessionManager, approvals)
+            authHandler.onApprovalsChanged = accessHandler::broadcast
             val packetRouter =
                 BackendPacketRouter(
                     platform,
@@ -109,13 +112,14 @@ class BackendRuntime private constructor(
                     BackendConfigFilesHandler(platform, json),
                     BackendActivityHandler(platform, json, activityLog),
                     activityLog,
+                    accessHandler = accessHandler,
                 )
             return BackendRuntime(
                 authHandler = authHandler,
                 channelHandler = BackendChannelHandler(authHandler, packetRouter, filesHandler, sessionManager, platform.logger),
                 logHandler = logHandler,
                 statSubscriptions = statSubscriptions,
-                approvals = BackendApprovalService(platform, authHandler, sessionManager, endSession, activityLog),
+                approvals = approvals,
                 files = filesHandler,
                 events = eventsHandler,
                 profiler = profilerHandler,

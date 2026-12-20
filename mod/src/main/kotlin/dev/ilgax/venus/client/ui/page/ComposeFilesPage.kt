@@ -148,6 +148,8 @@ class ComposeFilesPage(
 
     override fun back(): Boolean = state.back()
 
+    override fun filesDropped(paths: List<String>): Boolean = state.dropFiles(paths)
+
     /** Stops the page's composition; it cannot be used afterwards. */
     fun dispose() = page.dispose()
 

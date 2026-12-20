@@ -297,6 +297,7 @@ object SessionState {
         ProfilerState.reset()
         BackupState.reset()
         ActivityState.reset()
+        AccessState.reset()
         ServerSettingsState.reset()
         ConfigState.reset()
         synchronized(fileTransfers) { fileTransfers.clear() }

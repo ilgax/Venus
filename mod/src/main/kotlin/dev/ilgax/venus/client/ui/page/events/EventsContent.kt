@@ -511,9 +511,14 @@ private fun RuleForm(
         Spacer(Mod.height(FIELD_GAP))
         Separator(Mod.fillWidth().padding(ROW_PAD, 0))
         Spacer(Mod.height(FIELD_GAP))
-        Row(Mod.fillWidth().weight(1f)) {
-            if (wideThen) Text("Then", Mod.width(EventsModel.LABEL_W).height(EventsModel.FIELD_H), VenusTheme.TEXT_MUTED)
-            EventBlocksContent(state.blocks, blocksWidth, measurer, Mod.weight(1f).fillHeight())
+        val test = state.testLines
+        if (test != null) {
+            TestResult(state, test, Mod.fillWidth().weight(1f))
+        } else {
+            Row(Mod.fillWidth().weight(1f)) {
+                if (wideThen) Text("Then", Mod.width(EventsModel.LABEL_W).height(EventsModel.FIELD_H), VenusTheme.TEXT_MUTED)
+                EventBlocksContent(state.blocks, blocksWidth, measurer, Mod.weight(1f).fillHeight())
+            }
         }
         if (EventsModel.showsHint(innerHeight, measurer.lineHeight)) {
             Spacer(Mod.height(Space.XS))
@@ -528,10 +533,32 @@ private fun RuleForm(
     }
 }
 
+/** What the rule would do if it fired now, step by step, with a way back to the blocks. */
+@Composable
+private fun TestResult(
+    state: EventsPageState,
+    lines: List<String>,
+    mod: Mod,
+) {
+    Card(mod, fill = VenusTheme.WINDOW) {
+        Column(Mod.fillMaxSize().padding(Space.MD, Space.SM).clip(), gap = Space.XS) {
+            Row(Mod.fillWidth().height(EventsModel.BUTTON_H), align = Align.Center) {
+                Text("Test: nothing ran. Sample values fill the placeholders.", Mod.weight(1f), VenusTheme.TEXT_MUTED)
+                Button("Back to blocks", state::closeTest, style = ButtonStyle.Ghost, horizontalPadding = Space.SM)
+            }
+            lines.forEachIndexed { index, line ->
+                Text(if (line.startsWith(" ")) line else "${index + 1}. $line", Mod.fillWidth(), VenusTheme.TEXT)
+            }
+        }
+    }
+}
+
 @Composable
 private fun FormTitle(state: EventsPageState) {
-    Row(Mod.fillWidth().height(EventsModel.BUTTON_H), align = Align.Center) {
-        Title(if (state.editingId.isEmpty()) "New rule" else "Edit rule", mod = Mod.weight(1f))
+    Row(Mod.fillWidth().height(EventsModel.BUTTON_H), gap = Space.MD, align = Align.Center) {
+        Title(if (state.editingId.isEmpty()) "New rule" else "Edit rule")
+        // What the rule does, in one line, beside the title so the form keeps its room.
+        Text(state.draftSentence().orEmpty(), Mod.weight(1f), VenusTheme.TEXT_MUTED)
         if (!state.pathShown) {
             Button(
                 "Back",
@@ -685,6 +712,7 @@ private fun Footer(state: EventsPageState) {
             ActionButton(state, "delete", "Delete", ButtonStyle.Danger, state::delete, Mod.size(DELETE_W, EventsModel.BUTTON_H))
         }
         Text(EventsModel.problemsLabel(listOfNotNull(state.triggerProblem, state.cooldownProblem).size), Mod.weight(1f), VenusTheme.DANGER)
+        Button("Test", state::test, Mod.size(CANCEL_W, EventsModel.BUTTON_H), ButtonStyle.Ghost, horizontalPadding = 0)
         Button("Cancel", state::closeEditor, Mod.size(CANCEL_W, EventsModel.BUTTON_H), ButtonStyle.Ghost, horizontalPadding = 0)
         ActionButton(
             state,

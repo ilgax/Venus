@@ -29,6 +29,8 @@ data class PendingApproval(
     val clientPublicKey: PublicKey,
     val clientPublicKeyBase64: String,
     val requestId: String = UUID.randomUUID().toString(),
+    /** Epoch milliseconds. */
+    val requestedAt: Long = System.currentTimeMillis(),
 )
 
 data class RevokedSessions(
@@ -88,6 +90,13 @@ class SessionManager {
     fun getPendingApproval(uuid: UUID): PendingApproval? = pendingApprovals[uuid]
 
     fun removePendingApproval(uuid: UUID) = pendingApprovals.remove(uuid)
+
+    /** The waiting approvals, oldest first. */
+    fun pendingApprovalsInOrder(): List<Pair<UUID, PendingApproval>> =
+        pendingApprovalOrder.distinct().mapNotNull { uuid -> pendingApprovals[uuid]?.let { uuid to it } }
+
+    /** The players with a live Venus session. */
+    fun activeIds(): Set<UUID> = activeSessions.keys.toSet()
 
     fun getNextPendingApproval(): Map.Entry<UUID, PendingApproval>? {
         while (true) {

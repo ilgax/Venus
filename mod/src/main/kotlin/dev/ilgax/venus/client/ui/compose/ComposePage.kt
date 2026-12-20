@@ -350,6 +350,7 @@ private val composeKeyTable: Map<Int, Int> =
         InputConstants.KEY_A to Keys.A,
         InputConstants.KEY_SPACE to Keys.SPACE,
         InputConstants.KEY_S to Keys.S,
+        InputConstants.KEY_R to Keys.R,
         InputConstants.KEY_C to Keys.C,
         InputConstants.KEY_V to Keys.V,
         InputConstants.KEY_X to Keys.X,

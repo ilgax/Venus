@@ -151,6 +151,13 @@ private fun FilterRow(state: ConsoleState) {
 /** The other suggestions from the last Tab, the one in the box lit; Tab again steps through them. */
 @Composable
 private fun Completions(state: ConsoleState) {
+    val query = state.historyQuery
+    if (query != null) {
+        val hint = if (state.historyMissed) "No older command with \"$query\"" else "History: \"$query\" · Ctrl+R for older"
+        Text(hint, Mod.fillWidth().height(COMPLETION_ROW), if (state.historyMissed) VenusTheme.WARNING else VenusTheme.TEXT_MUTED)
+        Spacer(Mod.height(Space.XXS))
+        return
+    }
     val all = state.completions
     if (all.size < 2) return
     Row(Mod.fillWidth().height(COMPLETION_ROW).clip(), gap = Space.SM, align = Align.Center) {

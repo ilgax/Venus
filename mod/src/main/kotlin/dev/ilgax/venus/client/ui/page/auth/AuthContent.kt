@@ -48,7 +48,7 @@ private const val STATUS_GAP = Space.SM
 
 /**
  * The Auth page as Compose: the pending requests on the left and, on the right, the picked request
- * with Approve, Deny and Trust, or the current session's status and recent history when none is
+ * with Approve and Deny, or the current session's status and recent history when none is
  * picked. It looks and behaves like the classic `AuthPage`; every decision comes from [state].
  * [width] is the page's width in GUI pixels and [measurer] the font's, which decide whether the
  * longer eyebrow labels fit.
@@ -191,13 +191,13 @@ private fun RequestDetails(
         Text("Player: ${request.playerName}", Mod.fillWidth())
         Text("UUID: ${request.playerUuid}", Mod.fillWidth(), VenusTheme.TEXT_MUTED)
         Text("Time: ${request.time}", Mod.fillWidth(), VenusTheme.TEXT_MUTED)
-        Text("Reason: ${request.reason}", Mod.fillWidth(), VenusTheme.TEXT_MUTED)
+        Text("Key: ${request.reason}", Mod.fillWidth(), VenusTheme.TEXT_MUTED)
+        Text("Approve lets this key use Venus from now on.", Mod.fillWidth(), VenusTheme.TEXT_DISABLED)
         Spacer(Mod.height(VenusSpacing.SM))
         Row(Mod.fillWidth(), gap = VenusSpacing.SM) {
             val button = Mod.weight(1f).height(VenusDimensions.BUTTON_HEIGHT)
-            Button("Approve", state::approve, button, ButtonStyle.Secondary, horizontalPadding = 0)
-            Button("Deny", state::deny, button, ButtonStyle.Secondary, horizontalPadding = 0)
-            Button("Trust", state::trust, button, ButtonStyle.Secondary, horizontalPadding = 0)
+            Button("Approve", state::approve, button, ButtonStyle.Primary, horizontalPadding = 0)
+            Button("Deny", state::deny, button, ButtonStyle.Danger, horizontalPadding = 0)
         }
     }
 }

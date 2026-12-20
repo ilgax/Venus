@@ -1,6 +1,7 @@
 package dev.ilgax.venus.client.ui.page.activity
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import dev.ilgax.venus.client.ui.component.SegmentMath
 import dev.ilgax.venus.client.ui.compose.node.Align
 import dev.ilgax.venus.client.ui.compose.node.ButtonStyle
@@ -151,8 +152,11 @@ private fun Log(
         }
         return
     }
+    // Headings change only when the entries or the day do.
+    val today = java.time.LocalDate.ofInstant(java.time.Instant.ofEpochSecond(state.nowSeconds), java.time.ZoneId.systemDefault())
+    val rows = remember(entries, today) { ActivityModel.rows(entries, state.nowSeconds * 1000) }
     LazyColumn(
-        count = entries.size,
+        count = rows.size,
         itemHeight = ActivityModel.ROW_HEIGHT,
         mod = Mod.fillWidth().weight(1f).padding(0, 0, SCROLLBAR_ROOM, 0),
         state = state.list,
@@ -165,8 +169,29 @@ private fun Log(
             }
         },
     ) { index ->
-        entries.getOrNull(index)?.let { EntryRow(state, it, inner, measurer) }
+        when (val row = rows.getOrNull(index)) {
+            is ActivityRow.Day -> DayRow(row.label)
+            is ActivityRow.Entry -> EntryRow(state, row.entry, inner, measurer)
+            null -> Unit
+        }
     }
+}
+
+/** The heading over a day's entries, sitting low in its row so it reads with what follows. */
+@Composable
+private fun DayRow(label: String) {
+    Canvas(
+        mod = Mod.fillMaxSize().padding(ROW_PAD, 0),
+        layoutKey = label,
+        onDraw = { scope ->
+            val b = scope.bounds
+            val canvas = scope.canvas
+            val y = b.bottom - canvas.lineHeight - Space.XS
+            canvas.text(label, b.x, y, VenusTheme.TEXT_MUTED, b.width)
+            val lineX = b.x + canvas.width(label) + Space.SM
+            if (lineX < b.right) canvas.box(lineX, y + canvas.lineHeight / 2, b.right - lineX, 1, 0, VenusTheme.BORDER)
+        },
+    )
 }
 
 @Composable

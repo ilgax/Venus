@@ -7,9 +7,13 @@ import dev.ilgax.venus.client.ui.core.Bounds
 import dev.ilgax.venus.client.ui.core.UiRuntime
 import dev.ilgax.venus.client.ui.page.auth.AuthContent
 import dev.ilgax.venus.client.ui.page.auth.AuthHandshake
+import dev.ilgax.venus.client.ui.page.auth.AuthModel
 import dev.ilgax.venus.client.ui.page.auth.AuthPageState
+import dev.ilgax.venus.client.ui.page.auth.AuthRequest
 import dev.ilgax.venus.client.ui.page.auth.AuthSession
 import dev.ilgax.venus.client.ui.page.auth.AuthUiSnapshot
+import dev.ilgax.venus.protocol.AccessRequestEntry
+import dev.ilgax.venus.state.AccessState
 import dev.ilgax.venus.state.SessionState
 import net.minecraft.client.gui.Font
 import net.minecraft.client.gui.GuiGraphicsExtractor
@@ -97,4 +101,18 @@ private object AuthSessionView : AuthSession {
                 SessionState.HandshakeState.EXPECTING_READY -> AuthHandshake.EXPECTING_READY
                 SessionState.HandshakeState.IDLE -> AuthHandshake.IDLE
             }
+
+    private var source: List<AccessRequestEntry>? = null
+    private var mapped: List<AuthRequest> = emptyList()
+
+    // Mapped once per list the server sends, so the page sees the same list until it changes.
+    override val pending: List<AuthRequest>
+        get() {
+            val current = AccessState.requests
+            if (current !== source) {
+                source = current
+                mapped = current.map(AuthModel::request)
+            }
+            return mapped
+        }
 }
