@@ -267,7 +267,11 @@ private fun RuleRow(
     // The rest of the row opens the editor too.
     val open = if (canChange) frame.clickable { if (it == LEFT_BUTTON) state.openEditor(rule) } else frame
     val lastRun = state.lastRuns[rule.id]?.let { EventsModel.lastRunLine(it) }
-    val beside = lastRun?.takeIf { EventsModel.lastRunBeside(textWidth, measurer.width(it.text)) }
+    val stateWord = EventsModel.ruleStateWord(rule.enabled, problem)
+    val dotColor = EventsModel.ruleDotColor(rule.enabled, problem)
+    // The state word sits after the name and takes its room from the last run beside it.
+    val nameRoom = textWidth - measurer.width(stateWord) - ROW_PAD
+    val beside = lastRun?.takeIf { EventsModel.lastRunBeside(nameRoom, measurer.width(it.text)) }
     // A narrow row keeps the name whole and moves the last run to the start of the second line.
     val below = if (beside == null) lastRun else null
     val summary = EventsModel.ruleSummary(rule.trigger, rule.actions, problem)
@@ -294,10 +298,11 @@ private fun RuleRow(
             }
         },
     ) {
-        Dot(EventsModel.ruleDotColor(rule.enabled, problem))
+        Dot(dotColor)
         Column(Mod.weight(1f).clip(), gap = ROW_TEXT_GAP) {
             Row(Mod.fillWidth(), gap = ROW_PAD) {
                 Text(rule.name, Mod.weight(1f), if (rule.enabled) VenusTheme.TEXT else VenusTheme.TEXT_MUTED)
+                Text(stateWord, Mod, if (problem != null) VenusTheme.DANGER else VenusTheme.TEXT_MUTED)
                 if (beside != null) Text(beside.text, Mod, beside.color)
             }
             Row(Mod.fillWidth(), gap = ROW_PAD - 2) {

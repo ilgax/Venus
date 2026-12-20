@@ -267,7 +267,7 @@ class MenuState {
             b.height,
             spread = 10,
             strength = 0.5f,
-            color = 0xFF000000.toInt(),
+            color = VenusTheme.SHADE,
             radius = VenusTheme.RADIUS,
             offsetY = 3,
         )

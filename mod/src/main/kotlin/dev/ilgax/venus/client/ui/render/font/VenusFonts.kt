@@ -2,6 +2,7 @@ package dev.ilgax.venus.client.ui.render.font
 
 import com.mojang.blaze3d.font.GlyphProvider
 import com.mojang.blaze3d.font.TrueTypeGlyphProvider
+import dev.ilgax.venus.client.ui.core.TextSize
 import dev.ilgax.venus.client.ui.core.VenusEffects
 import dev.ilgax.venus.mixin.FontAccessor
 import net.minecraft.client.Minecraft
@@ -42,6 +43,9 @@ internal object VenusFonts {
     private val LOGGER = LoggerFactory.getLogger("venus")
 
     private var base: Font? = null
+
+    /** The text size the cached fonts were built at; they are built again when it changes. */
+    private var builtSize: TextSize? = null
 
     /** Built fonts by face and density; null records one that failed to load. */
     private val built = HashMap<Pair<FontFile, Int>, Font?>()
@@ -107,8 +111,10 @@ internal object VenusFonts {
     /** Minecraft's glyph provider; the caches are rebuilt when Minecraft makes a new font. */
     private fun provider(): Font.Provider {
         val mc = minecraft()
-        if (mc !== base) {
+        val size = VenusEffects.textSize
+        if (mc !== base || size != builtSize) {
             base = mc
+            builtSize = size
             built.clear()
             faces.clear()
         }
@@ -149,7 +155,7 @@ internal object VenusFonts {
                     FT_Face.create(pointer.get())
                 }
             }
-        val glyphs = TrueTypeGlyphProvider(memory, ftFace, face.size, density.toFloat(), 0f, SHIFT, "")
+        val glyphs = TrueTypeGlyphProvider(memory, ftFace, face.size + VenusEffects.textSize.delta, density.toFloat(), 0f, SHIFT, "")
         val name = face.fileName.substringBeforeLast('.')
         val set =
             FontSet(

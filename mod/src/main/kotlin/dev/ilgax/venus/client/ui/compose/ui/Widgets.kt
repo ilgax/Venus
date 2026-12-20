@@ -259,7 +259,7 @@ fun Card(
                     b.height,
                     spread = 14,
                     strength = 0.6f,
-                    color = 0xFF000000.toInt(),
+                    color = VenusTheme.SHADE,
                     radius = VenusTheme.RADIUS,
                     offsetY = 4,
                 )
@@ -430,7 +430,7 @@ fun PlayerHead(
                     size,
                     spread = 5,
                     strength = 0.4f,
-                    color = 0xFF000000.toInt(),
+                    color = VenusTheme.SHADE,
                     radius = 8,
                     offsetY = 2,
                 )

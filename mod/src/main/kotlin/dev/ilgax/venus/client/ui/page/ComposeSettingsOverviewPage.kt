@@ -7,6 +7,7 @@ import dev.ilgax.venus.client.ui.core.Bounds
 import dev.ilgax.venus.client.ui.core.EffectsConfig
 import dev.ilgax.venus.client.ui.core.EffectsLevel
 import dev.ilgax.venus.client.ui.core.Motion
+import dev.ilgax.venus.client.ui.core.TextSize
 import dev.ilgax.venus.client.ui.core.UiThemeRuntime
 import dev.ilgax.venus.client.ui.core.VenusEffects
 import dev.ilgax.venus.client.ui.core.VenusPalette
@@ -165,4 +166,12 @@ private object UiSettingsSessionView : UiSettingsSession {
         VenusEffects.setConsoleFont(face)
         FontDownloads.download(face)
     }
+
+    override val textSize: Int get() = VenusEffects.textSize.ordinal
+
+    override fun pickTextSize(index: Int) = VenusEffects.setTextSize(TextSize.entries[index])
+
+    override val reduceEffects: Boolean get() = VenusEffects.reduceEffects
+
+    override fun useReducedEffects(on: Boolean) = VenusEffects.setReduceEffects(on)
 }

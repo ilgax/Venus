@@ -1,6 +1,7 @@
 package dev.ilgax.venus.client.ui.compose.node
 
 import dev.ilgax.venus.client.ui.core.Bounds
+import dev.ilgax.venus.client.ui.core.VenusTheme
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
@@ -296,7 +297,7 @@ class TextNode : VNode() {
                 markLayoutDirty()
             }
         }
-    var color: Int = 0xFFFFFFFF.toInt()
+    var color: Int = VenusTheme.TEXT
     var align: TextAlign = TextAlign.Start
 
     override fun intrinsicWidth(measurer: TextMeasurer): Int = measurer.width(text)

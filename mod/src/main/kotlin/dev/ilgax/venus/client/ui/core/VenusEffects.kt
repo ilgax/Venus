@@ -25,6 +25,9 @@ internal object VenusEffects {
         val consoleFont: ConsoleFace = ConsoleFace.NEON,
         /** Venus' own GUI scale while its screens are open; 0 follows Minecraft's. */
         val guiScale: Int = 0,
+        val textSize: TextSize = TextSize.NORMAL,
+        /** Animations, the logo's spin, pulsing dots and glows off, whatever the profile and preset say. */
+        val reduceEffects: Boolean = false,
     )
 
     private val json =
@@ -61,7 +64,15 @@ internal object VenusEffects {
     val corners: CornerQuality get() = config.corners
     val smoothGraphs: Boolean get() = config.smoothGraphs
     val shadowLayers: Int get() = config.shadows.layers
-    val glow: Boolean get() = config.glow
+    val glow: Boolean get() = config.glow && !reduceEffects
+
+    /** How large Venus' typefaces are drawn. Saved for this PC. */
+    var textSize: TextSize = TextSize.NORMAL
+        private set
+
+    /** Motion and glows off everywhere in Venus. Saved for this PC. */
+    var reduceEffects: Boolean = false
+        private set
     val gpuShapes: Boolean get() = config.gpuShapes
 
     fun ensureLoaded() {
@@ -74,6 +85,22 @@ internal object VenusEffects {
         consoleFont = saved.consoleFont
         uiFont = saved.uiFont
         guiScale = saved.guiScale.coerceIn(0, MAX_GUI_SCALE)
+        textSize = saved.textSize
+        reduceEffects = saved.reduceEffects
+    }
+
+    fun setTextSize(next: TextSize) {
+        loaded = true
+        if (next == textSize) return
+        textSize = next
+        save()
+    }
+
+    fun setReduceEffects(next: Boolean) {
+        loaded = true
+        if (next == reduceEffects) return
+        reduceEffects = next
+        save()
     }
 
     fun applyPreset(level: EffectsLevel) = set(EffectsConfig.of(level))
@@ -127,7 +154,10 @@ internal object VenusEffects {
             Files.createDirectories(target.parent)
             Files.writeString(
                 target,
-                json.encodeToString(Settings.serializer(), Settings(config, palette, fonts, uiFont, consoleFont, guiScale)),
+                json.encodeToString(
+                    Settings.serializer(),
+                    Settings(config, palette, fonts, uiFont, consoleFont, guiScale, textSize, reduceEffects),
+                ),
             )
         }
     }
@@ -141,6 +171,8 @@ internal object VenusEffects {
         consoleFont = ConsoleFace.NEON
         uiFont = UiFace.MONA_SANS
         guiScale = 0
+        textSize = TextSize.NORMAL
+        reduceEffects = false
     }
 
     private const val MAX_GUI_SCALE = 4

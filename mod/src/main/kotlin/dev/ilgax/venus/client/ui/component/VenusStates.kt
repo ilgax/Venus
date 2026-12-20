@@ -67,28 +67,14 @@ class VenusPlayerHead(
         val radius = (size / 4).coerceAtLeast(2)
         if (showHeads) {
             val hash = uuid.hashCode()
-            val a = PALETTE[Math.floorMod(hash, PALETTE.size)]
-            val b = PALETTE[Math.floorMod(hash ushr 8, PALETTE.size)]
+            val hues = VenusTheme.AVATAR_HUES
+            val a = hues[Math.floorMod(hash, hues.size)]
+            val b = hues[Math.floorMod(hash ushr 8, hues.size)]
             VenusDraw.roundGradient(g, Bounds(x, y, size, size), a, VenusDraw.blendColor(a, b, 0.8f), radius)
-            VenusDraw.roundOutline(g, x, y, size, size, VenusDraw.withAlpha(0xFFFFFFFF.toInt(), 0.14f), radius)
+            VenusDraw.roundOutline(g, x, y, size, size, VenusDraw.withAlpha(VenusTheme.LIGHT, 0.14f), radius)
         } else {
             VenusDraw.roundRect(g, x, y, size, size, VenusTheme.RAISED, radius)
             VenusDraw.roundOutline(g, x, y, size, size, VenusTheme.BORDER, radius)
         }
-    }
-
-    private companion object {
-        /** Soft dusk hues so generated avatars harmonize with the theme. */
-        val PALETTE =
-            intArrayOf(
-                0xFFE9B872.toInt(),
-                0xFFE68FA6.toInt(),
-                0xFFB49BE8.toInt(),
-                0xFF8FB8E6.toInt(),
-                0xFF86D9A8.toInt(),
-                0xFFF2A07B.toInt(),
-                0xFFD98BC9.toInt(),
-                0xFF9FD3D0.toInt(),
-            )
     }
 }

@@ -349,6 +349,17 @@ object EventsModel {
             else -> VenusTheme.TEXT_DISABLED
         }
 
+    /** The word beside a rule's dot, so its state reads without colour: Broken, On or Off. */
+    fun ruleStateWord(
+        enabled: Boolean,
+        problem: String?,
+    ): String =
+        when {
+            problem != null -> "Broken"
+            enabled -> "On"
+            else -> "Off"
+        }
+
     /** The form's one line on what the rule does: "Every day at 03:00: backup". */
     fun sentence(
         trigger: EventTrigger,

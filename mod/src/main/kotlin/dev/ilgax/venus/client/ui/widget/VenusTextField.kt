@@ -147,7 +147,7 @@ class VenusTextField(
                 )
             }
         }
-        val idle = VenusDraw.blendColor(VenusTheme.BORDER, VenusTheme.BORDER_BRIGHT, h)
+        val idle = VenusDraw.blendColor(VenusTheme.FIELD_BORDER, VenusTheme.TEXT_MUTED, h)
         VenusDraw.card(
             g,
             bounds,
@@ -164,7 +164,7 @@ class VenusTextField(
             g,
             bounds,
             VenusDraw.blendColor(VenusTheme.SURFACE, VenusTheme.RAISED, 0.35f),
-            if (error) VenusTheme.DANGER else VenusTheme.BORDER,
+            if (error) VenusTheme.DANGER else VenusTheme.FIELD_BORDER,
             VenusTheme.RADIUS,
         )
         if (value.isEmpty()) {

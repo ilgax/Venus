@@ -25,11 +25,12 @@ object UiThemeRuntime {
     /**
      * Readability problems in [theme], worst first: every pair of colours Venus draws text or status
      * on, checked against the WCAG contrast ratio. Every text colour (body, secondary, accents, status
-     * colours, button labels) needs 4.5:1 on every background it sits on; greyed-out text only has
-     * to stay visible (2:1), as WCAG exempts disabled controls.
+     * colours, button labels) needs 4.5:1 on every background it sits on. Greyed-out text and placeholders
+     * need 3:1, and so do the outlines of text boxes and switches, which are how those controls are found.
      */
     fun contrastWarnings(theme: UiTheme): List<String> {
         val disabled = VenusTheme.mix(theme.textMuted, theme.surface, VenusTheme.DISABLED_MIX)
+        val field = VenusTheme.mix(theme.border, theme.textMuted, VenusTheme.FIELD_BORDER_MIX)
         val foregrounds =
             listOf(
                 "Text" to theme.text,
@@ -52,7 +53,12 @@ object UiThemeRuntime {
         val checks =
             foregrounds.flatMap { (fgName, fg) -> backgrounds.map { (bgName, bg) -> Check("$fgName on $bgName", fg, bg, BODY) } } +
                 Check("Labels on accent buttons", theme.window, theme.accent, BODY) +
-                Check("Greyed-out text on cards", disabled, theme.surface, DISABLED)
+                listOf("cards" to theme.surface, "the window" to theme.window, "buttons" to theme.raised).flatMap { (bgName, bg) ->
+                    listOf(
+                        Check("Greyed-out text on $bgName", disabled, bg, MINOR),
+                        Check("Field outlines on $bgName", field, bg, MINOR),
+                    )
+                }
         return checks
             .map { it to contrastRatio(it.foreground, it.background) }
             .filter { (check, ratio) -> ratio < check.minimum }
@@ -92,5 +98,5 @@ object UiThemeRuntime {
     ): Int = (base * (theme.spacing / 8f)).roundToInt().coerceAtLeast(1)
 
     private const val BODY = 4.5
-    private const val DISABLED = 2.0
+    private const val MINOR = 3.0
 }

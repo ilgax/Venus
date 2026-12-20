@@ -809,9 +809,11 @@ class ModularVenusScreen(
             var x = bar.x + 14
             if (shell.showLogo) {
                 logoDraw.tickFrame()
-                val drawn = logoDraw.eased(Ease::outCubic)
+                // Reduced effects: the logo is drawn whole and stays still.
+                val still = Motion.reduced
+                val drawn = if (still) 1f else logoDraw.eased(Ease::outCubic)
                 if (drawn >= 1f && logoSpinStart < 0L) logoSpinStart = Motion.timeMs
-                val spin = if (logoSpinStart < 0L) 0f else VenusIcons.logoSpin(Motion.timeMs - logoSpinStart)
+                val spin = if (still || logoSpinStart < 0L) 0f else VenusIcons.logoSpin(Motion.timeMs - logoSpinStart)
                 VenusIcons.logo(graphics, x + 7, bar.centerY, 5, drawn = drawn, spin = spin)
                 x += 24
             }
@@ -1627,10 +1629,15 @@ class ModularVenusScreen(
         need: PageAttention.Need,
     ) {
         val color = if (need.danger) VenusTheme.DANGER else VenusTheme.WARNING
-        if (vertical && shell.showNavigationLabels) {
-            VenusDraw.statusDot(graphics, bounds.right - 10, bounds.centerY - NEED_DOT / 2, color, NEED_DOT)
-        } else {
-            VenusDraw.statusDot(graphics, bounds.right - NEED_DOT - 3, bounds.y + 3, color, NEED_DOT)
+        // A failure gets a bigger dot with a "!" cut out, so it reads apart from "needs you" without colour.
+        val size = if (need.danger) DANGER_DOT else NEED_DOT
+        val x = if (vertical && shell.showNavigationLabels) bounds.right - 10 - (size - NEED_DOT) / 2 else bounds.right - size - 3
+        val y = if (vertical && shell.showNavigationLabels) bounds.centerY - size / 2 else bounds.y + 3
+        VenusDraw.statusDot(graphics, x, y, color, size)
+        if (need.danger) {
+            val cx = x + size / 2
+            VenusDraw.rect(graphics, cx, y + 2, 1, 3, VenusTheme.ON_ACCENT)
+            VenusDraw.rect(graphics, cx, y + 6, 1, 1, VenusTheme.ON_ACCENT)
         }
     }
 
@@ -2222,6 +2229,7 @@ class ModularVenusScreen(
         private val seenNeeds = mutableSetOf<String>()
         private const val PATH_RESERVE = 150
         private const val NEED_DOT = 5
+        private const val DANGER_DOT = 9
         private const val QUICK_JUMP_W = 320
         private const val QUICK_JUMP_MIN_W = 140
         private const val QUICK_JUMP_INPUT = 24

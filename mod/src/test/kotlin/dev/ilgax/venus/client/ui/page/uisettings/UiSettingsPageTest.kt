@@ -9,6 +9,7 @@ import dev.ilgax.venus.client.ui.core.CornerQuality
 import dev.ilgax.venus.client.ui.core.EffectsConfig
 import dev.ilgax.venus.client.ui.core.EffectsLevel
 import dev.ilgax.venus.client.ui.core.ShadowLevel
+import dev.ilgax.venus.client.ui.core.TextSize
 import dev.ilgax.venus.client.ui.core.VenusTheme
 import dev.ilgax.venus.client.ui.page.SettingsParts
 import dev.ilgax.venus.client.ui.render.font.ConsoleFace
@@ -26,7 +27,7 @@ class UiSettingsPageTest {
     private fun harness(
         parts: SettingsParts = SettingsParts.FULL,
         width: Int = 560,
-        height: Int = 340,
+        height: Int = 420,
     ) = UiSettingsHarness(parts, width, height).also { made += it }
 
     @AfterTest
@@ -168,6 +169,30 @@ class UiSettingsPageTest {
     }
 
     @Test
+    fun `text size and reduce effects are one click each`() {
+        val h = harness()
+        h.pick(TextSize.entries.map { it.label }, TextSize.LARGE.ordinal)
+        assertEquals(TextSize.LARGE.ordinal, h.session.textSize)
+        assertEquals(
+            false,
+            h
+                .all()
+                .switches()
+                .first()
+                .isOn,
+        )
+        h.click(h.all().switches().first())
+        assertTrue(h.session.reduceEffects)
+        assertTrue(
+            h
+                .all()
+                .switches()
+                .first()
+                .isOn,
+        )
+    }
+
+    @Test
     fun `Advanced lists the switches and hides them again`() {
         val h = harness()
         assertTrue(h.hasLabel("+ Advanced"))
@@ -205,14 +230,21 @@ class UiSettingsPageTest {
         h.pick(ShadowLevel.entries.map { it.label }, ShadowLevel.LIGHT.ordinal)
         assertEquals(ShadowLevel.LIGHT, h.session.config.shadows)
         // The others are on/off switches: GPU shapes, Smooth graphs and Glows, top to bottom.
-        assertEquals(listOf(true, true, true), h.all().switches().map { it.isOn })
-        h.click(h.all().switches()[0])
+        assertEquals(
+            listOf(true, true, true),
+            h
+                .all()
+                .switches()
+                .drop(1)
+                .map { it.isOn },
+        )
+        h.click(h.all().switches().drop(1)[0])
         assertFalse(h.session.config.gpuShapes)
-        h.click(h.all().switches()[1])
+        h.click(h.all().switches().drop(1)[1])
         assertFalse(h.session.config.smoothGraphs)
-        h.click(h.all().switches()[2])
+        h.click(h.all().switches().drop(1)[2])
         assertFalse(h.session.config.glow)
-        h.click(h.all().switches()[2])
+        h.click(h.all().switches().drop(1)[2])
         assertTrue(h.session.config.glow)
     }
 
@@ -223,10 +255,17 @@ class UiSettingsPageTest {
         h.frame()
         h.clickLabel("+ Advanced")
         // GPU shapes, Shadows and Glows, top to bottom; any level counts as on.
-        assertEquals(listOf(true, true, true), h.all().switches().map { it.isOn })
-        h.click(h.all().switches()[1])
+        assertEquals(
+            listOf(true, true, true),
+            h
+                .all()
+                .switches()
+                .drop(1)
+                .map { it.isOn },
+        )
+        h.click(h.all().switches().drop(1)[1])
         assertEquals(ShadowLevel.OFF, h.session.config.shadows)
-        h.click(h.all().switches()[1])
+        h.click(h.all().switches().drop(1)[1])
         assertEquals(ShadowLevel.FULL, h.session.config.shadows, "on from off is Full")
     }
 
@@ -251,11 +290,11 @@ class UiSettingsPageTest {
 
     @Test
     fun `the profile part draws only the profile card`() {
-        val h = harness(SettingsParts.PROFILE, 520, 220)
+        val h = harness(SettingsParts.PROFILE, 520, 240)
         assertTrue(h.hasLabel("UI Profile"))
         assertFalse(h.hasLabel("Effects"))
         assertTrue(h.hasButton("Customize UI"))
-        assertTrue(h.button("Customize UI").bounds.bottom <= 220, "Customize inside the cell")
+        assertTrue(h.button("Customize UI").bounds.bottom <= 240, "Customize inside the cell")
         assertTrue(h.control(scales).bounds.bottom <= h.button("Customize UI").bounds.y, "pickers above the button")
         assertTrue(h.hasText("Theme readability looks good"))
     }
@@ -282,7 +321,7 @@ class UiSettingsPageTest {
 
     @Test
     fun `a short page scrolls when the advanced switches outgrow it`() {
-        val h = harness(width = 560, height = 330)
+        val h = harness(width = 560, height = 390)
         val before = h.label("+ Advanced").bounds.y
         assertFalse(h.scroll(3) && h.label("+ Advanced").bounds.y != before, "collapsed, everything fits")
         h.clickLabel("+ Advanced")

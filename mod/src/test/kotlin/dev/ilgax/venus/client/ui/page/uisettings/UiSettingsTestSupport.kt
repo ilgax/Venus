@@ -21,6 +21,17 @@ class FakeUiSettingsSession : UiSettingsSession {
     override val paletteLabels: List<String> = listOf("Dusk", "Dawn")
     override var palette = 0
     override var fonts = true
+    override var textSize = 1
+    override var reduceEffects = false
+
+    override fun pickTextSize(index: Int) {
+        textSize = index
+    }
+
+    override fun useReducedEffects(on: Boolean) {
+        reduceEffects = on
+    }
+
     override var guiScale = 0
     override val guiScaleChoices: List<Int> = listOf(1, 2, 3, 4)
     override var config = EffectsConfig()

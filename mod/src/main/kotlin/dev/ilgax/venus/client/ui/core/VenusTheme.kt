@@ -14,7 +14,10 @@ import dev.ilgax.venus.client.ui.profile.UiTheme
  */
 object VenusTheme {
     /** How far greyed-out text is blended from muted text toward the card colour. */
-    internal const val DISABLED_MIX = 0.5f
+    internal const val DISABLED_MIX = 0.22f
+
+    /** How far outlines of fields and switches are blended from the border toward muted text. */
+    internal const val FIELD_BORDER_MIX = 0.7f
 
     // ---- Backgrounds ----
     var BACKGROUND = 0xFF07060B.toInt()
@@ -53,7 +56,7 @@ object VenusTheme {
         private set
     var TEXT_MUTED = 0xFF9D94AC.toInt()
         private set
-    var TEXT_DISABLED = 0xFF574F66.toInt()
+    var TEXT_DISABLED = 0xFF857D93.toInt()
         private set
 
     // ---- Semantic ----
@@ -81,6 +84,40 @@ object VenusTheme {
 
     // ---- Scrim/backdrop ----
     const val MODAL_SCRIM = 0xB8050409.toInt()
+
+    // ---- Fixed tones ----
+    // Every colour the pages draw comes from this object, so a theme recolours all of it.
+    // ThemeColorsTest fails when a raw colour appears anywhere else.
+
+    /** Outlines of text boxes and switches: 3:1 on every background they sit on, so the control can be found. */
+    var FIELD_BORDER = 0xFF7A7286.toInt()
+        private set
+
+    /** Labels and spinners on accent-filled buttons: the window colour, which keeps 4.5:1 on the accent. */
+    var ON_ACCENT = 0xFF100E16.toInt()
+        private set
+
+    /** Pure light, blended in for sheens and hover brightening. */
+    var LIGHT = 0xFFFFFFFF.toInt()
+        private set
+
+    /** Pure dark, for drop shadows. */
+    var SHADE = 0xFF000000.toInt()
+        private set
+
+    /** Hues for generated player avatars, soft enough to sit with the theme. */
+    var AVATAR_HUES: IntArray = VenusPalette.AVATAR_HUES
+        private set
+
+    /** Event blocks by kind: actions, server things, control flow and variables. */
+    var BLOCK_ACTION = 0xFF5B8DEF.toInt()
+        private set
+    var BLOCK_SERVER = 0xFF9B7BEA.toInt()
+        private set
+    var BLOCK_CONTROL = 0xFFE8A84A.toInt()
+        private set
+    var BLOCK_VARIABLE = 0xFFE5735C.toInt()
+        private set
 
     // ---- Console / monospace accents ----
     var CONSOLE_INFO = 0xFFCFC6DE.toInt()
@@ -128,6 +165,8 @@ object VenusTheme {
         CONSOLE_DEBUG = mix(theme.textMuted, theme.surface, 0.15f)
         CONSOLE_DEFAULT = mix(theme.text, theme.textMuted, 0.12f)
         CONSOLE_TIMESTAMP = mix(theme.textMuted, theme.surface, 0.4f)
+        ON_ACCENT = theme.window
+        FIELD_BORDER = mix(theme.border, theme.textMuted, FIELD_BORDER_MIX)
         RADIUS = theme.cornerRadius
     }
 

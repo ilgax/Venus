@@ -209,7 +209,13 @@ class VenusNodeCanvas(
     ) {
         val g = graphics ?: return
         VenusControls.button(g, currentFont(), Bounds(x, y, width, height), "", 0f, mapped(style), true, null)
-        val color = if (style == ButtonStyle.Primary || style == ButtonStyle.Danger) 0xFFFFFFFF.toInt() else VenusTheme.TEXT
+        val color =
+            when (style) {
+                // The spinner takes the label's colour, which stays readable on the button.
+                ButtonStyle.Primary -> VenusTheme.ON_ACCENT
+                ButtonStyle.Danger -> VenusTheme.DANGER
+                else -> VenusTheme.TEXT
+            }
         spinner(x + width / 2, y + height / 2, color)
     }
 
@@ -262,7 +268,7 @@ class VenusNodeCanvas(
         )
         if (back > 0f) {
             val font = currentFont()
-            val labelColor = VenusDraw.withAlpha(if (style == ButtonStyle.Primary) 0xFFFFFFFF.toInt() else VenusTheme.TEXT, back)
+            val labelColor = VenusDraw.withAlpha(if (style == ButtonStyle.Primary) VenusTheme.ON_ACCENT else VenusTheme.TEXT, back)
             val shown = minOf(font.width(label), width - 4)
             text(label, x + (width - shown) / 2, y + (height - font.lineHeight) / 2 + 1, labelColor, width - 4)
         }

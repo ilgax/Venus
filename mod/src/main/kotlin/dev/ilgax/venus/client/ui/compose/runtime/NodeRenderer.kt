@@ -3,6 +3,7 @@ package dev.ilgax.venus.client.ui.compose.runtime
 import dev.ilgax.venus.client.ui.compose.node.NodeCanvas
 import dev.ilgax.venus.client.ui.compose.node.VNode
 import dev.ilgax.venus.client.ui.core.Bounds
+import dev.ilgax.venus.client.ui.core.VenusTheme
 
 /**
  * Paints a laid-out node tree through a [NodeCanvas], parents before children (children on
@@ -15,7 +16,7 @@ object NodeRenderer {
     fun draw(
         node: VNode,
         canvas: NodeCanvas,
-        focusColor: Int = DEFAULT_FOCUS_COLOR,
+        focusColor: Int = VenusTheme.ACCENT,
     ) {
         if (!node.shown) return
         node.draw(canvas)
@@ -50,7 +51,4 @@ object NodeRenderer {
             node.x < clip.right + CULL_SLACK &&
             node.bottom > clip.y - CULL_SLACK &&
             node.y < clip.bottom + CULL_SLACK
-
-    /** Champagne gold, the Venus accent; pages pass the live theme colour instead. */
-    const val DEFAULT_FOCUS_COLOR = 0xFFF2C27F.toInt()
 }

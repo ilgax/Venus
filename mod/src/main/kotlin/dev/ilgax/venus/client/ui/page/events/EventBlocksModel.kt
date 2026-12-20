@@ -1,6 +1,7 @@
 package dev.ilgax.venus.client.ui.page.events
 
 import dev.ilgax.venus.client.ui.core.Space
+import dev.ilgax.venus.client.ui.core.VenusTheme
 import dev.ilgax.venus.protocol.EVENT_ACTION_BACKUP
 import dev.ilgax.venus.protocol.EVENT_ACTION_BROADCAST
 import dev.ilgax.venus.protocol.EVENT_ACTION_CHANGE
@@ -106,11 +107,6 @@ object EventBlocksModel {
     /** Room the stack's drawing keeps beside the blocks: its padding and the scrollbar. */
     const val STACK_INSET = Space.MD
 
-    private const val ACTION_COLOR = 0xFF5B8DEF.toInt()
-    private const val SERVER_COLOR = 0xFF9B7BEA.toInt()
-    private const val CONTROL_COLOR = 0xFFE8A84A.toInt()
-    private const val VARIABLE_COLOR = 0xFFE5735C.toInt()
-
     val LABELS: Map<String, String> =
         mapOf(
             EVENT_ACTION_COMMAND to "Command",
@@ -147,10 +143,10 @@ object EventBlocksModel {
     /** The colour of a block of [kind]: actions blue, server things purple, control amber, variables red. */
     fun colorOf(kind: String): Int =
         when (kind) {
-            EVENT_ACTION_WAIT, EVENT_ACTION_BACKUP, EVENT_ACTION_PROFILE, EVENT_ACTION_SCRIPT -> SERVER_COLOR
-            EVENT_ACTION_IF, EVENT_ACTION_REPEAT, EVENT_ACTION_STOP -> CONTROL_COLOR
-            EVENT_ACTION_SET, EVENT_ACTION_CHANGE -> VARIABLE_COLOR
-            else -> ACTION_COLOR
+            EVENT_ACTION_WAIT, EVENT_ACTION_BACKUP, EVENT_ACTION_PROFILE, EVENT_ACTION_SCRIPT -> VenusTheme.BLOCK_SERVER
+            EVENT_ACTION_IF, EVENT_ACTION_REPEAT, EVENT_ACTION_STOP -> VenusTheme.BLOCK_CONTROL
+            EVENT_ACTION_SET, EVENT_ACTION_CHANGE -> VenusTheme.BLOCK_VARIABLE
+            else -> VenusTheme.BLOCK_ACTION
         }
 
     /** The palette's groups with only the kinds in [kinds]; groups left empty are dropped. */

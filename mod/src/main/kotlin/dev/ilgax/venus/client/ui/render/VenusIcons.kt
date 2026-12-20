@@ -354,7 +354,7 @@ object VenusIcons {
                 val unit = LogoMark.EXTENT * 2f / size
                 val mx = (x + 0.5f) * unit - LogoMark.EXTENT
                 val my = (y + 0.5f) * unit - LogoMark.EXTENT
-                VenusDraw.withAlpha(0xFFFFFFFF.toInt(), LogoMark.coverage(mx, my, unit))
+                VenusDraw.withAlpha(VenusTheme.LIGHT, LogoMark.coverage(mx, my, unit))
             }
         if (sprite != null) {
             PixelSprites.draw(g, sprite, cx - size / 2, cy - size / 2, accent)

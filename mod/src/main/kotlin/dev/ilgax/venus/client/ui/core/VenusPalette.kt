@@ -49,6 +49,27 @@ enum class VenusPalette(
     }
 
     companion object {
+        /** Hues for generated player avatars. */
+        val AVATAR_HUES =
+            intArrayOf(
+                0xFFE9B872.toInt(),
+                0xFFE68FA6.toInt(),
+                0xFFB49BE8.toInt(),
+                0xFF8FB8E6.toInt(),
+                0xFF86D9A8.toInt(),
+                0xFFF2A07B.toInt(),
+                0xFFD98BC9.toInt(),
+                0xFF9FD3D0.toInt(),
+            )
+
+        /** Accent colours the UI editor offers as one-click swatches. */
+        val ACCENT_SWATCHES =
+            listOf(0xFFF2C27F, 0xFFE68FA6, 0xFFB49BE8, 0xFF8FB8E6, 0xFF86D9A8, 0xFFF2A07B, 0xFFE9E4F0).map { it.toInt() }
+
+        /** Second-accent colours the UI editor offers as swatches. */
+        val SECOND_ACCENT_SWATCHES =
+            listOf(0xFFE68FA6, 0xFFF2C27F, 0xFF9F8BE0, 0xFF6FA8DC, 0xFF6CC08F, 0xFFE07B6A, 0xFFB8B0C4).map { it.toInt() }
+
         /** "Venus at dawn": the morning star over a warm, pale sky. */
         val DAWN_THEME =
             UiTheme(

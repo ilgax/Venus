@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import dev.ilgax.venus.client.ui.core.EffectsConfig
 import dev.ilgax.venus.client.ui.core.EffectsLevel
+import dev.ilgax.venus.client.ui.core.TextSize
 import dev.ilgax.venus.client.ui.page.SettingsParts
 import dev.ilgax.venus.client.ui.render.font.ConsoleFace
 import dev.ilgax.venus.client.ui.render.font.FontFile
@@ -72,6 +73,16 @@ interface UiSettingsSession {
 
     /** Uses the console face and downloads it when needed. */
     fun pickConsoleFace(face: ConsoleFace)
+
+    /** Index into [TextSize] of the size in use. */
+    val textSize: Int get() = TextSize.NORMAL.ordinal
+
+    fun pickTextSize(index: Int) {}
+
+    /** Whether motion and glows are off everywhere. */
+    val reduceEffects: Boolean get() = false
+
+    fun useReducedEffects(on: Boolean) {}
 }
 
 /** A GUI scale not applied yet: [ratio] is how much larger or smaller than now everything gets, [width] by [height] the room left. */
@@ -135,6 +146,10 @@ class UiSettingsState(
         private set
     var motionScale by mutableStateOf(1f)
         private set
+    var textSize by mutableStateOf(TextSize.NORMAL.ordinal)
+        private set
+    var reduceEffects by mutableStateOf(false)
+        private set
 
     /** The state of every typeface, kept up to date while the font popup is open. */
     var faceStatuses by mutableStateOf<Map<FontFile, FaceStatus>>(emptyMap())
@@ -179,6 +194,8 @@ class UiSettingsState(
         if (session.consoleFont != consoleFont) consoleFont = session.consoleFont
         if (session.motionReduced != motionReduced) motionReduced = session.motionReduced
         if (session.motionScale != motionScale) motionScale = session.motionScale
+        if (session.textSize != textSize) textSize = session.textSize
+        if (session.reduceEffects != reduceEffects) reduceEffects = session.reduceEffects
         // The readability check only shows on the profile card, and it is not free.
         if (parts != SettingsParts.EFFECTS && session.warnings != warnings) warnings = session.warnings
         if (fontsOpen) {
@@ -205,6 +222,12 @@ class UiSettingsState(
     fun previewScale(index: Int?) {
         scalePreview = index?.let(session::previewScale)
     }
+
+    /** Picks Small (0), Normal (1) or Large (2) text. */
+    fun pickTextSize(index: Int) = session.pickTextSize(index)
+
+    /** Turns motion and glows off everywhere, or back to what the profile and preset say. */
+    fun pickReduceEffects(on: Boolean) = session.useReducedEffects(on)
 
     /** Opens the UI editor. */
     fun customizeUi() = customize()

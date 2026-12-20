@@ -459,7 +459,7 @@ object VenusDraw {
         bounds: Bounds,
         spread: Int = 10,
         strength: Float = 0.45f,
-        color: Int = 0xFF000000.toInt(),
+        color: Int = VenusTheme.SHADE,
         radius: Int = VenusTheme.RADIUS,
         offsetY: Int = 3,
     ) {

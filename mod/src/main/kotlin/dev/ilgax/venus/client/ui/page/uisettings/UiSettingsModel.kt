@@ -126,7 +126,7 @@ object UiSettingsModel {
     const val LABEL_WIDTH = 48
     const val ROW_HEIGHT = 22
     const val ROW_GAP = Space.XS
-    const val ROWS_HEIGHT = ROW_HEIGHT * 3 + ROW_GAP * 2
+    const val ROWS_HEIGHT = ROW_HEIGHT * 4 + ROW_GAP * 3
     const val GEAR_SIZE = 22
     const val GEAR_GAP = Space.XS
     const val CARD_PAD = Space.MD
@@ -139,7 +139,7 @@ object UiSettingsModel {
     const val PROFILE_WIDTH = 420
     const val CARD_GAP = Space.MD
     const val FULL_INSET = Space.MD
-    const val EFFECTS_CLOSED_HEIGHT = 94
+    const val EFFECTS_CLOSED_HEIGHT = 94 + ROW_GAP + ROW_HEIGHT
     const val SWITCH_STEP = ROW_HEIGHT + ROW_GAP
     const val EFFECTS_MIN_WIDTH = 240
     const val EFFECTS_MAX_WIDTH = 360

@@ -88,13 +88,13 @@ class VenusModal(
         }
 
         val pad = VenusDimensions.MODAL_PADDING
-        // Semantic glyph: tinted disc with a mark.
+        // The kind's glyph: its shape says how serious the dialog is (see ModalGlyph).
         val iconCx = bounds.x + pad + 8
         val iconCy = bounds.y + pad + 8
+        val glyph = ModalGlyph.of(request.kind)
         if (VenusEffects.glow) VenusDraw.disc(g, iconCx, iconCy, 10, VenusDraw.withAlpha(accentColor, 0.16f))
-        VenusDraw.disc(g, iconCx, iconCy, 7, VenusDraw.withAlpha(accentColor, 0.28f))
-        val mark = if (request.kind == ModalKind.INFO || request.kind == ModalKind.CONFIRM) "?" else "!"
-        VenusDraw.textCenteredX(g, font, mark, iconCx + 1, iconCy - font.lineHeight / 2 + 1, accentColor)
+        if (!glyph.filled) VenusDraw.disc(g, iconCx, iconCy, 7, VenusDraw.withAlpha(accentColor, 0.28f))
+        ModalGlyph.draw(g, glyph, iconCx, iconCy, accentColor, VenusTheme.ON_ACCENT)
 
         val titleX = iconCx + 18
         VenusDraw.textTruncated(g, font, request.title, titleX, bounds.y + pad + 4, bounds.right - pad - titleX, VenusTheme.TEXT)
@@ -157,11 +157,11 @@ class VenusModal(
         val confirmFill =
             when {
                 !enabled -> VenusDraw.blendColor(base, VenusTheme.OVERLAY, 0.6f)
-                confirmHover -> VenusDraw.blendColor(base, 0xFFFFFFFF.toInt(), 0.15f)
+                confirmHover -> VenusDraw.blendColor(base, VenusTheme.LIGHT, 0.15f)
                 else -> base
             }
         VenusDraw.roundRect(g, confirm, confirmFill, confirm.height / 2)
-        VenusDraw.textCentered(g, font, request.confirmLabel, confirm, VenusTheme.WINDOW, false)
+        VenusDraw.textCentered(g, font, request.confirmLabel, confirm, VenusTheme.ON_ACCENT, false)
 
         VenusDraw.card(g, cancel, if (cancelHover) VenusTheme.HOVER else VenusTheme.RAISED, VenusTheme.BORDER_BRIGHT, cancel.height / 2)
         VenusDraw.textCentered(g, font, request.cancelLabel, cancel, if (cancelHover) VenusTheme.TEXT else VenusTheme.TEXT_MUTED, false)

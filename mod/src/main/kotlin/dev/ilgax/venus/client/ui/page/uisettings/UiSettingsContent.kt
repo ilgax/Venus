@@ -38,6 +38,7 @@ import dev.ilgax.venus.client.ui.compose.ui.width
 import dev.ilgax.venus.client.ui.core.Bounds
 import dev.ilgax.venus.client.ui.core.EffectsLevel
 import dev.ilgax.venus.client.ui.core.Space
+import dev.ilgax.venus.client.ui.core.TextSize
 import dev.ilgax.venus.client.ui.core.VenusTheme
 import dev.ilgax.venus.client.ui.page.SettingsParts
 import dev.ilgax.venus.client.ui.render.font.FontFile
@@ -177,6 +178,10 @@ private fun ProfileCard(
                     Mod.width(pickerWidth),
                     onPreview = state::previewScale,
                 )
+            }
+            // Text size: Venus' typefaces drawn smaller or larger; lines keep their height.
+            PickerRow("Text") {
+                SegmentedControl(TextSize.entries.map { it.label }, state.textSize, state::pickTextSize, Mod.width(pickerWidth))
             }
         }
         if (!compact) {
@@ -334,6 +339,12 @@ private fun EffectsCard(
             state::pickPreset,
             Mod.fillWidth(),
         )
+        Spacer(Mod.height(UiSettingsModel.ROW_GAP))
+        // One switch for anyone bothered by motion: animations, the logo's spin, pulsing dots and glows.
+        Row(Mod.fillWidth().height(UiSettingsModel.ROW_HEIGHT), align = Align.Center) {
+            Text("Reduce motion and glow", Mod.weight(1f).clip())
+            Switch(state.reduceEffects, state::pickReduceEffects)
+        }
         Spacer(Mod.height(UiSettingsModel.ADVANCED_GAP))
         AdvancedToggle(state)
         if (state.advancedOpen) {

@@ -88,9 +88,9 @@ object VenusControls {
                     Triple(VenusDraw.withAlpha(VenusTheme.RAISED, 0.5f), VenusTheme.BORDER, VenusTheme.TEXT_DISABLED)
                 style == Style.PRIMARY ->
                     Triple(
-                        VenusDraw.blendColor(VenusTheme.ACCENT, 0xFFFFFFFF.toInt(), 0.18f * h),
-                        VenusDraw.blendColor(VenusTheme.ACCENT, 0xFFFFFFFF.toInt(), 0.25f * h),
-                        VenusTheme.WINDOW,
+                        VenusDraw.blendColor(VenusTheme.ACCENT, VenusTheme.LIGHT, 0.18f * h),
+                        VenusDraw.blendColor(VenusTheme.ACCENT, VenusTheme.LIGHT, 0.25f * h),
+                        VenusTheme.ON_ACCENT,
                     )
                 style == Style.DANGER ->
                     Triple(
@@ -100,7 +100,7 @@ object VenusControls {
                             h,
                         ),
                         VenusDraw.blendColor(VenusDraw.blendColor(VenusTheme.BORDER, VenusTheme.DANGER, 0.45f), VenusTheme.DANGER, h),
-                        VenusDraw.blendColor(VenusTheme.DANGER, 0xFFFFFFFF.toInt(), 0.2f * h),
+                        VenusDraw.blendColor(VenusTheme.DANGER, VenusTheme.LIGHT, 0.2f * h),
                     )
                 style == Style.OUTLINE ->
                     Triple(
@@ -127,7 +127,7 @@ object VenusControls {
         VenusDraw.card(g, bounds, top, border, r, fillBottom = pressed)
         if (style == Style.PRIMARY && enabled && !GpuShapes.available()) {
             // Lit top edge for a subtle bevel (the GPU gradient already carries it).
-            VenusDraw.rect(g, bounds.x + r, bounds.y + 1, bounds.width - r * 2, 1, VenusDraw.withAlpha(0xFFFFFFFF.toInt(), 0.25f))
+            VenusDraw.rect(g, bounds.x + r, bounds.y + 1, bounds.width - r * 2, 1, VenusDraw.withAlpha(VenusTheme.LIGHT, 0.25f))
         }
         val sink = if (p > 0.5f) 1 else 0
         val iconW = if (icon != null) VenusIcons.SIZE + 5 else 0
@@ -152,7 +152,7 @@ object VenusControls {
     ) {
         val on = progress.coerceIn(0f, 1f)
         val off = VenusDraw.blendColor(VenusTheme.RAISED, VenusTheme.HOVER, hover)
-        val edge = VenusDraw.blendColor(VenusTheme.BORDER_BRIGHT, VenusTheme.TEXT_MUTED, hover)
+        val edge = VenusDraw.blendColor(VenusTheme.FIELD_BORDER, VenusTheme.TEXT_MUTED, hover)
         val alpha = if (enabled) 1f else 0.45f
         val track = VenusDraw.withAlpha(VenusDraw.blendColor(off, VenusTheme.ACCENT, on), alpha)
         val border = VenusDraw.withAlpha(VenusDraw.blendColor(edge, VenusTheme.ACCENT, on), alpha)

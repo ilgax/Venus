@@ -317,6 +317,43 @@ private fun RecentRows(state: ProfilerPageState) {
     }
 }
 
+/** A tick, a cross, a dash or a dot in [color], [MARK] pixels square. */
+@Composable
+private fun RunMarkIcon(
+    mark: ProfilerModel.RunMark,
+    color: Int,
+) {
+    Canvas(
+        mod = Mod.size(MARK, MARK),
+        layoutKey = mark,
+        onDraw = { scope ->
+            val b = scope.bounds
+            val c = scope.canvas
+
+            fun px(
+                x: Int,
+                y: Int,
+                w: Int = 2,
+                h: Int = 2,
+            ) = c.box(b.x + x, b.y + y, w, h, 0, color)
+            when (mark) {
+                ProfilerModel.RunMark.DONE -> {
+                    for (i in 0..2) px(i, 3 + i)
+                    for (i in 0..4) px(2 + i, 5 - i)
+                }
+                ProfilerModel.RunMark.FAILED -> for (i in 0..5) {
+                    px(i, i)
+                    px(5 - i, i)
+                }
+                ProfilerModel.RunMark.CANCELLED -> px(1, 3, MARK - 2, 2)
+                ProfilerModel.RunMark.RUNNING -> c.box(b.x + 1, b.y + 1, DOT, DOT, DOT / 2, color)
+            }
+        },
+    )
+}
+
+private const val MARK = 8
+
 @Composable
 private fun RecentRow(
     state: ProfilerPageState,
@@ -336,7 +373,7 @@ private fun RecentRow(
             }
         },
     ) {
-        Dot(ProfilerModel.dotColor(run))
+        RunMarkIcon(ProfilerModel.mark(run), ProfilerModel.dotColor(run))
         Column(Mod.weight(1f).clip(), gap = Space.XS) {
             Row(Mod.fillWidth(), gap = ROW_PAD) {
                 Text(ProfilerModel.recentTitle(run), Mod.weight(1f))

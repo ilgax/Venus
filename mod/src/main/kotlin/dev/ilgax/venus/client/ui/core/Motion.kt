@@ -30,7 +30,7 @@ object Motion {
         get() = System.nanoTime() / 1_000_000L
 
     val reduced: Boolean
-        get() = !enabled || scale <= 0f
+        get() = !enabled || scale <= 0f || VenusEffects.reduceEffects
 
     /** Advance the frame clock. Call once per screen render. */
     fun frame() {

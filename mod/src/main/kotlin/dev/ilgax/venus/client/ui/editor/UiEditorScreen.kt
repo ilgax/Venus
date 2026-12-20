@@ -18,6 +18,7 @@ import dev.ilgax.venus.client.ui.core.Motion
 import dev.ilgax.venus.client.ui.core.UiRuntime
 import dev.ilgax.venus.client.ui.core.UiThemeRuntime
 import dev.ilgax.venus.client.ui.core.VenusModalRequest
+import dev.ilgax.venus.client.ui.core.VenusPalette
 import dev.ilgax.venus.client.ui.core.VenusScale
 import dev.ilgax.venus.client.ui.core.VenusTheme
 import dev.ilgax.venus.client.ui.layout.PanelSize
@@ -856,7 +857,7 @@ class UiEditorScreen(
                 when {
                     color == current -> VenusTheme.TEXT
                     b.contains(mouseX, mouseY) -> VenusTheme.BORDER_BRIGHT
-                    else -> VenusDraw.withAlpha(0xFFFFFFFF.toInt(), 0.10f)
+                    else -> VenusDraw.withAlpha(VenusTheme.LIGHT, 0.10f)
                 }
             VenusDraw.roundOutline(g, b, ring, size / 2)
             panelActions += b to { pick(color) }
@@ -1245,10 +1246,8 @@ class UiEditorScreen(
                 NavigationPlacement.RIGHT to "Right",
             )
 
-        val ACCENTS =
-            listOf(0xFFF2C27F, 0xFFE68FA6, 0xFFB49BE8, 0xFF8FB8E6, 0xFF86D9A8, 0xFFF2A07B, 0xFFE9E4F0).map { it.toInt() }
-        val ACCENTS_2 =
-            listOf(0xFFE68FA6, 0xFFF2C27F, 0xFF9F8BE0, 0xFF6FA8DC, 0xFF6CC08F, 0xFFE07B6A, 0xFFB8B0C4).map { it.toInt() }
+        val ACCENTS = VenusPalette.ACCENT_SWATCHES
+        val ACCENTS_2 = VenusPalette.SECOND_ACCENT_SWATCHES
     }
 }
 

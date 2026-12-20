@@ -167,6 +167,18 @@ object ProfilerModel {
 
     // ---- Recent profiles ----
 
+    /** The shape before a recent profile, so its result reads without colour. */
+    enum class RunMark { DONE, FAILED, CANCELLED, RUNNING }
+
+    /** Done is a tick, failed a cross, cancelled a dash; one still running is a plain dot. */
+    fun mark(run: ProfileRunPacket): RunMark =
+        when (run.state) {
+            PROFILE_STATE_DONE -> RunMark.DONE
+            PROFILE_STATE_FAILED -> RunMark.FAILED
+            PROFILE_STATE_CANCELLED -> RunMark.CANCELLED
+            else -> RunMark.RUNNING
+        }
+
     /** The colour of the dot before a recent profile. */
     fun dotColor(run: ProfileRunPacket): Int =
         when (run.state) {
