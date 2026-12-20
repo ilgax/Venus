@@ -128,6 +128,18 @@ class ComposePlayersPage(
 
     override fun selectAndNavigate(uuid: String) = state.select(uuid)
 
+    override fun trail(): List<String> = if (state.selectedUuid == null) emptyList() else listOf(state.openDetail()?.name ?: "Profile")
+
+    override fun back(): Boolean {
+        if (state.selectedUuid == null) return false
+        state.back()
+        return true
+    }
+
+    override fun showPath(shown: Boolean) {
+        state.pathShown = shown
+    }
+
     override fun selectedPlayerUuid(): String? = state.selectedUuid
 
     /** Stops the page's composition; it cannot be used afterwards. */

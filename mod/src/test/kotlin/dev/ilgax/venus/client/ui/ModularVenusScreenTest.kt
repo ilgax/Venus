@@ -18,8 +18,10 @@ import dev.ilgax.venus.protocol.PlayerListPacket
 import dev.ilgax.venus.protocol.PlayerSummaryPacket
 import dev.ilgax.venus.state.SessionState
 import io.mockk.every
+import io.mockk.mockk
 import io.mockk.verify
 import net.minecraft.client.gui.components.EditBox
+import net.minecraft.client.input.CharacterEvent
 import org.junit.Test
 import kotlin.io.path.createTempDirectory
 import kotlin.test.assertEquals
@@ -231,6 +233,56 @@ class ModularVenusScreenTest : UiTestFixture() {
         assertTrue(click(screen, online.x + 40, online.y + 10 + font.lineHeight + 6 + 8))
         assertEquals("players", screen.activePageForTest())
         assertEquals("uuid-1", screen.selectedPlayerForTest())
+    }
+
+    @Test
+    fun `escape leaves a player's profile before it closes the panel`() {
+        SessionState.updatePlayerList(
+            PlayerListPacket(
+                type = "player_list",
+                requestId = "list",
+                onlineCount = 1,
+                maxPlayers = 20,
+                onlinePlayers = listOf(PlayerSummaryPacket("uuid-1", "Alex", "Alex", true, false, false, false)),
+                whitelistedPlayers = emptyList(),
+                blockedPlayers = emptyList(),
+            ),
+        )
+        val screen = ModularVenusScreen(services(), FactoryUiProfile.profile)
+        screen.initializeForJvmTest(1280, 720)
+        screen.extractRenderState(graphics, -1, -1, 0f)
+        val online = assertNotNull(screen.moduleBoundsForTest("online"))
+        click(screen, online.x + 40, online.y + 10 + font.lineHeight + 6 + 8)
+        assertEquals(listOf("Profile"), screen.pathForTest())
+
+        assertTrue(screen.keyPressed(UiTestSupport.key(InputConstants.KEY_ESCAPE)))
+        assertNull(screen.selectedPlayerForTest())
+        assertEquals(emptyList(), screen.pathForTest())
+        verify(exactly = 0) { minecraft.gui.setScreen(null) }
+
+        assertTrue(screen.keyPressed(UiTestSupport.key(InputConstants.KEY_ESCAPE)))
+        verify(exactly = 1) { minecraft.gui.setScreen(null) }
+    }
+
+    @Test
+    fun `ctrl k jumps to what is typed and escape closes only the box`() {
+        val screen = ModularVenusScreen(services(), FactoryUiProfile.profile)
+        screen.initializeForJvmTest(1280, 720)
+        val ctrlK = UiTestSupport.key(InputConstants.KEY_K, InputConstants.MOD_CONTROL)
+
+        assertTrue(screen.keyPressed(ctrlK))
+        assertNotNull(screen.quickJumpForTest())
+        screen.extractRenderState(graphics, -1, -1, 0f)
+        "cons".forEach { char -> screen.charTyped(mockk<CharacterEvent> { every { codepoint() } returns char.code }) }
+        assertEquals("Console", screen.quickJumpForTest()?.chosen()?.label)
+        assertTrue(screen.keyPressed(UiTestSupport.key(InputConstants.KEY_RETURN)))
+        assertNull(screen.quickJumpForTest())
+        assertEquals("console", screen.activePageForTest())
+
+        screen.keyPressed(ctrlK)
+        assertTrue(screen.keyPressed(UiTestSupport.key(InputConstants.KEY_ESCAPE)))
+        assertNull(screen.quickJumpForTest())
+        verify(exactly = 0) { minecraft.gui.setScreen(null) }
     }
 
     @Test

@@ -534,6 +534,19 @@ class FilesState(
 
     // ---- Editor ----
 
+    /** The name of the file open in the editor, or null while browsing. */
+    val editorName: String? get() = session.editor?.path?.substringAfterLast('/')
+
+    /** Goes up one level: closes the editor (asking first when there are unsaved edits), or lists the folder above. */
+    fun back(): Boolean {
+        when {
+            session.editor != null -> requestCloseEditor()
+            selectedRootId != null && currentPath.isNotEmpty() -> up()
+            else -> return false
+        }
+        return true
+    }
+
     /** The open file's path while it has edits that are not saved, else null. */
     val unsavedPath: String? get() = session.editor?.path?.takeIf { code.dirty }
 

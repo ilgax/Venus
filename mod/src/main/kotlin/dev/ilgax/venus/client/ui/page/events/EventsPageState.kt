@@ -404,6 +404,9 @@ class EventsPageState(
         syncTrigger()
     }
 
+    /** Whether the panel's top bar shows the way back here, so the page needs no Back button of its own. */
+    var pathShown by mutableStateOf(false)
+
     /** Leaves the form for the rules list. */
     fun closeEditor() {
         blocks.cancelDrag()

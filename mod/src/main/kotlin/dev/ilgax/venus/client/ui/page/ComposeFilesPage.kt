@@ -144,6 +144,10 @@ class ComposeFilesPage(
         button: Int,
     ): Boolean = page.mouseReleased(mouseX, mouseY, button)
 
+    override fun trail(): List<String> = state.editorName?.let { listOf(it) }.orEmpty()
+
+    override fun back(): Boolean = state.back()
+
     /** Stops the page's composition; it cannot be used afterwards. */
     fun dispose() = page.dispose()
 

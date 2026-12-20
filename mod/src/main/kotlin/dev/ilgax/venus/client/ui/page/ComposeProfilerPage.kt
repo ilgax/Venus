@@ -12,6 +12,7 @@ import dev.ilgax.venus.client.ui.page.profiler.ProfilerContent
 import dev.ilgax.venus.client.ui.page.profiler.ProfilerPageState
 import dev.ilgax.venus.client.ui.page.profiler.ProfilerSession
 import dev.ilgax.venus.client.ui.page.profiler.ProfilerUiSnapshot
+import dev.ilgax.venus.client.ui.shell.QuickAction
 import dev.ilgax.venus.protocol.ProfilerResultPacket
 import dev.ilgax.venus.protocol.VenusProtocol
 import dev.ilgax.venus.state.ProfilerState
@@ -49,6 +50,17 @@ class ComposeProfilerPage(
     private val width = mutableIntStateOf(0)
     private val measurer: TextMeasurer = ProfilerFontMeasurer()
     private val page: ComposePage = ComposePage({ ProfilerContent(state, width.intValue, measurer) })
+
+    override fun quickActions(): List<QuickAction> =
+        if (state.canStart) {
+            listOf(
+                QuickAction("Start profiling") {
+                    state.start()
+                },
+            )
+        } else {
+            emptyList()
+        }
 
     /** A plain copy of the page's state, for tests. */
     internal fun currentUiState(): ProfilerUiSnapshot = state.snapshot()

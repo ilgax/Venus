@@ -531,7 +531,9 @@ private fun DetailHead(
             Text(AddonsModel.detailByline(project.author, project.downloads, project.follows), Mod.fillWidth(), VenusTheme.TEXT_MUTED)
             CategoryChips(project.categories)
         }
-        Button("Back", state::closeProject, Mod.size(BACK_WIDTH, VenusDimensions.BUTTON_HEIGHT), ButtonStyle.Ghost, icon = "back")
+        if (!state.pathShown) {
+            Button("Back", state::closeProject, Mod.size(BACK_WIDTH, VenusDimensions.BUTTON_HEIGHT), ButtonStyle.Ghost, icon = "back")
+        }
     }
 }
 

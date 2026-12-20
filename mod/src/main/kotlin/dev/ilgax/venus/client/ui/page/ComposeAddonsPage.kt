@@ -131,6 +131,18 @@ class ComposeAddonsPage(
         button: Int,
     ): Boolean = page.mouseReleased(mouseX, mouseY, button)
 
+    override fun trail(): List<String> = state.versions?.let { listOf(it.project.title) }.orEmpty()
+
+    override fun back(): Boolean {
+        if (state.versions == null) return false
+        state.closeProject()
+        return true
+    }
+
+    override fun showPath(shown: Boolean) {
+        state.pathShown = shown
+    }
+
     /** Stops the page's composition; it cannot be used afterwards. */
     fun dispose() = page.dispose()
 }

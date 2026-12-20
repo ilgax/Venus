@@ -332,6 +332,9 @@ class AddonsState(
         requestVersions(project, allVersions)
     }
 
+    /** Whether the panel's top bar shows the way back here, so the page needs no Back button of its own. */
+    var pathShown by mutableStateOf(false)
+
     /** Leaves the open project for the list. */
     fun closeProject() {
         lightbox = null

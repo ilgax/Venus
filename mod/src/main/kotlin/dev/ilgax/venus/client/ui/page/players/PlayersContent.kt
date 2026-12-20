@@ -341,7 +341,9 @@ private fun Hero(
                 if (detail?.blocked == true || summary?.blocked == true) Chip("Banned", VenusTheme.DANGER)
             }
         }
-        Button("Back", state::back, Mod.size(BACK_WIDTH, VenusDimensions.BUTTON_HEIGHT), ButtonStyle.Ghost, icon = "back")
+        if (!state.pathShown) {
+            Button("Back", state::back, Mod.size(BACK_WIDTH, VenusDimensions.BUTTON_HEIGHT), ButtonStyle.Ghost, icon = "back")
+        }
     }
 }
 

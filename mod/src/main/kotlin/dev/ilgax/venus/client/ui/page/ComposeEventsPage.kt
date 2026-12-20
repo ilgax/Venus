@@ -127,6 +127,25 @@ class ComposeEventsPage(
         mouseY: Double,
     ): Boolean = page.mouseDragged(mouseX, mouseY)
 
+    override fun trail(): List<String> {
+        if (state.editing) return listOf(state.name.ifBlank { "New rule" })
+        val run = state.logRun ?: return emptyList()
+        return listOf("${run.ruleName} log")
+    }
+
+    override fun back(): Boolean {
+        when {
+            state.editing -> state.closeEditor()
+            state.logRun != null -> state.closeLog()
+            else -> return false
+        }
+        return true
+    }
+
+    override fun showPath(shown: Boolean) {
+        state.pathShown = shown
+    }
+
     /** Stops the page's composition; it cannot be used afterwards. */
     fun dispose() = page.dispose()
 }

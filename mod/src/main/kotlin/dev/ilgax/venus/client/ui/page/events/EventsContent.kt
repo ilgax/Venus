@@ -468,7 +468,15 @@ private fun ScriptLog(
     Column(Mod.fillMaxSize().padding(LOG_PAD_X, LOG_PAD_Y)) {
         Row(Mod.fillWidth().height(EventsModel.BUTTON_H), gap = LOG_PAD_Y, align = Align.Center) {
             Text(EventsModel.logTitle(run), Mod.weight(1f))
-            Button("Back", state::closeLog, Mod.size(EventsModel.LINK_W, EventsModel.BUTTON_H), ButtonStyle.Ghost, horizontalPadding = 0)
+            if (!state.pathShown) {
+                Button(
+                    "Back",
+                    state::closeLog,
+                    Mod.size(EventsModel.LINK_W, EventsModel.BUTTON_H),
+                    ButtonStyle.Ghost,
+                    horizontalPadding = 0,
+                )
+            }
         }
         Spacer(Mod.height(LOG_PAD_Y))
         Separator(Mod.fillWidth())
@@ -524,14 +532,16 @@ private fun RuleForm(
 private fun FormTitle(state: EventsPageState) {
     Row(Mod.fillWidth().height(EventsModel.BUTTON_H), align = Align.Center) {
         Title(if (state.editingId.isEmpty()) "New rule" else "Edit rule", mod = Mod.weight(1f))
-        Button(
-            "Back",
-            state::closeEditor,
-            Mod.size(BACK_W, EventsModel.BUTTON_H),
-            ButtonStyle.Ghost,
-            icon = "back",
-            horizontalPadding = 0,
-        )
+        if (!state.pathShown) {
+            Button(
+                "Back",
+                state::closeEditor,
+                Mod.size(BACK_W, EventsModel.BUTTON_H),
+                ButtonStyle.Ghost,
+                icon = "back",
+                horizontalPadding = 0,
+            )
+        }
     }
 }
 

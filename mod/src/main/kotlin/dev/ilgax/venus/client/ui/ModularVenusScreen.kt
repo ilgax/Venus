@@ -72,6 +72,8 @@ import dev.ilgax.venus.client.ui.shell.ConfirmText
 import dev.ilgax.venus.client.ui.shell.ConnectionPhase
 import dev.ilgax.venus.client.ui.shell.ConnectionStatus
 import dev.ilgax.venus.client.ui.shell.NavigationGroups
+import dev.ilgax.venus.client.ui.shell.PageAttention
+import dev.ilgax.venus.client.ui.shell.QuickJump
 import dev.ilgax.venus.client.ui.shell.ToastStack
 import dev.ilgax.venus.keybind.PanelKeybind
 import dev.ilgax.venus.state.AddonState
@@ -178,6 +180,13 @@ class ModularVenusScreen(
     private var pageDirection = 1f
     private val navHover = mutableMapOf<String, Animation>()
     private val chromeHover = mutableMapOf<String, Animation>()
+
+    /** The quick jump box while it is open (Ctrl+K), and where the pointer was, so only a moving pointer picks a line. */
+    private var quickJump: QuickJump? = null
+    private var quickJumpMouse = -1 to -1
+
+    /** The parts of the top bar's path that go back when clicked, and how many levels each goes back. */
+    private val pathParts = mutableListOf<Pair<Bounds, Int>>()
 
     internal fun initializeForJvmTest(
         width: Int,
@@ -655,6 +664,9 @@ class ModularVenusScreen(
         if (VenusScale.takeChange()) applyScaleChange()
         refreshHiddenModules()
         syncInputFocus()
+        val pathShown = shell.showTitle && geometry.topBar.height > 0
+        pageModules().forEach { it.page.showPath(pathShown) }
+        markNeedsSeen()
         openAnim.tickFrame()
         pageAnim.tickFrame()
         modalAnim.tickFrame()
@@ -712,6 +724,7 @@ class ModularVenusScreen(
         syncTrustDialog()
         renderModal(graphics, mouseX, mouseY)
         renderToasts(graphics, mouseX, mouseY)
+        renderQuickJump(graphics, mouseX, mouseY)
         renderConnectionDetails(graphics, mouseX, mouseY)
         renderNavigationTip(graphics, mouseX, mouseY)
         renderGripTip(graphics, mouseX, mouseY)
@@ -782,6 +795,7 @@ class ModularVenusScreen(
         mouseY: Int,
     ) {
         val bar = geometry.topBar
+        pathParts.clear()
         if (bar.height > 0) {
             val textY = bar.centerY - uiFont.lineHeight / 2 + 1
             var x = bar.x + 14
@@ -798,8 +812,7 @@ class ModularVenusScreen(
                 val page = visiblePages().firstOrNull { it.id == activePageId }
                 if (page != null) {
                     VenusDraw.text(graphics, uiFont, "/", x + 6, textY, VenusTheme.TEXT_DISABLED)
-                    VenusDraw.text(graphics, uiFont, page.title, x + 16, textY, VenusTheme.TEXT_MUTED)
-                    x += 16 + uiFont.width(page.title)
+                    x = renderPath(graphics, page.title, x + 16, textY, mouseX, mouseY)
                 }
             }
             if (safeMode) {
@@ -877,7 +890,7 @@ class ModularVenusScreen(
         mouseY: Int,
     ) {
         val b = connectionBounds ?: return
-        if (modal != null || popup != null || !b.contains(mouseX, mouseY)) return
+        if (modal != null || popup != null || quickJump != null || !b.contains(mouseX, mouseY)) return
         val address = SessionState.serverAddress
         val lines =
             ConnectionStatus.details(
@@ -910,7 +923,7 @@ class ModularVenusScreen(
     ) {
         val pages = visiblePages()
         val index =
-            if (modal != null || popup != null) {
+            if (modal != null || popup != null || quickJump != null) {
                 -1
             } else {
                 pages.indices.firstOrNull { navigationItemBounds(it).contains(mouseX, mouseY) } ?: -1
@@ -923,7 +936,8 @@ class ModularVenusScreen(
         // Without labels the tooltip is the only name an icon has, so it comes sooner.
         val delay = if (navigationLabelled(index)) NAV_TIP_DELAY_MS else ICON_TIP_DELAY_MS
         if (System.currentTimeMillis() - navTipSince < delay) return
-        val line = pages[index].title + if (index < PAGE_KEYS.size) " · Ctrl+${index + 1}" else ""
+        val shortcut = if (index < PAGE_KEYS.size) " · Ctrl+${index + 1}" else ""
+        val line = pages[index].title + shortcut + (needFor(pages[index].id)?.let { " · ${it.reason}" } ?: "")
         val b = navigationItemBounds(index)
         val pad = VenusSpacing.SM
         val h = uiFont.lineHeight + pad * 2
@@ -1154,6 +1168,7 @@ class ModularVenusScreen(
             } else {
                 VenusIcons.draw(graphics, page.icon, bounds.centerX - VenusIcons.SIZE / 2, iconY, textColor)
             }
+            needFor(page.id)?.let { renderNeedDot(graphics, bounds, vertical, it) }
         }
     }
 
@@ -1262,6 +1277,7 @@ class ModularVenusScreen(
         val button = event.button()
         if (modal != null) return if (button == InputConstants.MOUSE_BUTTON_LEFT) handleModalClick(mouseX, mouseY) else true
         if (popup != null) return if (button == InputConstants.MOUSE_BUTTON_LEFT) handlePopupClick(mouseX, mouseY) else true
+        if (quickJump != null) return clickQuickJump(mouseX, mouseY, button)
         openMenuPage()?.let {
             // An open dropdown menu takes the click; one that misses the menu only closes it.
             if (!it.mouseClicked(event.x(), event.y(), button)) it.closeMenu()
@@ -1269,6 +1285,10 @@ class ModularVenusScreen(
         }
         if (button == InputConstants.MOUSE_BUTTON_LEFT) {
             if (clickToast(mouseX, mouseY)) return true
+            pathParts.firstOrNull { it.first.contains(mouseX, mouseY) }?.let {
+                goBack(it.second)
+                return true
+            }
             if (safeMode && resetBounds().contains(mouseX, mouseY)) {
                 // Safe mode must always reach the factory profile, even if persisting the choice fails.
                 runCatching { services.profiles.activate(UiProfilesFile.FACTORY_PROFILE_ID) }
@@ -1316,6 +1336,11 @@ class ModularVenusScreen(
     }
 
     override fun charTyped(event: CharacterEvent): Boolean {
+        quickJump?.let { jump ->
+            val ch = event.codepoint()
+            if (Character.isValidCodePoint(ch) && !Character.isISOControl(ch)) jump.type(String(Character.toChars(ch)))
+            return true
+        }
         val request = modal
         if (request != null) {
             val ch = event.codepoint()
@@ -1368,8 +1393,13 @@ class ModularVenusScreen(
             minecraft.gui.setScreen(ModularVenusScreen(services, FactoryUiProfile.profile, safeMode = true))
             return true
         }
-        if (PanelKeybind.matches(event, focused is net.minecraft.client.gui.components.EditBox || codeEditorFocused())) {
+        val typing = quickJump != null || focused is net.minecraft.client.gui.components.EditBox || codeEditorFocused()
+        if (PanelKeybind.matches(event, typing)) {
             onClose()
+            return true
+        }
+        quickJump?.let {
+            quickJumpKey(it, event)
             return true
         }
         if (modal == null && popup == null) {
@@ -1388,7 +1418,9 @@ class ModularVenusScreen(
             } else if (composeSettingsPages.any(ComposeSettingsOverviewPage::dismissOverlay)) {
                 // The font popup on the Settings page closed; the panel stays.
             } else if (blurPageFocus()) {
-                // Esc leaves the focused field or control first; the next Esc closes the panel.
+                // Esc leaves the focused field or control first.
+            } else if (pageModules().any { it.page.back() }) {
+                // Then goes up a level (a profile, an open item, a folder); only the page's top level closes the panel.
             } else {
                 onClose()
             }
@@ -1396,6 +1428,10 @@ class ModularVenusScreen(
         }
         if (modal != null) return modalKey(event.key()) || true
         if (popup != null) return true
+        if (event.key() == InputConstants.KEY_K && event.modifiers() and InputConstants.MOD_CONTROL != 0) {
+            openQuickJump()
+            return true
+        }
         if (pageShortcut(event)) return true
         pageModules().forEach {
             if (it.keyPressed(event.key(), 0, event.modifiers())) return true
@@ -1474,6 +1510,228 @@ class ModularVenusScreen(
         pageAnim.setImmediate(0f)
         pageAnim.target = 1f
         remember { it.copy(page = pageId) }
+    }
+
+    // ------------------------------------------------------------------
+    // Path, sidebar dots and quick jump
+    // ------------------------------------------------------------------
+
+    /**
+     * The page's title and, a level or more deep, the way back to it: "Players / Alice". Every part but the
+     * last goes back to its level when clicked. Returns where the path ends.
+     */
+    private fun renderPath(
+        graphics: GuiGraphicsExtractor,
+        title: String,
+        startX: Int,
+        textY: Int,
+        mouseX: Int,
+        mouseY: Int,
+    ): Int {
+        val trail = pageModules().flatMap { it.page.trail() }
+        val parts = listOf(title) + trail
+        val limit = (if (safeMode) resetBounds() else closeBounds()).x - PATH_RESERVE
+        var x = startX
+        parts.forEachIndexed { index, part ->
+            if (index > 0) {
+                VenusDraw.text(graphics, uiFont, "/", x + 6, textY, VenusTheme.TEXT_DISABLED)
+                x += 16
+            }
+            val levels = parts.lastIndex - index
+            val room = (limit - x).coerceAtLeast(uiFont.width("..."))
+            val hit = Bounds(x - 2, textY - 3, uiFont.width(part).coerceAtMost(room) + 4, uiFont.lineHeight + 4)
+            val hover = levels > 0 && hit.contains(mouseX, mouseY)
+            val color = if (hover || (levels == 0 && trail.isNotEmpty())) VenusTheme.TEXT else VenusTheme.TEXT_MUTED
+            val drawn = VenusDraw.textTruncated(graphics, uiFont, part, x, textY, room, color)
+            if (hover) {
+                VenusDraw.rect(
+                    graphics,
+                    x,
+                    textY + uiFont.lineHeight - 1,
+                    uiFont.width(drawn),
+                    1,
+                    VenusDraw.withAlpha(VenusTheme.TEXT, 0.5f),
+                )
+            }
+            if (levels > 0) pathParts += hit to levels
+            x += uiFont.width(drawn)
+        }
+        return x
+    }
+
+    /** Goes back [levels] levels on the open page, as a click on the path does. */
+    private fun goBack(levels: Int) {
+        repeat(levels) { if (pageModules().none { it.page.back() }) return }
+    }
+
+    private fun pageTypes(pageId: String): List<UiModuleType> {
+        val layout = if (compact) profile.compactLayout else profile.normalLayout
+        return layout.placements.filter { it.pageId == pageId && it.visible }.mapNotNull { modules[it.moduleId]?.instance?.type }
+    }
+
+    /** What on [pageId] needs the player and hasn't been seen yet; nothing for the open page. */
+    private fun needFor(pageId: String): PageAttention.Need? {
+        if (pageId == activePageId) return null
+        return pageTypes(pageId).firstNotNullOfOrNull { type -> PageAttention.of(type)?.takeIf { it.key !in seenNeeds } }
+    }
+
+    /** What the open page shows counts as seen, so its dot stays away until something new comes up. */
+    private fun markNeedsSeen() {
+        for (type in pageTypes(activePageId)) PageAttention.of(type)?.let { seenNeeds += it.key }
+    }
+
+    /** The dot on a sidebar item whose page needs the player: right of the label, or on the icon's corner. */
+    private fun renderNeedDot(
+        graphics: GuiGraphicsExtractor,
+        bounds: Bounds,
+        vertical: Boolean,
+        need: PageAttention.Need,
+    ) {
+        val color = if (need.danger) VenusTheme.DANGER else VenusTheme.WARNING
+        if (vertical && shell.showNavigationLabels) {
+            VenusDraw.statusDot(graphics, bounds.right - 10, bounds.centerY - NEED_DOT / 2, color, NEED_DOT)
+        } else {
+            VenusDraw.statusDot(graphics, bounds.right - NEED_DOT - 3, bounds.y + 3, color, NEED_DOT)
+        }
+    }
+
+    private fun openQuickJump() {
+        blurPageFocus()
+        quickJump = QuickJump(quickJumpEntries())
+        quickJumpMouse = -1 to -1
+    }
+
+    /** Pages, then online players, then what the pages and the panel offer to do. */
+    private fun quickJumpEntries(): List<QuickJump.Entry> =
+        buildList {
+            val pages = visiblePages()
+            pages.forEach { page -> add(QuickJump.Entry(page.title, "Page") { navigate(page.id) }) }
+            if (pageHosting(UiModuleType.PLAYERS_WORKFLOW) != null) {
+                SessionState.latestPlayerList?.onlinePlayers.orEmpty().forEach { player ->
+                    add(QuickJump.Entry(player.displayName, "Player") { openPlayers(player.uuid) })
+                }
+            }
+            val layout = if (compact) profile.compactLayout else profile.normalLayout
+            for (placement in layout.placements) {
+                if (!placement.visible || pages.none { it.id == placement.pageId }) continue
+                val page = (modules[placement.moduleId] as? PageWorkflowModule)?.page ?: continue
+                for (action in page.quickActions()) {
+                    add(
+                        QuickJump.Entry(action.label, "Action") {
+                            navigate(placement.pageId)
+                            action.run()
+                        },
+                    )
+                }
+            }
+            if (!safeMode) add(QuickJump.Entry("Edit layout", "Action", ::openEditor))
+            add(QuickJump.Entry("Font settings", "Action", ::openFontSettings))
+            if (widthShare != profile.shell.widthPercent || heightShare != profile.shell.heightPercent) {
+                add(QuickJump.Entry("Reset panel size", "Action", ::resetSize))
+            }
+        }
+
+    /** Closes the quick jump and does what [entry] does. */
+    private fun runQuickJump(entry: QuickJump.Entry? = quickJump?.chosen()) {
+        quickJump = null
+        entry?.run?.invoke()
+    }
+
+    /** Keys while the quick jump is open: arrows or Tab pick, Enter goes, Backspace edits, Esc closes it. */
+    private fun quickJumpKey(
+        jump: QuickJump,
+        event: KeyEvent,
+    ) {
+        when (event.key()) {
+            InputConstants.KEY_ESCAPE -> quickJump = null
+            InputConstants.KEY_UP -> jump.move(-1)
+            InputConstants.KEY_DOWN -> jump.move(1)
+            InputConstants.KEY_TAB -> jump.move(if (event.modifiers() and InputConstants.MOD_SHIFT != 0) -1 else 1)
+            InputConstants.KEY_RETURN, InputConstants.KEY_NUMPADENTER -> runQuickJump()
+            InputConstants.KEY_BACKSPACE -> jump.backspace()
+        }
+    }
+
+    private fun quickJumpBounds(jump: QuickJump): Bounds {
+        val window = geometry.window
+        val w = (window.width - 40).coerceIn(QUICK_JUMP_MIN_W, QUICK_JUMP_W)
+        val h = QUICK_JUMP_INPUT + jump.matches.size.coerceAtLeast(1) * QUICK_JUMP_ROW + 8
+        return Bounds(window.centerX - w / 2, window.y + window.height / 6, w, h)
+    }
+
+    private fun quickJumpRow(
+        box: Bounds,
+        index: Int,
+    ): Bounds = Bounds(box.x + 4, box.y + QUICK_JUMP_INPUT + 4 + index * QUICK_JUMP_ROW, box.width - 8, QUICK_JUMP_ROW)
+
+    /** A click on a line goes there; one outside the box closes it. */
+    private fun clickQuickJump(
+        mouseX: Int,
+        mouseY: Int,
+        button: Int,
+    ): Boolean {
+        val jump = quickJump ?: return false
+        val box = quickJumpBounds(jump)
+        if (!box.contains(mouseX, mouseY)) {
+            quickJump = null
+            return true
+        }
+        if (button != InputConstants.MOUSE_BUTTON_LEFT) return true
+        jump.matches.indices
+            .firstOrNull { quickJumpRow(box, it).contains(mouseX, mouseY) }
+            ?.let { runQuickJump(jump.matches[it]) }
+        return true
+    }
+
+    private fun renderQuickJump(
+        graphics: GuiGraphicsExtractor,
+        mouseX: Int,
+        mouseY: Int,
+    ) {
+        val jump = quickJump ?: return
+        VenusDraw.rect(graphics, 0, 0, width, height, VenusDraw.withAlpha(VenusTheme.MODAL_SCRIM, 0.6f))
+        val box = quickJumpBounds(jump)
+        VenusDraw.shadow(graphics, box, spread = 12, strength = 0.5f, radius = VenusTheme.RADIUS, offsetY = 4)
+        VenusDraw.card(graphics, box, VenusTheme.RAISED, VenusTheme.BORDER_BRIGHT, VenusTheme.RADIUS)
+        val inputY = box.y + (QUICK_JUMP_INPUT - uiFont.lineHeight) / 2 + 1
+        val textX = box.x + 10
+        val room = box.width - 24
+        if (jump.query.isEmpty()) {
+            VenusDraw.textTruncated(graphics, uiFont, "Jump to a page, player or action", textX, inputY, room, VenusTheme.TEXT_DISABLED)
+        } else {
+            VenusDraw.textTruncated(graphics, uiFont, jump.query, textX, inputY, room, VenusTheme.TEXT)
+        }
+        if (Motion.timeMs / CARET_BLINK_MS % 2 == 0L) {
+            VenusDraw.rect(
+                graphics,
+                textX + uiFont.width(jump.query).coerceAtMost(room),
+                inputY - 1,
+                1,
+                uiFont.lineHeight,
+                VenusTheme.ACCENT,
+            )
+        }
+        VenusDraw.rect(graphics, box.x + 6, box.y + QUICK_JUMP_INPUT, box.width - 12, 1, VenusTheme.BORDER)
+        if ((mouseX to mouseY) != quickJumpMouse) {
+            quickJumpMouse = mouseX to mouseY
+            jump.matches.indices
+                .firstOrNull { quickJumpRow(box, it).contains(mouseX, mouseY) }
+                ?.let(jump::pick)
+        }
+        if (jump.matches.isEmpty()) {
+            val row = quickJumpRow(box, 0)
+            VenusDraw.text(graphics, uiFont, "Nothing matches", row.x + 6, row.centerY - uiFont.lineHeight / 2 + 1, VenusTheme.TEXT_MUTED)
+        }
+        jump.matches.forEachIndexed { index, entry ->
+            val row = quickJumpRow(box, index)
+            val picked = index == jump.selected
+            if (picked) VenusDraw.roundRect(graphics, row, VenusTheme.ACTIVE)
+            val y = row.centerY - uiFont.lineHeight / 2 + 1
+            val kindW = uiFont.width(entry.kind)
+            VenusDraw.text(graphics, uiFont, entry.kind, row.right - 6 - kindW, y, VenusTheme.TEXT_DISABLED)
+            val color = if (picked) VenusTheme.TEXT else VenusTheme.TEXT_MUTED
+            VenusDraw.textTruncated(graphics, uiFont, entry.label, row.x + 6, y, row.width - kindW - 18, color)
+        }
     }
 
     private fun openEditor() {
@@ -1894,6 +2152,12 @@ class ModularVenusScreen(
 
     internal fun activePageForTest(): String = activePageId
 
+    internal fun quickJumpForTest(): QuickJump? = quickJump
+
+    internal fun pathForTest(): List<String> = pageModules().flatMap { it.page.trail() }
+
+    internal fun needForTest(pageId: String): PageAttention.Need? = needFor(pageId)
+
     internal fun isCompactForTest(): Boolean = compact
 
     internal fun geometryForTest(): UiShellGeometry = geometry
@@ -1915,6 +2179,16 @@ class ModularVenusScreen(
     internal fun moduleBoundsForTest(id: String): Bounds? = (modules[id] as? BaseUiModule)?.layoutBounds
 
     internal companion object {
+        /** Sidebar dots already seen this game session, so they stay away until something new needs the player. */
+        private val seenNeeds = mutableSetOf<String>()
+        private const val PATH_RESERVE = 150
+        private const val NEED_DOT = 5
+        private const val QUICK_JUMP_W = 320
+        private const val QUICK_JUMP_MIN_W = 140
+        private const val QUICK_JUMP_INPUT = 24
+        private const val QUICK_JUMP_ROW = 16
+        private const val CARET_BLINK_MS = 500L
+
         /** The page the UI editor was opened from, for the panel it reopens. */
         private var pageAfterEditor: String? = null
 

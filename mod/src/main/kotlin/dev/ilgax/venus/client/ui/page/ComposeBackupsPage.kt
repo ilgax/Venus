@@ -15,6 +15,7 @@ import dev.ilgax.venus.client.ui.page.backups.BackupsModel
 import dev.ilgax.venus.client.ui.page.backups.BackupsSession
 import dev.ilgax.venus.client.ui.page.backups.BackupsState
 import dev.ilgax.venus.client.ui.page.backups.BackupsUiSnapshot
+import dev.ilgax.venus.client.ui.shell.QuickAction
 import dev.ilgax.venus.protocol.BackupResultPacket
 import dev.ilgax.venus.protocol.EventResultPacket
 import dev.ilgax.venus.protocol.EventRule
@@ -70,6 +71,15 @@ class ComposeBackupsPage(
 
     /** The page's native text boxes (Keep, then Cap), for the screen to add as widgets. */
     fun widgets(): List<AbstractWidget> = page.widgets()
+
+    override fun quickActions(): List<QuickAction> =
+        if (BackupState.status.packet != null &&
+            state.pendingRequestId == null
+        ) {
+            listOf(QuickAction("Back up now") { state.start() })
+        } else {
+            emptyList()
+        }
 
     /** A plain copy of the page's state, for tests. */
     internal fun currentUiState(): BackupsUiSnapshot = state.snapshot()
