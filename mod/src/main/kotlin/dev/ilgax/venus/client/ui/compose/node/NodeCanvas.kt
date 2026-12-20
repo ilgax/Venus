@@ -1,6 +1,8 @@
 package dev.ilgax.venus.client.ui.compose.node
 
 import dev.ilgax.venus.client.ui.component.ConsoleLineParser
+import dev.ilgax.venus.client.ui.core.ModalKind
+import dev.ilgax.venus.client.ui.core.ToastKind
 
 /**
  * Look of a [NodeCanvas.button], matching the classic `VenusControls.Style`. [Primary] is for the one
@@ -312,6 +314,30 @@ interface NodeCanvas : TextMeasurer {
         cx: Int,
         cy: Int,
         color: Int,
+    ) {}
+
+    /** A dialog of [kind] at rest, as the panel shows it; the gallery draws one of each. */
+    fun dialog(
+        x: Int,
+        y: Int,
+        width: Int,
+        height: Int,
+        kind: ModalKind,
+        title: String,
+        message: String,
+        confirm: String,
+        cancel: String,
+    ) {}
+
+    /** A toast of [kind] at rest, as the panel's corner shows it. */
+    fun toast(
+        x: Int,
+        y: Int,
+        width: Int,
+        height: Int,
+        kind: ToastKind,
+        title: String?,
+        message: String,
     ) {}
 
     companion object {

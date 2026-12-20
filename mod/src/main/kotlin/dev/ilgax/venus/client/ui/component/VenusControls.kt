@@ -67,6 +67,51 @@ object VenusControls {
         DANGER,
     }
 
+    /** A button's fill, border and label colours for [style] at [h] hover (0..1); disabled ones are greyed. */
+    fun buttonColors(
+        style: Style,
+        h: Float,
+        enabled: Boolean,
+    ): Triple<Int, Int, Int> =
+        when {
+            !enabled ->
+                Triple(VenusDraw.withAlpha(VenusTheme.RAISED, 0.5f), VenusTheme.BORDER, VenusTheme.TEXT_DISABLED)
+            style == Style.PRIMARY ->
+                Triple(
+                    VenusDraw.blendColor(VenusTheme.ACCENT, VenusTheme.LIGHT, 0.18f * h),
+                    VenusDraw.blendColor(VenusTheme.ACCENT, VenusTheme.LIGHT, 0.25f * h),
+                    VenusTheme.ON_ACCENT,
+                )
+            style == Style.DANGER ->
+                Triple(
+                    VenusDraw.blendColor(
+                        VenusTheme.DANGER_DIM,
+                        VenusDraw.blendColor(VenusTheme.DANGER_DIM, VenusTheme.DANGER, 0.35f),
+                        h,
+                    ),
+                    VenusDraw.blendColor(VenusDraw.blendColor(VenusTheme.BORDER, VenusTheme.DANGER, 0.45f), VenusTheme.DANGER, h),
+                    VenusDraw.blendColor(VenusTheme.DANGER, VenusTheme.LIGHT, 0.2f * h),
+                )
+            style == Style.OUTLINE ->
+                Triple(
+                    VenusDraw.withAlpha(VenusTheme.ACCENT, h),
+                    VenusTheme.ACCENT,
+                    VenusDraw.blendColor(VenusTheme.ACCENT, VenusTheme.WINDOW, h),
+                )
+            style == Style.GHOST ->
+                Triple(
+                    VenusDraw.withAlpha(VenusTheme.HOVER, h),
+                    VenusDraw.withAlpha(VenusTheme.BORDER_BRIGHT, h),
+                    VenusDraw.blendColor(VenusTheme.TEXT_MUTED, VenusTheme.TEXT, h),
+                )
+            else ->
+                Triple(
+                    VenusDraw.blendColor(VenusTheme.RAISED, VenusTheme.HOVER, h),
+                    VenusDraw.blendColor(VenusTheme.BORDER, VenusTheme.BORDER_BRIGHT, 0.5f + 0.5f * h),
+                    VenusTheme.TEXT,
+                )
+        }
+
     fun button(
         g: GuiGraphicsExtractor,
         font: Font,
@@ -82,45 +127,7 @@ object VenusControls {
         val r = VenusTheme.RADIUS
         val h = if (enabled) hover else 0f
         val p = if (enabled) press.coerceIn(0f, 1f) else 0f
-        val (fill, border, text) =
-            when {
-                !enabled ->
-                    Triple(VenusDraw.withAlpha(VenusTheme.RAISED, 0.5f), VenusTheme.BORDER, VenusTheme.TEXT_DISABLED)
-                style == Style.PRIMARY ->
-                    Triple(
-                        VenusDraw.blendColor(VenusTheme.ACCENT, VenusTheme.LIGHT, 0.18f * h),
-                        VenusDraw.blendColor(VenusTheme.ACCENT, VenusTheme.LIGHT, 0.25f * h),
-                        VenusTheme.ON_ACCENT,
-                    )
-                style == Style.DANGER ->
-                    Triple(
-                        VenusDraw.blendColor(
-                            VenusTheme.DANGER_DIM,
-                            VenusDraw.blendColor(VenusTheme.DANGER_DIM, VenusTheme.DANGER, 0.35f),
-                            h,
-                        ),
-                        VenusDraw.blendColor(VenusDraw.blendColor(VenusTheme.BORDER, VenusTheme.DANGER, 0.45f), VenusTheme.DANGER, h),
-                        VenusDraw.blendColor(VenusTheme.DANGER, VenusTheme.LIGHT, 0.2f * h),
-                    )
-                style == Style.OUTLINE ->
-                    Triple(
-                        VenusDraw.withAlpha(VenusTheme.ACCENT, h),
-                        VenusTheme.ACCENT,
-                        VenusDraw.blendColor(VenusTheme.ACCENT, VenusTheme.WINDOW, h),
-                    )
-                style == Style.GHOST ->
-                    Triple(
-                        VenusDraw.withAlpha(VenusTheme.HOVER, h),
-                        VenusDraw.withAlpha(VenusTheme.BORDER_BRIGHT, h),
-                        VenusDraw.blendColor(VenusTheme.TEXT_MUTED, VenusTheme.TEXT, h),
-                    )
-                else ->
-                    Triple(
-                        VenusDraw.blendColor(VenusTheme.RAISED, VenusTheme.HOVER, h),
-                        VenusDraw.blendColor(VenusTheme.BORDER, VenusTheme.BORDER_BRIGHT, 0.5f + 0.5f * h),
-                        VenusTheme.TEXT,
-                    )
-            }
+        val (fill, border, text) = buttonColors(style, h, enabled)
         // Lit from above: the top is a touch lighter than the bottom, and pressing darkens both.
         val pressed = shade(fill, 0x000000, 0.18f * p)
         val top = shade(pressed, 0xFFFFFF, if (style == Style.PRIMARY) 0.10f * (1f - p) else 0.03f * (1f - p))
@@ -142,6 +149,22 @@ object VenusControls {
         VenusDraw.text(g, font, label, sx + iconW, bounds.centerY - font.lineHeight / 2 + 1 + sink, text)
     }
 
+    /** A switch's track, border and knob colours at [on] (0 off, 1 on) and [hover]; disabled ones are faded. */
+    fun switchColors(
+        on: Float,
+        hover: Float,
+        enabled: Boolean,
+    ): Triple<Int, Int, Int> {
+        val off = VenusDraw.blendColor(VenusTheme.RAISED, VenusTheme.HOVER, hover)
+        val edge = VenusDraw.blendColor(VenusTheme.FIELD_BORDER, VenusTheme.TEXT_MUTED, hover)
+        val alpha = if (enabled) 1f else 0.45f
+        return Triple(
+            VenusDraw.withAlpha(VenusDraw.blendColor(off, VenusTheme.ACCENT, on), alpha),
+            VenusDraw.withAlpha(VenusDraw.blendColor(edge, VenusTheme.ACCENT, on), alpha),
+            VenusDraw.withAlpha(VenusDraw.blendColor(VenusTheme.TEXT_MUTED, VenusTheme.WINDOW, on), alpha),
+        )
+    }
+
     /** An on/off switch filling [bounds]: grey with the knob at the left when off, accent with the knob at the right when on. */
     fun switch(
         g: GuiGraphicsExtractor,
@@ -151,18 +174,13 @@ object VenusControls {
         enabled: Boolean = true,
     ) {
         val on = progress.coerceIn(0f, 1f)
-        val off = VenusDraw.blendColor(VenusTheme.RAISED, VenusTheme.HOVER, hover)
-        val edge = VenusDraw.blendColor(VenusTheme.FIELD_BORDER, VenusTheme.TEXT_MUTED, hover)
-        val alpha = if (enabled) 1f else 0.45f
-        val track = VenusDraw.withAlpha(VenusDraw.blendColor(off, VenusTheme.ACCENT, on), alpha)
-        val border = VenusDraw.withAlpha(VenusDraw.blendColor(edge, VenusTheme.ACCENT, on), alpha)
+        val (track, border, color) = switchColors(on, hover, enabled)
         val x = bounds.x.toFloat()
         val y = bounds.y.toFloat()
         val w = bounds.width.toFloat()
         val h = bounds.height.toFloat()
         VenusDraw.box(g, x, y, w, h, h / 2f, track, track, border)
         val knob = h - 4f
-        val color = VenusDraw.withAlpha(VenusDraw.blendColor(VenusTheme.TEXT_MUTED, VenusTheme.WINDOW, on), alpha)
         VenusDraw.box(g, x + 2f + (w - h) * on, y + 2f, knob, knob, knob / 2f, color, color, 0)
     }
 

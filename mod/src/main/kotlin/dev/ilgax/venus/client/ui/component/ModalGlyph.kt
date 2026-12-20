@@ -20,6 +20,18 @@ enum class ModalGlyph {
     /** Whether the shape is filled with the dialog's colour, its mark cut out; otherwise it sits on a tinted disc. */
     val filled: Boolean get() = this == WARNING || this == STOP
 
+    /** One rectangle of a glyph, relative to its centre; [cutout] ones take the colour behind the glyph. */
+    data class Px(
+        val x: Int,
+        val y: Int,
+        val w: Int,
+        val h: Int,
+        val cutout: Boolean = false,
+    )
+
+    /** The rectangles that make the glyph, in drawing order. */
+    val pixels: List<Px> by lazy { shape(this) }
+
     companion object {
         fun of(kind: ModalKind): ModalGlyph =
             when (kind) {
@@ -32,10 +44,7 @@ enum class ModalGlyph {
         /** Half the glyph's size: it fits a 14 by 14 square round its centre. */
         const val HALF = 7
 
-        /**
-         * Draws [glyph] centred on [cx], [cy]: an outline mark in [color], or a shape filled with [color]
-         * whose mark takes [cutout], the colour behind it.
-         */
+        /** Draws [glyph] centred on [cx], [cy] in [color], its mark cut out in [cutout]. */
         fun draw(
             g: GuiGraphicsExtractor,
             glyph: ModalGlyph,
@@ -44,44 +53,42 @@ enum class ModalGlyph {
             color: Int,
             cutout: Int,
         ) {
-            fun px(
-                x: Int,
-                y: Int,
-                w: Int,
-                h: Int,
-                c: Int,
-            ) = VenusDraw.rect(g, cx + x, cy + y, w, h, c)
-            when (glyph) {
-                INFO -> {
-                    px(-1, -4, 2, 2, color)
-                    px(-1, -1, 2, 5, color)
-                }
-                QUESTION -> {
-                    px(-1, -4, 3, 1, color)
-                    px(-2, -3, 1, 1, color)
-                    px(2, -3, 1, 2, color)
-                    px(0, -1, 2, 1, color)
-                    px(0, 0, 1, 1, color)
-                    px(0, 2, 1, 1, color)
-                }
-                WARNING -> {
-                    // Rows two pixels wider every second row, apex up.
-                    for (row in 0 until HALF * 2) {
-                        val half = row / 2
-                        px(-1 - half, -HALF + row, 2 + half * 2, 1, color)
+            for (p in glyph.pixels) VenusDraw.rect(g, cx + p.x, cy + p.y, p.w, p.h, if (p.cutout) cutout else color)
+        }
+
+        private fun shape(glyph: ModalGlyph): List<Px> =
+            buildList {
+                when (glyph) {
+                    INFO -> {
+                        add(Px(-1, -4, 2, 2))
+                        add(Px(-1, -1, 2, 5))
                     }
-                    px(-1, -2, 2, 4, cutout)
-                    px(-1, 3, 2, 2, cutout)
-                }
-                STOP -> {
-                    // An octagon: corners cut four pixels deep.
-                    for (row in 0 until HALF * 2) {
-                        val inset = maxOf(0, 4 - row, row - (HALF * 2 - 5))
-                        px(-HALF + inset, -HALF + row, HALF * 2 - inset * 2, 1, color)
+                    QUESTION -> {
+                        add(Px(-1, -4, 3, 1))
+                        add(Px(-2, -3, 1, 1))
+                        add(Px(2, -3, 1, 2))
+                        add(Px(0, -1, 2, 1))
+                        add(Px(0, 0, 1, 1))
+                        add(Px(0, 2, 1, 1))
                     }
-                    px(-4, -1, 8, 2, cutout)
+                    WARNING -> {
+                        // Rows two pixels wider every second row, apex up.
+                        for (row in 0 until HALF * 2) {
+                            val half = row / 2
+                            add(Px(-1 - half, -HALF + row, 2 + half * 2, 1))
+                        }
+                        add(Px(-1, -2, 2, 4, cutout = true))
+                        add(Px(-1, 3, 2, 2, cutout = true))
+                    }
+                    STOP -> {
+                        // An octagon: corners cut four pixels deep.
+                        for (row in 0 until HALF * 2) {
+                            val inset = maxOf(0, 4 - row, row - (HALF * 2 - 5))
+                            add(Px(-HALF + inset, -HALF + row, HALF * 2 - inset * 2, 1))
+                        }
+                        add(Px(-4, -1, 8, 2, cutout = true))
+                    }
                 }
             }
-        }
     }
 }

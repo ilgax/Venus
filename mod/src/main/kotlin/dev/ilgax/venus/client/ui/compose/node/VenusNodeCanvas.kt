@@ -4,12 +4,16 @@ import dev.ilgax.venus.client.ui.component.ConsoleLineParser
 import dev.ilgax.venus.client.ui.component.VenusConsoleLine
 import dev.ilgax.venus.client.ui.component.VenusControls
 import dev.ilgax.venus.client.ui.component.VenusEmptyState
+import dev.ilgax.venus.client.ui.component.VenusModal
 import dev.ilgax.venus.client.ui.component.VenusPlayerHead
 import dev.ilgax.venus.client.ui.component.VenusPlayerRow
 import dev.ilgax.venus.client.ui.core.Bounds
+import dev.ilgax.venus.client.ui.core.ModalKind
 import dev.ilgax.venus.client.ui.core.Motion
+import dev.ilgax.venus.client.ui.core.ToastKind
 import dev.ilgax.venus.client.ui.core.UiRuntime
 import dev.ilgax.venus.client.ui.core.VenusDimensions
+import dev.ilgax.venus.client.ui.core.VenusModalRequest
 import dev.ilgax.venus.client.ui.core.VenusTheme
 import dev.ilgax.venus.client.ui.render.ScissorStack
 import dev.ilgax.venus.client.ui.render.SkinHeads
@@ -300,6 +304,48 @@ class VenusNodeCanvas(
         VenusControls.switch(g, Bounds(x, y, width, height), progress, hover, enabled)
     }
 
+    override fun dialog(
+        x: Int,
+        y: Int,
+        width: Int,
+        height: Int,
+        kind: ModalKind,
+        title: String,
+        message: String,
+        confirm: String,
+        cancel: String,
+    ) {
+        val g = graphics ?: return
+        val modal = VenusModal(Bounds(x, y, width, height), VenusModalRequest(kind, title, message, confirm, cancel))
+        modal.tick(SETTLED_MS)
+        modal.render(g, currentFont())
+    }
+
+    override fun toast(
+        x: Int,
+        y: Int,
+        width: Int,
+        height: Int,
+        kind: ToastKind,
+        title: String?,
+        message: String,
+    ) {
+        val g = graphics ?: return
+        val font = currentFont()
+        val bounds = Bounds(x, y, width, height)
+        val color = kind.color
+        VenusDraw.shadow(g, bounds, spread = 10, strength = 0.55f)
+        VenusDraw.card(g, bounds, VenusTheme.OVERLAY, VenusDraw.withAlpha(color, 0.35f))
+        VenusDraw.roundRect(g, Bounds(x + 6, y + 7, 2, height - 14), color, 1)
+        val maxW = width - 26
+        if (title != null) {
+            VenusDraw.textTruncated(g, font, title, x + 16, y + 9, maxW, VenusTheme.TEXT)
+            VenusDraw.textTruncated(g, font, message, x + 16, y + 11 + font.lineHeight, maxW, VenusTheme.TEXT_MUTED)
+        } else {
+            VenusDraw.textTruncated(g, font, message, x + 16, bounds.centerY - font.lineHeight / 2 + 1, maxW, VenusTheme.TEXT)
+        }
+    }
+
     private fun mapped(style: ButtonStyle): VenusControls.Style =
         when (style) {
             ButtonStyle.Primary -> VenusControls.Style.PRIMARY
@@ -473,6 +519,9 @@ private const val PULSE_MS = 1600f
 
 /** One turn of a busy button's spinner. */
 private const val SPIN_MS = 900f
+
+/** Long enough for a dialog's opening animation to have finished. */
+private const val SETTLED_MS = 10_000f
 
 /** Dots round a busy button's spinner, and how far they sit from its centre. */
 private const val SPINNER_DOTS = 8

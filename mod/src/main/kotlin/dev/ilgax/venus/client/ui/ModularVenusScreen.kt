@@ -2088,13 +2088,7 @@ class ModularVenusScreen(
         val exit = if (enterMs <= 0f || life == null) 1f else Ease.standard((life * ToastStack.FADE_MS / enterMs).coerceIn(0f, 1f))
         val presence = minOf(enter, exit)
         val bounds = base.translate(((1f - presence) * (TOAST_WIDTH + 24)).toInt(), 0)
-        val color =
-            when (current.kind) {
-                ToastKind.INFO -> VenusTheme.INFO
-                ToastKind.SUCCESS -> VenusTheme.SUCCESS
-                ToastKind.WARN -> VenusTheme.WARNING
-                ToastKind.DANGER -> VenusTheme.DANGER
-            }
+        val color = current.kind.color
         VenusDraw.shadow(graphics, bounds, spread = 10, strength = 0.55f)
         VenusDraw.card(graphics, bounds, VenusTheme.OVERLAY, VenusDraw.withAlpha(color, 0.35f))
         VenusDraw.roundRect(graphics, Bounds(bounds.x + 6, bounds.y + 7, 2, bounds.height - 14), color, 1)

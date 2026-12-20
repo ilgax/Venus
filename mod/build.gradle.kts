@@ -100,6 +100,8 @@ tasks.jar {
                 .archiveFile,
         ),
     )
+    // The control gallery is for development runs only (F7 in runClient); release jars leave it out.
+    exclude("dev/ilgax/venus/client/ui/gallery/**")
 }
 
 tasks.withType<JavaCompile> {
@@ -138,4 +140,26 @@ loom {
 
 tasks.withType<Test>().configureEach {
     systemProperty("net.bytebuddy.experimental", "true")
+    systemProperty("venus.gallery.dir", file("src/test/resources/gallery").absolutePath)
+    systemProperty(
+        "venus.gallery.out",
+        layout.buildDirectory
+            .dir("gallery")
+            .get()
+            .asFile.absolutePath,
+    )
+}
+
+// Saves the gallery screenshots as the new references, accepting a changed look on purpose.
+tasks.register<Test>("updateGallery") {
+    description = "Saves the gallery screenshots as the new reference images."
+    group = "verification"
+    testClassesDirs =
+        sourceSets.test
+            .get()
+            .output.classesDirs
+    classpath = sourceSets.test.get().runtimeClasspath
+    filter { includeTestsMatching("*GalleryScreenshotTest") }
+    systemProperty("venus.gallery.update", "true")
+    outputs.upToDateWhen { false }
 }

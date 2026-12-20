@@ -4,6 +4,7 @@ import dev.ilgax.venus.auth.KeyManager
 import dev.ilgax.venus.auth.ServerKeyStore
 import dev.ilgax.venus.channel.ChannelClient
 import dev.ilgax.venus.channel.PacketHandler
+import dev.ilgax.venus.client.ui.DevGallery
 import dev.ilgax.venus.client.ui.profile.PanelPlaces
 import dev.ilgax.venus.client.ui.profile.UiProfileController
 import dev.ilgax.venus.client.ui.profile.UiProfileStore
@@ -46,6 +47,7 @@ class VenusMod : ClientModInitializer {
             ).attachFileTransfers(channelClient.fileTransfers)
         channelClient.register(packetHandler)
         PanelKeybind.register(channelClient, profiles, PanelPlaces(File(venusFolder, PanelPlaces.FILE_NAME)))
+        DevGallery.register()
         GpuShapes.register()
 
         ClientPlayConnectionEvents.JOIN.register { _, _, _ ->

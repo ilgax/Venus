@@ -36,4 +36,15 @@ enum class ToastKind {
     SUCCESS,
     WARN,
     DANGER,
+    ;
+
+    /** The toast's accent: its edge bar and border. */
+    val color: Int
+        get() =
+            when (this) {
+                INFO -> VenusTheme.INFO
+                SUCCESS -> VenusTheme.SUCCESS
+                WARN -> VenusTheme.WARNING
+                DANGER -> VenusTheme.DANGER
+            }
 }
