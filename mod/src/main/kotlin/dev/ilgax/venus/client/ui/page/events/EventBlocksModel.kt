@@ -1,6 +1,7 @@
 package dev.ilgax.venus.client.ui.page.events
 
 import dev.ilgax.venus.client.ui.core.Space
+import dev.ilgax.venus.client.ui.core.VenusDimensions
 import dev.ilgax.venus.client.ui.core.VenusTheme
 import dev.ilgax.venus.protocol.EVENT_ACTION_BACKUP
 import dev.ilgax.venus.protocol.EVENT_ACTION_BROADCAST
@@ -90,8 +91,8 @@ object EventBlocksModel {
     const val LINE2_H = 18
     const val PALETTE_ITEM_H = 15
     const val PALETTE_TITLE_H = 13
-    const val ROW_H = 22
-    const val FIELD_H = 16
+    val ROW_H: Int get() = 22 + VenusDimensions.GROW
+    val FIELD_H: Int get() = 16 + VenusDimensions.GROW
     const val ELSE_H = 14
     const val FOOT_H = 7
     const val EMPTY_H = 12

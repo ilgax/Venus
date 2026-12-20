@@ -215,14 +215,20 @@ object VenusDimensions {
     var CONTENT_PADDING = 14
         private set
 
+    /**
+     * Pixels rows, buttons and text boxes grow by (or shrink, when negative) with the text size. Nothing changes
+     * with Minecraft's font, which has one size.
+     */
+    val GROW: Int get() = if (VenusEffects.fonts) VenusEffects.textSize.grow else 0
+
     // Rows & items
-    var ROW_HEIGHT = 22
-        private set
+    private var baseRowHeight = 22
+    val ROW_HEIGHT: Int get() = baseRowHeight + GROW
 
     // Controls
-    var BUTTON_HEIGHT = 20
-        private set
-    const val INPUT_HEIGHT = 20
+    private var baseButtonHeight = 20
+    val BUTTON_HEIGHT: Int get() = baseButtonHeight + GROW
+    val INPUT_HEIGHT: Int get() = 20 + GROW
 
     // Modal
     const val MODAL_PADDING = Space.LG
@@ -250,7 +256,7 @@ object VenusDimensions {
 
     internal fun apply(theme: UiTheme) {
         CONTENT_PADDING = theme.contentPadding
-        ROW_HEIGHT = theme.rowHeight
-        BUTTON_HEIGHT = theme.controlHeight
+        baseRowHeight = theme.rowHeight
+        baseButtonHeight = theme.controlHeight
     }
 }

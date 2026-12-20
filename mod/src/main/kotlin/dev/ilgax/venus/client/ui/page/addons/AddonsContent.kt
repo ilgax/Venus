@@ -78,11 +78,11 @@ object AddonsFields {
 private const val LEFT_BUTTON = 0
 private const val HEADER_HEIGHT = 22
 private const val STATUS_HEIGHT = 14
-private const val ROW_HEIGHT = 32
-private const val VERSION_ROW_HEIGHT = 24
+private val ROW_HEIGHT: Int get() = 32 + VenusDimensions.GROW
+private val VERSION_ROW_HEIGHT: Int get() = 24 + VenusDimensions.GROW
 private const val TILE = 22
 private const val DETAIL_TILE = 32
-private const val BUTTON_H = 18
+private val BUTTON_H: Int get() = 18 + VenusDimensions.GROW
 private const val ROW_BUTTON_WIDTH = 62
 private const val BACK_WIDTH = 64
 private const val REFRESH_WIDTH = 70

@@ -27,7 +27,7 @@ import kotlin.math.roundToInt
 private const val LEFT_BUTTON = 0
 
 /** Height of a segmented control, as on the classic pages. */
-private const val SEGMENT_HEIGHT = 22
+private val SEGMENT_HEIGHT: Int get() = 22 + VenusDimensions.GROW
 
 /** The accent bar under a segmented control's chosen label: its height and how far it stays from the thumb's sides. */
 private const val THUMB_BAR_H = 2

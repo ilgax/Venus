@@ -3,6 +3,7 @@ package dev.ilgax.venus.client.ui.page.backups
 import dev.ilgax.venus.client.ui.compose.ui.SortColumn
 import dev.ilgax.venus.client.ui.compose.ui.TableSort
 import dev.ilgax.venus.client.ui.core.Space
+import dev.ilgax.venus.client.ui.core.VenusDimensions
 import dev.ilgax.venus.client.ui.core.VenusSpacing
 import dev.ilgax.venus.client.ui.core.VenusTheme
 import dev.ilgax.venus.client.ui.page.RunTimes
@@ -44,8 +45,8 @@ data class BackupsLine(
  */
 object BackupsModel {
     const val LINE_HEIGHT = 12
-    const val ROW_HEIGHT = 32
-    const val BUTTON_H = 18
+    val ROW_HEIGHT: Int get() = 32 + VenusDimensions.GROW
+    val BUTTON_H: Int get() = 18 + VenusDimensions.GROW
     const val CHIP_H = 14
     const val CHIP_GAP = Space.XS
     const val ACTIVE_HEIGHT = 40

@@ -5,6 +5,7 @@ import dev.ilgax.venus.client.ui.compose.node.Colors
 import dev.ilgax.venus.client.ui.compose.node.NodeCanvas
 import dev.ilgax.venus.client.ui.core.Motion
 import dev.ilgax.venus.client.ui.core.Space
+import dev.ilgax.venus.client.ui.core.VenusDimensions
 import dev.ilgax.venus.client.ui.core.VenusTheme
 
 /*
@@ -86,7 +87,7 @@ fun SkeletonForm(
 }
 
 private const val LABEL_BAR = 6
-private const val FIELD_HEIGHT = 20
+private val FIELD_HEIGHT: Int get() = 20 + VenusDimensions.GROW
 
 /** A spinner centred in its space, with an optional [message] under it, for waits whose result has no known shape. */
 @Composable

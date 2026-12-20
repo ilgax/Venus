@@ -1,6 +1,7 @@
 package dev.ilgax.venus.client.ui.page.events
 
 import dev.ilgax.venus.client.ui.core.Space
+import dev.ilgax.venus.client.ui.core.VenusDimensions
 import dev.ilgax.venus.client.ui.core.VenusTheme
 import dev.ilgax.venus.client.ui.page.RunTimes
 import dev.ilgax.venus.protocol.EVENT_ACTION_BACKUP
@@ -81,9 +82,9 @@ object EventsModel {
     const val MIN_TRIGGER_FIELD_W = 60
     const val WIDE_THEN_W = 320
     const val LINE_HEIGHT = 12
-    const val ROW_HEIGHT = 32
-    const val BUTTON_H = 18
-    const val FIELD_H = 18
+    val ROW_HEIGHT: Int get() = 32 + VenusDimensions.GROW
+    val BUTTON_H: Int get() = 18 + VenusDimensions.GROW
+    val FIELD_H: Int get() = 18 + VenusDimensions.GROW
     const val DAY_H = 14
     const val PAD = Space.MD
     const val LABEL_W = 40

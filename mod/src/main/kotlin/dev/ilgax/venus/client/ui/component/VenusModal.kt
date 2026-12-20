@@ -212,7 +212,7 @@ class VenusModal(
         private const val BUTTON_GAP = Space.SM
         private const val GROUP_GAP = 5
         private const val GROUPS_PER_LINE = 6
-        private const val FIELD_HEIGHT = 20
+        private val FIELD_HEIGHT: Int get() = 20 + VenusDimensions.GROW
         private const val CARET_BLINK_MS = 530L
         private const val BASE_HEIGHT = 128
         private const val BASE_MESSAGE_LINES = 3

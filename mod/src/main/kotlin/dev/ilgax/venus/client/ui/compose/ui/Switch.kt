@@ -12,7 +12,7 @@ private const val LEFT_BUTTON = 0
 
 /** Size of a switch's track. */
 const val SWITCH_W = 26
-const val SWITCH_H = 14
+val SWITCH_H: Int get() = 14 + VenusDimensions.GROW / 2
 
 /** Width a switch adds to its label: the track and the gap between them. */
 const val SWITCH_LABEL_ROOM = SWITCH_W + Space.SM

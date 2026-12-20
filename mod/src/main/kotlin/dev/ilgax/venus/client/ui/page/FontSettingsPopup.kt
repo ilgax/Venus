@@ -3,6 +3,7 @@ package dev.ilgax.venus.client.ui.page
 import dev.ilgax.venus.client.ui.component.HoverSet
 import dev.ilgax.venus.client.ui.component.VenusPopup
 import dev.ilgax.venus.client.ui.core.Bounds
+import dev.ilgax.venus.client.ui.core.VenusDimensions
 import dev.ilgax.venus.client.ui.core.VenusEffects
 import dev.ilgax.venus.client.ui.core.VenusTheme
 import dev.ilgax.venus.client.ui.page.uisettings.FaceStatus
@@ -134,7 +135,7 @@ class FontSettingsPopup : VenusPopup("Fonts") {
 
     private companion object {
         const val WIDTH = 420
-        const val ROW_HEIGHT = 24
+        val ROW_HEIGHT: Int get() = 24 + VenusDimensions.GROW
         const val CAPTION_HEIGHT = 16
         const val NOTE_HEIGHT = 22
         const val COLUMN_GAP = 18

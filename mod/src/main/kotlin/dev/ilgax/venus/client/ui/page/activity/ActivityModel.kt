@@ -1,6 +1,7 @@
 package dev.ilgax.venus.client.ui.page.activity
 
 import dev.ilgax.venus.client.ui.core.Space
+import dev.ilgax.venus.client.ui.core.VenusDimensions
 import dev.ilgax.venus.client.ui.core.VenusTheme
 import dev.ilgax.venus.protocol.ACTIVITY_ACCESS
 import dev.ilgax.venus.protocol.ACTIVITY_ADDONS
@@ -33,7 +34,7 @@ sealed interface ActivityRow {
  * in step.
  */
 object ActivityModel {
-    const val ROW_HEIGHT = 32
+    val ROW_HEIGHT: Int get() = 32 + VenusDimensions.GROW
     const val HEADER_H = 20
     const val REFRESH_W = 60
     const val MENU_W = 160

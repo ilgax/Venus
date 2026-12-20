@@ -68,7 +68,7 @@ private const val LEFT_BUTTON = 0
 /** Height of the title row; the controls start 4 px under it. */
 private const val HEADER_HEIGHT = 20
 private const val HEADER_GAP = Space.XS
-private const val ACTION_HEIGHT = 22
+private val ACTION_HEIGHT: Int get() = 22 + VenusDimensions.GROW
 private const val ACTION_GAP = Space.XS
 private const val MIN_ACTION_WIDTH = 42
 private const val ROOT_BUTTON_WIDTH = 90
@@ -225,7 +225,7 @@ private fun TransferStatus(
     }
 }
 
-private const val CANCEL_HEIGHT = 18
+private val CANCEL_HEIGHT: Int get() = 18 + VenusDimensions.GROW
 
 @Composable
 private fun ControlsRow(state: FilesState) {

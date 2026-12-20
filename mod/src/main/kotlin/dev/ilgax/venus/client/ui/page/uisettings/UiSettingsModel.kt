@@ -4,6 +4,7 @@ import dev.ilgax.venus.client.ui.core.CornerQuality
 import dev.ilgax.venus.client.ui.core.EffectsConfig
 import dev.ilgax.venus.client.ui.core.ShadowLevel
 import dev.ilgax.venus.client.ui.core.Space
+import dev.ilgax.venus.client.ui.core.VenusDimensions
 import dev.ilgax.venus.client.ui.core.VenusTheme
 import dev.ilgax.venus.client.ui.layout.PanelSize
 import dev.ilgax.venus.client.ui.page.SettingsParts
@@ -124,23 +125,23 @@ object UiSettingsModel {
     }
 
     const val LABEL_WIDTH = 48
-    const val ROW_HEIGHT = 22
+    val ROW_HEIGHT: Int get() = 22 + VenusDimensions.GROW
     const val ROW_GAP = Space.XS
-    const val ROWS_HEIGHT = ROW_HEIGHT * 4 + ROW_GAP * 3
+    val ROWS_HEIGHT: Int get() = ROW_HEIGHT * 4 + ROW_GAP * 3
     const val GEAR_SIZE = 22
     const val GEAR_GAP = Space.XS
     const val CARD_PAD = Space.MD
     const val HEADER_ROW = 32
     const val DETAILS_HEIGHT = 34
-    const val BUTTON_HEIGHT = 22
+    val BUTTON_HEIGHT: Int get() = 22 + VenusDimensions.GROW
     const val BUTTON_GAP = Space.MD
     const val COMPACT_BUTTON_WIDTH = 110
     const val BUTTON_WIDTH = 150
     const val PROFILE_WIDTH = 420
     const val CARD_GAP = Space.MD
     const val FULL_INSET = Space.MD
-    const val EFFECTS_CLOSED_HEIGHT = 94 + ROW_GAP + ROW_HEIGHT
-    const val SWITCH_STEP = ROW_HEIGHT + ROW_GAP
+    val EFFECTS_CLOSED_HEIGHT: Int get() = 94 + ROW_GAP + ROW_HEIGHT
+    val SWITCH_STEP: Int get() = ROW_HEIGHT + ROW_GAP
     const val EFFECTS_MIN_WIDTH = 240
     const val EFFECTS_MAX_WIDTH = 360
     const val SWITCH_WIDTH = 150

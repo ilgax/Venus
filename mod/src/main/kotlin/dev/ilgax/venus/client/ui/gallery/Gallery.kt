@@ -4,6 +4,7 @@ import dev.ilgax.venus.client.ui.compose.node.ButtonStyle
 import dev.ilgax.venus.client.ui.compose.node.NodeCanvas
 import dev.ilgax.venus.client.ui.core.ModalKind
 import dev.ilgax.venus.client.ui.core.ToastKind
+import dev.ilgax.venus.client.ui.core.VenusDimensions
 import dev.ilgax.venus.client.ui.core.VenusTheme
 import dev.ilgax.venus.client.ui.render.VenusDraw
 
@@ -20,9 +21,9 @@ object Gallery {
     private const val LABEL_W = 84
     private const val GAP = 8
     private const val CELL_W = 74
-    private const val BUTTON_H = 20
+    private val BUTTON_H: Int get() = 20 + VenusDimensions.GROW
     private const val SWITCH_W = 26
-    private const val SWITCH_H = 14
+    private val SWITCH_H: Int get() = 14 + VenusDimensions.GROW / 2
     private const val FIELD_W = 120
     private const val DIALOG_W = 220
     private const val DIALOG_H = 110
@@ -30,7 +31,7 @@ object Gallery {
     private const val TOAST_H = 36
     private const val STATE_W = 180
     private const val STATE_H = 90
-    private const val ROW_H = 22
+    private val ROW_H: Int get() = 22 + VenusDimensions.GROW
     private const val ROW_W = 220
 
     /** Draws the sheet from [x], [top], [width] wide; returns its height. */
