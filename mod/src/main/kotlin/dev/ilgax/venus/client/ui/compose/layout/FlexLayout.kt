@@ -23,7 +23,8 @@ import kotlin.math.roundToInt
  *
  * Both passes skip subtrees that are clean (see [VNode.layoutDirty]) and whose assigned
  * rectangle did not change, so a relayout after a small edit only revisits the edited path.
- * Marking the root dirty forces a full pass.
+ * That also holds under a dirty root: a change the nodes can't see, such as another font, does not measure
+ * them again, so they have to be built anew (see `ComposePage`).
  *
  * Scroll containers ([dev.ilgax.venus.client.ui.compose.node.NodeStyle.scrollable]) give their
  * children an unbounded main axis, so `Fill` children there are content-sized.

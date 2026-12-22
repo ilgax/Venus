@@ -55,13 +55,14 @@ class ComposePage(
 
     private val cutText = CutTextTip(host.input)
 
-    /** Bumped when the theme changes, so the content is built again with the new colours. */
-    private val themeGeneration = mutableIntStateOf(0)
+    /** Bumped when the theme or a font changes, so the content is built again with the new colours and widths. */
+    private val contentGeneration = mutableIntStateOf(0)
     private var themeSignature = currentThemeSignature()
+    private var fonts = currentFonts()
 
     init {
         host.setContent {
-            CompositionLocalProvider(LocalMenu provides menu, LocalCopy provides ::copy) { key(themeGeneration.intValue) { content() } }
+            CompositionLocalProvider(LocalMenu provides menu, LocalCopy provides ::copy) { key(contentGeneration.intValue) { content() } }
         }
         host.input.modifiersProvider = {
             (if (shiftDown()) Keys.MOD_SHIFT else 0) or (if (controlDown()) Keys.MOD_CONTROL else 0)
@@ -91,11 +92,14 @@ class ComposePage(
     ) {
         canvas.begin(g, font)
         val signature = currentThemeSignature()
-        if (signature != themeSignature) {
-            // Composables read theme colours while composing and skip when their inputs are unchanged,
-            // so a Dusk/Dawn or colour change rebuilds the content instead of leaving the old colours.
+        val used = currentFonts()
+        if (signature != themeSignature || used != fonts) {
+            // Composables read theme colours and measure text while composing, and skip when their inputs are
+            // unchanged; layout also keeps the sizes of unchanged nodes. So a Dusk/Dawn or colour change, or
+            // another font (Venus builds one per GUI scale), rebuilds the content.
             themeSignature = signature
-            themeGeneration.intValue++
+            fonts = used
+            contentGeneration.intValue++
         }
         host.frame(System.nanoTime())
         if (!paused) nativeFields?.sync(host.root, bounds, g, mouseX, mouseY, still = menu.isOpen)
@@ -377,6 +381,9 @@ private fun composeModifiers(modifiers: Int): Int {
     if (modifiers and InputConstants.MOD_CONTROL != 0) out = out or Keys.MOD_CONTROL
     return out
 }
+
+/** The fonts pages measure with; each is one object for as long as its glyph widths stay the same. */
+private fun currentFonts(): Pair<Font, Font> = UiRuntime.font() to UiRuntime.consoleFont()
 
 /** A fingerprint of the theme tokens composables read, which changes whenever the theme does. */
 private fun currentThemeSignature(): Int =
