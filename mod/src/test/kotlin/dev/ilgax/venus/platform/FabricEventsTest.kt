@@ -5,7 +5,9 @@ import com.mojang.brigadier.builder.LiteralArgumentBuilder
 import dev.ilgax.venus.backend.EventCommand
 import io.mockk.every
 import io.mockk.mockk
+import net.minecraft.SharedConstants
 import net.minecraft.commands.CommandSourceStack
+import net.minecraft.server.Bootstrap
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -15,6 +17,13 @@ import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 class FabricEventsTest {
+    private companion object {
+        init {
+            SharedConstants.tryDetectVersion()
+            Bootstrap.bootStrap()
+        }
+    }
+
     private val dispatcher = CommandDispatcher<CommandSourceStack>()
     private val runs = mutableListOf<Triple<String, String, String>>()
     private var operator = false
