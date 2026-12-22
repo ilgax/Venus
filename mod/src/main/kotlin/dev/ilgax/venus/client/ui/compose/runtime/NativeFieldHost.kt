@@ -19,6 +19,9 @@ import net.minecraft.client.gui.components.EditBox
  * composable refers to. With [search] the box gets the search icon and style. With [prompt] it
  * is a command line: a prompt glyph before the text and an "Enter" hint while there is something to send;
  * [consoleFont] sets its text in the console font.
+ *
+ * A [pooled] spec declares no box of its own: it stands for every field whose key starts with [key] and a dot,
+ * which get boxes as they come on screen (see [BoxPool]).
  */
 data class TextFieldSpec(
     val key: String,
@@ -27,6 +30,7 @@ data class TextFieldSpec(
     val search: Boolean = false,
     val prompt: Boolean = false,
     val consoleFont: Boolean = false,
+    val pooled: Boolean = false,
 )
 
 /**
@@ -36,16 +40,34 @@ data class TextFieldSpec(
  * (see [TextFieldScan]) and copies the Compose value into it when it differs. Typing flows the
  * other way through the node's `onValueChange`.
  *
- * The boxes are created up front, because the screen collects its widgets once when it opens.
+ * The declared boxes are created up front, because the screen collects its widgets when it opens. A pooled
+ * spec's boxes are created as they are first needed; the screen picks those up with [takeNew].
  */
 class NativeFieldHost(
     specs: List<TextFieldSpec>,
     font: Font,
 ) {
-    private val entries: List<Entry> = specs.map { FieldEntry(it, font) }
+    private val fixed: List<Entry> = specs.filterNot { it.pooled }.map { FieldEntry(it, font) }
+    private val pools: List<Pair<TextFieldSpec, BoxPool<Entry>>> =
+        specs.filter { it.pooled }.map { spec ->
+            spec to BoxPool<Entry> { FieldEntry(spec, font).also { fresh += it.widget } }
+        }
+    private var fresh = mutableListOf<AbstractWidget>()
 
-    /** The text boxes, in declaration order, for the screen to add as widgets. */
-    fun widgets(): List<AbstractWidget> = entries.map { it.widget }
+    /** The boxes in use: the declared ones and the pooled ones that have a name. */
+    private var entries: List<Entry> = fixed
+
+    /** The text boxes, the declared ones in declaration order first, for the screen to add as widgets. */
+    fun widgets(): List<AbstractWidget> = fixed.map { it.widget } + pools.flatMap { (_, pool) -> pool.all.map { it.widget } }
+
+    /** The boxes made since the last call, for the screen to add; usually none. */
+    fun takeNew(): List<AbstractWidget> {
+        if (fresh.isEmpty()) return emptyList()
+        return fresh.also { fresh = mutableListOf() }
+    }
+
+    /** Whether the field named [key] has a box to focus right now. */
+    fun has(key: String): Boolean = entries.any { it.key == key }
 
     /**
      * Places, shows, hides and paints the boxes for the laid-out tree under [root]. Minecraft draws the
@@ -61,12 +83,14 @@ class NativeFieldHost(
         still: Boolean = false,
     ) {
         val found = TextFieldScan.scan(root, area)
+        if (pools.isNotEmpty()) assign(found)
         for (entry in entries) {
-            val hit = found[entry.spec.key]
+            val hit = found[entry.key]
             entry.node = hit?.node
             if (hit == null) entry.detached()
             if (hit == null || !hit.visible) {
-                entry.hide()
+                // A pooled box scrolled away keeps its focus, so it is still being typed in when it comes back.
+                if (hit != null && entry.spec.pooled) entry.tuck() else entry.hide()
                 hit?.node?.painter = null
                 continue
             }
@@ -85,6 +109,33 @@ class NativeFieldHost(
         }
     }
 
+    /**
+     * Gives the pooled fields on screen their boxes. A box stays with its field while that is visible, or has focus
+     * and is still in the tree.
+     */
+    private fun assign(found: Map<String, TextFieldScan.Found>) {
+        var bound = fixed
+        for ((spec, pool) in pools) {
+            val prefix = spec.key + "."
+            val wanted = found.filter { (key, hit) -> hit.visible && key.startsWith(prefix) }.keys
+            val new =
+                pool.update(
+                    wanted,
+                    keep = { key, entry -> key in found && entry.widget.isFocused },
+                    freed = {
+                        it.node = null
+                        it.hide()
+                    },
+                )
+            for ((key, entry) in pool.bound()) {
+                entry.key = key
+                if (key in new) entry.rebind(found.getValue(key).node.value)
+            }
+            bound = bound + pool.bound().values
+        }
+        entries = bound
+    }
+
     /** A click at [x], [y]: true when it hit a search box's clear button, which empties the box. */
     fun click(
         x: Double,
@@ -92,21 +143,24 @@ class NativeFieldHost(
     ): Boolean = entries.any { it.clickClear(x, y) }
 
     /** Whether the box named [key] has keyboard focus. */
-    fun isFocused(key: String): Boolean = entries.firstOrNull { it.spec.key == key }?.widget?.isFocused == true
+    fun isFocused(key: String): Boolean = entries.firstOrNull { it.key == key }?.widget?.isFocused == true
 
     /** Gives the box named [key] keyboard focus, or takes it away. */
     fun setFocused(
         key: String,
         focused: Boolean,
     ) {
-        entries.firstOrNull { it.spec.key == key }?.widget?.setFocused(focused)
+        entries.firstOrNull { it.key == key }?.widget?.setFocused(focused)
     }
 
     /** Whether any box has keyboard focus. */
     fun anyFocused(): Boolean = entries.any { it.widget.isFocused }
 
+    /** Whether a box that is on screen has keyboard focus. */
+    fun visibleFocused(): Boolean = entries.any { it.widget.isFocused && it.widget.visible }
+
     /** The key of the box with keyboard focus, or null. */
-    fun focusedKey(): String? = entries.firstOrNull { it.widget.isFocused }?.spec?.key
+    fun focusedKey(): String? = entries.firstOrNull { it.widget.isFocused }?.key
 
     /** Takes keyboard focus from every box, for when a Compose node (the code editor) takes it. */
     fun blurAll() {
@@ -114,7 +168,7 @@ class NativeFieldHost(
     }
 
     /** What is in the box named [key] right now, or null when there is no such box. */
-    fun text(key: String): String? = entries.firstOrNull { it.spec.key == key }?.value
+    fun text(key: String): String? = entries.firstOrNull { it.key == key }?.value
 
     /** Hides every box, for when the page is left. */
     fun hideAll() {
@@ -129,6 +183,16 @@ class NativeFieldHost(
         val spec: TextFieldSpec,
     ) {
         var node: TextFieldNode? = null
+
+        /** The field the box serves: its spec's key, or the pooled field it has been given to. */
+        var key: String = spec.key
+
+        /** The box now serves another field, which holds [value]; shows it from its start. */
+        open fun rebind(value: String) {}
+
+        /** Hides the box but leaves it its focus. */
+        open fun tuck() = hide()
+
         abstract val widget: AbstractWidget
         abstract val value: String
 
@@ -197,6 +261,17 @@ class NativeFieldHost(
         }
 
         override val value: String get() = editBox.value
+
+        override fun rebind(value: String) {
+            // The node isn't attached yet, so this reports nothing.
+            node = null
+            setValue(value)
+            editBox.moveCursorToStart(false)
+        }
+
+        override fun tuck() {
+            editBox.setVisible(false)
+        }
 
         override fun sync(nodeValue: String) {
             if (editBox.value != nodeValue) setValue(nodeValue)

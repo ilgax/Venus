@@ -23,6 +23,7 @@ import dev.ilgax.venus.client.ui.compose.ui.Spacer
 import dev.ilgax.venus.client.ui.compose.ui.Text
 import dev.ilgax.venus.client.ui.compose.ui.TextField
 import dev.ilgax.venus.client.ui.compose.ui.clickable
+import dev.ilgax.venus.client.ui.compose.ui.clip
 import dev.ilgax.venus.client.ui.compose.ui.contextMenu
 import dev.ilgax.venus.client.ui.compose.ui.dropdownRoom
 import dev.ilgax.venus.client.ui.compose.ui.fillHeight
@@ -45,11 +46,14 @@ import dev.ilgax.venus.client.ui.core.Space
 import dev.ilgax.venus.client.ui.core.VenusTheme
 import dev.ilgax.venus.protocol.EVENT_ACTION_BACKUP
 import dev.ilgax.venus.protocol.EVENT_ACTION_BROADCAST
+import dev.ilgax.venus.protocol.EVENT_ACTION_CALL
 import dev.ilgax.venus.protocol.EVENT_ACTION_CHANGE
 import dev.ilgax.venus.protocol.EVENT_ACTION_COMMAND
+import dev.ilgax.venus.protocol.EVENT_ACTION_EACH_ITEM
 import dev.ilgax.venus.protocol.EVENT_ACTION_EACH_PLAYER
 import dev.ilgax.venus.protocol.EVENT_ACTION_IF
 import dev.ilgax.venus.protocol.EVENT_ACTION_PROFILE
+import dev.ilgax.venus.protocol.EVENT_ACTION_READ
 import dev.ilgax.venus.protocol.EVENT_ACTION_REPEAT
 import dev.ilgax.venus.protocol.EVENT_ACTION_SCRIPT
 import dev.ilgax.venus.protocol.EVENT_ACTION_SET
@@ -60,12 +64,14 @@ import dev.ilgax.venus.protocol.EVENT_ACTION_WAIT
 import dev.ilgax.venus.protocol.EVENT_ACTION_WEBHOOK
 import dev.ilgax.venus.protocol.EVENT_COMPARE_OPS
 import dev.ilgax.venus.protocol.EVENT_CONDITION_CHANCE
+import dev.ilgax.venus.protocol.EVENT_CONDITION_IN_LIST
 import dev.ilgax.venus.protocol.EVENT_CONDITION_OP
+import dev.ilgax.venus.protocol.EVENT_EXTRA_ACTION_KINDS
 import dev.ilgax.venus.protocol.EVENT_JOIN_AND
 import dev.ilgax.venus.protocol.EVENT_JOIN_OR
-import dev.ilgax.venus.protocol.MAX_EVENT_BLOCKS
-import dev.ilgax.venus.protocol.MAX_EVENT_CONDITIONS
+import dev.ilgax.venus.protocol.EVENT_PICK_NUMBER
 import dev.ilgax.venus.protocol.PROFILE_SPIKE_MILLIS
+import dev.ilgax.venus.protocol.hasEventTag
 
 private const val LEFT_BUTTON = 0
 private const val GRIP_PAD = Space.SM
@@ -97,7 +103,8 @@ private fun fillOf(color: Int): Int = Colors.blend(VenusTheme.RAISED, color, FIL
  * classic `EventBlockEditor`; every decision comes from [state]. [areaWidth] is the width this editor
  * has and [measurer] the font's, which decide when a block puts its fields on a second line.
  *
- * A block's text boxes are native boxes named by [EventBlocksState.fieldKey]; the page declares the pool.
+ * A block's text boxes are native boxes named by [EventBlocksState.fieldKey]; the page has a pool that gives the
+ * ones on screen a box.
  * A block is dragged by its name or off the palette: the press, the moves and the release arrive through
  * the input system's drag support, so a block lifted off the stack keeps following the pointer.
  *
@@ -141,7 +148,7 @@ private fun drawGhost(
     val block = ghost.block
     val color = EventBlocksModel.colorOf(block.kind)
     val inside = if (block.control) "  (${EventBlocksModel.flatten(listOf(block)).size - 1} inside)" else ""
-    val label = EventBlocksModel.label(block.kind) + inside
+    val label = state.labelOf(block) + inside
     val rowH = EventBlocksModel.ROW_H
     val w = (canvas.width(label) + 24).coerceAtLeast(70)
     val x = ghost.x - 10
@@ -190,7 +197,14 @@ private fun Palette(
 ) {
     state.observe()
     val full = state.full
+    val extras = state.extras
+    val query = if (extras) state.search.trim() else ""
     val groups = EventBlocksModel.paletteGroups(state.kinds)
+
+    fun matches(label: String) = query.isEmpty() || label.contains(query, ignoreCase = true)
+
+    // A search looks into folded groups too.
+    fun open(title: String) = !extras || query.isNotEmpty() || title !in EventPaletteFolds.folded
     Canvas(
         mod = Mod.width(width).fillHeight(),
         onDraw = { scope ->
@@ -198,17 +212,74 @@ private fun Palette(
             scope.canvas.box(b.x, b.y, b.width, b.height, VenusTheme.RADIUS, Colors.withAlpha(VenusTheme.BACKGROUND, 0.3f))
         },
     ) {
+        if (extras) {
+            TextField(
+                EventsFields.SEARCH,
+                state.search,
+                { state.search = it },
+                Mod.fillWidth().padding(Space.XS, Space.XS, Space.XS, 0).height(EventBlocksModel.FIELD_H + Space.XS),
+                "Search",
+            )
+        }
         ScrollColumn(Mod.fillWidth().weight(1f).padding(Space.XS), gap = Space.XXS) {
             for ((title, kinds) in groups) {
-                Text(title, Mod.fillWidth().height(EventBlocksModel.PALETTE_TITLE_H).padding(Space.XXS, 0), VenusTheme.TEXT_DISABLED)
-                for (kind in kinds) PaletteItem(state, kind, !full)
+                val shown = kinds.filter { matches(EventBlocksModel.label(it)) }
+                if (shown.isEmpty()) continue
+                key(title) {
+                    GroupTitle(title, extras, open(title))
+                    if (open(title)) for (kind in shown) PaletteItem(state, kind, !full)
+                }
             }
-            if (state.logic) Values(state)
+            val own =
+                state.ownBlocks
+                    ?.values
+                    .orEmpty()
+                    .filter { matches(it.name) }
+            if (extras && own.isNotEmpty()) {
+                val title = EventBlocksModel.MY_BLOCKS
+                key(title) {
+                    GroupTitle(title, true, open(title))
+                    if (open(title)) {
+                        for (block in own) key(block.id) { PaletteItem(state, EVENT_ACTION_CALL, !full, block.name, block.id) }
+                    }
+                }
+            }
+            if (state.logic) {
+                val values =
+                    EventBlocksModel.valueGroups(extras, state.trigger, state.triggerText, state.defineInputs, state.roots)
+                for (group in values) {
+                    val shown = ValueGroup(group.title, group.items.filter { matches(it.label) }, group.tail.filter { matches(it.label) })
+                    if (shown.items.isEmpty() && shown.tail.isEmpty()) continue
+                    key(shown.title) {
+                        GroupTitle(shown.title, extras, open(shown.title))
+                        if (open(shown.title)) Values(state, shown)
+                    }
+                }
+            }
         }
         if (full) {
-            Text("$MAX_EVENT_BLOCKS blocks max", Mod.fillWidth().padding(Space.XS, 0, Space.XS, Space.XXS), VenusTheme.WARNING)
+            Text("${state.limits.blocks} blocks max", Mod.fillWidth().padding(Space.XS, 0, Space.XS, Space.XXS), VenusTheme.WARNING)
         }
     }
+}
+
+/** A palette group's name; with [folds] a click folds the group away or opens it. */
+@Composable
+private fun GroupTitle(
+    title: String,
+    folds: Boolean,
+    open: Boolean,
+) {
+    val frame = Mod.fillWidth().height(EventBlocksModel.PALETTE_TITLE_H).padding(Space.XXS, 0)
+    if (!folds) {
+        Text(title, frame, VenusTheme.TEXT_DISABLED)
+        return
+    }
+    Text(
+        (if (open) "▾ " else "▸ ") + title,
+        frame.clickable { if (it == LEFT_BUTTON) EventPaletteFolds.toggle(title) },
+        VenusTheme.TEXT_DISABLED,
+    )
 }
 
 @Composable
@@ -216,6 +287,8 @@ private fun PaletteItem(
     state: EventBlocksState,
     kind: String,
     enabled: Boolean,
+    label: String = PALETTE_NAMES[kind] ?: EventBlocksModel.label(kind),
+    call: String = "",
 ) {
     val fade = remember { HoverFade() }
     val grab =
@@ -225,13 +298,13 @@ private fun PaletteItem(
             .let { mod ->
                 if (!enabled) return@let mod
                 mod
-                    .onMouseDown { x, y, button, _ -> if (button == LEFT_BUTTON) state.beginPaletteDrag(kind, x, y) }
+                    .onMouseDown { x, y, button, _ -> if (button == LEFT_BUTTON) state.beginPaletteDrag(kind, x, y, call) }
                     .onDrag { x, y -> state.dragTo(x, y) }
                     .pointer(onRelease = { state.release() })
             }.hoverable()
     Canvas(
         mod = grab,
-        layoutKey = kind,
+        layoutKey = if (call.isEmpty()) kind else "$kind:$call",
         onDraw = { scope ->
             val b = scope.bounds
             val color = EventBlocksModel.colorOf(kind)
@@ -240,7 +313,7 @@ private fun PaletteItem(
             scope.canvas.box(b.x, b.y, b.width, b.height, 3, Colors.blend(base, Colors.blend(base, color, PALETTE_HOVER), hover))
             scope.canvas.box(b.x, b.y, 3, b.height, 1, color)
             scope.canvas.text(
-                EventBlocksModel.label(kind),
+                label,
                 b.x + 7,
                 b.y + (b.height - scope.canvas.lineHeight) / 2 + 1,
                 if (enabled) VenusTheme.TEXT else VenusTheme.TEXT_DISABLED,
@@ -250,18 +323,22 @@ private fun PaletteItem(
     )
 }
 
-/** The Values group: the value blocks, the four sums side by side, then one for each of the rule's variables. */
+/** One group of value blocks: the plain ones, the four sums side by side, the other maths, then the rest. */
 @Composable
-private fun Values(state: EventBlocksState) {
+private fun Values(
+    state: EventBlocksState,
+    group: ValueGroup,
+) {
     state.observe()
-    Text("Values", Mod.fillWidth().height(EventBlocksModel.PALETTE_TITLE_H).padding(Space.XXS, 0), VenusTheme.TEXT_DISABLED)
-    val (sums, rest) = EventBlocksModel.VALUES.partition { it.label.length == 1 }
-    for (item in rest.filter { it.wrap == null }) ValuePill(state, item, Mod.fillWidth())
-    Row(Mod.fillWidth(), gap = Space.XXS) {
-        for (item in sums) ValuePill(state, item, Mod.weight(1f))
+    val (sums, rest) = group.items.partition { it.wrap != null && it.label.length == 1 }
+    for (item in rest.filter { it.wrap == null }) key(item.label) { ValuePill(state, item, Mod.fillWidth()) }
+    if (sums.isNotEmpty()) {
+        Row(Mod.fillWidth(), gap = Space.XXS) {
+            for (item in sums) ValuePill(state, item, Mod.weight(1f))
+        }
     }
     for (item in rest.filter { it.wrap != null }) ValuePill(state, item, Mod.fillWidth())
-    for (item in EventBlocksModel.variableValues(state.roots)) key(item.label) { ValuePill(state, item, Mod.fillWidth()) }
+    for (item in group.tail) key(item.tag) { ValuePill(state, item, Mod.fillWidth()) }
 }
 
 @Composable
@@ -604,6 +681,13 @@ private fun BlockRow(
     val width = EventBlocksModel.blockWidth(areaWidth, depth, !readOnly)
     val twoLines = EventBlocksModel.twoLines(block, width)
     val rowH = EventBlocksModel.ROW_H
+    val inputNames = state.inputNames(block)
+    val lines =
+        if (EventBlocksModel.hasLines(block.kind)) {
+            EventBlocksModel.fieldLines(EventBlocksModel.bindings(block, inputNames), width)
+        } else {
+            emptyList()
+        }
     val condition = EventBlocksModel.hasCondition(block.kind)
     val tests = if (condition) block.conditions.size else 1
     val wraps = EventBlocksModel.testsWrap(block, width)
@@ -615,7 +699,7 @@ private fun BlockRow(
             MenuItem("Delete", danger = true) { state.remove(list, block) },
         )
     }
-    val frame = Mod.fillWidth().height(EventBlocksModel.rowHeight(block, width)).hoverable()
+    val frame = Mod.fillWidth().height(EventBlocksModel.rowHeight(block, width, inputNames)).hoverable()
     Canvas(
         mod = if (readOnly) frame else frame.contextMenu(menu),
         onDraw = { scope ->
@@ -643,6 +727,7 @@ private fun BlockRow(
             if (block.kind == EVENT_ACTION_IF && !readOnly) ElseChip(state, block)
             if (!readOnly) RemoveButton(state, list, block)
         }
+        for (line in lines) FieldLine(state, block, line)
         if (wraps) {
             for (test in 0 until tests) WrappedTest(state, block, test, measurer)
             return@Canvas
@@ -657,6 +742,28 @@ private fun BlockRow(
             }
         }
         for (test in 1 until tests) TestLine(state, block, test, measurer)
+    }
+}
+
+/** A line of captioned boxes under a block's name. */
+@Composable
+private fun FieldLine(
+    state: EventBlocksState,
+    block: EventBlock,
+    offsets: List<Int>,
+) {
+    state.observe()
+    Row(
+        Mod.fillWidth().height(EventBlocksModel.LINE_H).padding(GRIP_PAD, 0, REMOVE_RIGHT, 0),
+        gap = CHIP_GAP,
+        align = Align.Start,
+    ) {
+        for (offset in offsets) {
+            val binding = state.binding(block, offset) ?: continue
+            Caption(binding.caption)
+            // A number box widens to show a value block.
+            Field(state, block, offset, if (binding.width > 0 && !hasEventTag(binding.get())) fixed(binding.width) else fill())
+        }
     }
 }
 
@@ -740,7 +847,7 @@ private fun AddTest(
     measurer: TextMeasurer,
 ) {
     state.observe()
-    if (!state.logic || state.readOnly || block.conditions.size >= MAX_EVENT_CONDITIONS) return
+    if (!state.logic || state.readOnly || block.conditions.size >= state.limits.tests) return
     if (block.conditions.size > 1) {
         BlockChip("+ ${block.join}", { state.addTest(block, block.join) }, ButtonStyle.Ghost)
         return
@@ -762,7 +869,7 @@ private fun Grip(
     list: MutableList<EventBlock>,
     measurer: TextMeasurer,
 ) {
-    val label = EventBlocksModel.label(block.kind)
+    val label = state.labelOf(block)
     val color = EventBlocksModel.colorOf(block.kind)
     val grab =
         Mod
@@ -840,6 +947,9 @@ private const val FOLD_W = 10
 private const val FIT_ROW_H = 16
 private const val FIT_BUTTON_H = 14
 private const val HAT_BUMP_W = 72
+
+/** Shorter names for the palette, where the block's own would be cut off. */
+private val PALETTE_NAMES = mapOf(EVENT_ACTION_READ to "Read cmd", EVENT_ACTION_EACH_ITEM to "Each item")
 private const val EMPTY_HINT_H = 30
 private const val SNAP_FILL = 0.12f
 private const val SNAP_BORDER = 0.7f
@@ -922,8 +1032,8 @@ private fun Field(
 ) {
     state.observe()
     val key = state.fieldKey(block, offset)
-    val binding = EventBlocksModel.binding(block, offset)
-    if (key == null || binding == null) {
+    val binding = state.binding(block, offset)
+    if (binding == null) {
         Spacer(mod.height(EventBlocksModel.FIELD_H))
         return
     }
@@ -985,6 +1095,9 @@ private fun Caption(text: String) {
     Text(text, Mod, VenusTheme.TEXT_MUTED)
 }
 
+/** A number's box: narrow for a plain number, the whole line's rest for a value block. */
+private fun numberMod(text: String): Mod = if (hasEventTag(text)) fill() else fixed(EventBlocksModel.NUMBER_W)
+
 /** The fields and controls that follow a block's name, as the classic editor lays them out. */
 @Composable
 private fun BlockFields(
@@ -1006,11 +1119,11 @@ private fun BlockFields(
             BlockMenu(name, state.webhooks, block.webhook, { state.pickWebhook(block, it) }, HOOK_W, enabled = !state.readOnly)
         }
         EVENT_ACTION_WAIT -> {
-            Field(state, block, 0, fixed(EventBlocksModel.NUMBER_W))
+            Field(state, block, 0, numberMod(block.seconds))
             Caption("seconds")
         }
         EVENT_ACTION_PROFILE -> {
-            Field(state, block, 0, fixed(EventBlocksModel.NUMBER_W))
+            Field(state, block, 0, numberMod(block.seconds))
             val caption = "s, then {link}"
             Caption(caption)
             val spikes = "spikes > $PROFILE_SPIKE_MILLIS ms"
@@ -1050,9 +1163,9 @@ private fun BlockFields(
             Field(state, block, 0, fill())
         }
         EVENT_ACTION_REPEAT -> {
-            Field(state, block, 0, fixed(EventBlocksModel.NUMBER_W))
+            Field(state, block, 0, numberMod(block.times))
             Caption("times")
-            Spacer(Mod.weight(1f))
+            if (!hasEventTag(block.times)) Spacer(Mod.weight(1f))
         }
         EVENT_ACTION_SET -> {
             Field(state, block, 0, fixed(VARIABLE_W))
@@ -1070,6 +1183,19 @@ private fun BlockFields(
             Spacer(Mod.weight(1f))
         }
         EVENT_ACTION_IF, EVENT_ACTION_UNTIL -> TestFields(state, block, 0)
+        EVENT_ACTION_READ -> {
+            val keep = if (block.pick == EVENT_PICK_NUMBER) "number" else "all"
+            BlockChip(keep, { state.pickValueKind(block) }, enabled = !state.readOnly)
+            Spacer(Mod.weight(1f))
+        }
+        EVENT_ACTION_CALL -> {
+            if (state.missing(block)) {
+                Text("remove it", Mod.weight(1f).clip(), VenusTheme.DANGER)
+            } else {
+                Spacer(Mod.weight(1f))
+            }
+        }
+        in EVENT_EXTRA_ACTION_KINDS -> Spacer(Mod.weight(1f))
     }
 }
 
@@ -1113,9 +1239,14 @@ private fun TestOperands(
             Caption("is an operator")
         }
         EVENT_CONDITION_CHANCE -> {
-            Field(state, block, first, fixed(EventBlocksModel.NUMBER_W))
+            Field(state, block, first, numberMod(test.right))
             Caption("% of the time")
             Spacer(Mod.weight(1f))
+        }
+        EVENT_CONDITION_IN_LIST -> {
+            Field(state, block, first, fill())
+            Caption("in")
+            Field(state, block, first + 1, fill())
         }
         else -> {
             Field(state, block, first, fill())

@@ -213,6 +213,8 @@ class ModularVenusScreen(
         relayoutShell()
         if (modules.isEmpty()) buildModules()
         modules.values.flatMap(UiModule::children).forEach(::addRenderableWidget)
+        // Those are all added now, also the ones made while the panel was open before.
+        takeNewWidgets()
         layoutActiveModules()
         updateChildVisibility()
         if (!activated) {
@@ -641,6 +643,13 @@ class ModularVenusScreen(
         if (box != null && focused !== box) focused = box
     }
 
+    private fun takeNewWidgets(): List<net.minecraft.client.gui.components.AbstractWidget> =
+        modules.values.filterIsInstance<PageWorkflowModule>().flatMap {
+            it.page.compose
+                ?.takeNewWidgets()
+                .orEmpty()
+        }
+
     /** Placed modules that currently have something to show. */
     private fun visibleModules(): List<UiModule> = activeModules().filterNot { it.instance.id in hiddenModuleIds }
 
@@ -712,6 +721,8 @@ class ModularVenusScreen(
         val slide = (1f - page) * 8f * pageDirection
         if (shell.navigationPlacement.isVertical()) pose.translate(0f, slide) else pose.translate(slide, 0f)
         visibleModules().forEach { it.render(graphics, uiFont, panelX, panelY, partialTick) }
+        // Pages that make text boxes as they need them have theirs added before the widgets are drawn.
+        takeNewWidgets().filterNot(children()::contains).forEach(::addRenderableWidget)
         super.extractRenderState(graphics, panelX, panelY, partialTick)
         pose.popMatrix()
         val reveal = ((openAnim.value - 0.3f) / 0.7f).coerceIn(0f, 1f)

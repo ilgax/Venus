@@ -38,6 +38,10 @@ import dev.ilgax.venus.protocol.ConfigSavePacket
 import dev.ilgax.venus.protocol.ConsoleCmdPacket
 import dev.ilgax.venus.protocol.ConsoleLogSubscribePacket
 import dev.ilgax.venus.protocol.ErrorPacket
+import dev.ilgax.venus.protocol.EventBlockDef
+import dev.ilgax.venus.protocol.EventBlockDeletePacket
+import dev.ilgax.venus.protocol.EventBlockSavePacket
+import dev.ilgax.venus.protocol.EventBlocksGetPacket
 import dev.ilgax.venus.protocol.EventHistoryGetPacket
 import dev.ilgax.venus.protocol.EventRule
 import dev.ilgax.venus.protocol.EventRuleActionPacket
@@ -219,6 +223,27 @@ class ChannelClient(
     fun saveEventRule(rule: EventRule): String {
         val requestId = UUID.randomUUID().toString()
         sendCommand(json.encodeToString(EventRuleSavePacket.serializer(), EventRuleSavePacket("event_rule_save", requestId, rule)))
+        return requestId
+    }
+
+    fun requestEventBlocks(): String {
+        val requestId = UUID.randomUUID().toString()
+        EventState.beginBlocks(requestId)
+        sendCommand(json.encodeToString(EventBlocksGetPacket.serializer(), EventBlocksGetPacket("event_blocks_get", requestId)))
+        return requestId
+    }
+
+    fun saveEventBlock(block: EventBlockDef): String {
+        val requestId = UUID.randomUUID().toString()
+        sendCommand(json.encodeToString(EventBlockSavePacket.serializer(), EventBlockSavePacket("event_block_save", requestId, block)))
+        return requestId
+    }
+
+    fun deleteEventBlock(blockId: String): String {
+        val requestId = UUID.randomUUID().toString()
+        sendCommand(
+            json.encodeToString(EventBlockDeletePacket.serializer(), EventBlockDeletePacket("event_block_delete", requestId, blockId)),
+        )
         return requestId
     }
 

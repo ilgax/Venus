@@ -48,14 +48,21 @@ import dev.ilgax.venus.client.ui.core.Space
 import dev.ilgax.venus.client.ui.core.VenusDimensions
 import dev.ilgax.venus.client.ui.core.VenusSpacing
 import dev.ilgax.venus.client.ui.core.VenusTheme
+import dev.ilgax.venus.protocol.EVENT_ACTION_READ
 import dev.ilgax.venus.protocol.EVENT_DAYS
+import dev.ilgax.venus.protocol.EVENT_EXTRA_TRIGGER_KINDS
 import dev.ilgax.venus.protocol.EVENT_PLACEHOLDERS
 import dev.ilgax.venus.protocol.EVENT_SCHEDULES
 import dev.ilgax.venus.protocol.EVENT_SCHEDULE_DAILY
-import dev.ilgax.venus.protocol.EVENT_TRIGGER_KINDS
+import dev.ilgax.venus.protocol.EVENT_TRIGGER_AREA_ENTER
+import dev.ilgax.venus.protocol.EVENT_TRIGGER_COMMAND
 import dev.ilgax.venus.protocol.EVENT_TRIGGER_SCHEDULE
+import dev.ilgax.venus.protocol.EVENT_TRIGGER_WEB_REQUEST
+import dev.ilgax.venus.protocol.EventBlockDef
 import dev.ilgax.venus.protocol.EventRule
 import dev.ilgax.venus.protocol.EventRunPacket
+import dev.ilgax.venus.protocol.MAX_EVENT_BLOCK_INPUTS
+import dev.ilgax.venus.protocol.isEventInputName
 
 private const val LEFT_BUTTON = 0
 private const val DOT = 6
@@ -68,8 +75,18 @@ private const val SECTION_GAP = Space.SM
 private const val DELETE_W = 70
 private const val SAVE_W = 76
 private const val CANCEL_W = 66
+private const val NARROW_FOOTER = 300
+private const val NARROW_BUTTON_W = 48
+private const val NARROW_SAVE_W = 60
+
+/** Room the hat's wrapped hints leave at their right edge. */
+private const val HINT_SLACK = 8
+
+/** A "Define" hat narrower than this numbers its inputs without the word. */
+private const val NARROW_HAT = 200
 private const val BACK_W = 64
 private const val DAYS_PER_LINE = 4
+private const val AREA_LONG_LABEL_W = 220
 private const val ROW_INSET_RIGHT = Space.SM
 private const val LIST_INSET_LEFT = Space.XXS
 
@@ -168,6 +185,7 @@ private fun Tabs(
         when (state.tab) {
             EventsTab.RULES -> RuleRows(state, innerWidth, measurer)
             EventsTab.HISTORY -> HistoryOrLog(state, listHeight, measurer)
+            EventsTab.BLOCKS -> BlockRows(state)
         }
     }
 }
@@ -179,11 +197,14 @@ private fun Header(
     innerWidth: Int,
     measurer: TextMeasurer,
 ) {
-    val labels = listOf(EventsModel.rulesTabLabel(state.rules.rules.size), EventsTab.HISTORY.label)
+    val mine = if (state.extras) listOf(EventsTab.BLOCKS.label) else emptyList()
+    val labels = listOf(EventsModel.rulesTabLabel(state.rules.rules.size), EventsTab.HISTORY.label) + mine
     val tabsWidth = SegmentMath.width(labels.map { measurer.width(it) })
     val rules = state.tab == EventsTab.RULES
-    val newWidth = measurer.width("New rule") + NEW_RULE_PAD
-    val refresh = EventsModel.refreshFits(innerWidth, tabsWidth, if (rules) newWidth else null, VenusSpacing.SM)
+    val own = state.tab == EventsTab.BLOCKS
+    val newLabel = if (own) "New block" else "New rule"
+    val newWidth = measurer.width(newLabel) + NEW_RULE_PAD
+    val refresh = EventsModel.refreshFits(innerWidth, tabsWidth, if (rules || own) newWidth else null, VenusSpacing.SM)
     Row(Mod.fillWidth().height(EventsModel.HEADER_HEIGHT), gap = VenusSpacing.SM, align = Align.Center) {
         SegmentedControl(
             labels = labels,
@@ -201,10 +222,10 @@ private fun Header(
                 horizontalPadding = 0,
             )
         }
-        if (rules) {
+        if (rules || own) {
             Button(
-                "New rule",
-                { state.openEditor(null) },
+                newLabel,
+                { if (own) state.openBlockEditor(null) else state.openEditor(null) },
                 Mod.size(newWidth, EventsModel.HEADER_HEIGHT),
                 ButtonStyle.Primary,
                 enabled = state.canChange,
@@ -216,6 +237,68 @@ private fun Header(
 }
 
 private const val NEW_RULE_PAD = Space.XL
+
+// ---- My blocks ----
+
+@Composable
+private fun BlockRows(state: EventsPageState) {
+    val view = state.ownBlocks
+    val empty = EventsModel.blocksEmpty(view)
+    if (empty != null) {
+        when {
+            !view.loaded && view.error == null -> SkeletonList(EventsModel.ROW_HEIGHT, Mod.fillMaxSize(), leading = false)
+            empty == EventsModel.NO_BLOCKS && state.canChange ->
+                EmptyState(empty, Mod.fillMaxSize(), action = "New block", onAction = { state.openBlockEditor(null) })
+            else -> EmptyState(empty, Mod.fillMaxSize())
+        }
+        return
+    }
+    val rowHeight = EventsModel.ROW_HEIGHT
+    val inset = Mod.fillMaxSize().padding(LIST_INSET_LEFT, 0, ROW_INSET_RIGHT, 0)
+    LazyColumn(view.blocks.size, rowHeight, inset, state.blocksList, rowHeight * VenusDimensions.SCROLL_LINES) { index ->
+        val block = view.blocks[index]
+        BlockDefRow(state, block, view.problems[block.id])
+    }
+}
+
+@Composable
+private fun BlockDefRow(
+    state: EventsPageState,
+    block: EventBlockDef,
+    problem: String?,
+) {
+    val canChange = state.canChange
+    val line = EventsModel.blockLine(block, problem)
+    val small = Mod.size(EventsModel.ROW_BUTTON_W, EventsModel.BUTTON_H)
+    Row(Mod.fillMaxSize().padding(ROW_PAD, 0, 6, 0).clip(), gap = ROW_PAD, align = Align.Center) {
+        Column(Mod.weight(1f).clip(), gap = ROW_TEXT_GAP) {
+            Text(block.name, Mod.fillWidth())
+            Text(line.text, Mod.fillWidth(), line.color)
+        }
+        Row(gap = Space.XS) {
+            val key = "delete_block:${block.id}"
+            ActionButton(
+                state,
+                key,
+                "Delete",
+                ButtonStyle.Ghost,
+                { state.removeBlock(block.id, block.name) },
+                small,
+                enabled = canChange,
+                reason = state.rules.notice,
+            )
+            Button(
+                "Edit",
+                { state.openBlockEditor(block) },
+                small,
+                ButtonStyle.Secondary,
+                enabled = canChange,
+                horizontalPadding = 0,
+                disabledReason = state.rules.notice,
+            )
+        }
+    }
+}
 
 // ---- Rules ----
 
@@ -272,7 +355,7 @@ private fun RuleRow(
     val beside = lastRun?.takeIf { EventsModel.lastRunBeside(nameRoom, measurer.width(it.text)) }
     // A narrow row keeps the name whole and moves the last run to the start of the second line.
     val below = if (beside == null) lastRun else null
-    val summary = EventsModel.ruleSummary(rule.trigger, rule.actions, problem)
+    val summary = EventsModel.ruleSummary(rule.trigger, rule.actions, problem, state.blockNames)
     val copy = LocalCopy.current
     val menu = {
         buildList {
@@ -435,6 +518,7 @@ private fun HistoryRow(
         Column(Mod.weight(1f).clip(), gap = ROW_TEXT_GAP) {
             Row(Mod.fillWidth(), gap = ROW_PAD) {
                 Text(run.ruleName, Mod.weight(1f))
+                if (run.count > 1) Text("×${run.count}", Mod, VenusTheme.TEXT_MUTED)
                 Text(EventsModel.formatWhen(run.at), Mod, VenusTheme.TEXT_DISABLED)
             }
             Text(
@@ -504,15 +588,18 @@ private fun RuleForm(
     Card(Mod.fillMaxSize().padding(pad)) {
         FormTitle(state)
         Spacer(Mod.height(SECTION_GAP))
-        NameRow(state)
-        Spacer(Mod.height(FIELD_GAP))
+        // An own block's name is in its Define hat.
+        if (!state.defining) {
+            NameRow(state)
+            Spacer(Mod.height(FIELD_GAP))
+        }
         val test = state.testResult
         if (test != null) {
             TestView(state, test, EventsModel.blocksArea(innerWidth), measurer, Mod.fillWidth().weight(1f))
         } else {
             val blocksWidth = EventsModel.blocksArea(innerWidth)
             EventBlocksContent(state.blocks, blocksWidth, measurer, Mod.fillWidth().weight(1f)) { width ->
-                WhenHat(state, width, measurer)
+                if (state.defining) DefineHat(state, width) else WhenHat(state, width, measurer)
             }
         }
         if (test == null && EventsModel.showsHint(innerHeight, measurer.lineHeight)) {
@@ -528,7 +615,7 @@ private fun RuleForm(
             )
         }
         Spacer(Mod.height(FIELD_GAP))
-        Footer(state)
+        Footer(state, innerWidth)
     }
 }
 
@@ -551,6 +638,7 @@ private fun TestView(
             Button("Back to blocks", state::closeTest, style = ButtonStyle.Ghost, horizontalPadding = Space.SM)
         }
         TestSamples(state, width, measurer)
+        TestExtras(state)
         if (width >= TEST_SIDE_BY_SIDE_W) {
             val stepsWidth = width * 2 / 5
             Row(Mod.fillWidth().weight(1f), gap = Space.SM, align = Align.Stretch) {
@@ -614,6 +702,24 @@ private fun TestSamples(
     }
 }
 
+/** The samples of the trigger's own values, and of what a read block's command answers, two to a row. */
+@Composable
+private fun TestExtras(state: EventsPageState) {
+    val reads = EventBlocksModel.everything(state.blocks.roots).any { it.kind == EVENT_ACTION_READ }
+    val fields = EventTestSamples.editable(state.triggerKind, reads)
+    fields.chunked(2).forEachIndexed { line, pair ->
+        Row(Mod.fillWidth().height(EventsModel.FIELD_H), gap = Space.XS, align = Align.Center) {
+            pair.forEachIndexed { column, (tag, label) ->
+                SampleBox(label, EventsFields.testExtra(line * 2 + column), state.testSamples.value(tag), Mod.weight(1f).minWidth(30)) {
+                    if (it != state.testSamples.value(tag)) {
+                        state.updateSamples(state.testSamples.copy(values = state.testSamples.values + (tag to it)))
+                    }
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun SampleBox(
     label: String,
@@ -646,7 +752,8 @@ private fun TestSteps(
 @Composable
 private fun FormTitle(state: EventsPageState) {
     Row(Mod.fillWidth().height(EventsModel.BUTTON_H), gap = Space.MD, align = Align.Center) {
-        Title(if (state.editingId.isEmpty()) "New rule" else "Edit rule")
+        val what = if (state.defining) "block" else "rule"
+        Title(if (state.editingId.isEmpty()) "New $what" else "Edit $what")
         // What the rule does, in one line, beside the title so the form keeps its room.
         Text(state.draftSentence().orEmpty(), Mod.weight(1f), VenusTheme.TEXT_MUTED)
         if (!state.pathShown) {
@@ -684,6 +791,45 @@ private fun NameRow(state: EventsPageState) {
     }
 }
 
+/** What the "Define" hat of an own block holds: its name and its inputs' names. */
+@Composable
+private fun DefineHat(
+    state: EventsPageState,
+    width: Int,
+) {
+    val row = Mod.fillWidth().height(EventsModel.FIELD_H)
+    Column(Mod.fillWidth(), gap = Space.XS) {
+        Row(row, gap = SECTION_GAP, align = Align.Center) {
+            Text("Define", Mod, VenusTheme.TEXT)
+            TextField(
+                EventsFields.NAME,
+                state.name,
+                state::updateName,
+                Mod.weight(1f).minWidth(30).height(EventsModel.FIELD_H),
+                "Name, e.g. Reward player",
+            )
+        }
+        state.inputs.forEachIndexed { index, input ->
+            Row(row, gap = SECTION_GAP, align = Align.Center) {
+                val caption = if (width < NARROW_HAT) "${index + 1}" else "Input ${index + 1}"
+                Text(caption, Mod, VenusTheme.TEXT_MUTED)
+                TextField(
+                    EventsFields.input(index),
+                    input,
+                    { state.updateInput(index, it) },
+                    Mod.weight(1f).minWidth(30).height(EventsModel.FIELD_H),
+                    "e.g. amount",
+                    error = input.isNotEmpty() && !isEventInputName(input.trim()),
+                )
+                Button("Remove", { state.removeInput(index) }, style = ButtonStyle.Ghost, horizontalPadding = Space.SM)
+            }
+        }
+        if (state.inputs.size < MAX_EVENT_BLOCK_INPUTS) {
+            Button("Add input", state::addInput, style = ButtonStyle.Ghost, horizontalPadding = Space.SM)
+        }
+    }
+}
+
 /** What the "When" hat block holds: the trigger and its value, then the line about them. */
 @Composable
 private fun WhenHat(
@@ -703,13 +849,14 @@ private fun WhenHat(
             menuWidth = labels.maxOf { measurer.width(it) } + dropdownRoom(),
             valueWidth = if (EventsModel.hasValue(kind)) EventsModel.valueWidth(kind, state.triggerKey) + unitWidth else null,
         )
+    val kinds = EventsModel.triggerKinds(state.extras)
     Column(Mod.fillWidth(), gap = Space.XS) {
         Row(Mod.fillWidth().height(EventsModel.FIELD_H), gap = SECTION_GAP, align = Align.Center) {
             Text("When", Mod, VenusTheme.TEXT)
             Dropdown(
-                EVENT_TRIGGER_KINDS.map(EventsModel.TRIGGER_LABELS::getValue),
-                EVENT_TRIGGER_KINDS.indexOf(kind),
-                { state.pickTrigger(EVENT_TRIGGER_KINDS[it]) },
+                kinds.map(EventsModel.TRIGGER_LABELS::getValue),
+                kinds.indexOf(kind),
+                { state.pickTrigger(kinds[it]) },
                 Mod.size(layout.kindWidth, EventsModel.FIELD_H),
             )
             if (kind == EVENT_TRIGGER_SCHEDULE && !layout.scheduleBelow) ScheduleKinds(state, labels, layout, measurer)
@@ -721,7 +868,46 @@ private fun WhenHat(
                 if (layout.valueBelow) TriggerValue(state, unit)
             }
         }
+        if (kind == EVENT_TRIGGER_COMMAND) OpsOnly(state)
+        if (kind == EVENT_TRIGGER_AREA_ENTER) AreaRows(state, width, measurer)
         TriggerLine(state, width, measurer)
+    }
+}
+
+@Composable
+private fun OpsOnly(state: EventsPageState) {
+    Row(Mod.fillWidth().height(EventsModel.BUTTON_H), gap = SECTION_GAP, align = Align.Center) {
+        Switch(state.opsOnly, { state.toggleOpsOnly() }, Mod.size(EventsModel.TOGGLE_W, EventsModel.BUTTON_H))
+        Text("Operators only", Mod.weight(1f).clip(), VenusTheme.TEXT_MUTED)
+    }
+}
+
+/** An area's world and two corners, each corner with a button that fills in where the player stands. */
+@Composable
+private fun AreaRows(
+    state: EventsPageState,
+    width: Int,
+    measurer: TextMeasurer,
+) {
+    val area = state.area
+    val row = Mod.fillWidth().height(EventsModel.FIELD_H)
+    val box = Mod.weight(1f).minWidth(30).height(EventsModel.FIELD_H)
+    val label = Mod.width(maxOf(measurer.width("World"), measurer.width("From")))
+    val here = if (width >= AREA_LONG_LABEL_W) "Use my position" else "Here"
+    val button = Mod.size(measurer.width(here) + Space.SM * 2, EventsModel.FIELD_H)
+    Row(row, gap = SECTION_GAP, align = Align.Center) {
+        Text("World", label, VenusTheme.TEXT_MUTED)
+        TextField(EventsFields.AREA_WORLD, area.world, { state.updateArea(state.area.copy(world = it)) }, box, "overworld")
+    }
+    Row(row, gap = SECTION_GAP, align = Align.Center) {
+        Text("From", label, VenusTheme.TEXT_MUTED)
+        TextField(EventsFields.AREA_FROM, area.from, { state.updateArea(state.area.copy(from = it)) }, box, "x y z")
+        Button(here, { state.usePosition(false) }, button, ButtonStyle.Ghost, horizontalPadding = 0)
+    }
+    Row(row, gap = SECTION_GAP, align = Align.Center) {
+        Text("To", label, VenusTheme.TEXT_MUTED)
+        TextField(EventsFields.AREA_TO, area.to, { state.updateArea(state.area.copy(to = it)) }, box, "x y z")
+        Button(here, { state.usePosition(true) }, button, ButtonStyle.Ghost, horizontalPadding = 0)
     }
 }
 
@@ -753,6 +939,7 @@ private fun TriggerValue(
     val key = state.triggerKey
     val wide = EventsModel.wideValue(kind, key)
     Row(if (wide) Mod.weight(1f) else Mod, gap = FIELD_GAP, align = Align.Center) {
+        if (kind == EVENT_TRIGGER_COMMAND) Text("/", Mod, VenusTheme.TEXT_MUTED)
         TextField(
             EventsFields.TRIGGER,
             state.triggerText,
@@ -774,9 +961,21 @@ private fun TriggerLine(
 ) {
     val problem = state.triggerProblem ?: state.cooldownProblem
     if (problem != null || state.triggerKey != EVENT_SCHEDULE_DAILY) {
-        Row(Mod.fillWidth().height(EventsModel.DAY_H), align = Align.Center) {
+        val lines =
+            if (problem == null && state.triggerKind in EVENT_EXTRA_TRIGGER_KINDS) {
+                hintLines(state, width, measurer).size
+            } else {
+                1
+            }
+        Row(Mod.fillWidth().height(EventsModel.DAY_H * lines), align = Align.Center) {
             val line = problem ?: EventsModel.triggerHint(state.triggerKey, state.rules.serverTime)
-            Text(line, Mod.weight(1f).clip(), if (problem != null) VenusTheme.DANGER else VenusTheme.TEXT_MUTED)
+            val color = if (problem != null) VenusTheme.DANGER else VenusTheme.TEXT_MUTED
+            // The newer triggers' lines wrap rather than cut off.
+            if (problem == null && state.triggerKind in EVENT_EXTRA_TRIGGER_KINDS) {
+                WrappedHint(state, line, width, measurer)
+            } else {
+                Text(line, Mod.weight(1f).clip(), color)
+            }
         }
         return
     }
@@ -804,23 +1003,66 @@ private fun TriggerLine(
     }
 }
 
+/** What the newer triggers say under their boxes, broken to fit [width]. */
+private fun hintLines(
+    state: EventsPageState,
+    width: Int,
+    measurer: TextMeasurer,
+): List<String> {
+    val web =
+        if (state.triggerKind == EVENT_TRIGGER_WEB_REQUEST) {
+            EventsModel.webLine(state.rules.web, state.triggerText.trim())
+        } else {
+            null
+        }
+    return listOfNotNull(web, EventsModel.triggerHint(state.triggerKey, state.rules.serverTime))
+        .flatMap { EventsModel.wrap(it, width - HINT_SLACK, measurer::width) }
+}
+
 @Composable
-private fun Footer(state: EventsPageState) {
-    val footer = Mod.fillWidth().height(EventsModel.BUTTON_H).saveShortcut(state.pendingRequestId == null, state::saveRule)
+private fun WrappedHint(
+    state: EventsPageState,
+    hint: String,
+    width: Int,
+    measurer: TextMeasurer,
+) {
+    Column(Mod.weight(1f).clip()) {
+        for (line in hintLines(state, width, measurer).ifEmpty { listOf(hint) }) {
+            Text(line, Mod.fillWidth().height(EventsModel.DAY_H), VenusTheme.TEXT_MUTED)
+        }
+    }
+}
+
+@Composable
+private fun Footer(
+    state: EventsPageState,
+    width: Int,
+) {
+    // The buttons close up where their usual sizes would run past the edge.
+    val narrow = width < NARROW_FOOTER
+    val deleteWidth = if (narrow) NARROW_BUTTON_W else DELETE_W
+    val cancelWidth = if (narrow) NARROW_BUTTON_W else CANCEL_W
+    val saveWidth = if (narrow) NARROW_SAVE_W else SAVE_W
+    val footer = Mod.fillWidth().height(EventsModel.BUTTON_H).saveShortcut(state.pendingRequestId == null, state::save)
     Row(footer, gap = Space.XS, align = Align.Center) {
         if (state.editingId.isNotEmpty()) {
-            ActionButton(state, "delete", "Delete", ButtonStyle.Danger, state::delete, Mod.size(DELETE_W, EventsModel.BUTTON_H))
+            val id = state.editingId
+            val delete = { if (state.defining) state.removeBlock(id, state.name) else state.delete() }
+            val key = if (state.defining) "delete_block:$id" else "delete"
+            ActionButton(state, key, "Delete", ButtonStyle.Danger, delete, Mod.size(deleteWidth, EventsModel.BUTTON_H))
         }
-        Text(EventsModel.problemsLabel(listOfNotNull(state.triggerProblem, state.cooldownProblem).size), Mod.weight(1f), VenusTheme.DANGER)
-        Button("Test", state::test, Mod.size(CANCEL_W, EventsModel.BUTTON_H), ButtonStyle.Ghost, horizontalPadding = 0)
-        Button("Cancel", state::closeEditor, Mod.size(CANCEL_W, EventsModel.BUTTON_H), ButtonStyle.Ghost, horizontalPadding = 0)
+        Text(EventsModel.problemsLabel(state.formProblems.size), Mod.weight(1f), VenusTheme.DANGER)
+        if (!state.defining) {
+            Button("Test", state::test, Mod.size(cancelWidth, EventsModel.BUTTON_H), ButtonStyle.Ghost, horizontalPadding = 0)
+        }
+        Button("Cancel", state::closeEditor, Mod.size(cancelWidth, EventsModel.BUTTON_H), ButtonStyle.Ghost, horizontalPadding = 0)
         ActionButton(
             state,
             "save",
             "Save",
             ButtonStyle.Primary,
-            state::saveRule,
-            Mod.size(SAVE_W, EventsModel.BUTTON_H),
+            state::save,
+            Mod.size(saveWidth, EventsModel.BUTTON_H),
             shortcut = "Ctrl+S",
         )
     }

@@ -72,6 +72,9 @@ class ComposePage(
     /** The native text boxes, for the screen to add; empty when the page declares none. */
     fun widgets(): List<AbstractWidget> = nativeFields?.widgets().orEmpty()
 
+    /** The text boxes made since the last call (see [NativeFieldHost.takeNew]), for the screen to add. */
+    fun takeNewWidgets(): List<AbstractWidget> = nativeFields?.takeNew().orEmpty()
+
     override fun layout(contentBounds: Bounds) {
         // The menu hangs off a button that is about to move.
         if (contentBounds != bounds) menu.close()
@@ -137,7 +140,8 @@ class ComposePage(
      */
     fun cycleFocus(backwards: Boolean): Boolean {
         if (paused) return false
-        val order = host.input.focusOrder()
+        // A field that hasn't got its box yet (only just scrolled into view) is passed over.
+        val order = host.input.focusOrder().filter { it !is TextFieldNode || nativeFields?.has(it.key) == true }
         if (order.isEmpty()) return false
         val current =
             order.indexOfFirst {
@@ -173,7 +177,7 @@ class ComposePage(
     }
 
     /** Whether one of the page's native text boxes has keyboard focus. */
-    fun hasFocusedField(): Boolean = nativeFields?.anyFocused() == true
+    fun hasFocusedField(): Boolean = nativeFields?.visibleFocused() == true
 
     override fun onEnter() {
         paused = false

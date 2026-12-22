@@ -19,6 +19,7 @@ import dev.ilgax.venus.protocol.EVENT_CONDITION_COMPARE
 import dev.ilgax.venus.protocol.EVENT_CONDITION_OP
 import dev.ilgax.venus.protocol.EventAction
 import dev.ilgax.venus.protocol.EventCondition
+import dev.ilgax.venus.protocol.MAX_EVENT_CONDITIONS
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -155,7 +156,7 @@ class EventBlocksModelTest {
         for (kind in EVENT_ACTION_KINDS) {
             val block = EventBlocksModel.newBlock(kind, listOf("staff"), listOf("greet"))
             assertNotEquals(kind, EventBlocksModel.label(kind), kind)
-            assertTrue(EventBlocksModel.bindings(block).size <= EventBlocksModel.FIELDS_PER_BLOCK, kind)
+            assertTrue(EventBlocksModel.bindings(block).size <= EventBlocksModel.BASE_FIELDS * MAX_EVENT_CONDITIONS, kind)
             assertTrue(EventBlocksModel.PALETTE_GROUPS.any { kind in it.second }, kind)
         }
         assertEquals("mystery", EventBlocksModel.label("mystery"))

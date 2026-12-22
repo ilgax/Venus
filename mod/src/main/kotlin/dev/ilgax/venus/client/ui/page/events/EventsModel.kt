@@ -6,40 +6,65 @@ import dev.ilgax.venus.client.ui.core.VenusTheme
 import dev.ilgax.venus.client.ui.page.RunTimes
 import dev.ilgax.venus.protocol.EVENT_ACTION_BACKUP
 import dev.ilgax.venus.protocol.EVENT_ACTION_BROADCAST
+import dev.ilgax.venus.protocol.EVENT_ACTION_CALL
 import dev.ilgax.venus.protocol.EVENT_ACTION_CHANGE
 import dev.ilgax.venus.protocol.EVENT_ACTION_COMMAND
+import dev.ilgax.venus.protocol.EVENT_ACTION_EACH_ITEM
 import dev.ilgax.venus.protocol.EVENT_ACTION_EACH_PLAYER
+import dev.ilgax.venus.protocol.EVENT_ACTION_EFFECT
+import dev.ilgax.venus.protocol.EVENT_ACTION_GIVE
 import dev.ilgax.venus.protocol.EVENT_ACTION_IF
+import dev.ilgax.venus.protocol.EVENT_ACTION_KICK
 import dev.ilgax.venus.protocol.EVENT_ACTION_KINDS
+import dev.ilgax.venus.protocol.EVENT_ACTION_LIST_ADD
+import dev.ilgax.venus.protocol.EVENT_ACTION_LIST_CLEAR
+import dev.ilgax.venus.protocol.EVENT_ACTION_LIST_REMOVE
 import dev.ilgax.venus.protocol.EVENT_ACTION_PROFILE
+import dev.ilgax.venus.protocol.EVENT_ACTION_READ
 import dev.ilgax.venus.protocol.EVENT_ACTION_REPEAT
 import dev.ilgax.venus.protocol.EVENT_ACTION_SCRIPT
 import dev.ilgax.venus.protocol.EVENT_ACTION_SET
+import dev.ilgax.venus.protocol.EVENT_ACTION_SOUND
 import dev.ilgax.venus.protocol.EVENT_ACTION_STOP
+import dev.ilgax.venus.protocol.EVENT_ACTION_TELEPORT
 import dev.ilgax.venus.protocol.EVENT_ACTION_TELL
+import dev.ilgax.venus.protocol.EVENT_ACTION_TITLE
 import dev.ilgax.venus.protocol.EVENT_ACTION_UNTIL
 import dev.ilgax.venus.protocol.EVENT_ACTION_WAIT
 import dev.ilgax.venus.protocol.EVENT_ACTION_WEBHOOK
 import dev.ilgax.venus.protocol.EVENT_BLOCK_KINDS
 import dev.ilgax.venus.protocol.EVENT_DAYS
+import dev.ilgax.venus.protocol.EVENT_EXTRA_ACTION_KINDS
 import dev.ilgax.venus.protocol.EVENT_LOGIC_KINDS
 import dev.ilgax.venus.protocol.EVENT_SCHEDULE_CRON
 import dev.ilgax.venus.protocol.EVENT_SCHEDULE_DAILY
 import dev.ilgax.venus.protocol.EVENT_SCHEDULE_INTERVAL
+import dev.ilgax.venus.protocol.EVENT_TRIGGER_ADVANCEMENT
+import dev.ilgax.venus.protocol.EVENT_TRIGGER_AREA_ENTER
+import dev.ilgax.venus.protocol.EVENT_TRIGGER_BLOCK_BREAK
+import dev.ilgax.venus.protocol.EVENT_TRIGGER_BLOCK_PLACE
 import dev.ilgax.venus.protocol.EVENT_TRIGGER_CHAT
+import dev.ilgax.venus.protocol.EVENT_TRIGGER_COMMAND
+import dev.ilgax.venus.protocol.EVENT_TRIGGER_KINDS
 import dev.ilgax.venus.protocol.EVENT_TRIGGER_MSPT_ABOVE
 import dev.ilgax.venus.protocol.EVENT_TRIGGER_PLAYERS_REACH
+import dev.ilgax.venus.protocol.EVENT_TRIGGER_PLAYER_DEATH
 import dev.ilgax.venus.protocol.EVENT_TRIGGER_PLAYER_JOIN
+import dev.ilgax.venus.protocol.EVENT_TRIGGER_PLAYER_KILL
 import dev.ilgax.venus.protocol.EVENT_TRIGGER_PLAYER_LEAVE
 import dev.ilgax.venus.protocol.EVENT_TRIGGER_SCHEDULE
 import dev.ilgax.venus.protocol.EVENT_TRIGGER_SERVER_START
 import dev.ilgax.venus.protocol.EVENT_TRIGGER_TPS_BELOW
+import dev.ilgax.venus.protocol.EVENT_TRIGGER_VARIABLE_CHANGE
+import dev.ilgax.venus.protocol.EVENT_TRIGGER_WEB_REQUEST
 import dev.ilgax.venus.protocol.EventAction
+import dev.ilgax.venus.protocol.EventArea
+import dev.ilgax.venus.protocol.EventBlockDef
 import dev.ilgax.venus.protocol.EventRunPacket
 import dev.ilgax.venus.protocol.EventTrigger
-import dev.ilgax.venus.protocol.MAX_EVENT_BLOCKS
 import dev.ilgax.venus.protocol.MAX_EVENT_CRON_LENGTH
 import dev.ilgax.venus.protocol.PROFILE_SPIKE_MILLIS
+import dev.ilgax.venus.state.EventBlocksView
 import dev.ilgax.venus.state.EventHistoryView
 import dev.ilgax.venus.state.EventRulesView
 
@@ -56,10 +81,9 @@ class TriggerResult(
 )
 
 /**
- * The names of the native text boxes the Events page declares: the rule's name, its cooldown and the
- * trigger's value, the test's sample values, then a pool for the blocks. The blocks' boxes are handed out in
- * block order (two per block, then four more per block for a condition's further tests), so a box belongs to whichever block is at its position
- * and typing flows into the block by what the box's row says, never by box.
+ * The names of the native text boxes of the Events page: the rule's name, its cooldown and the trigger's
+ * value, an area's corners, an own block's inputs, the test's sample values and the palette's search, then
+ * the blocks' boxes, which are named after their block and share a pool.
  */
 object EventsFields {
     const val NAME = "event.name"
@@ -69,9 +93,32 @@ object EventsFields {
     const val TEST_ONLINE = "event.test.online"
     const val TEST_TPS = "event.test.tps"
     const val TEST_MESSAGE = "event.test.message"
-    const val BLOCK_POOL = MAX_EVENT_BLOCKS * EventBlocksModel.FIELDS_PER_BLOCK
+    const val SEARCH = "event.search"
+    const val AREA_WORLD = "event.area.world"
+    const val AREA_FROM = "event.area.from"
+    const val AREA_TO = "event.area.to"
 
-    fun block(slot: Int): String = "event.block$slot"
+    /** What the blocks' boxes are keyed under; they come from a pool as they scroll into view. */
+    const val BLOCK = "event.block"
+
+    /** Sample values of a test beyond the first four, by their place in the list. */
+    const val TEST_EXTRA_BOXES = 4
+
+    fun testExtra(index: Int): String = "event.test.extra$index"
+
+    fun input(index: Int): String = "event.input$index"
+
+    fun block(
+        id: Int,
+        offset: Int,
+    ): String = "$BLOCK.$id.$offset"
+
+    /** The block id and offset [key] names, or null for another field. */
+    fun blockBox(key: String): Pair<Int, Int>? {
+        if (!key.startsWith("$BLOCK.")) return null
+        val parts = key.removePrefix("$BLOCK.").split('.')
+        return (parts[0].toIntOrNull() ?: return null) to (parts.getOrNull(1)?.toIntOrNull() ?: return null)
+    }
 }
 
 /**
@@ -110,6 +157,8 @@ object EventsModel {
     const val COOLDOWN_PROBLEM = "The cooldown has to be a number of seconds."
     const val NO_RUNS = "Nothing has run since the server started"
     const val DELETE_MESSAGE = "The rule is removed from the server's events.json. A run in progress stops."
+    const val DELETE_BLOCK_MESSAGE = "The block is removed from the server. One that is still used can't be deleted."
+    const val NO_BLOCKS = "No blocks of your own yet. New block makes the first one."
     const val LOG_FOOTER = "Read when the history was loaded; it refreshes on its own"
 
     val TRIGGER_LABELS: Map<String, String> =
@@ -122,7 +171,64 @@ object EventsModel {
             EVENT_TRIGGER_MSPT_ABOVE to "MSPT above",
             EVENT_TRIGGER_PLAYERS_REACH to "Players reach",
             EVENT_TRIGGER_CHAT to "Chat contains",
+            EVENT_TRIGGER_PLAYER_DEATH to "Player dies",
+            EVENT_TRIGGER_PLAYER_KILL to "Player kills",
+            EVENT_TRIGGER_BLOCK_BREAK to "Block broken",
+            EVENT_TRIGGER_BLOCK_PLACE to "Block placed",
+            EVENT_TRIGGER_AREA_ENTER to "Enters an area",
+            EVENT_TRIGGER_ADVANCEMENT to "Advancement",
+            EVENT_TRIGGER_COMMAND to "Command used",
+            EVENT_TRIGGER_VARIABLE_CHANGE to "Variable changes",
+            EVENT_TRIGGER_WEB_REQUEST to "Web request",
         )
+
+    /** The triggers in the order the menu offers them with event extras: time, players, the world, the rest. */
+    private val EXTRA_TRIGGER_ORDER =
+        listOf(
+            EVENT_TRIGGER_SCHEDULE,
+            EVENT_TRIGGER_SERVER_START,
+            EVENT_TRIGGER_PLAYER_JOIN,
+            EVENT_TRIGGER_PLAYER_LEAVE,
+            EVENT_TRIGGER_CHAT,
+            EVENT_TRIGGER_COMMAND,
+            EVENT_TRIGGER_PLAYER_DEATH,
+            EVENT_TRIGGER_PLAYER_KILL,
+            EVENT_TRIGGER_ADVANCEMENT,
+            EVENT_TRIGGER_BLOCK_BREAK,
+            EVENT_TRIGGER_BLOCK_PLACE,
+            EVENT_TRIGGER_AREA_ENTER,
+            EVENT_TRIGGER_VARIABLE_CHANGE,
+            EVENT_TRIGGER_WEB_REQUEST,
+            EVENT_TRIGGER_TPS_BELOW,
+            EVENT_TRIGGER_MSPT_ABOVE,
+            EVENT_TRIGGER_PLAYERS_REACH,
+        )
+
+    /** The triggers to offer; only servers with event [extras] know the newer ones. */
+    fun triggerKinds(extras: Boolean): List<String> = if (extras) EXTRA_TRIGGER_ORDER else EVENT_TRIGGER_KINDS
+
+    /** The triggers whose box holds a filter, a name or other text. */
+    private val TEXT_TRIGGERS =
+        setOf(
+            EVENT_TRIGGER_CHAT,
+            EVENT_TRIGGER_PLAYER_KILL,
+            EVENT_TRIGGER_BLOCK_BREAK,
+            EVENT_TRIGGER_BLOCK_PLACE,
+            EVENT_TRIGGER_ADVANCEMENT,
+            EVENT_TRIGGER_COMMAND,
+            EVENT_TRIGGER_VARIABLE_CHANGE,
+            EVENT_TRIGGER_WEB_REQUEST,
+        )
+
+    /** A corner written as `x y z` (commas work too), or null when it isn't three whole numbers. */
+    fun parseCorner(text: String): List<Int>? {
+        val parts = text.split(CORNER_GAP).filter { it.isNotEmpty() }
+        if (parts.size != 3) return null
+        return parts.map { it.toIntOrNull() ?: return null }
+    }
+
+    private val CORNER_GAP = Regex("[\\s,]+")
+    const val CORNER_PROBLEM = "Enter a corner as x y z, e.g. 10 64 -20."
     val SCHEDULE_LABELS: Map<String, String> =
         mapOf(EVENT_SCHEDULE_DAILY to "Daily at", EVENT_SCHEDULE_INTERVAL to "Every", EVENT_SCHEDULE_CRON to "Cron")
     val TRIGGER_PLACEHOLDERS: Map<String, String> =
@@ -134,6 +240,13 @@ object EventsModel {
             EVENT_TRIGGER_MSPT_ABOVE to "100",
             EVENT_TRIGGER_PLAYERS_REACH to "10",
             EVENT_TRIGGER_CHAT to "Text, e.g. help",
+            EVENT_TRIGGER_PLAYER_KILL to "Any, or zombie, Steve",
+            EVENT_TRIGGER_BLOCK_BREAK to "Any, or stone, *_ore",
+            EVENT_TRIGGER_BLOCK_PLACE to "Any, or tnt, *_bed",
+            EVENT_TRIGGER_ADVANCEMENT to "Any, or story/",
+            EVENT_TRIGGER_COMMAND to "home",
+            EVENT_TRIGGER_VARIABLE_CHANGE to "coins",
+            EVENT_TRIGGER_WEB_REQUEST to "vote",
         )
     val TRIGGER_UNITS: Map<String, String> =
         mapOf(
@@ -182,18 +295,46 @@ object EventsModel {
             EVENT_TRIGGER_MSPT_ABOVE -> "When MSPT > ${formatNumber(trigger.threshold)}"
             EVENT_TRIGGER_PLAYERS_REACH -> "When ${formatNumber(trigger.threshold)} players are online"
             EVENT_TRIGGER_CHAT -> "When chat contains \"${trigger.text}\""
+            EVENT_TRIGGER_PLAYER_DEATH -> "When a player dies"
+            EVENT_TRIGGER_PLAYER_KILL -> "When a player kills" + filterNote(trigger.text)
+            EVENT_TRIGGER_BLOCK_BREAK -> "When a block is broken" + filterNote(trigger.text)
+            EVENT_TRIGGER_BLOCK_PLACE -> "When a block is placed" + filterNote(trigger.text)
+            EVENT_TRIGGER_AREA_ENTER -> "When a player enters an area" + trigger.area?.let { " in ${it.world}" }.orEmpty()
+            EVENT_TRIGGER_ADVANCEMENT -> "When a player gets an advancement" + filterNote(trigger.text)
+            EVENT_TRIGGER_COMMAND -> "When /${trigger.text} is used" + if (trigger.opsOnly) " by an operator" else ""
+            EVENT_TRIGGER_VARIABLE_CHANGE -> "When ${trigger.text} changes"
+            EVENT_TRIGGER_WEB_REQUEST -> "On web request ${trigger.text}"
             else -> trigger.kind
         }
 
-    fun actionsSummary(actions: List<EventAction>): String =
+    private fun filterNote(filter: String): String = if (filter.isBlank()) "" else " ($filter)"
+
+    /** What [actions] do, in a line; [blockNames] are the server's own blocks' names by id. */
+    fun actionsSummary(
+        actions: List<EventAction>,
+        blockNames: Map<String, String> = emptyMap(),
+    ): String =
         actions.joinToString(", ") { action ->
+            fun inner(list: List<EventAction>) = actionsSummary(list, blockNames)
             when (action.kind) {
                 EVENT_ACTION_IF ->
-                    "if (${actionsSummary(action.body)})" +
-                        if (action.otherwise.isNotEmpty()) " else (${actionsSummary(action.otherwise)})" else ""
-                EVENT_ACTION_REPEAT -> "${action.times}× (${actionsSummary(action.body)})"
-                EVENT_ACTION_EACH_PLAYER -> "each player (${actionsSummary(action.body)})"
-                EVENT_ACTION_UNTIL -> "until (${actionsSummary(action.body)})"
+                    "if (${inner(action.body)})" +
+                        if (action.otherwise.isNotEmpty()) " else (${inner(action.otherwise)})" else ""
+                EVENT_ACTION_REPEAT -> "${action.timesValue.ifEmpty { action.times.toString() }}× (${inner(action.body)})"
+                EVENT_ACTION_EACH_PLAYER -> "each player (${inner(action.body)})"
+                EVENT_ACTION_UNTIL -> "until (${inner(action.body)})"
+                EVENT_ACTION_EACH_ITEM -> "each of ${action.variable} (${inner(action.body)})"
+                EVENT_ACTION_CALL -> blockNames[action.block] ?: "my block"
+                EVENT_ACTION_READ -> "read into ${action.variable}"
+                EVENT_ACTION_LIST_ADD -> "add to ${action.variable}"
+                EVENT_ACTION_LIST_REMOVE -> "remove from ${action.variable}"
+                EVENT_ACTION_LIST_CLEAR -> "clear ${action.variable}"
+                EVENT_ACTION_GIVE -> "give ${action.target} ${action.text}"
+                EVENT_ACTION_TELEPORT -> "teleport ${action.target}"
+                EVENT_ACTION_TITLE -> "title to ${action.target}"
+                EVENT_ACTION_SOUND -> "sound ${action.text}"
+                EVENT_ACTION_EFFECT -> "effect ${action.text}"
+                EVENT_ACTION_KICK -> "kick ${action.target}"
                 EVENT_ACTION_TELL -> "tell ${action.target}"
                 EVENT_ACTION_SET -> "set ${action.variable}"
                 EVENT_ACTION_CHANGE -> "change ${action.variable}"
@@ -201,9 +342,9 @@ object EventsModel {
                 EVENT_ACTION_COMMAND -> "/${action.text.removePrefix("/")}"
                 EVENT_ACTION_BROADCAST -> "broadcast"
                 EVENT_ACTION_WEBHOOK -> "webhook ${action.webhook}"
-                EVENT_ACTION_WAIT -> "wait ${formatSeconds(action.seconds)}"
+                EVENT_ACTION_WAIT -> "wait ${action.secondsValue.ifEmpty { formatSeconds(action.seconds) }}"
                 EVENT_ACTION_PROFILE ->
-                    "profile ${formatSeconds(action.seconds)}" +
+                    "profile ${action.secondsValue.ifEmpty { formatSeconds(action.seconds) }}" +
                         if (action.onlySpikes) " (spikes > $PROFILE_SPIKE_MILLIS ms)" else ""
                 EVENT_ACTION_BACKUP -> "backup"
                 EVENT_ACTION_SCRIPT -> "script ${action.script}"
@@ -234,8 +375,36 @@ object EventsModel {
             EVENT_TRIGGER_TPS_BELOW, EVENT_TRIGGER_MSPT_ABOVE -> "Has to last 5 seconds, and fires again only after the server recovers"
             EVENT_TRIGGER_PLAYERS_REACH -> "Fires when the online count climbs to this number"
             EVENT_TRIGGER_CHAT -> "Ignores case  ·  {player} and {message} are the sender and their message"
+            EVENT_TRIGGER_PLAYER_DEATH -> "{player} died; {event.killer} may be empty"
+            EVENT_TRIGGER_PLAYER_KILL -> "{player} killed {event.target}; the filter is optional"
+            EVENT_TRIGGER_BLOCK_BREAK, EVENT_TRIGGER_BLOCK_PLACE -> "{event.block}; optional filter, * matches anything"
+            EVENT_TRIGGER_AREA_ENTER -> "Fires when a player walks in, both corners included"
+            EVENT_TRIGGER_ADVANCEMENT -> "{event.title}; the filter is optional"
+            EVENT_TRIGGER_COMMAND -> "Careful: {event.args} is text other people typed"
+            EVENT_TRIGGER_VARIABLE_CHANGE -> "When a rule changes it: {event.value}, {event.old}"
+            EVENT_TRIGGER_WEB_REQUEST -> "Careful: {web.…} is text other people typed"
             else -> ""
         }
+
+    /** The line that says where a web request trigger listens, or that the server's web server is off. */
+    fun webLine(
+        listening: Boolean,
+        name: String,
+    ): String = if (listening) "POST /hook/${name.ifBlank { "<name>" }}" else "Off: set events.web in the server's config.yml"
+
+    /** [text] broken at spaces into lines [width] wide as far as its words allow. */
+    fun wrap(
+        text: String,
+        width: Int,
+        widthOf: (String) -> Int,
+    ): List<String> {
+        val lines = mutableListOf<String>()
+        for (word in text.split(' ')) {
+            val joined = lines.lastOrNull()?.let { "$it $word" }
+            if (joined != null && widthOf(joined) <= width) lines[lines.lastIndex] = joined else lines += word
+        }
+        return lines
+    }
 
     /** What the trigger's text box is keyed by: the schedule kind for a schedule, otherwise the trigger kind. */
     fun triggerKey(
@@ -245,7 +414,11 @@ object EventsModel {
 
     /** Whether a trigger of [kind] has a value to type. */
     fun hasValue(kind: String): Boolean =
-        kind != EVENT_TRIGGER_PLAYER_JOIN && kind != EVENT_TRIGGER_PLAYER_LEAVE && kind != EVENT_TRIGGER_SERVER_START
+        kind != EVENT_TRIGGER_PLAYER_JOIN &&
+            kind != EVENT_TRIGGER_PLAYER_LEAVE &&
+            kind != EVENT_TRIGGER_SERVER_START &&
+            kind != EVENT_TRIGGER_PLAYER_DEATH &&
+            kind != EVENT_TRIGGER_AREA_ENTER
 
     /**
      * What the trigger box holds for each trigger (and schedule) when a rule is opened: the defaults, with the
@@ -261,7 +434,7 @@ object EventsModel {
             }
             EVENT_TRIGGER_TPS_BELOW, EVENT_TRIGGER_MSPT_ABOVE, EVENT_TRIGGER_PLAYERS_REACH ->
                 values[trigger.kind] = formatNumber(trigger.threshold)
-            EVENT_TRIGGER_CHAT -> values[trigger.kind] = trigger.text
+            in TEXT_TRIGGERS -> values[trigger.kind] = trigger.text
         }
         return values
     }
@@ -272,6 +445,9 @@ object EventsModel {
         schedule: String,
         value: String,
         days: Set<String>,
+        opsOnly: Boolean = false,
+        /** An area trigger's world and its two corners as `x y z`. */
+        area: AreaDraft = AreaDraft(),
     ): TriggerResult {
         val trimmed = value.trim()
         val number = trimmed.replace(',', '.').toDoubleOrNull()
@@ -287,7 +463,22 @@ object EventsModel {
                     if (number == null) return TriggerResult(null, "${TRIGGER_LABELS.getValue(kind)} needs a number.")
                     EventTrigger(kind, threshold = number)
                 }
-                EVENT_TRIGGER_CHAT -> EventTrigger(kind, text = trimmed)
+                EVENT_TRIGGER_COMMAND -> EventTrigger(kind, text = trimmed.removePrefix("/"), opsOnly = opsOnly)
+                in TEXT_TRIGGERS -> EventTrigger(kind, text = trimmed)
+                EVENT_TRIGGER_AREA_ENTER -> {
+                    val corners = listOf(area.from, area.to)
+                    if (corners.any { it.isNotBlank() && parseCorner(it) == null }) return TriggerResult(null, CORNER_PROBLEM)
+                    val from = parseCorner(area.from)
+                    val to = parseCorner(area.to)
+                    // Left incomplete, the check before saving asks for the area.
+                    val box =
+                        if (from == null || to == null || area.world.isBlank()) {
+                            null
+                        } else {
+                            EventArea(area.world.trim(), from[0], from[1], from[2], to[0], to[1], to[2])
+                        }
+                    EventTrigger(kind, area = box)
+                }
                 else -> EventTrigger(kind)
             }
         return TriggerResult(trigger, null)
@@ -307,8 +498,9 @@ object EventsModel {
         blocks: Boolean,
         logic: Boolean,
         minekt: Boolean,
+        extras: Boolean = false,
     ): List<String> =
-        EVENT_ACTION_KINDS.filter {
+        (EVENT_ACTION_KINDS + if (extras) EVENT_EXTRA_ACTION_KINDS else emptyList()).filter {
             when (it) {
                 EVENT_ACTION_PROFILE -> profiler
                 EVENT_ACTION_BACKUP -> backups
@@ -372,19 +564,23 @@ object EventsModel {
     fun sentence(
         trigger: EventTrigger,
         actions: List<EventAction>,
-    ): String =
-        if (actions.isEmpty()) "${triggerSummary(trigger)}: nothing yet" else "${triggerSummary(trigger)}: ${actionsSummary(actions)}"
+        blockNames: Map<String, String> = emptyMap(),
+    ): String {
+        val does = if (actions.isEmpty()) "nothing yet" else actionsSummary(actions, blockNames)
+        return "${triggerSummary(trigger)}: $does"
+    }
 
     /** A rule row's second line: why the server won't run it, or what it does. */
     fun ruleSummary(
         trigger: EventTrigger,
         actions: List<EventAction>,
         problem: String?,
+        blockNames: Map<String, String> = emptyMap(),
     ): EventsLine =
         if (problem != null) {
             EventsLine("Not running: $problem", VenusTheme.DANGER)
         } else {
-            EventsLine("${triggerSummary(trigger)}  ·  ${actionsSummary(actions)}", VenusTheme.TEXT_DISABLED)
+            EventsLine("${triggerSummary(trigger)}  ·  ${actionsSummary(actions, blockNames)}", VenusTheme.TEXT_DISABLED)
         }
 
     /** What the rules list says when it has nothing to list; null when it has rules. */
@@ -398,6 +594,27 @@ object EventsModel {
             !view.loaded && waitedOut -> "The server didn't answer; try Refresh"
             !view.loaded -> "Loading rules..."
             else -> NO_RULES
+        }
+
+    /** What the My blocks list says when it has nothing to list; null when it has blocks. */
+    fun blocksEmpty(view: EventBlocksView): String? =
+        when {
+            view.blocks.isNotEmpty() -> null
+            view.error != null -> view.error
+            !view.loaded -> "Loading blocks..."
+            else -> NO_BLOCKS
+        }
+
+    /** An own block's second line: why it can't run, or its inputs. */
+    fun blockLine(
+        block: EventBlockDef,
+        problem: String?,
+    ): EventsLine =
+        if (problem != null) {
+            EventsLine("Not running: $problem", VenusTheme.DANGER)
+        } else {
+            val inputs = if (block.inputs.isEmpty()) "No inputs" else "Inputs: ${block.inputs.joinToString(", ")}"
+            EventsLine(inputs, VenusTheme.TEXT_DISABLED)
         }
 
     /** What the history list says when it has nothing to list; null when it has runs. */
@@ -500,7 +717,7 @@ object EventsModel {
     fun wideValue(
         kind: String,
         key: String,
-    ): Boolean = key == EVENT_SCHEDULE_CRON || kind == EVENT_TRIGGER_CHAT
+    ): Boolean = key == EVENT_SCHEDULE_CRON || kind in TEXT_TRIGGERS
 
     /** The least room the value box of trigger [kind] wants. */
     fun valueWidth(
@@ -575,6 +792,13 @@ object EventsModel {
     /** The row buttons' share of a rule row: toggle, Run and Edit with their gaps and the margin. */
     const val ROW_BUTTONS_W = TOGGLE_W + 4 + ROW_BUTTON_W + 4 + ROW_BUTTON_W + 6
 }
+
+/** An area trigger as the form holds it: the world and two corners written as `x y z`. */
+data class AreaDraft(
+    val world: String = "",
+    val from: String = "",
+    val to: String = "",
+)
 
 /** How the days of a daily schedule are drawn: full names or two letters, on one line or two. */
 data class DayLayout(

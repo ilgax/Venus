@@ -8,13 +8,15 @@ import androidx.compose.runtime.setValue
 import dev.ilgax.venus.client.ui.compose.runtime.Keys
 import dev.ilgax.venus.client.ui.core.Bounds
 import dev.ilgax.venus.client.ui.core.ToastKind
+import dev.ilgax.venus.protocol.EVENT_ACTION_CALL
+import dev.ilgax.venus.protocol.EVENT_CONDITION_IN_LIST
 import dev.ilgax.venus.protocol.EVENT_CONDITION_KINDS
 import dev.ilgax.venus.protocol.EVENT_JOINS
+import dev.ilgax.venus.protocol.EVENT_PICKS
 import dev.ilgax.venus.protocol.EventAction
-import dev.ilgax.venus.protocol.MAX_EVENT_BLOCKS
-import dev.ilgax.venus.protocol.MAX_EVENT_CONDITIONS
+import dev.ilgax.venus.protocol.EventBlockDef
+import dev.ilgax.venus.protocol.EventLimits
 import dev.ilgax.venus.protocol.MAX_EVENT_TEXT_LENGTH
-import java.util.IdentityHashMap
 import kotlin.math.abs
 
 /** A gap a dragged block can drop into: [list] at [index], as the last frame drew it at [x], [y]. */
@@ -60,6 +62,20 @@ object EventClipboard {
     var blocks: List<EventBlock> by mutableStateOf(emptyList(), referentialEqualityPolicy())
 }
 
+/** Which palette groups are folded away; it lasts as long as the game runs. */
+object EventPaletteFolds {
+    var folded: Set<String> by mutableStateOf(emptySet())
+        private set
+
+    fun toggle(title: String) {
+        folded = if (title in folded) folded - title else folded + title
+    }
+
+    fun openAll() {
+        folded = emptySet()
+    }
+}
+
 /**
  * Everything the Compose block editor knows and does, apart from drawing it: the stack of blocks being
  * edited (if and repeat blocks hold blocks of their own), what the server offers on the palette, and
@@ -67,9 +83,8 @@ object EventClipboard {
  * end; a block dragged onto the palette or anywhere off the stack is removed.
  *
  * Blocks are plain objects the text boxes write into; [revision] is the Compose state that tells the
- * composables something about them changed, so everything that draws a block reads it. The boxes are
- * pooled: [fieldKey] hands them out in block order (see [EventsFields]), so a box belongs to whichever
- * block is at its position and typing flows into the block that row was composed for.
+ * composables something about them changed, so everything that draws a block reads it. [fieldKey] names
+ * each text box after its block, so the page's pool keeps a box with its block while blocks move around.
  *
  * Where a dropped block lands comes from where the last frame drew the stack: the blocks report their
  * gaps while they draw ([reportSlot]), and a drop picks the nearest. The classic `EventBlockEditor` does
@@ -121,6 +136,23 @@ class EventBlocksState(
     /** Whether the server knows not/and/or, maths and the loops that came with them; set by the page. */
     var logic by mutableStateOf(false)
 
+    /** Whether the server has event extras: more blocks, own blocks, lists and values in number boxes. */
+    var extras by mutableStateOf(false)
+
+    /** What the server allows. */
+    var limits by mutableStateOf(EventLimits.LEGACY)
+
+    /** The server's own blocks by id, or null until they are loaded. */
+    var ownBlocks by mutableStateOf<Map<String, EventBlockDef>?>(null)
+
+    /** The rule's trigger and what its box holds; null while an own block is edited, which has [defineInputs]. */
+    var trigger by mutableStateOf<String?>(null)
+    var triggerText by mutableStateOf("")
+    var defineInputs by mutableStateOf<List<String>>(emptyList())
+
+    /** What the palette's search box holds. */
+    var search by mutableStateOf("")
+
     /**
      * While a test shows: how often each block ran in it, by block id. The stack is then only to look at.
      * Null while editing.
@@ -145,11 +177,13 @@ class EventBlocksState(
 
     /** The block text box that last had focus, by block id and offset. */
     private var lastBox: Pair<Int, Int>? = null
+
+    /** The drop target worked out for this frame; every block asks for it while drawing. */
+    private var target: DropSlot? = null
+    private var targetKnown = false
     private var latestSlots = ArrayList<DropSlot>()
     private var earlierSlots: List<DropSlot> = emptyList()
     private var rolled = false
-    private val fieldSlots = IdentityHashMap<EventBlock, Int>()
-    private var fieldSlotsRevision = -1
     private val undoStack = ArrayDeque<List<EventBlock>>()
     private val redoStack = ArrayDeque<List<EventBlock>>()
 
@@ -200,7 +234,7 @@ class EventBlocksState(
     }
 
     /** Whether the rule has all the blocks it may. */
-    val full: Boolean get() = count >= MAX_EVENT_BLOCKS
+    val full: Boolean get() = count >= limits.blocks
 
     /** Whether a block is being dragged right now. */
     val dragging: Boolean get() = drag != null || valueDrag != null
@@ -216,6 +250,7 @@ class EventBlocksState(
         valueDrag = null
         lastBox = null
         testMarks = null
+        search = ""
         undoStack.clear()
         redoStack.clear()
         typing = null
@@ -234,25 +269,35 @@ class EventBlocksState(
 
     // ---- Text boxes ----
 
-    /** The name of the pooled box that edits text box [offset] of [block], or null when the pool has no box for it. */
+    /** The name of the field that edits text box [offset] of [block]. */
     fun fieldKey(
         block: EventBlock,
         offset: Int,
-    ): String? {
-        val seen = revision
-        if (fieldSlotsRevision != seen) {
-            fieldSlotsRevision = seen
-            fieldSlots.clear()
-            EventBlocksModel.flatten(roots).forEachIndexed { index, b -> fieldSlots[b] = index }
-        }
-        val slot = fieldSlots[block] ?: return null
-        if (slot >= MAX_EVENT_BLOCKS) return null
-        // Every block's first boxes come first in the pool, then every block's boxes for further tests.
-        val base = EventBlocksModel.BASE_FIELDS
-        val extra = EventBlocksModel.FIELDS_PER_BLOCK - base
-        return EventsFields.block(
-            if (offset < base) slot * base + offset else MAX_EVENT_BLOCKS * base + slot * extra + offset - base,
-        )
+    ): String = EventsFields.block(block.id, offset)
+
+    /** The names of a call block's inputs: the block's own, or what the call sets when the block is gone. */
+    fun inputNames(block: EventBlock): List<String> = ownBlocks?.get(block.call)?.inputs ?: block.inputs.keys.toList()
+
+    /** Text box [offset] of [block], or null. */
+    fun binding(
+        block: EventBlock,
+        offset: Int,
+    ): FieldBinding? = EventBlocksModel.binding(block, offset, inputNames(block))
+
+    /** What [block] is called: a call by its own block's name. */
+    fun labelOf(block: EventBlock): String {
+        if (block.kind != EVENT_ACTION_CALL) return EventBlocksModel.label(block.kind)
+        val own = ownBlocks ?: return EventBlocksModel.label(block.kind)
+        return own[block.call]?.name ?: "Deleted block"
+    }
+
+    /** Whether [block] calls an own block that isn't there any more. */
+    fun missing(block: EventBlock): Boolean = block.kind == EVENT_ACTION_CALL && ownBlocks?.containsKey(block.call) == false
+
+    fun pickValueKind(block: EventBlock) {
+        record()
+        block.pick = EventBlocksModel.next(EVENT_PICKS, block.pick)
+        touch()
     }
 
     /** Something in a block changed (a box was typed in, a chip clicked). */
@@ -269,7 +314,7 @@ class EventBlocksState(
         offset: Int,
         value: String,
     ) {
-        val binding = EventBlocksModel.binding(block, offset) ?: return
+        val binding = binding(block, offset) ?: return
         // A box also reports the text it is given, which is no edit.
         if (binding.get() == value) return
         val box = block.id to offset
@@ -383,7 +428,8 @@ class EventBlocksState(
     ) {
         val test = block.conditions.getOrNull(index) ?: return
         record()
-        test.kind = EventBlocksModel.next(EVENT_CONDITION_KINDS, test.kind)
+        val kinds = if (extras) EVENT_CONDITION_KINDS + EVENT_CONDITION_IN_LIST else EVENT_CONDITION_KINDS
+        test.kind = EventBlocksModel.next(kinds, test.kind)
         touch()
     }
 
@@ -415,7 +461,7 @@ class EventBlocksState(
         block: EventBlock,
         join: String,
     ) {
-        if (block.conditions.size >= MAX_EVENT_CONDITIONS) return
+        if (block.conditions.size >= limits.tests) return
         record()
         block.join = join
         block.conditions +=
@@ -490,9 +536,16 @@ class EventBlocksState(
             )
             return
         }
+        if (!extras && EventBlocksModel.needsExtras(blocks)) {
+            toast(ToastKind.WARN, "Can't paste here", "This server's Venus is too old for these blocks; update Venus on the server.")
+            return
+        }
         val index = if (after == null) list.size else list.indexOf(after) + 1
         if (insert(list, index, blocks, "Can't paste here") && after == null) scrollToEnd++
     }
+
+    /** What the stack is part of, for messages. */
+    private val container: String get() = if (trigger == null) "A block of your own" else "A rule"
 
     /** Adds [blocks] to [list] at [index] if the rule has room for them there, otherwise says why under [title]. */
     private fun insert(
@@ -504,7 +557,7 @@ class EventBlocksState(
         val depth = depthOfList(list, roots, 0) ?: return false
         var existing = count
         for (block in blocks) {
-            val problem = EventBlocksModel.placementProblem(existing, depth, block)
+            val problem = EventBlocksModel.placementProblem(existing, depth, block, limits, container)
             if (problem != null) {
                 toast(ToastKind.WARN, title, problem)
                 return false
@@ -534,9 +587,14 @@ class EventBlocksState(
         kind: String,
         x: Int,
         y: Int,
+        /** For a call block, the own block it runs. */
+        call: String = "",
     ) {
         if (settleStuckDrag(x, y) || full) return
-        drag = Drag(EventBlocksModel.newBlock(kind, webhooks, scripts), null, x, y)
+        val block = EventBlocksModel.newBlock(kind, webhooks, scripts)
+        block.call = call
+        drag = Drag(block, null, x, y)
+        targetKnown = false
     }
 
     /** A press on a value block: it is under the cursor. */
@@ -562,6 +620,7 @@ class EventBlocksState(
         val before = stackCopy()
         list.removeAt(index)
         drag = Drag(block, list to index, x, y, before)
+        targetKnown = false
         touch()
     }
 
@@ -587,6 +646,7 @@ class EventBlocksState(
             if (abs(x - it.startX) + abs(y - it.startY) > EventBlocksModel.DRAG_THRESHOLD) it.moved = true
         }
         val current = drag ?: return
+        targetKnown = false
         current.x = x
         current.y = y
         if (abs(x - current.startX) + abs(y - current.startY) > EventBlocksModel.DRAG_THRESHOLD) current.moved = true
@@ -630,7 +690,7 @@ class EventBlocksState(
         if (!dragged.moved) {
             val box = lastBox
             val block = box?.let { (id, _) -> EventBlocksModel.flatten(roots).firstOrNull { it.id == id } }
-            if (block == null || EventBlocksModel.binding(block, box.second) == null) {
+            if (block == null || binding(block, box.second) == null) {
                 toast(ToastKind.WARN, "Nowhere to put it", "Drag it onto a text box")
                 return
             }
@@ -648,13 +708,18 @@ class EventBlocksState(
         offset: Int,
         item: ValueItem,
     ) {
-        val refusal = EventBlocksModel.valueRefusal(block, offset)
+        val refusal = EventBlocksModel.valueRefusal(block, offset, extras)
         if (refusal != null) {
             toast(ToastKind.WARN, "Can't drop it there", refusal)
             return
         }
-        val binding = EventBlocksModel.binding(block, offset) ?: return
-        val text = EventBlocksModel.insertValue(binding.get(), item)
+        val binding = binding(block, offset) ?: return
+        val text =
+            if (EventBlocksModel.isNumberBox(block, offset)) {
+                EventBlocksModel.insertNumber(binding.get(), item)
+            } else {
+                EventBlocksModel.insertValue(binding.get(), item)
+            }
         if (text.length > MAX_EVENT_TEXT_LENGTH) {
             toast(ToastKind.WARN, "Can't add it", "A box holds at most $MAX_EVENT_TEXT_LENGTH characters.")
             return
@@ -670,7 +735,7 @@ class EventBlocksState(
         val slots = latestSlots.filter { !EventBlocksModel.holds(block, it.list) }
         val slot = if (canvasBounds.contains(dragged.x, dragged.y)) EventBlocksModel.bestSlot(slots, dragged.x, dragged.y) else null
         if (slot != null) {
-            val problem = EventBlocksModel.placementProblem(count, slot.depth, block)
+            val problem = EventBlocksModel.placementProblem(count, slot.depth, block, limits, container)
             if (problem == null) {
                 // The slot may belong to a list that changed since it was drawn.
                 val index = slot.index.coerceIn(0, slot.list.size)
@@ -692,6 +757,7 @@ class EventBlocksState(
 
     /** A frame is about to draw: the gaps the blocks report from now on replace last frame's. */
     fun beginFrame() {
+        targetKnown = false
         rolled = false
         boxesRolled = false
         if (!dragging) noteFocus()
@@ -700,14 +766,7 @@ class EventBlocksState(
     /** Remembers which block's text box has focus, for a click on a value block. */
     private fun noteFocus() {
         val key = focusedField() ?: return
-        for (block in EventBlocksModel.flatten(roots)) {
-            for (offset in 0 until EventBlocksModel.FIELDS_PER_BLOCK) {
-                if (EventBlocksModel.binding(block, offset) != null && fieldKey(block, offset) == key) {
-                    lastBox = block.id to offset
-                    return
-                }
-            }
-        }
+        EventsFields.blockBox(key)?.let { lastBox = it }
     }
 
     /** A block's text box reports, while drawing, where it is. */
@@ -732,7 +791,7 @@ class EventBlocksState(
         val dragged = valueDrag?.takeIf { it.moved } ?: return false
         return canvasBounds.contains(dragged.x, dragged.y) &&
             bounds.contains(dragged.x, dragged.y) &&
-            EventBlocksModel.valueRefusal(block, offset) == null
+            EventBlocksModel.valueRefusal(block, offset, extras) == null
     }
 
     /** The value block to draw under the cursor, or null unless one is being dragged. */
@@ -763,8 +822,11 @@ class EventBlocksState(
     fun dropTarget(): DropSlot? {
         val dragged = drag?.takeIf { it.moved } ?: return null
         if (!canvasBounds.contains(dragged.x, dragged.y)) return null
+        if (targetKnown) return target
         val drawn = if (rolled) earlierSlots else latestSlots
-        return EventBlocksModel.bestSlot(drawn.filter { !EventBlocksModel.holds(dragged.block, it.list) }, dragged.x, dragged.y)
+        target = EventBlocksModel.bestSlot(drawn.filter { !EventBlocksModel.holds(dragged.block, it.list) }, dragged.x, dragged.y)
+        targetKnown = true
+        return target
     }
 
     /** The block to draw under the cursor, or null unless one is being dragged. */

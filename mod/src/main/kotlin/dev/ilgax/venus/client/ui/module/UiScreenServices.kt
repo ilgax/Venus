@@ -6,6 +6,7 @@ import dev.ilgax.venus.client.ui.profile.UiProfileController
 import dev.ilgax.venus.protocol.AddonProjectPacket
 import dev.ilgax.venus.protocol.BackupSettings
 import dev.ilgax.venus.protocol.ConfigChange
+import dev.ilgax.venus.protocol.EventBlockDef
 import dev.ilgax.venus.protocol.EventRule
 
 data class UiScreenServices(
@@ -60,6 +61,10 @@ data class EventServices(
     val save: (EventRule) -> String = { "" },
     /** action (delete, enable, disable, run), rule id */
     val action: (String, String) -> String = { _, _ -> "" },
+    val requestBlocks: () -> String = { "" },
+    val saveBlock: (EventBlockDef) -> String = { "" },
+    /** block id */
+    val deleteBlock: (String) -> String = { "" },
 )
 
 /** Requests for the Profiler page. Each returns the request id it sent. */

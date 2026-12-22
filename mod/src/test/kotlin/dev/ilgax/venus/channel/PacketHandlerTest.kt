@@ -3,6 +3,9 @@ package dev.ilgax.venus.channel
 import dev.ilgax.venus.protocol.CmdResponsePacket
 import dev.ilgax.venus.protocol.ConsoleLogPacket
 import dev.ilgax.venus.protocol.ErrorPacket
+import dev.ilgax.venus.protocol.EventBlockDef
+import dev.ilgax.venus.protocol.EventBlocksGetPacket
+import dev.ilgax.venus.protocol.EventBlocksPacket
 import dev.ilgax.venus.protocol.FileRootPacket
 import dev.ilgax.venus.protocol.FileRootsPacket
 import dev.ilgax.venus.protocol.PlayerActionResultPacket
@@ -15,6 +18,7 @@ import dev.ilgax.venus.protocol.ReadyPacket
 import dev.ilgax.venus.protocol.RequestErrorPacket
 import dev.ilgax.venus.protocol.StatSubscribePacket
 import dev.ilgax.venus.protocol.StatsPacket
+import dev.ilgax.venus.state.EventState
 import dev.ilgax.venus.state.SessionState
 import kotlinx.serialization.json.Json
 import kotlin.test.AfterTest
@@ -30,6 +34,21 @@ class PacketHandlerTest {
     @AfterTest
     fun resetState() {
         SessionState.reset()
+    }
+
+    @Test
+    fun `own blocks arrive in pages, asked for one after another`() {
+        val sent = mutableListOf<String>()
+        val handler = PacketHandler(json, sent::add) {}
+        SessionState.markActive()
+        EventState.beginBlocks("b1")
+        val page = EventBlocksPacket("event_blocks", "b1", 0, 2, listOf(EventBlockDef("a", "A")), 1)
+
+        handler.handleData(json.encodeToString(EventBlocksPacket.serializer(), page))
+
+        val next = json.decodeFromString(EventBlocksGetPacket.serializer(), sent.single())
+        assertEquals(EventBlocksGetPacket("event_blocks_get", "b1", 1), next)
+        EventState.reset()
     }
 
     @Test

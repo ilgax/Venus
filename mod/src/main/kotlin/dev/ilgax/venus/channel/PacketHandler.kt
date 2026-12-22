@@ -19,6 +19,8 @@ import dev.ilgax.venus.protocol.ConfigFilesPacket
 import dev.ilgax.venus.protocol.ConfigResultPacket
 import dev.ilgax.venus.protocol.ConsoleLogPacket
 import dev.ilgax.venus.protocol.ErrorPacket
+import dev.ilgax.venus.protocol.EventBlocksGetPacket
+import dev.ilgax.venus.protocol.EventBlocksPacket
 import dev.ilgax.venus.protocol.EventHistoryPacket
 import dev.ilgax.venus.protocol.EventResultPacket
 import dev.ilgax.venus.protocol.EventRulesGetPacket
@@ -126,6 +128,7 @@ class PacketHandler(
             "addon_action_result" -> decodeInto(data, AddonActionResultPacket.serializer(), AddonState::updateActionResult)
             "addon_error" -> decodeInto(data, AddonErrorPacket.serializer(), AddonState::updateError)
             "event_rules" -> decodeInto(data, EventRulesPacket.serializer(), ::handleEventRules)
+            "event_blocks" -> decodeInto(data, EventBlocksPacket.serializer(), ::handleEventBlocks)
             "event_result" -> decodeInto(data, EventResultPacket.serializer(), EventState::updateResult)
             "event_history" -> decodeInto(data, EventHistoryPacket.serializer(), EventState::updateHistory)
             "profiler_status" -> decodeInto(data, ProfilerStatusPacket.serializer(), ProfilerState::updateStatus)
@@ -355,6 +358,17 @@ class PacketHandler(
                 json.encodeToString(
                     EventRulesGetPacket.serializer(),
                     EventRulesGetPacket("event_rules_get", packet.requestId, next),
+                ),
+            )
+        }
+    }
+
+    private fun handleEventBlocks(packet: EventBlocksPacket) {
+        EventState.updateBlocks(packet)?.let { next ->
+            sendCommand(
+                json.encodeToString(
+                    EventBlocksGetPacket.serializer(),
+                    EventBlocksGetPacket("event_blocks_get", packet.requestId, next),
                 ),
             )
         }

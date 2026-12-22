@@ -136,6 +136,9 @@ object PanelKeybind {
                         requestHistory = channelClient::requestEventHistory,
                         save = channelClient::saveEventRule,
                         action = channelClient::sendEventRuleAction,
+                        requestBlocks = channelClient::requestEventBlocks,
+                        saveBlock = channelClient::saveEventBlock,
+                        deleteBlock = channelClient::deleteEventBlock,
                     ),
                 configFiles =
                     ConfigFileServices(

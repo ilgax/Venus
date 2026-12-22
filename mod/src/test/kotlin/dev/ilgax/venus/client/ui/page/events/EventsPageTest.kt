@@ -418,10 +418,10 @@ class EventsPageTest {
                 .text,
         )
         assertEquals(
-            listOf(EventsFields.NAME, EventsFields.COOLDOWN, EventsFields.TRIGGER, EventsFields.block(0)),
+            listOf(EventsFields.NAME, EventsFields.COOLDOWN, EventsFields.TRIGGER, h.box(0)),
             h.fields().map { it.key },
         )
-        assertEquals("&eRestarting in 5 minutes", h.field(EventsFields.block(0))!!.value)
+        assertEquals("&eRestarting in 5 minutes", h.field(h.box(0))!!.value)
         assertEquals("04:00", h.field(EventsFields.TRIGGER)!!.value)
         assertEquals("HH:MM", h.field(EventsFields.TRIGGER)!!.placeholder)
     }
@@ -525,7 +525,7 @@ class EventsPageTest {
         assertTrue("Edit rule" in h.headlines())
         assertEquals("Nightly restart", h.field(EventsFields.NAME)!!.value)
         assertEquals("60", h.field(EventsFields.COOLDOWN)!!.value)
-        assertEquals("/stop", h.field(EventsFields.block(0))!!.value)
+        assertEquals("/stop", h.field(h.box(0))!!.value)
         assertTrue(h.hasButton("Delete"))
     }
 
@@ -788,7 +788,7 @@ class EventsPageTest {
         h.state.blocks.load(listOf(EventAction(EVENT_ACTION_SCRIPT, "{player} \"two words\"", script = "greet")))
         h.frame()
         h.choose("greet", 1)
-        h.type(EventsFields.block(0), "{player} later")
+        h.type(h.box(0), "{player} later")
         h.click("Save")
         assertEquals(
             EventAction(EVENT_ACTION_SCRIPT, "{player} later", script = "cleanup"),

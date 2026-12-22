@@ -105,7 +105,7 @@ class EventLogicBlocksTest {
     }
 
     @Test
-    fun `every test has boxes of its own and the first ones keep their places`() {
+    fun `every test has boxes of its own`() {
         val s =
             state(
                 EventAction(EVENT_ACTION_IF, condition = tests.copy(more = listOf(tests.copy(more = emptyList())))),
@@ -113,7 +113,7 @@ class EventLogicBlocksTest {
             )
         val (first, second) = s.roots
         val keys = (0 until 4).map { s.fieldKey(first, it) } + s.fieldKey(second, 0)
-        assertEquals(listOf(0, 1, 64, 65, 2).map { EventsFields.block(it) }, keys)
+        assertEquals((0..3).map { EventsFields.block(first.id, it) } + EventsFields.block(second.id, 0), keys)
     }
 
     @Test
@@ -134,7 +134,7 @@ class EventLogicBlocksTest {
         h.session.supportsLogic = false
         h.newRule()
         h.type(EventsFields.NAME, "Maths")
-        h.type(EventsFields.block(0), "{online + 1}")
+        h.type(h.box(0), "{online + 1}")
         h.click("Save")
         assertTrue(h.saves.isEmpty())
         assertEquals(ToastKind.WARN, h.toasts.last().kind)
@@ -208,14 +208,14 @@ class EventLogicBlocksTest {
             }
         h.click(pill("Player"))
         assertEquals("Drag it onto a text box", h.toasts.last().message)
-        val box = h.field(EventsFields.block(0))!!.bounds
+        val box = h.field(h.box(0))!!.bounds
         h.drag(pill("Player"), box.centerX, box.centerY)
         assertEquals(
             "hi {player}",
             h.state.blocks.roots[0]
                 .text,
         )
-        h.state.blocks.focusedField = { EventsFields.block(0) }
+        h.state.blocks.focusedField = { h.box(0) }
         h.frame()
         h.click(pill("Online"))
         assertEquals(
@@ -239,13 +239,13 @@ class EventLogicBlocksTest {
             assertNotNull(marks)
             assertEquals(mapOf(check.id to 1), marks)
             assertTrue(h.hasText("If {online} > 5: no"))
-            assertNull(h.field(EventsFields.block(0)))
+            assertNull(h.field(h.box(0)))
             assertTrue(h.gripNodes().isEmpty() && h.paletteNodes().isEmpty())
             h.type(EventsFields.TEST_ONLINE, "9")
             assertEquals(mapOf(check.id to 1, busy.id to 1), h.state.blocks.testMarks)
             h.click("Back to blocks")
             assertNull(h.state.blocks.testMarks)
-            assertNotNull(h.field(EventsFields.block(0)))
+            assertNotNull(h.field(h.box(0)))
         }
     }
 

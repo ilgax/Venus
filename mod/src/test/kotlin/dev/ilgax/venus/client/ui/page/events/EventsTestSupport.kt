@@ -18,14 +18,18 @@ import dev.ilgax.venus.client.ui.core.ToastKind
 import dev.ilgax.venus.protocol.EVENT_ACTION_BROADCAST
 import dev.ilgax.venus.protocol.EVENT_ACTION_COMMAND
 import dev.ilgax.venus.protocol.EVENT_ACTION_KINDS
+import dev.ilgax.venus.protocol.EVENT_EXTRA_ACTION_KINDS
 import dev.ilgax.venus.protocol.EVENT_SCHEDULE_DAILY
 import dev.ilgax.venus.protocol.EVENT_TRIGGER_PLAYER_JOIN
 import dev.ilgax.venus.protocol.EVENT_TRIGGER_SCHEDULE
 import dev.ilgax.venus.protocol.EventAction
+import dev.ilgax.venus.protocol.EventBlockDef
+import dev.ilgax.venus.protocol.EventLimits
 import dev.ilgax.venus.protocol.EventResultPacket
 import dev.ilgax.venus.protocol.EventRule
 import dev.ilgax.venus.protocol.EventRunPacket
 import dev.ilgax.venus.protocol.EventTrigger
+import dev.ilgax.venus.state.EventBlocksView
 import dev.ilgax.venus.state.EventHistoryView
 import dev.ilgax.venus.state.EventRulesView
 
@@ -37,6 +41,8 @@ class FakeEventsSession : EventsSession {
     override var supportsBackups = true
     override var supportsBlocks = true
     override var supportsLogic = true
+    override var supportsExtras = false
+    override var ownBlocks = EventBlocksView()
     override var rules = EventRulesView()
     override var history = EventHistoryView()
     override var result: EventResultPacket? = null
@@ -119,6 +125,10 @@ class EventsHarness(
     val clipboard = mutableListOf<String>()
     val opened = mutableListOf<String>()
     var now = 1_000_000L
+    var blockRequests = 0
+    val blockSaves = mutableListOf<EventBlockDef>()
+    val blockDeletes = mutableListOf<String>()
+    var position: PlayerPlace? = null
 
     /** What the confirm callback does with the action; null runs it at once. */
     var confirmHook: ((() -> Unit) -> Unit)? = null
@@ -147,6 +157,16 @@ class EventsHarness(
             copyToClipboard = { clipboard += it },
             openUrl = { opened += it },
             clock = { now },
+            requestBlocks = { "blocks-${++blockRequests}" },
+            saveBlock = {
+                blockSaves += it
+                "block-save-${blockSaves.size}"
+            },
+            deleteBlock = {
+                blockDeletes += it
+                "block-delete-${blockDeletes.size}"
+            },
+            position = { position },
         )
     val menu = MenuState()
     val host = ComposeHost(FakeMeasurer)
@@ -192,6 +212,8 @@ class EventsHarness(
         scripts: List<String>? = null,
         notice: String? = null,
         serverTime: String = "14:05 UTC",
+        limits: EventLimits = EventLimits.LEGACY,
+        web: Boolean = false,
     ) {
         val id = "rules-$ruleRequests"
         session.rules =
@@ -203,9 +225,28 @@ class EventsHarness(
                 serverTime = serverTime,
                 notice = notice,
                 scripts = scripts,
+                limits = limits,
+                web = web,
                 loaded = true,
             )
         frame()
+    }
+
+    /** A server with event extras, with its own blocks loaded. */
+    fun extras(
+        vararg own: EventBlockDef,
+        limits: EventLimits = EventLimits(),
+        web: Boolean = false,
+    ) {
+        session.supportsExtras = true
+        session.ownBlocks = EventBlocksView("blocks", own.toList(), loaded = true)
+        answerRules(limits = limits, web = web)
+    }
+
+    /** The name of the [slot]th of the blocks' boxes, two to a block in reading order. */
+    fun box(slot: Int): String {
+        val block = EventBlocksModel.flatten(state.blocks.roots)[slot / 2]
+        return state.blocks.fieldKey(block, slot % 2)
     }
 
     /** The server answers the newest history request. */
@@ -355,13 +396,19 @@ class EventsHarness(
     fun gripNodes(): List<CanvasNode> =
         all()
             .filterIsInstance<CanvasNode>()
-            .filter {
-                it.onMouseDown != null && (it.layoutKey as? String) in EventBlocksModel.LABELS.values
+            .filter { node ->
+                val names = EventBlocksModel.LABELS.values + state.ownBlocks.blocks.map { it.name } + "Deleted block"
+                node.onMouseDown != null && (node.layoutKey as? String) in names
             }.toList()
 
     /** The palette's items. */
     fun paletteNodes(): List<CanvasNode> =
-        all().filterIsInstance<CanvasNode>().filter { it.onMouseDown != null && (it.layoutKey as? String) in EVENT_ACTION_KINDS }.toList()
+        all()
+            .filterIsInstance<CanvasNode>()
+            .filter { node ->
+                val key = node.layoutKey as? String
+                node.onMouseDown != null && (key in EVENT_ACTION_KINDS + EVENT_EXTRA_ACTION_KINDS || key?.startsWith("call:") == true)
+            }.toList()
 
     /** The palette's item for [kind], scrolled into view first (a short editor shows only some of the palette). */
     fun palette(kind: String): CanvasNode {

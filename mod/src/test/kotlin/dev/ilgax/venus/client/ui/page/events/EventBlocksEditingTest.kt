@@ -259,16 +259,16 @@ class EventBlocksEditingTest {
     fun `undo puts the old text back in the box`() {
         val h = page()
         h.click(h.palette(EVENT_ACTION_COMMAND))
-        h.type(EventsFields.block(0), "say hi")
+        h.type(h.box(0), "say hi")
         h.click("Undo")
-        assertEquals("", h.field(EventsFields.block(0))!!.value)
+        assertEquals("", h.field(h.box(0))!!.value)
     }
 
     @Test
     fun `right-clicking a block's row offers its actions, but not on a text box`() {
         val h = page()
         h.click(h.palette(EVENT_ACTION_COMMAND))
-        val box = h.field(EventsFields.block(0))!!.bounds
+        val box = h.field(h.box(0))!!.bounds
         h.host.input.contextClicked(box.centerX, box.centerY)
         assertFalse(h.menu.isOpen)
         val grip = h.row(0)

@@ -2,7 +2,6 @@ package dev.ilgax.venus.client.ui.page.events
 
 import dev.ilgax.venus.client.ui.compose.node.CanvasNode
 import dev.ilgax.venus.protocol.EVENT_ACTION_BACKUP
-import dev.ilgax.venus.protocol.EVENT_ACTION_BROADCAST
 import dev.ilgax.venus.protocol.EVENT_ACTION_CHANGE
 import dev.ilgax.venus.protocol.EVENT_ACTION_COMMAND
 import dev.ilgax.venus.protocol.EVENT_ACTION_IF
@@ -26,7 +25,7 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/** The block editor on the rule form: the palette, dragging, the pooled text boxes and what saving makes of the stack. */
+/** The block editor on the rule form: the palette, dragging, the text boxes and what saving makes of the stack. */
 class EventBlocksTest {
     private val made = mutableListOf<EventsHarness>()
 
@@ -321,7 +320,6 @@ class EventBlocksTest {
         // A full rule locks the palette and says why.
         assertTrue(h.paletteNodes().isEmpty())
         assertTrue(h.hasText("$MAX_EVENT_BLOCKS blocks max"))
-        assertNull(h.state.blocks.fieldKey(EventBlock(EVENT_ACTION_COMMAND), 0))
     }
 
     // ---- The text boxes ----
@@ -331,20 +329,20 @@ class EventBlocksTest {
         val h = empty()
         h.add(EVENT_ACTION_COMMAND)
         h.add(EVENT_ACTION_TELL)
-        h.type(EventsFields.block(0), "say hi")
+        h.type(h.box(0), "say hi")
         assertEquals(
             "say hi",
             h.state.blocks.roots[0]
                 .text,
         )
         // Each block owns two boxes: a tell's recipient is the first, its message the second.
-        h.type(EventsFields.block(2), "Steve")
+        h.type(h.box(2), "Steve")
         assertEquals(
             "Steve",
             h.state.blocks.roots[1]
                 .target,
         )
-        h.type(EventsFields.block(3), "Welcome")
+        h.type(h.box(3), "Welcome")
         assertEquals(
             "Welcome",
             h.state.blocks.roots[1]
@@ -357,50 +355,28 @@ class EventBlocksTest {
         val h = empty()
         h.add(EVENT_ACTION_COMMAND)
         h.add(EVENT_ACTION_WAIT)
-        h.type(EventsFields.block(0), "say hi")
-        h.type(EventsFields.block(2), "30")
+        h.type(h.box(0), "say hi")
+        h.type(h.box(2), "30")
         val last = h.row(1)
         h.drag(h.grip(0), last.x + 20, last.y + last.height + 4)
         assertEquals("wait,command", h.outline())
-        assertEquals("30", h.field(EventsFields.block(0))!!.value)
-        assertEquals("say hi", h.field(EventsFields.block(2))!!.value)
+        assertEquals("30", h.field(h.box(0))!!.value)
+        assertEquals("say hi", h.field(h.box(2))!!.value)
     }
 
     @Test
-    fun `boxes of nested blocks are numbered in reading order`() {
+    fun `a box is named after its block, so it stays with it when blocks are added before`() {
         val h = empty()
-        h.state.blocks.load(
-            listOf(
-                EventAction(
-                    EVENT_ACTION_IF,
-                    body = listOf(EventAction(EVENT_ACTION_COMMAND, "a")),
-                    otherwise = listOf(EventAction(EVENT_ACTION_BROADCAST, "b")),
-                ),
-                EventAction(EVENT_ACTION_COMMAND, "c"),
-            ),
-        )
+        h.state.blocks.load(listOf(EventAction(EVENT_ACTION_COMMAND, "c")))
         h.frame()
         val blocks = h.state.blocks
-        val order = EventBlocksModel.flatten(blocks.roots)
-        assertEquals(4, order.size)
-        val keys = order.map { blocks.fieldKey(it, 0) }
-        assertEquals(listOf(0, 2, 4, 6).map { EventsFields.block(it) }, keys)
-        assertEquals("c", h.field(keys.last()!!)!!.value)
-    }
-
-    @Test
-    fun `past the pool a block has no box`() {
-        val h = empty()
-        h.state.blocks.load(List(MAX_EVENT_BLOCKS) { EventAction(EVENT_ACTION_COMMAND, "x$it") })
+        val key = blocks.fieldKey(blocks.roots.single(), 0)
+        blocks.duplicate(blocks.roots, blocks.roots.single())
         h.frame()
-        assertNotNull(
-            h.state.blocks.fieldKey(
-                h.state.blocks.roots
-                    .last(),
-                0,
-            ),
-        )
-        assertNull(h.state.blocks.fieldKey(EventBlock(EVENT_ACTION_COMMAND), 0))
+        assertEquals(key, blocks.fieldKey(blocks.roots.first(), 0))
+        assertEquals("c", h.field(key)!!.value)
+        assertEquals(blocks.roots.first().id to 0, EventsFields.blockBox(key))
+        assertNull(EventsFields.blockBox(EventsFields.NAME))
     }
 
     // ---- Block chips ----
@@ -463,9 +439,9 @@ class EventBlocksTest {
         val header = h.row(1)
         h.drag(h.palette(EVENT_ACTION_WAIT), header.x + 30, header.y + header.height + 6)
         assertEquals("command,repeat[wait]", h.outline())
-        h.type(EventsFields.block(0), "say hi")
-        h.type(EventsFields.block(2), "2")
-        h.type(EventsFields.block(4), "5")
+        h.type(h.box(0), "say hi")
+        h.type(h.box(2), "2")
+        h.type(h.box(4), "5")
         h.click("Save")
         val actions = h.saves.single().actions
         assertEquals(EventAction(EVENT_ACTION_COMMAND, "say hi"), actions[0])
@@ -479,7 +455,7 @@ class EventBlocksTest {
         val h = empty()
         h.type(EventsFields.NAME, "Bad")
         h.add(EVENT_ACTION_WAIT)
-        h.type(EventsFields.block(0), "soon")
+        h.type(h.box(0), "soon")
         h.click("Save")
         assertTrue(h.saves.isEmpty())
         assertEquals("Can't save yet", h.toasts.last().title)
@@ -491,10 +467,10 @@ class EventBlocksTest {
         h.type(EventsFields.NAME, "Vars")
         h.add(EVENT_ACTION_SET)
         h.add(EVENT_ACTION_CHANGE)
-        h.type(EventsFields.block(0), "coins")
-        h.type(EventsFields.block(1), "10")
-        h.type(EventsFields.block(2), "coins")
-        h.type(EventsFields.block(3), "1")
+        h.type(h.box(0), "coins")
+        h.type(h.box(1), "10")
+        h.type(h.box(2), "coins")
+        h.type(h.box(3), "1")
         h.click("Save")
         val actions = h.saves.single().actions
         assertEquals(EVENT_ACTION_SET, actions[0].kind)

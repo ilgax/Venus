@@ -25,7 +25,6 @@ import dev.ilgax.venus.state.EventRulesView
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
-import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -287,13 +286,6 @@ class EventsModelTest {
     fun `the hint line goes first when the form is short`() {
         assertTrue(EventsModel.showsHint(259, 9))
         assertFalse(EventsModel.showsHint(258, 9))
-    }
-
-    @Test
-    fun `the pool of boxes covers every block and every test`() {
-        assertEquals(192, EventsFields.BLOCK_POOL)
-        assertEquals("event.block5", EventsFields.block(5))
-        assertNotNull(EventsFields.NAME)
     }
 
     private fun run(
