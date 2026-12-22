@@ -180,7 +180,7 @@ class EventsPageState(
     private val triggerValues = mutableMapOf<String, String>()
 
     /** The blocks of the rule being edited. */
-    val blocks = EventBlocksState(toast)
+    val blocks = EventBlocksState(toast, clock)
 
     /** What the Test button found the rule would do, one step a line; null while the form shows the blocks. */
     var testLines by mutableStateOf<List<String>?>(null)

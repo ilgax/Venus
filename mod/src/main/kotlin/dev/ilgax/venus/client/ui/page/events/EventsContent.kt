@@ -31,7 +31,6 @@ import dev.ilgax.venus.client.ui.compose.ui.clickable
 import dev.ilgax.venus.client.ui.compose.ui.clip
 import dev.ilgax.venus.client.ui.compose.ui.contextMenu
 import dev.ilgax.venus.client.ui.compose.ui.dropdownRoom
-import dev.ilgax.venus.client.ui.compose.ui.fillHeight
 import dev.ilgax.venus.client.ui.compose.ui.fillMaxSize
 import dev.ilgax.venus.client.ui.compose.ui.fillWidth
 import dev.ilgax.venus.client.ui.compose.ui.height
@@ -52,9 +51,7 @@ import dev.ilgax.venus.client.ui.core.VenusTheme
 import dev.ilgax.venus.protocol.EVENT_DAYS
 import dev.ilgax.venus.protocol.EVENT_PLACEHOLDERS
 import dev.ilgax.venus.protocol.EVENT_SCHEDULES
-import dev.ilgax.venus.protocol.EVENT_SCHEDULE_CRON
 import dev.ilgax.venus.protocol.EVENT_SCHEDULE_DAILY
-import dev.ilgax.venus.protocol.EVENT_TRIGGER_CHAT
 import dev.ilgax.venus.protocol.EVENT_TRIGGER_KINDS
 import dev.ilgax.venus.protocol.EVENT_TRIGGER_SCHEDULE
 import dev.ilgax.venus.protocol.EventRule
@@ -72,6 +69,7 @@ private const val DELETE_W = 70
 private const val SAVE_W = 76
 private const val CANCEL_W = 66
 private const val BACK_W = 64
+private const val DAYS_PER_LINE = 4
 private const val ROW_INSET_RIGHT = Space.SM
 private const val LIST_INSET_LEFT = Space.XXS
 
@@ -503,26 +501,18 @@ private fun RuleForm(
     measurer: TextMeasurer,
 ) {
     val pad = EventsModel.PAD
-    val (blocksWidth, wideThen) = EventsModel.blocksArea(innerWidth)
-    val valueWidth = innerWidth - pad * 2 - EventsModel.LABEL_W
     Card(Mod.fillMaxSize().padding(pad)) {
         FormTitle(state)
         Spacer(Mod.height(SECTION_GAP))
         NameRow(state)
         Spacer(Mod.height(FIELD_GAP))
-        WhenRow(state, valueWidth, measurer)
-        Spacer(Mod.height(Space.XS))
-        TriggerLine(state, valueWidth, measurer)
-        Spacer(Mod.height(FIELD_GAP))
-        Separator(Mod.fillWidth().padding(ROW_PAD, 0))
-        Spacer(Mod.height(FIELD_GAP))
         val test = state.testLines
         if (test != null) {
             TestResult(state, test, Mod.fillWidth().weight(1f))
         } else {
-            Row(Mod.fillWidth().weight(1f)) {
-                if (wideThen) Text("Then", Mod.width(EventsModel.LABEL_W).height(EventsModel.FIELD_H), VenusTheme.TEXT_MUTED)
-                EventBlocksContent(state.blocks, blocksWidth, measurer, Mod.weight(1f).fillHeight())
+            val blocksWidth = EventsModel.blocksArea(innerWidth)
+            EventBlocksContent(state.blocks, blocksWidth, measurer, Mod.fillWidth().weight(1f)) { width ->
+                WhenHat(state, width, measurer)
             }
         }
         if (EventsModel.showsHint(innerHeight, measurer.lineHeight)) {
@@ -599,74 +589,84 @@ private fun NameRow(state: EventsPageState) {
     }
 }
 
+/** What the "When" hat block holds: the trigger and its value, then the line about them. */
 @Composable
-private fun WhenRow(
+private fun WhenHat(
     state: EventsPageState,
-    valueWidth: Int,
+    width: Int,
     measurer: TextMeasurer,
 ) {
     val kind = state.triggerKind
-    val key = state.triggerKey
-    Row(Mod.fillWidth().height(EventsModel.FIELD_H), align = Align.Center) {
-        FormLabel("When")
-        Dropdown(
-            EVENT_TRIGGER_KINDS.map(EventsModel.TRIGGER_LABELS::getValue),
-            EVENT_TRIGGER_KINDS.indexOf(kind),
-            { state.pickTrigger(EVENT_TRIGGER_KINDS[it]) },
-            Mod.size(EventsModel.KIND_W, EventsModel.FIELD_H),
+    val unit = EventsModel.TRIGGER_UNITS[state.triggerKey]
+    val unitWidth = unit?.let { measurer.width(it) + FIELD_GAP } ?: 0
+    val labels = EVENT_SCHEDULES.map { EventsModel.SCHEDULE_LABELS.getValue(it) }
+    val layout =
+        EventsModel.hatLayout(
+            width = width,
+            whenWidth = measurer.width("When"),
+            segmentsWidth = if (kind == EVENT_TRIGGER_SCHEDULE) SegmentMath.width(labels.map { measurer.width(it) }) else null,
+            menuWidth = labels.maxOf { measurer.width(it) } + dropdownRoom(),
+            valueWidth = if (EventsModel.hasValue(kind)) EventsModel.valueWidth(kind, state.triggerKey) + unitWidth else null,
         )
-        // What follows the kind, with the 8 px gap before each part.
-        var left = valueWidth - EventsModel.KIND_W
-        if (kind == EVENT_TRIGGER_SCHEDULE) {
-            Spacer(Mod.width(SECTION_GAP))
-            left -= SECTION_GAP
-            val labels = EVENT_SCHEDULES.map { EventsModel.SCHEDULE_LABELS.getValue(it) }
-            val segmentsWidth = SegmentMath.width(labels.map { measurer.width(it) })
-            if (EventsModel.schedulesSideBySide(left, segmentsWidth)) {
-                SegmentedControl(
-                    labels,
-                    EVENT_SCHEDULES.indexOf(state.schedule).coerceAtLeast(0),
-                    { state.pickSchedule(EVENT_SCHEDULES[it]) },
-                    Mod.height(EventsModel.FIELD_H),
-                )
-                left -= segmentsWidth
-            } else {
-                // A narrow panel puts the schedule kinds in a menu instead of side by side.
-                val menuWidth = labels.maxOf { measurer.width(it) } + dropdownRoom()
-                Dropdown(
-                    labels,
-                    EVENT_SCHEDULES.indexOf(state.schedule).coerceAtLeast(0),
-                    { state.pickSchedule(EVENT_SCHEDULES[it]) },
-                    Mod.size(menuWidth, EventsModel.FIELD_H),
-                )
-                left -= menuWidth
-            }
-        }
-        if (EventsModel.hasValue(kind)) {
-            Spacer(Mod.width(SECTION_GAP))
-            left -= SECTION_GAP
-            val unit = EventsModel.TRIGGER_UNITS[key]
-            val unitWidth = unit?.let { measurer.width(it) + FIELD_GAP } ?: 0
-            val wide = key == EVENT_SCHEDULE_CRON || kind == EVENT_TRIGGER_CHAT
-            val field =
-                if (wide) {
-                    Mod.weight(1f).minWidth(30)
-                } else {
-                    Mod.width(minOf(EventsModel.NUMBER_W, left - unitWidth).coerceAtLeast(30))
-                }
-            TextField(
-                EventsFields.TRIGGER,
-                state.triggerText,
-                state::updateTrigger,
-                field.height(EventsModel.FIELD_H),
-                EventsModel.TRIGGER_PLACEHOLDERS[key].orEmpty(),
-                error = state.triggerProblem != null,
+    Column(Mod.fillWidth(), gap = Space.XS) {
+        Row(Mod.fillWidth().height(EventsModel.FIELD_H), gap = SECTION_GAP, align = Align.Center) {
+            Text("When", Mod, VenusTheme.TEXT)
+            Dropdown(
+                EVENT_TRIGGER_KINDS.map(EventsModel.TRIGGER_LABELS::getValue),
+                EVENT_TRIGGER_KINDS.indexOf(kind),
+                { state.pickTrigger(EVENT_TRIGGER_KINDS[it]) },
+                Mod.size(layout.kindWidth, EventsModel.FIELD_H),
             )
-            if (unit != null) {
-                Spacer(Mod.width(FIELD_GAP))
-                Text(unit, Mod, VenusTheme.TEXT_MUTED)
+            if (kind == EVENT_TRIGGER_SCHEDULE && !layout.scheduleBelow) ScheduleKinds(state, labels, layout, measurer)
+            if (EventsModel.hasValue(kind) && !layout.valueBelow) TriggerValue(state, unit)
+        }
+        if (layout.scheduleBelow || layout.valueBelow) {
+            Row(Mod.fillWidth().height(EventsModel.FIELD_H), gap = SECTION_GAP, align = Align.Center) {
+                if (layout.scheduleBelow) ScheduleKinds(state, labels, layout, measurer)
+                if (layout.valueBelow) TriggerValue(state, unit)
             }
         }
+        TriggerLine(state, width, measurer)
+    }
+}
+
+/** The schedule's kinds, side by side or, where that doesn't fit, in a menu. */
+@Composable
+private fun ScheduleKinds(
+    state: EventsPageState,
+    labels: List<String>,
+    layout: HatLayout,
+    measurer: TextMeasurer,
+) {
+    val selected = EVENT_SCHEDULES.indexOf(state.schedule).coerceAtLeast(0)
+    val pick = { index: Int -> state.pickSchedule(EVENT_SCHEDULES[index]) }
+    if (layout.segments) {
+        SegmentedControl(labels, selected, pick, Mod.height(EventsModel.FIELD_H))
+    } else {
+        val menuWidth = labels.maxOf { measurer.width(it) } + dropdownRoom()
+        Dropdown(labels, selected, pick, Mod.size(menuWidth, EventsModel.FIELD_H))
+    }
+}
+
+/** The trigger's value box and its [unit]. */
+@Composable
+private fun TriggerValue(
+    state: EventsPageState,
+    unit: String?,
+) {
+    val kind = state.triggerKind
+    val key = state.triggerKey
+    val wide = EventsModel.wideValue(kind, key)
+    Row(if (wide) Mod.weight(1f) else Mod, gap = FIELD_GAP, align = Align.Center) {
+        TextField(
+            EventsFields.TRIGGER,
+            state.triggerText,
+            state::updateTrigger,
+            (if (wide) Mod.weight(1f).minWidth(30) else Mod.width(EventsModel.NUMBER_W)).height(EventsModel.FIELD_H),
+            EventsModel.TRIGGER_PLACEHOLDERS[key].orEmpty(),
+            error = state.triggerProblem != null,
+        )
+        if (unit != null) Text(unit, Mod, VenusTheme.TEXT_MUTED)
     }
 }
 
@@ -674,38 +674,38 @@ private fun WhenRow(
 @Composable
 private fun TriggerLine(
     state: EventsPageState,
-    valueWidth: Int,
+    width: Int,
     measurer: TextMeasurer,
 ) {
-    Row(Mod.fillWidth().height(EventsModel.DAY_H), gap = Space.XS, align = Align.Center) {
-        val problem = state.triggerProblem ?: state.cooldownProblem
-        if (problem != null) {
-            Spacer(Mod.width(EventsModel.LABEL_W - 4))
-            Text(problem, Mod.weight(1f).clip(), VenusTheme.DANGER)
-            return@Row
+    val problem = state.triggerProblem ?: state.cooldownProblem
+    if (problem != null || state.triggerKey != EVENT_SCHEDULE_DAILY) {
+        Row(Mod.fillWidth().height(EventsModel.DAY_H), align = Align.Center) {
+            val line = problem ?: EventsModel.triggerHint(state.triggerKey, state.rules.serverTime)
+            Text(line, Mod.weight(1f).clip(), if (problem != null) VenusTheme.DANGER else VenusTheme.TEXT_MUTED)
         }
-        if (state.triggerKey != EVENT_SCHEDULE_DAILY) {
-            Spacer(Mod.width(EventsModel.LABEL_W - 4))
-            val hint = EventsModel.triggerHint(state.triggerKey, state.rules.serverTime)
-            Text(hint, Mod.weight(1f).clip(), VenusTheme.TEXT_DISABLED)
-            return@Row
+        return
+    }
+    val layout = EventsModel.dayLabels(width) { measurer.width(it) }
+    // A very narrow hat puts the days on two lines.
+    val lines = if (layout.wraps) EVENT_DAYS.chunked(DAYS_PER_LINE) else listOf(EVENT_DAYS)
+    lines.forEachIndexed { index, days ->
+        Row(Mod.fillWidth().height(EventsModel.DAY_H), gap = Space.XS, align = Align.Center) {
+            for (day in days) {
+                val on = day in state.days
+                Chip(
+                    EventsModel.dayLabel(day, layout.full),
+                    if (on) VenusTheme.TEXT else VenusTheme.TEXT_DISABLED,
+                    Mod.clickable { if (it == LEFT_BUTTON) state.toggleDay(day) },
+                )
+            }
+            if (index == lines.lastIndex) {
+                Text(
+                    if (state.days.isEmpty()) "Every day" else "Only on these days",
+                    Mod.weight(1f).clip().padding(Space.XS, 0, 0, 0),
+                    VenusTheme.TEXT_MUTED,
+                )
+            }
         }
-        // Full names when they fit beside the label column, otherwise two letters, then the label column too.
-        val layout = EventsModel.dayLabels(valueWidth) { measurer.width(it) }
-        if (!layout.withLabelColumn) Spacer(Mod.width(EventsModel.LABEL_W - 4))
-        for (day in EVENT_DAYS) {
-            val on = day in state.days
-            Chip(
-                EventsModel.dayLabel(day, layout.full),
-                if (on) VenusTheme.TEXT else VenusTheme.TEXT_DISABLED,
-                Mod.clickable { if (it == LEFT_BUTTON) state.toggleDay(day) },
-            )
-        }
-        Text(
-            if (state.days.isEmpty()) "Every day" else "Only on these days",
-            Mod.weight(1f).clip().padding(Space.XS, 0, 0, 0),
-            VenusTheme.TEXT_DISABLED,
-        )
     }
 }
 

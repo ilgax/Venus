@@ -257,25 +257,36 @@ class EventsModelTest {
 
     @Test
     fun `the form's pieces move or drop out as the panel narrows`() {
-        assertEquals(468 to true, EventsModel.blocksArea(532))
-        val narrow = EventsModel.blocksArea(300)
-        assertFalse(narrow.second)
-        assertEquals(276, narrow.first)
+        assertEquals(508, EventsModel.blocksArea(532))
+        assertEquals(276, EventsModel.blocksArea(300))
         val widthOf = { text: String -> text.length * 6 }
         val roomy = EventsModel.dayLabels(400, widthOf)
         assertTrue(roomy.full)
-        assertFalse(roomy.withLabelColumn)
+        assertFalse(roomy.wraps)
         val tight = EventsModel.dayLabels(120, widthOf)
         assertFalse(tight.full)
-        assertTrue(tight.withLabelColumn)
+        assertTrue(tight.wraps)
         assertEquals("Mon", EventsModel.dayLabel("mon", true))
         assertEquals("Mo", EventsModel.dayLabel("mon", false))
     }
 
     @Test
+    fun `the When hat moves what doesn't fit to a second line`() {
+        // Room for everything beside the trigger.
+        assertEquals(HatLayout(120, true, false, false), EventsModel.hatLayout(400, 24, 150, 60, 52))
+        // The schedule kinds go into a menu first.
+        assertEquals(HatLayout(120, false, false, false), EventsModel.hatLayout(290, 24, 150, 60, 52))
+        // Then the value moves down.
+        assertEquals(HatLayout(120, false, false, true), EventsModel.hatLayout(240, 24, 150, 60, 52))
+        // And the schedule with it.
+        assertEquals(HatLayout(120, true, true, true), EventsModel.hatLayout(170, 24, 90, 60, 52))
+        assertEquals(HatLayout(68, false, true, false), EventsModel.hatLayout(100, 24, 150, 60, null))
+    }
+
+    @Test
     fun `the hint line goes first when the form is short`() {
-        assertTrue(EventsModel.showsHint(250, 9))
-        assertFalse(EventsModel.showsHint(249, 9))
+        assertTrue(EventsModel.showsHint(259, 9))
+        assertFalse(EventsModel.showsHint(258, 9))
     }
 
     @Test

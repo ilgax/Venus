@@ -15,6 +15,7 @@ import dev.ilgax.venus.client.ui.compose.ui.Canvas
 import dev.ilgax.venus.client.ui.compose.ui.Column
 import dev.ilgax.venus.client.ui.compose.ui.Dropdown
 import dev.ilgax.venus.client.ui.compose.ui.HoverFade
+import dev.ilgax.venus.client.ui.compose.ui.MenuItem
 import dev.ilgax.venus.client.ui.compose.ui.Mod
 import dev.ilgax.venus.client.ui.compose.ui.Row
 import dev.ilgax.venus.client.ui.compose.ui.ScrollColumn
@@ -22,6 +23,7 @@ import dev.ilgax.venus.client.ui.compose.ui.Spacer
 import dev.ilgax.venus.client.ui.compose.ui.Text
 import dev.ilgax.venus.client.ui.compose.ui.TextField
 import dev.ilgax.venus.client.ui.compose.ui.clickable
+import dev.ilgax.venus.client.ui.compose.ui.contextMenu
 import dev.ilgax.venus.client.ui.compose.ui.dropdownRoom
 import dev.ilgax.venus.client.ui.compose.ui.fillHeight
 import dev.ilgax.venus.client.ui.compose.ui.fillMaxSize
@@ -29,7 +31,9 @@ import dev.ilgax.venus.client.ui.compose.ui.fillWidth
 import dev.ilgax.venus.client.ui.compose.ui.height
 import dev.ilgax.venus.client.ui.compose.ui.hoverable
 import dev.ilgax.venus.client.ui.compose.ui.minWidth
+import dev.ilgax.venus.client.ui.compose.ui.onContext
 import dev.ilgax.venus.client.ui.compose.ui.onDrag
+import dev.ilgax.venus.client.ui.compose.ui.onKey
 import dev.ilgax.venus.client.ui.compose.ui.onMouseDown
 import dev.ilgax.venus.client.ui.compose.ui.padding
 import dev.ilgax.venus.client.ui.compose.ui.pointer
@@ -91,6 +95,9 @@ private fun fillOf(color: Int): Int = Colors.blend(VenusTheme.RAISED, color, FIL
  * A block's text boxes are native boxes named by [EventBlocksState.fieldKey]; the page declares the pool.
  * A block is dragged by its name or off the palette: the press, the moves and the release arrive through
  * the input system's drag support, so a block lifted off the stack keeps following the pointer.
+ *
+ * [header], if given, is drawn as a hat block on top of the stack and gets the width inside it. Right-clicking
+ * a block's row offers Duplicate, Copy, Paste after and Delete; Ctrl+Z and Ctrl+Y undo and redo.
  */
 @Composable
 fun EventBlocksContent(
@@ -98,17 +105,18 @@ fun EventBlocksContent(
     areaWidth: Int,
     measurer: TextMeasurer,
     mod: Mod = Mod.fillMaxSize(),
+    header: (@Composable (width: Int) -> Unit)? = null,
 ) {
     state.observe()
     Canvas(
-        mod = mod,
+        mod = mod.onKey(global = true, state::onKey),
         direction = Direction.Row,
         gap = Space.SM,
         onDraw = {},
         onDrawOver = { drawGhost(it, state) },
     ) {
         Palette(state, EventBlocksModel.paletteWidth(areaWidth))
-        Stack(state, areaWidth, measurer)
+        Stack(state, areaWidth, measurer, header)
     }
 }
 
@@ -222,6 +230,7 @@ private fun Stack(
     state: EventBlocksState,
     areaWidth: Int,
     measurer: TextMeasurer,
+    header: (@Composable (width: Int) -> Unit)?,
 ) {
     state.observe()
     val stackWidth = areaWidth - EventBlocksModel.paletteWidth(areaWidth) - 6
@@ -242,35 +251,90 @@ private fun Stack(
                 Colors.withAlpha(VenusTheme.BACKGROUND, 0.45f),
                 border = VenusTheme.BORDER,
             )
-            if (empty) {
-                scope.canvas.text(
-                    hint,
-                    b.centerX - scope.canvas.width(hint) / 2,
-                    b.centerY - scope.canvas.lineHeight / 2,
-                    VenusTheme.TEXT_DISABLED,
-                    b.width,
-                )
-            }
         },
     ) {
         Column(Mod.fillMaxSize()) {
-            if (state.canFold) {
-                Row(Mod.fillWidth().height(FIT_ROW_H).padding(0, Space.XXS, Space.XS, 0), align = Align.Center) {
-                    Spacer(Mod.weight(1f))
-                    Button(
-                        if (state.allFolded) "Expand all" else "Fit",
-                        state::toggleFit,
-                        Mod.height(FIT_BUTTON_H),
-                        ButtonStyle.Ghost,
-                        horizontalPadding = Space.SM,
-                    )
-                }
-            }
+            StackButtons(state)
             ScrollColumn(Mod.fillWidth().weight(1f).padding(EventBlocksModel.STACK_PAD), scrollToEnd = state.scrollToEnd) {
+                if (header != null) Hat(EventBlocksModel.blockWidth(areaWidth, 0), header)
                 BlockList(state, state.roots, 0, areaWidth, measurer, Mod.fillWidth())
+                if (empty) EmptyHint(hint)
             }
         }
     }
+}
+
+/** Undo, Redo and Paste above the blocks, and Fit at the right when a block can fold. */
+@Composable
+private fun StackButtons(state: EventBlocksState) {
+    state.observe()
+    Row(Mod.fillWidth().height(FIT_ROW_H).padding(Space.XS, Space.XXS, Space.XS, 0), gap = CHIP_GAP, align = Align.Center) {
+        StackButton("Undo", state::undo, state.canUndo, Mod.tooltip(listOf("Undo (Ctrl+Z)")))
+        StackButton("Redo", state::redo, state.canRedo, Mod.tooltip(listOf("Redo (Ctrl+Y)")))
+        if (state.canPaste) StackButton("Paste", { state.paste() })
+        Spacer(Mod.weight(1f))
+        if (state.canFold) StackButton(if (state.allFolded) "Expand all" else "Fit", state::toggleFit)
+    }
+}
+
+@Composable
+private fun StackButton(
+    label: String,
+    onClick: () -> Unit,
+    enabled: Boolean = true,
+    mod: Mod = Mod,
+) {
+    Button(label, onClick, mod.height(FIT_BUTTON_H), ButtonStyle.Ghost, enabled, horizontalPadding = Space.SM)
+}
+
+/** The block the stack hangs from, with a rounded bump on top. It can't be moved, folded or removed. */
+@Composable
+private fun Hat(
+    width: Int,
+    content: @Composable (width: Int) -> Unit,
+) {
+    val color = VenusTheme.ACCENT_2
+    Column(Mod.fillWidth().padding(0, 0, 0, EventBlocksModel.GAP)) {
+        Canvas(
+            mod = Mod.width(minOf(width, HAT_BUMP_W)).height(EventBlocksModel.HAT_BUMP_H),
+            onDraw = { scope ->
+                val b = scope.bounds
+                // Twice as tall as its room, so only the rounded top shows above the block.
+                scope.canvas.box(b.x, b.y, b.width, b.height * 2, b.height, fillOf(color))
+                scope.canvas.box(b.x + b.height, b.y, b.width - b.height * 2, 2, 1, color)
+            },
+        )
+        Canvas(
+            mod = Mod.fillWidth().padding(EventBlocksModel.HAT_PAD),
+            direction = Direction.Column,
+            onDraw = { scope ->
+                val b = scope.bounds
+                scope.canvas.box(b.x, b.y, b.width, b.height, 4, fillOf(color))
+                scope.canvas.box(b.x, b.y, 3, b.height, 1, color)
+            },
+        ) {
+            content(width - EventBlocksModel.HAT_PAD * 2)
+        }
+    }
+}
+
+/** What to do with a stack that has no blocks yet. */
+@Composable
+private fun EmptyHint(hint: String) {
+    Canvas(
+        mod = Mod.fillWidth().height(EMPTY_HINT_H),
+        layoutKey = hint,
+        onDraw = { scope ->
+            val b = scope.bounds
+            scope.canvas.text(
+                hint,
+                b.centerX - scope.canvas.width(hint) / 2,
+                b.centerY - scope.canvas.lineHeight / 2,
+                VenusTheme.TEXT_DISABLED,
+                b.width,
+            )
+        },
+    )
 }
 
 /** The blocks of [list] one under another, then a marker for the gap at its end. */
@@ -461,8 +525,21 @@ private fun BlockRow(
     val width = EventBlocksModel.blockWidth(areaWidth, depth)
     val twoLines = EventBlocksModel.twoLines(block, width)
     val rowH = EventBlocksModel.ROW_H
+    val menu = {
+        listOf(
+            MenuItem("Duplicate") { state.duplicate(list, block) },
+            MenuItem("Copy") { state.copy(block) },
+            MenuItem("Paste after", enabled = state.canPaste) { state.paste(list, block) },
+            MenuItem("Delete", danger = true) { state.remove(list, block) },
+        )
+    }
     Canvas(
-        mod = Mod.fillWidth().height(if (twoLines) rowH + EventBlocksModel.LINE2_H else rowH).hoverable(),
+        mod =
+            Mod
+                .fillWidth()
+                .height(if (twoLines) rowH + EventBlocksModel.LINE2_H else rowH)
+                .hoverable()
+                .contextMenu(menu),
         onDraw = { scope ->
             val b = scope.bounds
             state.reportSlot(list, index, b.x, b.y, depth)
@@ -578,6 +655,8 @@ private const val GRIP_DOTS = 6
 private const val FOLD_W = 10
 private const val FIT_ROW_H = 16
 private const val FIT_BUTTON_H = 14
+private const val HAT_BUMP_W = 72
+private const val EMPTY_HINT_H = 30
 private const val SNAP_FILL = 0.12f
 private const val SNAP_BORDER = 0.7f
 
@@ -662,11 +741,9 @@ private fun Field(
     TextField(
         key,
         binding.get(),
-        {
-            binding.set(it)
-            state.touch()
-        },
-        mod.height(EventBlocksModel.FIELD_H),
+        { state.typed(block, offset, it) },
+        // A right-click on a text box is not one on its block, so it opens no menu.
+        mod.height(EventBlocksModel.FIELD_H).onContext { _, _ -> },
         binding.placeholder,
     )
 }

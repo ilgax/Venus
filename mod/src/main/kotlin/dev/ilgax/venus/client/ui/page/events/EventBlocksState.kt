@@ -3,7 +3,9 @@ package dev.ilgax.venus.client.ui.page.events
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.referentialEqualityPolicy
 import androidx.compose.runtime.setValue
+import dev.ilgax.venus.client.ui.compose.runtime.Keys
 import dev.ilgax.venus.client.ui.core.Bounds
 import dev.ilgax.venus.client.ui.core.ToastKind
 import dev.ilgax.venus.protocol.EVENT_CONDITION_KINDS
@@ -30,6 +32,17 @@ class DragGhost(
     val removing: Boolean,
 )
 
+/** The most steps [EventBlocksState.undo] can go back. */
+private const val MAX_UNDO = 100
+
+/** Typing in one box counts as one step until it pauses this long. */
+private const val TYPING_PAUSE_MS = 1_500L
+
+/** The blocks last copied; it lasts as long as the game runs, so they can be pasted into another rule. */
+object EventClipboard {
+    var blocks: List<EventBlock> by mutableStateOf(emptyList(), referentialEqualityPolicy())
+}
+
 /**
  * Everything the Compose block editor knows and does, apart from drawing it: the stack of blocks being
  * edited (if and repeat blocks hold blocks of their own), what the server offers on the palette, and
@@ -45,9 +58,12 @@ class DragGhost(
  * gaps while they draw ([reportSlot]), and a drop picks the nearest. The classic `EventBlockEditor` does
  * the same with its own layout. A block lifted off the stack leaves it at once, as it does there, and goes
  * back where it was after a click that didn't move.
+ *
+ * Every change pushes a copy of the whole stack first, which [undo] and [redo] go back and forth between.
  */
 class EventBlocksState(
     private val toast: (ToastKind, String, String) -> Unit,
+    private val clock: () -> Long = System::currentTimeMillis,
 ) {
     private class Drag(
         val block: EventBlock,
@@ -55,6 +71,8 @@ class EventBlocksState(
         val origin: Pair<MutableList<EventBlock>, Int>?,
         val startX: Int,
         val startY: Int,
+        /** The stack before the block was lifted off it; null for a block off the palette. */
+        val before: List<EventBlock>? = null,
     ) {
         var x = startX
         var y = startY
@@ -87,6 +105,15 @@ class EventBlocksState(
     private var rolled = false
     private val fieldSlots = IdentityHashMap<EventBlock, Int>()
     private var fieldSlotsRevision = -1
+    private val undoStack = ArrayDeque<List<EventBlock>>()
+    private val redoStack = ArrayDeque<List<EventBlock>>()
+
+    /** The block and box being typed in, while its edits still count as one step. */
+    private var typing: Pair<Int, Int>? = null
+    private var typedAt = 0L
+
+    /** Whether a text box has keyboard focus, so Ctrl+Z is its own; set by the page. */
+    var fieldFocused: () -> Boolean = { false }
 
     /** The if and repeat blocks folded to one line, by block id. */
     var collapsed by mutableStateOf<Set<Int>>(emptySet())
@@ -138,6 +165,9 @@ class EventBlocksState(
         roots.clear()
         roots += EventBlocksModel.toBlocks(actions)
         drag = null
+        undoStack.clear()
+        redoStack.clear()
+        typing = null
         touch()
     }
 
@@ -173,6 +203,78 @@ class EventBlocksState(
         revision++
     }
 
+    /**
+     * Writes [value] into text box [offset] of [block]. Edits to one box less than [TYPING_PAUSE_MS] apart are
+     * one step to undo.
+     */
+    fun typed(
+        block: EventBlock,
+        offset: Int,
+        value: String,
+    ) {
+        val binding = EventBlocksModel.bindings(block).getOrNull(offset) ?: return
+        // A box also reports the text it is given, which is no edit.
+        if (binding.get() == value) return
+        val box = block.id to offset
+        val now = clock()
+        if (box != typing || now - typedAt > TYPING_PAUSE_MS) record()
+        typing = box
+        typedAt = now
+        binding.set(value)
+        touch()
+    }
+
+    // ---- Undo and redo ----
+
+    val canUndo: Boolean get() = undoStack.isNotEmpty()
+
+    val canRedo: Boolean get() = redoStack.isNotEmpty()
+
+    private fun stackCopy(): List<EventBlock> = roots.map { it.copy(keepIds = true) }
+
+    /** Call before changing a block or the stack: keeps [before] to undo to and forgets what could be redone. */
+    private fun record(before: List<EventBlock> = stackCopy()) {
+        undoStack.addLast(before)
+        if (undoStack.size > MAX_UNDO) undoStack.removeFirst()
+        redoStack.clear()
+        typing = null
+    }
+
+    /** Takes back the latest change. */
+    fun undo() = step(undoStack, redoStack)
+
+    /** Makes the change [undo] took back again. */
+    fun redo() = step(redoStack, undoStack)
+
+    private fun step(
+        from: ArrayDeque<List<EventBlock>>,
+        to: ArrayDeque<List<EventBlock>>,
+    ) {
+        if (drag != null) return
+        val next = from.removeLastOrNull() ?: return
+        to.addLast(stackCopy())
+        roots.clear()
+        roots += next
+        typing = null
+        collapsed = collapsed intersect EventBlocksModel.everything(roots).mapTo(HashSet()) { it.id }
+        touch()
+    }
+
+    /** Ctrl+Z undoes, Ctrl+Y and Ctrl+Shift+Z redo, unless a text box has focus. True when the key was taken. */
+    fun onKey(
+        key: Int,
+        modifiers: Int,
+    ): Boolean {
+        if (modifiers and (Keys.MOD_CONTROL or Keys.MOD_SUPER) == 0 || fieldFocused()) return false
+        val shift = modifiers and Keys.MOD_SHIFT != 0
+        when {
+            key == Keys.Z && !shift -> undo()
+            key == Keys.Y || key == Keys.Z -> redo()
+            else -> return false
+        }
+        return true
+    }
+
     // ---- Block edits ----
 
     /** Removes [block] from [list]. */
@@ -180,6 +282,8 @@ class EventBlocksState(
         list: MutableList<EventBlock>,
         block: EventBlock,
     ) {
+        if (block !in list) return
+        record()
         list.remove(block)
         touch()
     }
@@ -188,6 +292,8 @@ class EventBlocksState(
         block: EventBlock,
         name: String,
     ) {
+        if (block.webhook == name) return
+        record()
         block.webhook = name
         touch()
     }
@@ -196,21 +302,26 @@ class EventBlocksState(
         block: EventBlock,
         name: String,
     ) {
+        if (block.script == name) return
+        record()
         block.script = name
         touch()
     }
 
     fun toggleSpikes(block: EventBlock) {
+        record()
         block.onlySpikes = !block.onlySpikes
         touch()
     }
 
     fun toggleElse(block: EventBlock) {
+        record()
         block.hasElse = !block.hasElse
         touch()
     }
 
     fun cycleCondition(block: EventBlock) {
+        record()
         block.conditionKind = EventBlocksModel.next(EVENT_CONDITION_KINDS, block.conditionKind)
         touch()
     }
@@ -219,8 +330,84 @@ class EventBlocksState(
         block: EventBlock,
         op: String,
     ) {
+        if (block.op == op) return
+        record()
         block.op = op
         touch()
+    }
+
+    // ---- Duplicate, copy, paste ----
+
+    /** Puts a copy of [block] right after it in [list]. */
+    fun duplicate(
+        list: MutableList<EventBlock>,
+        block: EventBlock,
+    ) {
+        val index = list.indexOf(block)
+        if (index >= 0) insert(list, index + 1, listOf(block.copy()), "Can't duplicate")
+    }
+
+    /** Puts a copy of [block] and what it holds on the clipboard. */
+    fun copy(block: EventBlock) {
+        EventClipboard.blocks = listOf(block.copy())
+        touch()
+    }
+
+    val canPaste: Boolean get() = EventClipboard.blocks.isNotEmpty()
+
+    /** Pastes the clipboard after [after] in [list], or at the end of the top level. */
+    fun paste(
+        list: MutableList<EventBlock> = roots,
+        after: EventBlock? = null,
+    ) {
+        val blocks = EventClipboard.blocks.map { it.copy() }
+        if (blocks.isEmpty()) return
+        val missing =
+            EventBlocksModel
+                .everything(blocks)
+                .map { it.kind }
+                .filter { it !in kinds }
+                .distinct()
+        if (missing.isNotEmpty()) {
+            val names = missing.joinToString(", ", transform = EventBlocksModel::label)
+            toast(ToastKind.WARN, "Can't paste here", "This server doesn't offer these blocks: $names.")
+            return
+        }
+        val index = if (after == null) list.size else list.indexOf(after) + 1
+        if (insert(list, index, blocks, "Can't paste here") && after == null) scrollToEnd++
+    }
+
+    /** Adds [blocks] to [list] at [index] if the rule has room for them there, otherwise says why under [title]. */
+    private fun insert(
+        list: MutableList<EventBlock>,
+        index: Int,
+        blocks: List<EventBlock>,
+        title: String,
+    ): Boolean {
+        val depth = depthOfList(list, roots, 0) ?: return false
+        var existing = count
+        for (block in blocks) {
+            val problem = EventBlocksModel.placementProblem(existing, depth, block)
+            if (problem != null) {
+                toast(ToastKind.WARN, title, problem)
+                return false
+            }
+            existing += EventBlocksModel.flatten(listOf(block)).size
+        }
+        record()
+        list.addAll(index.coerceIn(0, list.size), blocks)
+        touch()
+        return true
+    }
+
+    /** How many levels in [list] is, looking from [from] at [depth]; null when it isn't in the rule. */
+    private fun depthOfList(
+        list: List<EventBlock>,
+        from: List<EventBlock>,
+        depth: Int,
+    ): Int? {
+        if (from === list) return depth
+        return from.firstNotNullOfOrNull { depthOfList(list, it.body, depth + 1) ?: depthOfList(list, it.otherwise, depth + 1) }
     }
 
     // ---- Dragging ----
@@ -245,8 +432,9 @@ class EventBlocksState(
         if (settleStuckDrag(x, y)) return
         val index = list.indexOf(block)
         if (index < 0) return
+        val before = stackCopy()
         list.removeAt(index)
-        drag = Drag(block, list to index, x, y)
+        drag = Drag(block, list to index, x, y, before)
         touch()
     }
 
@@ -279,6 +467,7 @@ class EventBlocksState(
             drag = null
             val origin = current.origin
             if (origin == null) {
+                record()
                 roots += current.block
                 scrollToEnd++
             } else {
@@ -307,12 +496,17 @@ class EventBlocksState(
             val problem = EventBlocksModel.placementProblem(count, slot.depth, block)
             if (problem == null) {
                 // The slot may belong to a list that changed since it was drawn.
-                slot.list.add(slot.index.coerceIn(0, slot.list.size), block)
+                val index = slot.index.coerceIn(0, slot.list.size)
+                val origin = dragged.origin
+                // Dropped back where it came from, nothing changed.
+                if (origin == null || origin.first !== slot.list || origin.second != index) record(dragged.before ?: stackCopy())
+                slot.list.add(index, block)
             } else {
                 toast(ToastKind.WARN, "Can't put it there", problem)
                 dragged.origin?.let { (list, index) -> list.add(index.coerceAtMost(list.size), block) }
             }
         }
+        if (slot == null) dragged.before?.let(::record)
         // Off the stack, a block from the stack is removed and one from the palette just isn't added.
         touch()
     }

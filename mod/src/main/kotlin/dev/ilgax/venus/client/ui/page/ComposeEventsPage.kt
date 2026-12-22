@@ -69,6 +69,10 @@ class ComposeEventsPage(
     private val page: ComposePage =
         ComposePage({ EventsContent(state, width.intValue, height.intValue, measurer) }, eventsFieldSpecs())
 
+    init {
+        state.blocks.fieldFocused = page::hasFocusedField
+    }
+
     /** The page's native text boxes (name, cooldown, trigger, then the blocks' pool), for the screen to add as widgets. */
     fun widgets(): List<AbstractWidget> = page.widgets()
 

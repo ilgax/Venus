@@ -34,9 +34,9 @@ import java.util.concurrent.atomic.AtomicInteger
  */
 class EventBlock(
     var kind: String,
-) {
     /** Names the block for as long as the editor lives, whichever list it sits in. */
-    val id: Int = nextId.incrementAndGet()
+    val id: Int = nextId.incrementAndGet(),
+) {
     var text = ""
     var webhook = ""
     var seconds = ""
@@ -55,6 +55,29 @@ class EventBlock(
 
     /** Whether the block holds other blocks. */
     val control: Boolean get() = kind in EVENT_CONTROL_KINDS
+
+    /** A deep copy, a hidden else included; with [keepIds] it stands for the same blocks, otherwise for new ones. */
+    fun copy(keepIds: Boolean = false): EventBlock {
+        val from = this
+        val to = if (keepIds) EventBlock(kind, id) else EventBlock(kind)
+        return to.apply {
+            text = from.text
+            webhook = from.webhook
+            seconds = from.seconds
+            onlySpikes = from.onlySpikes
+            script = from.script
+            target = from.target
+            variable = from.variable
+            times = from.times
+            conditionKind = from.conditionKind
+            left = from.left
+            op = from.op
+            right = from.right
+            hasElse = from.hasElse
+            body += from.body.map { it.copy(keepIds) }
+            otherwise += from.otherwise.map { it.copy(keepIds) }
+        }
+    }
 
     private companion object {
         val nextId = AtomicInteger()
@@ -97,6 +120,8 @@ object EventBlocksModel {
     val FIELD_H: Int get() = 16 + VenusDimensions.GROW
     const val ELSE_H = 14
     const val FOOT_H = 7
+    const val HAT_BUMP_H = 6
+    const val HAT_PAD = Space.SM
     const val EMPTY_H = 12
     const val INDENT = 14
     const val GAP = Space.XXS
@@ -313,6 +338,9 @@ object EventBlocksModel {
     /** Every block of [blocks], depth first, as the editor numbers them; an else's blocks count only while it shows. */
     fun flatten(blocks: List<EventBlock>): List<EventBlock> =
         blocks.flatMap { listOf(it) + flatten(it.body) + if (it.hasElse) flatten(it.otherwise) else emptyList() }
+
+    /** Every block of [blocks] and all they hold, a hidden else included. */
+    fun everything(blocks: List<EventBlock>): List<EventBlock> = blocks.flatMap { listOf(it) + everything(it.body + it.otherwise) }
 
     /** How many if / repeat levels [block] adds, counting itself. */
     fun depthOf(block: EventBlock): Int =

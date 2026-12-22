@@ -81,7 +81,6 @@ object EventsModel {
     const val MIN_NAME_W = 80
     const val MIN_BLOCKS_H = 90
     const val MIN_TRIGGER_FIELD_W = 60
-    const val WIDE_THEN_W = 320
     const val LINE_HEIGHT = 12
     val ROW_HEIGHT: Int get() = 32 + VenusDimensions.GROW
     val BUTTON_H: Int get() = 18 + VenusDimensions.GROW
@@ -557,17 +556,55 @@ object EventsModel {
         segmentsWidth: Int,
     ): Boolean = segmentsWidth + 8 + MIN_TRIGGER_FIELD_W <= available
 
-    /** Whether the Then label gets a column of its own at this width (otherwise the blocks take it too). */
-    fun wideThen(valueWidth: Int): Boolean = valueWidth >= WIDE_THEN_W
+    /** Whether the trigger's value is free text, which takes the room that is left. */
+    fun wideValue(
+        kind: String,
+        key: String,
+    ): Boolean = key == EVENT_SCHEDULE_CRON || kind == EVENT_TRIGGER_CHAT
 
-    /** Whether the days of a daily schedule fit as full names, as two letters, or only with the label column too. */
+    /** The least room the value box of trigger [kind] wants. */
+    fun valueWidth(
+        kind: String,
+        key: String,
+    ): Int = if (wideValue(kind, key)) MIN_TRIGGER_FIELD_W else NUMBER_W
+
+    /**
+     * How the "When" hat block fits [width]: what doesn't fit beside the trigger moves to a second line.
+     * [segmentsWidth] and [menuWidth] are the schedule kinds side by side and as a menu ([segmentsWidth] null when
+     * the trigger is no schedule), [valueWidth] the value box with its unit (null without one).
+     */
+    fun hatLayout(
+        width: Int,
+        whenWidth: Int,
+        segmentsWidth: Int?,
+        menuWidth: Int,
+        valueWidth: Int?,
+    ): HatLayout {
+        val kindWidth = minOf(KIND_W, width - whenWidth - Space.SM)
+        var left = width - whenWidth - Space.SM - kindWidth
+        var segments = segmentsWidth != null && schedulesSideBySide(left - Space.SM, segmentsWidth)
+        var scheduleBelow = false
+        if (segmentsWidth != null) {
+            val scheduleWidth = if (segments) segmentsWidth else menuWidth
+            scheduleBelow = scheduleWidth + Space.SM > left
+            if (scheduleBelow) {
+                segments = schedulesSideBySide(width, segmentsWidth)
+            } else {
+                left -= scheduleWidth + Space.SM
+            }
+        }
+        val valueBelow = valueWidth != null && (scheduleBelow || valueWidth + Space.SM > left)
+        return HatLayout(kindWidth, segments, scheduleBelow, valueBelow)
+    }
+
+    /** Whether the days of a daily schedule fit [width] as full names, as two letters, or only on two lines. */
     fun dayLabels(
-        valueWidth: Int,
+        width: Int,
         widthOf: (String) -> Int,
     ): DayLayout {
-        val full = EVENT_DAYS.sumOf { widthOf(it.replaceFirstChar { c -> c.uppercase() }) + 16 } <= valueWidth
+        val full = EVENT_DAYS.sumOf { widthOf(it.replaceFirstChar { c -> c.uppercase() }) + 16 } <= width
         val short = EVENT_DAYS.sumOf { widthOf(it.take(2).replaceFirstChar { c -> c.uppercase() }) + 12 }
-        return DayLayout(full, withLabelColumn = !full && short > valueWidth)
+        return DayLayout(full, wraps = !full && short > width)
     }
 
     /** The text of one day chip. */
@@ -584,24 +621,32 @@ object EventsModel {
         height: Int,
         lineHeight: Int,
     ): Boolean {
-        val blocksTop = PAD + BUTTON_H + 8 + FIELD_H + 6 + FIELD_H + 4 + DAY_H + 6 + 1 + 6
+        // The "When" hat block on top of the stack is not room for blocks.
+        val hat = EventBlocksModel.HAT_BUMP_H + EventBlocksModel.HAT_PAD * 2 + FIELD_H + 4 + DAY_H
+        val blocksTop = PAD + BUTTON_H + 8 + FIELD_H + 6 + hat
         val footerY = height - PAD - BUTTON_H
         val hintY = footerY - lineHeight - 6
         return hintY - 4 - blocksTop >= MIN_BLOCKS_H
     }
 
-    /** The width the block editor has inside a rule form [innerWidth] wide, and whether the Then label column is there. */
-    fun blocksArea(innerWidth: Int): Pair<Int, Boolean> {
-        val valueWidth = innerWidth - PAD * 2 - LABEL_W
-        return if (wideThen(valueWidth)) valueWidth to true else innerWidth - PAD * 2 to false
-    }
+    /** The width the block editor has inside a rule form [innerWidth] wide. */
+    fun blocksArea(innerWidth: Int): Int = innerWidth - PAD * 2
 
     /** The row buttons' share of a rule row: toggle, Run and Edit with their gaps and the margin. */
     const val ROW_BUTTONS_W = TOGGLE_W + 4 + ROW_BUTTON_W + 4 + ROW_BUTTON_W + 6
 }
 
-/** How the days of a daily schedule are drawn: full names or two letters, and whether they start under the label column. */
+/** How the days of a daily schedule are drawn: full names or two letters, on one line or two. */
 data class DayLayout(
     val full: Boolean,
-    val withLabelColumn: Boolean,
+    val wraps: Boolean,
+)
+
+/** How the "When" hat block is laid out; see [EventsModel.hatLayout]. */
+data class HatLayout(
+    val kindWidth: Int,
+    /** Whether the schedule kinds show side by side rather than in a menu. */
+    val segments: Boolean,
+    val scheduleBelow: Boolean,
+    val valueBelow: Boolean,
 )

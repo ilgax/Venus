@@ -76,6 +76,7 @@ class MenuState {
         val selected: Int,
         val onSelect: (Int) -> Unit,
         val danger: Set<Int> = emptySet(),
+        val disabled: Set<Int> = emptySet(),
     )
 
     private var open: Open? = null
@@ -126,7 +127,8 @@ class MenuState {
     ) {
         if (items.isEmpty()) return
         val danger = items.indices.filterTo(mutableSetOf()) { items[it].danger }
-        open = Open(owner, Bounds(x, y, 0, 0), items.map { it.label }, -1, { items[it].onClick() }, danger)
+        val disabled = items.indices.filterTo(mutableSetOf()) { !items[it].enabled }
+        open = Open(owner, Bounds(x, y, 0, 0), items.map { it.label }, -1, { items[it].onClick() }, danger, disabled)
         highlighted = -1
         first = 0
         placed = false
@@ -144,6 +146,7 @@ class MenuState {
     /** Picks option [index] and closes the menu. */
     fun pick(index: Int) {
         val current = open ?: return
+        if (index in current.disabled) return
         close()
         if (index in current.options.indices) current.onSelect(index)
     }
@@ -239,6 +242,7 @@ class MenuState {
             if (index == current.selected) canvas.box(b.x + 2, y + 3, 2, rowHeight - 6, 1, VenusTheme.ACCENT)
             val color =
                 when {
+                    index in current.disabled -> VenusTheme.TEXT_DISABLED
                     index in current.danger -> VenusTheme.DANGER
                     index == highlighted || index == current.selected || current.selected < 0 -> VenusTheme.TEXT
                     else -> VenusTheme.TEXT_MUTED
@@ -280,10 +284,11 @@ class MenuState {
     }
 }
 
-/** One line of a right-click menu; [danger] marks one that deletes or bans. */
+/** One line of a right-click menu; [danger] marks one that deletes or bans, and one not [enabled] can't be picked. */
 class MenuItem(
     val label: String,
     val danger: Boolean = false,
+    val enabled: Boolean = true,
     val onClick: () -> Unit,
 )
 
