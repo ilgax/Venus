@@ -42,6 +42,9 @@ object VenusProtocol {
     /** Events rules made of blocks: if / repeat, variables, tell and stop. */
     const val EVENT_BLOCKS = "event_blocks"
 
+    /** Events blocks: and / or / not conditions, maths in {…}, for-each-player and repeat-until loops. */
+    const val EVENT_LOGIC = "event_logic"
+
     /** The Players page: history, known offline players, ban details, temp bans and adding by name. */
     const val PLAYER_HISTORY = "player_history"
 
@@ -69,6 +72,7 @@ object VenusProtocol {
             ACTIVITY,
             COMMAND_COMPLETION,
             ACCESS_REQUESTS,
+            EVENT_LOGIC,
         )
 }
 

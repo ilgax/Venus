@@ -185,6 +185,9 @@ interface BackendPlatform {
     /** Whether the player called [name] is a server operator. */
     fun isOperator(name: String): Boolean = false
 
+    /** The names of the players online now, for the Events "for each player" block. */
+    fun onlinePlayerNames(): List<String> = emptyList()
+
     /** Minekt's scripts, or null when Minekt isn't installed (it only exists for Fabric). */
     fun minekt(): BackendMinekt? = null
 }

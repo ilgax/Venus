@@ -30,8 +30,9 @@ data class EventTrigger(
 
 /**
  * One block of a rule. [text] is the command, broadcast, webhook or player message, a script's arguments
- * or the value a variable is set to (or changed by); [seconds] is a wait's or a profile's length. "if"
- * and "repeat" blocks hold more blocks in [body] (and [otherwise] for an if's else).
+ * or the value a variable is set to (or changed by); [seconds] is a wait's or a profile's length. "if",
+ * "repeat", "for each player" and "repeat until" blocks hold more blocks in [body] (and [otherwise] for an
+ * if's else).
  */
 @Serializable
 data class EventAction(
@@ -44,9 +45,9 @@ data class EventAction(
     @SerialName("only_spikes") val onlySpikes: Boolean = false,
     /** Script actions: the Minekt script's name, without .kts. */
     val script: String = "",
-    /** If blocks: what decides between [body] and [otherwise]. */
+    /** If blocks: what decides between [body] and [otherwise]. Repeat-until blocks: when to stop. */
     val condition: EventCondition? = null,
-    /** If blocks: what runs when [condition] holds. Repeat blocks: what repeats. */
+    /** If blocks: what runs when [condition] holds. Loop blocks: what repeats. */
     val body: List<EventAction> = emptyList(),
     /** If blocks: what runs when [condition] doesn't hold. */
     @SerialName("else") val otherwise: List<EventAction> = emptyList(),
@@ -59,10 +60,10 @@ data class EventAction(
 )
 
 /**
- * The test of an "if" block. [EVENT_CONDITION_COMPARE] compares [left] and [right] with [op], as numbers
+ * The test of an "if" or "repeat until" block. [EVENT_CONDITION_COMPARE] compares [left] and [right] with [op], as numbers
  * when both are numbers and as text (ignoring case) otherwise; both sides take placeholders.
  * [EVENT_CONDITION_OP] holds when the player named by [left] is an operator; [EVENT_CONDITION_CHANCE]
- * holds [right] percent of the time.
+ * holds [right] percent of the time. [not] inverts the test, and [more] tests are joined to it with [join].
  */
 @Serializable
 data class EventCondition(
@@ -70,6 +71,11 @@ data class EventCondition(
     val left: String = "",
     val op: String = "=",
     val right: String = "",
+    @SerialName("not") val not: Boolean = false,
+    /** How [more] combine with this test: [EVENT_JOIN_AND] or [EVENT_JOIN_OR]. */
+    @SerialName("join") val join: String = EVENT_JOIN_AND,
+    /** Further tests, at most [MAX_EVENT_CONDITIONS] - 1; they have no [join] or [more] of their own. */
+    @SerialName("more") val more: List<EventCondition> = emptyList(),
 )
 
 @Serializable
@@ -261,8 +267,24 @@ const val EVENT_ACTION_CHANGE = "change"
 /** Ends the run here; the rest of the rule's blocks are skipped. */
 const val EVENT_ACTION_STOP = "stop"
 
+/**
+ * Runs [EventAction.body] once for every online player, in name order, with {player} set to that player;
+ * at most [MAX_EVENT_EACH_PLAYERS] of them.
+ */
+const val EVENT_ACTION_EACH_PLAYER = "each_player"
+
+/**
+ * Runs [EventAction.body] until [EventAction.condition] holds (checked before each turn), for at most
+ * [MAX_EVENT_REPEAT] turns.
+ */
+const val EVENT_ACTION_UNTIL = "until"
+
 /** Blocks that hold other blocks. */
-val EVENT_CONTROL_KINDS: Set<String> = setOf(EVENT_ACTION_IF, EVENT_ACTION_REPEAT)
+val EVENT_CONTROL_KINDS: Set<String> =
+    setOf(EVENT_ACTION_IF, EVENT_ACTION_REPEAT, EVENT_ACTION_EACH_PLAYER, EVENT_ACTION_UNTIL)
+
+/** Blocks only servers with [VenusProtocol.EVENT_LOGIC] understand. */
+val EVENT_LOGIC_KINDS: Set<String> = setOf(EVENT_ACTION_EACH_PLAYER, EVENT_ACTION_UNTIL)
 
 /** Blocks only servers with [VenusProtocol.EVENT_BLOCKS] understand. */
 val EVENT_BLOCK_KINDS: Set<String> =
@@ -283,6 +305,8 @@ val EVENT_ACTION_KINDS: List<String> =
         EVENT_ACTION_SET,
         EVENT_ACTION_CHANGE,
         EVENT_ACTION_STOP,
+        EVENT_ACTION_EACH_PLAYER,
+        EVENT_ACTION_UNTIL,
     )
 
 const val EVENT_CONDITION_COMPARE = "compare"
@@ -290,6 +314,12 @@ const val EVENT_CONDITION_OP = "is_op"
 const val EVENT_CONDITION_CHANCE = "chance"
 val EVENT_CONDITION_KINDS: List<String> = listOf(EVENT_CONDITION_COMPARE, EVENT_CONDITION_OP, EVENT_CONDITION_CHANCE)
 val EVENT_COMPARE_OPS: List<String> = listOf("=", "!=", ">", "<", ">=", "<=", "contains")
+const val EVENT_JOIN_AND = "and"
+const val EVENT_JOIN_OR = "or"
+val EVENT_JOINS: List<String> = listOf(EVENT_JOIN_AND, EVENT_JOIN_OR)
+
+/** Tests one condition can hold: the first and its [EventCondition.more]. */
+const val MAX_EVENT_CONDITIONS: Int = 3
 
 val EVENT_RULE_ACTIONS: Set<String> = setOf("delete", "enable", "disable", "run")
 
@@ -303,9 +333,10 @@ const val MAX_EVENT_RULES: Int = 64
 const val MAX_EVENT_ACTIONS: Int = 8
 const val MAX_EVENT_BLOCKS: Int = 32
 
-/** How deep if and repeat blocks may nest. */
+/** How deep if and loop blocks may nest. */
 const val MAX_EVENT_DEPTH: Int = 4
 const val MAX_EVENT_REPEAT: Int = 100
+const val MAX_EVENT_EACH_PLAYERS: Int = 100
 
 /** Blocks one run may do in total, so loops can't run away. */
 const val MAX_EVENT_RUN_STEPS: Int = 2_000
@@ -348,9 +379,23 @@ fun isEventVariable(name: String): Boolean =
 fun flattenEventActions(actions: List<EventAction>): List<EventAction> =
     actions.flatMap { listOf(it) + flattenEventActions(it.body) + flattenEventActions(it.otherwise) }
 
-/** How many if / repeat blocks deep [actions] go. */
+/** How many if / loop blocks deep [actions] go. */
 private fun eventDepth(actions: List<EventAction>): Int =
     actions.maxOfOrNull { if (it.kind in EVENT_CONTROL_KINDS) 1 + maxOf(eventDepth(it.body), eventDepth(it.otherwise)) else 0 } ?: 0
+
+/**
+ * Whether [actions] use anything only servers with [VenusProtocol.EVENT_LOGIC] understand: a loop over
+ * players or until a condition, a condition with "not", "or" or more tests, or maths in `{…}`.
+ */
+fun usesEventLogic(actions: List<EventAction>): Boolean =
+    flattenEventActions(actions).any { action ->
+        val condition = action.condition
+        val tests = if (condition == null) emptyList() else listOf(condition) + condition.more
+        action.kind in EVENT_LOGIC_KINDS ||
+            (condition != null && (condition.more.isNotEmpty() || condition.join == EVENT_JOIN_OR)) ||
+            tests.any { it.not } ||
+            (listOf(action.text, action.target) + tests.flatMap { listOf(it.left, it.right) }).any(EventValues::hasExpression)
+    }
 
 /**
  * A script action's argument line split into arguments the way Minekt splits `/mks run`: on spaces, with
@@ -468,7 +513,9 @@ private fun actionProblem(
                 action.text.isBlank() -> "enter a message."
                 else -> null
             }
-        EVENT_ACTION_IF -> if (action.condition == null) "pick a condition." else conditionProblem(action.condition)
+        EVENT_ACTION_IF, EVENT_ACTION_UNTIL ->
+            if (action.condition == null) "pick a condition." else conditionProblem(action.condition)
+        EVENT_ACTION_EACH_PLAYER -> null
         EVENT_ACTION_REPEAT -> if (action.times !in 1..MAX_EVENT_REPEAT) "repeat 1 to $MAX_EVENT_REPEAT times." else null
         EVENT_ACTION_SET, EVENT_ACTION_CHANGE ->
             when {
@@ -482,6 +529,13 @@ private fun actionProblem(
 }
 
 private fun conditionProblem(condition: EventCondition): String? {
+    if (condition.join !in EVENT_JOINS) return "pick and or or."
+    if (condition.more.size > MAX_EVENT_CONDITIONS - 1) return "a condition can have at most $MAX_EVENT_CONDITIONS tests."
+    if (condition.more.any { it.more.isNotEmpty() || it.join != EVENT_JOIN_AND }) return "conditions can't be nested."
+    return testProblem(condition) ?: condition.more.firstNotNullOfOrNull(::testProblem)
+}
+
+private fun testProblem(condition: EventCondition): String? {
     if (condition.left.length > MAX_EVENT_TEXT_LENGTH || condition.right.length > MAX_EVENT_TEXT_LENGTH) return "the condition is too long."
     return when (condition.kind) {
         EVENT_CONDITION_COMPARE ->

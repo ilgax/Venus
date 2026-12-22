@@ -7,6 +7,7 @@ import dev.ilgax.venus.protocol.EVENT_ACTION_BACKUP
 import dev.ilgax.venus.protocol.EVENT_ACTION_BROADCAST
 import dev.ilgax.venus.protocol.EVENT_ACTION_CHANGE
 import dev.ilgax.venus.protocol.EVENT_ACTION_COMMAND
+import dev.ilgax.venus.protocol.EVENT_ACTION_EACH_PLAYER
 import dev.ilgax.venus.protocol.EVENT_ACTION_IF
 import dev.ilgax.venus.protocol.EVENT_ACTION_PROFILE
 import dev.ilgax.venus.protocol.EVENT_ACTION_REPEAT
@@ -14,6 +15,7 @@ import dev.ilgax.venus.protocol.EVENT_ACTION_SCRIPT
 import dev.ilgax.venus.protocol.EVENT_ACTION_SET
 import dev.ilgax.venus.protocol.EVENT_ACTION_STOP
 import dev.ilgax.venus.protocol.EVENT_ACTION_TELL
+import dev.ilgax.venus.protocol.EVENT_ACTION_UNTIL
 import dev.ilgax.venus.protocol.EVENT_ACTION_WAIT
 import dev.ilgax.venus.protocol.EVENT_ACTION_WEBHOOK
 import dev.ilgax.venus.protocol.EVENT_CONDITION_CHANCE
@@ -120,6 +122,8 @@ object EventBlocksModel {
             EVENT_ACTION_SCRIPT to "Script",
             EVENT_ACTION_IF to "If",
             EVENT_ACTION_REPEAT to "Repeat",
+            EVENT_ACTION_EACH_PLAYER to "Each player",
+            EVENT_ACTION_UNTIL to "Until",
             EVENT_ACTION_STOP to "Stop",
             EVENT_ACTION_SET to "Set",
             EVENT_ACTION_CHANGE to "Change",
@@ -130,7 +134,8 @@ object EventBlocksModel {
         listOf(
             "Do" to listOf(EVENT_ACTION_COMMAND, EVENT_ACTION_BROADCAST, EVENT_ACTION_TELL, EVENT_ACTION_WEBHOOK),
             "Server" to listOf(EVENT_ACTION_WAIT, EVENT_ACTION_BACKUP, EVENT_ACTION_PROFILE, EVENT_ACTION_SCRIPT),
-            "Control" to listOf(EVENT_ACTION_IF, EVENT_ACTION_REPEAT, EVENT_ACTION_STOP),
+            "Control" to
+                listOf(EVENT_ACTION_IF, EVENT_ACTION_REPEAT, EVENT_ACTION_EACH_PLAYER, EVENT_ACTION_UNTIL, EVENT_ACTION_STOP),
             "Variables" to listOf(EVENT_ACTION_SET, EVENT_ACTION_CHANGE),
         )
 
@@ -145,7 +150,8 @@ object EventBlocksModel {
     fun colorOf(kind: String): Int =
         when (kind) {
             EVENT_ACTION_WAIT, EVENT_ACTION_BACKUP, EVENT_ACTION_PROFILE, EVENT_ACTION_SCRIPT -> VenusTheme.BLOCK_SERVER
-            EVENT_ACTION_IF, EVENT_ACTION_REPEAT, EVENT_ACTION_STOP -> VenusTheme.BLOCK_CONTROL
+            EVENT_ACTION_IF, EVENT_ACTION_REPEAT, EVENT_ACTION_EACH_PLAYER, EVENT_ACTION_UNTIL, EVENT_ACTION_STOP ->
+                VenusTheme.BLOCK_CONTROL
             EVENT_ACTION_SET, EVENT_ACTION_CHANGE -> VenusTheme.BLOCK_VARIABLE
             else -> VenusTheme.BLOCK_ACTION
         }

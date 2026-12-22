@@ -3,17 +3,20 @@ package dev.ilgax.venus.backend
 import dev.ilgax.venus.protocol.EVENT_ACTION_BROADCAST
 import dev.ilgax.venus.protocol.EVENT_ACTION_CHANGE
 import dev.ilgax.venus.protocol.EVENT_ACTION_COMMAND
+import dev.ilgax.venus.protocol.EVENT_ACTION_EACH_PLAYER
 import dev.ilgax.venus.protocol.EVENT_ACTION_IF
 import dev.ilgax.venus.protocol.EVENT_ACTION_REPEAT
 import dev.ilgax.venus.protocol.EVENT_ACTION_SCRIPT
 import dev.ilgax.venus.protocol.EVENT_ACTION_SET
 import dev.ilgax.venus.protocol.EVENT_ACTION_STOP
 import dev.ilgax.venus.protocol.EVENT_ACTION_TELL
+import dev.ilgax.venus.protocol.EVENT_ACTION_UNTIL
 import dev.ilgax.venus.protocol.EVENT_ACTION_WAIT
 import dev.ilgax.venus.protocol.EVENT_ACTION_WEBHOOK
 import dev.ilgax.venus.protocol.EVENT_CONDITION_CHANCE
 import dev.ilgax.venus.protocol.EVENT_CONDITION_COMPARE
 import dev.ilgax.venus.protocol.EVENT_CONDITION_OP
+import dev.ilgax.venus.protocol.EVENT_JOIN_OR
 import dev.ilgax.venus.protocol.EVENT_SCHEDULE_CRON
 import dev.ilgax.venus.protocol.EVENT_SCHEDULE_DAILY
 import dev.ilgax.venus.protocol.EVENT_SCHEDULE_INTERVAL
@@ -65,6 +68,7 @@ class BackendEventsHandlerTest {
     private var hookResult: String? = null
     private val told = mutableListOf<Pair<String, String>>()
     private val operators = mutableSetOf<String>()
+    private val players = mutableListOf<String>()
     private var roll = 50.0
     private var tps = 20.0
     private var online = 0
@@ -107,6 +111,7 @@ class BackendEventsHandlerTest {
             firstArg<String>() != "Nobody"
         }
         every { platform.isOperator(any()) } answers { firstArg<String>() in operators }
+        every { platform.onlinePlayerNames() } answers { players.toList() }
         every { platform.buildStatsJson(any()) } answers { """{"type":"stats","tps":$tps,"mspt":50.0,"online_players":$online}""" }
         handler =
             BackendEventsHandler(platform, json, { now }, random = { roll }) { url, body, done ->
@@ -644,6 +649,104 @@ class BackendEventsHandlerTest {
         var deep = listOf(command("x"))
         repeat(5) { deep = listOf(EventAction(EVENT_ACTION_REPEAT, times = 1, body = deep)) }
         assertFalse(save(rule(EventTrigger(EVENT_TRIGGER_SERVER_START), *deep.toTypedArray())).success)
+    }
+
+    private fun eachPlayer(vararg body: EventAction) = EventAction(EVENT_ACTION_EACH_PLAYER, body = body.toList())
+
+    private fun until(
+        condition: EventCondition,
+        vararg body: EventAction,
+    ) = EventAction(EVENT_ACTION_UNTIL, condition = condition, body = body.toList())
+
+    private fun runNow(vararg actions: EventAction) {
+        val id = save(rule(EventTrigger(EVENT_TRIGGER_SERVER_START), *actions)).ruleId!!
+        handler.handleAction(player, EventRuleActionPacket("event_rule_action", "run", "run", id))
+        scheduler.advance(0)
+    }
+
+    @Test
+    fun `for each player sets the player in name order and restores it`() {
+        players += listOf("steve", "Alex", "Zed")
+        save(
+            rule(
+                EventTrigger(EVENT_TRIGGER_PLAYER_JOIN),
+                eachPlayer(command("say hi {player}"), change("player.seen", "1")),
+                command("say done {player} {player.seen}"),
+            ),
+        )
+        handler.onPlayerJoin("Herobrine")
+        scheduler.advance(0)
+
+        assertEquals(listOf("say hi Alex", "say hi steve", "say hi Zed", "say done Herobrine"), commands)
+        assertEquals(true, history().runs.single().success)
+    }
+
+    @Test
+    fun `nested for each player loops go back to the outer player`() {
+        players += listOf("A", "B")
+        runNow(
+            eachPlayer(eachPlayer(command("say {player}")), command("say outer {player}")),
+            command("say after{player}"),
+        )
+
+        assertEquals(listOf("say A", "say B", "say outer A", "say A", "say B", "say outer B", "say afterAdmin"), commands)
+    }
+
+    @Test
+    fun `for each player with nobody online skips its blocks and many players are capped`() {
+        runNow(eachPlayer(command("say {player}")), command("say end"))
+        assertEquals(listOf("say end"), commands)
+
+        commands.clear()
+        players += (1..101).map { "p$it" }
+        runNow(eachPlayer(command("say {player}")))
+        assertEquals(100, commands.size)
+        assertTrue(
+            history()
+                .runs
+                .first()
+                .message
+                .contains("only the first 100 players"),
+        )
+    }
+
+    @Test
+    fun `repeat until stops when its condition holds and may not run at all`() {
+        val count = until(cond("{n}", ">=", "3"), change("n", "1"), command("say {n}"))
+        runNow(count, count, command("say end"))
+
+        assertEquals(listOf("say 1", "say 2", "say 3", "say end"), commands)
+        assertEquals(true, history().runs.single().success)
+    }
+
+    @Test
+    fun `repeat until gives up after 100 turns, each time it is entered`() {
+        runNow(
+            EventAction(EVENT_ACTION_REPEAT, times = 2, body = listOf(until(cond("1", "=", "2"), change("n", "1")))),
+            command("say {n}"),
+        )
+
+        assertEquals(listOf("say 200"), commands)
+        val run = history().runs.single()
+        assertEquals(false, run.success)
+        assertEquals("Block 2: stopped after 100 turns (and 1 more)", run.message)
+    }
+
+    @Test
+    fun `conditions with or and not, and maths in a command`() {
+        online = 3
+        handler.tick()
+        roll = 50.0
+        runNow(
+            ifBlock(
+                cond("{online}", "=", "0").copy(join = EVENT_JOIN_OR, more = listOf(cond("{online}", ">", "2"))),
+                listOf(command("say or")),
+            ),
+            ifBlock(cond("{online}", "=", "3").copy(not = true), listOf(command("say no")), listOf(command("say not"))),
+            command("say {online + 1} {random(1, 10)}"),
+        )
+
+        assertEquals(listOf("say or", "say not", "say 4 6"), commands)
     }
 
     @Test

@@ -214,6 +214,8 @@ class PaperBackendPlatform(
 
     override fun isOperator(name: String): Boolean = plugin.server.operators.any { it.name.equals(name, ignoreCase = true) }
 
+    override fun onlinePlayerNames(): List<String> = plugin.server.onlinePlayers.map { it.name }
+
     override fun buildStatsJson(requestedStats: List<String>): String =
         StatsCollector
             .buildStatsJson(plugin.server, requestedStats)

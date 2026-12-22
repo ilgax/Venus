@@ -1,21 +1,20 @@
 package dev.ilgax.venus.backend
 
+import dev.ilgax.venus.protocol.EVENT_ACTION_EACH_PLAYER
 import dev.ilgax.venus.protocol.EVENT_ACTION_IF
 import dev.ilgax.venus.protocol.EVENT_ACTION_REPEAT
-import dev.ilgax.venus.protocol.EVENT_CONDITION_CHANCE
-import dev.ilgax.venus.protocol.EVENT_CONDITION_COMPARE
-import dev.ilgax.venus.protocol.EVENT_CONDITION_OP
+import dev.ilgax.venus.protocol.EVENT_ACTION_UNTIL
 import dev.ilgax.venus.protocol.EventAction
 import dev.ilgax.venus.protocol.EventCondition
 
 /**
  * A rule's blocks turned into a flat list a run steps through, so a run can stop at a wait (or a
  * backup, profile or script) and pick up again at the same place: if blocks become a branch that jumps
- * over the blocks it doesn't run, repeat blocks a loop head and a jump back.
+ * over the blocks it doesn't run, loop blocks a loop head and a jump back.
  */
 internal class EventProgram private constructor(
     val ops: List<Op>,
-    /** Every block, if and repeat blocks included. */
+    /** Every block, if and loop blocks included. */
     val blocks: Int,
 ) {
     sealed interface Op {
@@ -23,7 +22,7 @@ internal class EventProgram private constructor(
         val number: Int
     }
 
-    /** Does one block that isn't an if or a repeat. */
+    /** Does one block that isn't an if or a loop. */
     class Do(
         val action: EventAction,
         override val number: Int,
@@ -55,6 +54,33 @@ internal class EventProgram private constructor(
     /** The end of a repeat's blocks: back to the [Loop] at [loopAt] while it has turns left. */
     class Next(
         val loopAt: Int,
+        override val number: Int,
+    ) : Op
+
+    /** Starts a loop over the online players, jumping to [endAt] when there are none. */
+    class EachStart(
+        override val number: Int,
+    ) : Op {
+        var endAt = 0
+    }
+
+    /** The end of a for-each-player's blocks: on to the next player of the [EachStart] at [startAt]. */
+    class EachNext(
+        val startAt: Int,
+        override val number: Int,
+    ) : Op
+
+    /** The head of a repeat-until: jumps to [endAt] when [condition] holds or it ran out of turns. */
+    class Until(
+        val condition: EventCondition,
+        override val number: Int,
+    ) : Op {
+        var endAt = 0
+    }
+
+    /** The end of a repeat-until's blocks: counts the turn and goes back to the [Until] at [checkAt]. */
+    class UntilNext(
+        val checkAt: Int,
         override val number: Int,
     ) : Op
 
@@ -90,6 +116,22 @@ internal class EventProgram private constructor(
                             ops += Next(loopAt, own)
                             loop.endAt = ops.size
                         }
+                        EVENT_ACTION_EACH_PLAYER -> {
+                            val startAt = ops.size
+                            val start = EachStart(own)
+                            ops += start
+                            emit(action.body)
+                            ops += EachNext(startAt, own)
+                            start.endAt = ops.size
+                        }
+                        EVENT_ACTION_UNTIL -> {
+                            val checkAt = ops.size
+                            val check = Until(action.condition ?: EventCondition(), own)
+                            ops += check
+                            emit(action.body)
+                            ops += UntilNext(checkAt, own)
+                            check.endAt = ops.size
+                        }
                         else -> ops += Do(action, own)
                     }
                 }
@@ -97,52 +139,5 @@ internal class EventProgram private constructor(
             emit(actions)
             return EventProgram(ops, number)
         }
-
-        /**
-         * Whether [condition] holds, with its sides already filled in by [fill]. [isOperator] answers
-         * "is this player an operator"; [random] gives a number from 0 (inclusive) to 100 (exclusive).
-         */
-        fun holds(
-            condition: EventCondition,
-            fill: (String) -> String,
-            isOperator: (String) -> Boolean,
-            random: () -> Double,
-        ): Boolean =
-            when (condition.kind) {
-                EVENT_CONDITION_COMPARE -> compare(fill(condition.left).trim(), condition.op, fill(condition.right).trim())
-                EVENT_CONDITION_OP -> fill(condition.left).trim().let { it.isNotEmpty() && isOperator(it) }
-                EVENT_CONDITION_CHANCE -> random() < (condition.right.trim().toDoubleOrNull() ?: 0.0)
-                else -> false
-            }
-
-        /** Numbers compare as numbers when both sides are numbers; anything else compares as text, ignoring case. */
-        fun compare(
-            left: String,
-            op: String,
-            right: String,
-        ): Boolean {
-            val a = left.replace(',', '.').toDoubleOrNull()
-            val b = right.replace(',', '.').toDoubleOrNull()
-            val order =
-                if (a != null && b != null) {
-                    a.compareTo(b)
-                } else {
-                    left.compareTo(right, ignoreCase = true)
-                }
-            return when (op) {
-                "=" -> order == 0
-                "!=" -> order != 0
-                ">" -> order > 0
-                "<" -> order < 0
-                ">=" -> order >= 0
-                "<=" -> order <= 0
-                "contains" -> left.contains(right, ignoreCase = true)
-                else -> false
-            }
-        }
-
-        /** A number as a variable holds it: whole numbers without ".0". */
-        fun formatNumber(value: Double): String =
-            if (value % 1.0 == 0.0 && kotlin.math.abs(value) < 1e15) value.toLong().toString() else value.toString()
     }
 }

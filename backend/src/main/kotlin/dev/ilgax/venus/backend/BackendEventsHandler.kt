@@ -24,6 +24,7 @@ import dev.ilgax.venus.protocol.EVENT_TRIGGER_SCHEDULE
 import dev.ilgax.venus.protocol.EVENT_TRIGGER_SERVER_START
 import dev.ilgax.venus.protocol.EVENT_TRIGGER_TPS_BELOW
 import dev.ilgax.venus.protocol.EventAction
+import dev.ilgax.venus.protocol.EventCondition
 import dev.ilgax.venus.protocol.EventHistoryGetPacket
 import dev.ilgax.venus.protocol.EventHistoryPacket
 import dev.ilgax.venus.protocol.EventResultPacket
@@ -33,8 +34,11 @@ import dev.ilgax.venus.protocol.EventRuleSavePacket
 import dev.ilgax.venus.protocol.EventRulesGetPacket
 import dev.ilgax.venus.protocol.EventRulesPacket
 import dev.ilgax.venus.protocol.EventRunPacket
+import dev.ilgax.venus.protocol.EventValues
 import dev.ilgax.venus.protocol.MAX_ACTION_MESSAGE_LENGTH
+import dev.ilgax.venus.protocol.MAX_EVENT_EACH_PLAYERS
 import dev.ilgax.venus.protocol.MAX_EVENT_HISTORY
+import dev.ilgax.venus.protocol.MAX_EVENT_REPEAT
 import dev.ilgax.venus.protocol.MAX_EVENT_RULES
 import dev.ilgax.venus.protocol.MAX_EVENT_RUN_STEPS
 import dev.ilgax.venus.protocol.MAX_EVENT_SCRIPT_LOG_LINE
@@ -308,14 +312,7 @@ class BackendEventsHandler(
             }
             when (op) {
                 is EventProgram.Branch -> {
-                    val holds =
-                        try {
-                            EventProgram.holds(op.condition, { fill(it, run) }, platform::isOperator, random)
-                        } catch (e: Exception) {
-                            platform.logger.warning("Venus event \"${run.ruleName}\" block ${op.number} failed", e)
-                            synchronized(lock) { run.failures += "Block ${op.number}: ${e.message ?: e.javaClass.simpleName}" }
-                            false
-                        }
+                    val holds = holds(run, op.condition, op.number)
                     synchronized(lock) {
                         run.done++
                         if (!holds) run.pc = op.elseAt
@@ -333,7 +330,81 @@ class BackendEventsHandler(
                         run.counters[op.loopAt]--
                         if (run.counters[op.loopAt] > 0) run.pc = op.loopAt + 1
                     }
+                is EventProgram.EachStart -> startEach(run, at, op)
+                is EventProgram.EachNext ->
+                    synchronized(lock) {
+                        val loop = run.players.getValue(op.startAt)
+                        if (++loop.index < loop.names.size) {
+                            run.placeholders["player"] = loop.names[loop.index]
+                            run.pc = op.startAt + 1
+                        } else {
+                            run.placeholders["player"] = loop.previous
+                            run.players.remove(op.startAt)
+                        }
+                    }
+                is EventProgram.Until -> {
+                    // A condition that can't be checked ends the loop, rather than spinning to the cap.
+                    val holds = holds(run, op.condition, op.number, onFailure = true)
+                    synchronized(lock) {
+                        val capped = !holds && run.counters[at] >= MAX_EVENT_REPEAT
+                        if (capped) run.failures += "Block ${op.number}: stopped after $MAX_EVENT_REPEAT turns"
+                        if (holds || capped) {
+                            run.done++
+                            run.counters[at] = 0
+                            run.pc = op.endAt
+                        }
+                    }
+                }
+                is EventProgram.UntilNext ->
+                    synchronized(lock) {
+                        run.counters[op.checkAt]++
+                        run.pc = op.checkAt
+                    }
                 is EventProgram.Do -> if (!perform(run, op)) return
+            }
+        }
+    }
+
+    /** Whether [condition] holds for [run]; [onFailure], after noting why, when it can't be checked. */
+    private fun holds(
+        run: Run,
+        condition: EventCondition,
+        number: Int,
+        onFailure: Boolean = false,
+    ): Boolean =
+        try {
+            EventValues.holds(condition, { fill(it, run) }, platform::isOperator, random)
+        } catch (e: Exception) {
+            platform.logger.warning("Venus event \"${run.ruleName}\" block $number failed", e)
+            synchronized(lock) { run.failures += "Block $number: ${e.message ?: e.javaClass.simpleName}" }
+            onFailure
+        }
+
+    /** Takes the online players for the for-each-player at [at] and sets {player} to the first of them. */
+    private fun startEach(
+        run: Run,
+        at: Int,
+        op: EventProgram.EachStart,
+    ) {
+        val online =
+            try {
+                platform.onlinePlayerNames().sortedWith(String.CASE_INSENSITIVE_ORDER)
+            } catch (e: Exception) {
+                platform.logger.warning("Venus event \"${run.ruleName}\" block ${op.number} failed", e)
+                synchronized(lock) { run.failures += "Block ${op.number}: ${e.message ?: e.javaClass.simpleName}" }
+                emptyList()
+            }
+        synchronized(lock) {
+            run.done++
+            if (online.size > MAX_EVENT_EACH_PLAYERS && run.cappedLoops.add(op.number)) {
+                run.failures += "Block ${op.number}: only the first $MAX_EVENT_EACH_PLAYERS players"
+            }
+            val names = online.take(MAX_EVENT_EACH_PLAYERS).map { clean(it) }
+            if (names.isEmpty()) {
+                run.pc = op.endAt
+            } else {
+                run.players[at] = EachLoop(names, run.placeholders["player"].orEmpty())
+                run.placeholders["player"] = names.first()
             }
         }
     }
@@ -514,7 +585,7 @@ class BackendEventsHandler(
                         .trim()
                         .replace(',', '.')
                         .toDoubleOrNull() ?: 0.0
-                variables.set(action.variable, player, EventProgram.formatNumber(current + by))
+                variables.set(action.variable, player, EventValues.formatNumber(current + by))
             }
             EVENT_ACTION_COMMAND -> {
                 val command = text.trim().removePrefix("/")
@@ -573,9 +644,22 @@ class BackendEventsHandler(
         text: String,
         run: Run,
     ): String =
-        fill(text) { name ->
-            run.placeholders[name] ?: if (isEventVariable(name)) variables.get(name, run.placeholders["player"].orEmpty()) else null
-        }
+        EventValues.fill(
+            text,
+            { name ->
+                run.placeholders[name] ?: if (isEventVariable(name)) variables.get(name, run.placeholders["player"].orEmpty()) else null
+            },
+            ::randomBetween,
+        )
+
+    /** A whole number from [from] to [to], both included, drawn from [random]. */
+    private fun randomBetween(
+        from: Int,
+        to: Int,
+    ): Int {
+        val span = to.toLong() - from + 1
+        return (from + (random() / 100.0 * span).toLong()).coerceAtMost(to.toLong()).toInt()
+    }
 
     // ---- Panel requests ----
 
@@ -874,6 +958,14 @@ class BackendEventsHandler(
         return build(emptyList())
     }
 
+    /** A for-each-player in progress; [previous] is what {player} was before it. */
+    private class EachLoop(
+        val names: List<String>,
+        val previous: String,
+    ) {
+        var index = 0
+    }
+
     /** One firing of a rule. Its fields change under [lock]. */
     private class Run(
         val ruleId: String,
@@ -889,12 +981,18 @@ class BackendEventsHandler(
         /** The number of the block running now (or last), as the editor counts them. */
         var current = 0
 
-        /** Ops run so far, to stop runaway loops; and blocks done (an if or a repeat counts once), for the summary. */
+        /** Ops run so far, to stop runaway loops; and blocks done (an if or a loop counts once), for the summary. */
         var executed = 0
         var done = 0
 
-        /** Turns left for each repeat, by the index of its loop op. */
+        /** Turns left for each repeat, and turns taken for each repeat-until, by the index of its loop op. */
         val counters = IntArray(program.ops.size)
+
+        /** Where each running for-each-player is, by the index of its start op. */
+        val players = mutableMapOf<Int, EachLoop>()
+
+        /** For-each-player blocks already noted for skipping players. */
+        val cappedLoops = mutableSetOf<Int>()
 
         /** What a profile or backup step is waiting for, e.g. "Backing up". */
         var waitingOn: String? = null
@@ -952,18 +1050,6 @@ class BackendEventsHandler(
         private val LOG_JOB = Regex("""^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\s+\S+\s+#(\d+)\b""")
         private val CLOCK: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
         private val THRESHOLD_TRIGGERS = setOf(EVENT_TRIGGER_TPS_BELOW, EVENT_TRIGGER_MSPT_ABOVE, EVENT_TRIGGER_PLAYERS_REACH)
-        private val PLACEHOLDER = Regex("\\{([a-z][a-z0-9_]*(?:\\.[a-z][a-z0-9_]*)?)\\}")
-
-        /** [text] with each `{name}` that [lookup] knows replaced; the rest are left as typed. */
-        internal fun fill(
-            text: String,
-            lookup: (String) -> String?,
-        ): String = PLACEHOLDER.replace(text) { match -> lookup(match.groupValues[1]) ?: match.value }
-
-        internal fun fill(
-            text: String,
-            values: Map<String, String>,
-        ): String = fill(text) { values[it] }
 
         /** Player-typed text keeps to one line, so it can't add lines to a command or a message. */
         private fun clean(value: String): String = value.filterNot { it.isISOControl() }

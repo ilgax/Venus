@@ -22,6 +22,7 @@ import dev.ilgax.venus.protocol.EVENT_BLOCK_KINDS
 import dev.ilgax.venus.protocol.EVENT_CONDITION_CHANCE
 import dev.ilgax.venus.protocol.EVENT_CONDITION_OP
 import dev.ilgax.venus.protocol.EVENT_DAYS
+import dev.ilgax.venus.protocol.EVENT_LOGIC_KINDS
 import dev.ilgax.venus.protocol.EVENT_SCHEDULE_CRON
 import dev.ilgax.venus.protocol.EVENT_SCHEDULE_DAILY
 import dev.ilgax.venus.protocol.EVENT_SCHEDULE_INTERVAL
@@ -307,7 +308,7 @@ object EventsModel {
                 EVENT_ACTION_PROFILE -> profiler
                 EVENT_ACTION_BACKUP -> backups
                 EVENT_ACTION_SCRIPT -> minekt
-                in EVENT_BLOCK_KINDS -> blocks
+                in EVENT_BLOCK_KINDS, in EVENT_LOGIC_KINDS -> blocks
                 else -> true
             }
         }

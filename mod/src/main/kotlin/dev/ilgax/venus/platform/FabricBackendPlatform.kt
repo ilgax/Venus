@@ -188,6 +188,13 @@ class FabricBackendPlatform(
         return playerList.isOp(player.nameAndId())
     }
 
+    override fun onlinePlayerNames(): List<String> =
+        serverProvider()
+            ?.playerList
+            ?.players
+            ?.map { it.name.string }
+            .orEmpty()
+
     private fun onlinePlayer(name: String): ServerPlayer? =
         serverProvider()?.playerList?.players?.firstOrNull { it.name.string.equals(name, ignoreCase = true) }
 
