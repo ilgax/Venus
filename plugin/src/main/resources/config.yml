@@ -35,6 +35,24 @@ events:
   # Example:
   # webhooks:
   #   staff: https://discord.com/api/webhooks/123/abc
+  # How big rules may get. Larger values are capped: blocks 256, depth 10, tests 8,
+  # repeat 10000, steps 100000, rules 256.
+  limits:
+    blocks: 128
+    depth: 8
+    tests: 6
+    repeat: 1000
+    steps: 10000
+    rules: 128
+  # Web request triggers, off while port is 0. Call a rule's hook with:
+  #   curl -X POST -H "Authorization: Bearer <token>" http://127.0.0.1:8765/hook/<name>
+  # address 127.0.0.1 only takes requests from this machine. token needs 16 characters or
+  # more; keep it secret. This is plain http: open it only to a network you trust, or put
+  # it behind an https proxy.
+  web:
+    port: 0
+    address: 127.0.0.1
+    token: ""
 
 # The Backups page: zips of the worlds and configs picked in the panel. directory is where they go,
 # relative to the server folder (or absolute); Files shows it read-only as Backups. What goes in and

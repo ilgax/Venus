@@ -16,6 +16,7 @@ import dev.ilgax.venus.network.HelloPayload
 import dev.ilgax.venus.network.TransferPayload
 import dev.ilgax.venus.network.VenusPayloads
 import dev.ilgax.venus.platform.FabricBackendPlatform
+import dev.ilgax.venus.platform.FabricEventHooks
 import dev.ilgax.venus.platform.toBackendPlayer
 import dev.ilgax.venus.protocol.VenusChannels
 import kotlinx.serialization.json.Json
@@ -60,6 +61,8 @@ class VenusServerMod : DedicatedServerModInitializer {
         val platform = FabricBackendPlatform({ server }, LOGGER, config::backendConfig, config::saveRoots, dataFolder.toPath())
         runtime = BackendRuntime.create(platform, json, keyManager)
         logRelay = FabricLogRelay(runtime.logHandler)
+        platform.onEventCommand = runtime.events::onCommand
+        FabricEventHooks.register(runtime.events)
 
         VenusPayloads.registerPayloadTypes()
         registerReceivers()
@@ -73,6 +76,7 @@ class VenusServerMod : DedicatedServerModInitializer {
         ServerLifecycleEvents.SERVER_STOPPING.register {
             logRelay.stop()
             runtime.shutdown()
+            platform.clearEventCommands()
             server = null
         }
         ServerTickEvents.END_SERVER_TICK.register {

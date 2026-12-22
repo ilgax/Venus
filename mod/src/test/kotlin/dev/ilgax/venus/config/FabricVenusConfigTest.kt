@@ -1,7 +1,9 @@
 package dev.ilgax.venus.config
 
+import dev.ilgax.venus.backend.BackendEventWebConfig
 import dev.ilgax.venus.backend.BackendFileRoot
 import dev.ilgax.venus.backend.BackendFileRootMode
+import dev.ilgax.venus.protocol.EventLimits
 import org.junit.Test
 import org.slf4j.Logger
 import kotlin.io.path.createTempDirectory
@@ -247,6 +249,73 @@ class FabricVenusConfigTest {
         assertEquals("backups", FabricVenusConfig(dataFolder, logger()).load().backups.directory)
         dataFolder.resolve("config.yml").writeText("max_users: 1\nbackups:\n  directory: 'D:/mc backups' # elsewhere\n")
         assertEquals("D:/mc backups", FabricVenusConfig(dataFolder, logger()).load().backups.directory)
+    }
+
+    @Test
+    fun `event limits and web settings parse`() {
+        val dataFolder = createTempDirectory("venus-fabric-config").toFile()
+        dataFolder.resolve("config.yml").writeText(
+            """
+            events:
+              limits:
+                blocks: 200 # more
+                steps: 500000
+                depth: many
+                rules: 0
+              web:
+                port: 8765
+                address: 0.0.0.0
+                token: 'secret#with # signs'
+              webhooks:
+                staff: https://example.com/hook
+            """.trimIndent() + "\n",
+        )
+
+        val events = FabricVenusConfig(dataFolder, logger()).load().events
+
+        assertEquals(200, events.limits.blocks)
+        assertEquals(EventLimits.HARD.steps, events.limits.steps)
+        assertEquals(EventLimits().depth, events.limits.depth)
+        assertEquals(EventLimits().rules, events.limits.rules)
+        assertEquals(BackendEventWebConfig(8765, "0.0.0.0", "secret#with # signs"), events.web)
+        assertEquals(mapOf("staff" to "https://example.com/hook"), events.webhooks)
+    }
+
+    @Test
+    fun `a bad web port leaves web requests off`() {
+        val dataFolder = createTempDirectory("venus-fabric-config").toFile()
+        dataFolder.resolve("config.yml").writeText("events:\n  web:\n    port: 70000\n")
+
+        assertEquals(BackendEventWebConfig(), FabricVenusConfig(dataFolder, logger()).load().events.web)
+    }
+
+    @Test
+    fun `configs without the new keys and the default config use the defaults`() {
+        val old = createTempDirectory("venus-fabric-config").toFile()
+        old.resolve("config.yml").writeText("events:\n  webhooks: {}\n")
+        val fresh = createTempDirectory("venus-fabric-config").toFile()
+
+        listOf(old, fresh).forEach { folder ->
+            val events = FabricVenusConfig(folder, logger()).load().events
+            assertEquals(EventLimits(), events.limits)
+            assertEquals(BackendEventWebConfig(), events.web)
+        }
+        val text = fresh.resolve("config.yml").readText()
+        assertTrue(text.contains("  limits:\n    blocks: 128\n"))
+        assertTrue(text.contains("curl -X POST"))
+    }
+
+    @Test
+    fun `saving roots leaves the event sections alone`() {
+        val dataFolder = createTempDirectory("venus-fabric-config").toFile()
+        val config = FabricVenusConfig(dataFolder, logger())
+        config.load()
+        val file = dataFolder.resolve("config.yml")
+        val before = file.readText().substringAfter("events:").substringBefore("backups:")
+
+        config.saveRoots { listOf(BackendFileRoot("cfg", "Config", "config", BackendFileRootMode.READ_ONLY)) }
+
+        assertEquals(before, file.readText().substringAfter("events:").substringBefore("backups:"))
     }
 
     private fun logger(): Logger = org.slf4j.helpers.NOPLogger.NOP_LOGGER

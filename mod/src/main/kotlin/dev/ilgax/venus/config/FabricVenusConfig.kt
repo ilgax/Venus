@@ -4,9 +4,11 @@ import dev.ilgax.venus.backend.BackendAddonConfig
 import dev.ilgax.venus.backend.BackendBackupConfig
 import dev.ilgax.venus.backend.BackendConfig
 import dev.ilgax.venus.backend.BackendEventConfig
+import dev.ilgax.venus.backend.BackendEventWebConfig
 import dev.ilgax.venus.backend.BackendFileConfig
 import dev.ilgax.venus.backend.BackendFileRoot
 import dev.ilgax.venus.backend.BackendFileRootMode
+import dev.ilgax.venus.protocol.EventLimits
 import dev.ilgax.venus.protocol.isEventWebhookName
 import org.slf4j.Logger
 import java.io.File
@@ -160,35 +162,89 @@ class FabricVenusConfig(
         return BackendBackupConfig(directory)
     }
 
-    /** The `events:` block's `webhooks:` map, a name per URL. Invalid entries are skipped with a warning. */
+    /**
+     * The `events:` block: `webhooks:` (a name per URL), `limits:` and `web:`. Invalid entries are skipped or
+     * replaced with a warning.
+     */
     private fun parseEventConfig(lines: List<String>): BackendEventConfig {
         var inEvents = false
-        var inWebhooks = false
+        var block = ""
         val webhooks = linkedMapOf<String, String>()
+        val limits = mutableMapOf<String, String>()
+        val web = mutableMapOf<String, String>()
         lines.forEach { raw ->
             val line = stripComment(raw).trimEnd()
             if (line.isBlank()) return@forEach
             val indent = line.indexOfFirst { !it.isWhitespace() }.coerceAtLeast(0)
             val trimmed = line.trim()
+            val key = trimmed.substringBefore(':').trim()
+            val value = unquote(trimmed.substringAfter(':').trim())
             when {
                 indent == 0 -> {
                     inEvents = trimmed == "events:"
-                    inWebhooks = false
+                    block = ""
                 }
-                inEvents && indent == 2 -> inWebhooks = trimmed.substringBefore(':') == "webhooks"
-                inEvents && inWebhooks && indent == 4 && ':' in trimmed -> {
-                    val name = trimmed.substringBefore(':').trim()
-                    val url = unquote(trimmed.substringAfter(':').trim())
-                    when {
-                        !isEventWebhookName(name) ->
-                            logger.warn("Invalid Venus webhook name {} (letters, digits, - and _ only); skipping it.", name)
-                        !BackendEventConfig.isWebhookUrl(url) -> logger.warn("Venus webhook {} needs an http(s) URL; skipping it.", name)
-                        else -> webhooks[name] = url
+                inEvents && indent == 2 -> block = key
+                inEvents && indent == 4 && ':' in trimmed ->
+                    when (block) {
+                        "webhooks" -> addWebhook(webhooks, key, value)
+                        "limits" -> limits[key] = value
+                        "web" -> web[key] = value
                     }
-                }
             }
         }
-        return BackendEventConfig(webhooks)
+        return BackendEventConfig(webhooks, parseEventLimits(limits), parseEventWeb(web))
+    }
+
+    private fun addWebhook(
+        webhooks: MutableMap<String, String>,
+        name: String,
+        url: String,
+    ) {
+        when {
+            !isEventWebhookName(name) -> logger.warn("Invalid Venus webhook name {} (letters, digits, - and _ only); skipping it.", name)
+            !BackendEventConfig.isWebhookUrl(url) -> logger.warn("Venus webhook {} needs an http(s) URL; skipping it.", name)
+            else -> webhooks[name] = url
+        }
+    }
+
+    private fun parseEventLimits(values: Map<String, String>): EventLimits {
+        fun limit(
+            key: String,
+            defaultValue: Int,
+            maxValue: Int,
+        ): Int {
+            val text = values[key] ?: return defaultValue
+            val number = text.toLongOrNull()?.takeIf { it >= 1 }
+            if (number != null && number <= maxValue) return number.toInt()
+            val used = if (number == null) defaultValue else maxValue
+            logger.warn("Invalid Venus config events.limits.{}={}; using {}.", key, text, used)
+            return used
+        }
+        val defaults = EventLimits()
+        val max = EventLimits.HARD
+        return EventLimits(
+            blocks = limit("blocks", defaults.blocks, max.blocks),
+            depth = limit("depth", defaults.depth, max.depth),
+            tests = limit("tests", defaults.tests, max.tests),
+            repeat = limit("repeat", defaults.repeat, max.repeat),
+            steps = limit("steps", defaults.steps, max.steps),
+            rules = limit("rules", defaults.rules, max.rules),
+        )
+    }
+
+    /** `events.web`. The token is a secret, so no warning ever repeats a value of this block. */
+    private fun parseEventWeb(values: Map<String, String>): BackendEventWebConfig {
+        val port =
+            values["port"]?.let { text ->
+                text.toIntOrNull()?.takeIf { it in 0..MAX_PORT }
+                    ?: 0.also { logger.warn("Invalid Venus config events.web.port; leaving web requests off.") }
+            } ?: 0
+        return BackendEventWebConfig(
+            port = port,
+            address = values["address"]?.takeIf { it.isNotBlank() } ?: BackendEventWebConfig.DEFAULT_ADDRESS,
+            token = values["token"].orEmpty(),
+        )
     }
 
     /**
@@ -260,6 +316,24 @@ class FabricVenusConfig(
           # Example:
           # webhooks:
           #   staff: https://discord.com/api/webhooks/123/abc
+          # How big rules may get. Larger values are capped: blocks 256, depth 10, tests 8,
+          # repeat 10000, steps 100000, rules 256.
+          limits:
+            blocks: ${EventLimits().blocks}
+            depth: ${EventLimits().depth}
+            tests: ${EventLimits().tests}
+            repeat: ${EventLimits().repeat}
+            steps: ${EventLimits().steps}
+            rules: ${EventLimits().rules}
+          # Web request triggers, off while port is 0. Call a rule's hook with:
+          #   curl -X POST -H "Authorization: Bearer <token>" http://127.0.0.1:8765/hook/<name>
+          # address 127.0.0.1 only takes requests from this machine. token needs 16 characters or
+          # more; keep it secret. This is plain http: open it only to a network you trust, or put
+          # it behind an https proxy.
+          web:
+            port: 0
+            address: 127.0.0.1
+            token: ""
         # The Backups page: zips of the worlds and configs picked in the panel. directory is where they go,
         # relative to the server folder (or absolute); Files shows it read-only as Backups. What goes in and
         # how many are kept are set in the panel and stored in backups.json next to this file.
@@ -269,6 +343,7 @@ class FabricVenusConfig(
 
     companion object {
         private const val CONFIG_FILE_NAME = "config.yml"
+        private const val MAX_PORT = 65_535
 
         /** [lines] with the `files.roots` block swapped for [roots]; a missing block is added. */
         internal fun replaceRoots(

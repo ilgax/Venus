@@ -14,6 +14,8 @@ import dev.ilgax.venus.backend.BackendPlayerProfile
 import dev.ilgax.venus.backend.BackendPlayers
 import dev.ilgax.venus.backend.BackendScheduler
 import dev.ilgax.venus.backend.BackendTask
+import dev.ilgax.venus.backend.EventCommand
+import dev.ilgax.venus.backend.EventPlayerPosition
 import dev.ilgax.venus.config.VenusConfig
 import dev.ilgax.venus.protocol.MAX_REASON_LENGTH
 import dev.ilgax.venus.protocol.PlayerActionPacket
@@ -115,6 +117,10 @@ class PaperBackendPlatform(
 
     private val players = PaperBackendPlayers(plugin)
 
+    /** Gets the name, player and arguments of an event command that was run. */
+    var onEventCommand: (String, String, String) -> Unit = { _, _, _ -> }
+    private val eventCommands = PaperEventCommands(plugin) { name, player, args -> onEventCommand(name, player, args) }
+
     override fun saveFileRoots(update: (List<BackendFileRoot>) -> List<BackendFileRoot>) = VenusConfig.saveRoots(plugin, update)
 
     override fun player(uuid: UUID): BackendPlayer? = plugin.server.getPlayer(uuid)?.toBackendPlayer()
@@ -215,6 +221,51 @@ class PaperBackendPlatform(
     override fun isOperator(name: String): Boolean = plugin.server.operators.any { it.name.equals(name, ignoreCase = true) }
 
     override fun onlinePlayerNames(): List<String> = plugin.server.onlinePlayers.map { it.name }
+
+    override fun playerPositions(): List<EventPlayerPosition> =
+        plugin.server.onlinePlayers.map {
+            val location = it.location
+            EventPlayerPosition(it.name, it.world.worldId(), location.x, location.y, location.z)
+        }
+
+    override fun setEventCommands(commands: List<EventCommand>) = eventCommands.set(commands)
+
+    /** Removes every event command, for when the plugin is disabled. */
+    fun clearEventCommands() = eventCommands.set(emptyList())
+
+    override fun commandTaken(name: String): Boolean = eventCommands.taken(name)
+
+    override fun runVanillaCommand(command: String): Boolean = runServerCommand(vanillaCommand(command))
+
+    override fun playerValue(
+        name: String,
+        key: String,
+    ): String? = onlinePlayer(name)?.let { paperPlayerValue(it, key) }
+
+    override fun worldValue(
+        player: String,
+        key: String,
+    ): String? {
+        // The first world is the overworld.
+        val world = onlinePlayer(player)?.world ?: plugin.server.worlds.firstOrNull() ?: return null
+        return paperWorldValue(world, key)
+    }
+
+    override fun score(
+        player: String,
+        objective: String,
+    ): String? {
+        val found =
+            plugin.server.scoreboardManager.mainScoreboard
+                .getObjective(objective) ?: return null
+        return found
+            .getScore(player)
+            .takeIf { it.isScoreSet }
+            ?.score
+            ?.toString()
+    }
+
+    private fun onlinePlayer(name: String): Player? = plugin.server.onlinePlayers.firstOrNull { it.name.equals(name, ignoreCase = true) }
 
     override fun buildStatsJson(requestedStats: List<String>): String =
         StatsCollector

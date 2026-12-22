@@ -1,8 +1,11 @@
 package dev.ilgax.venus.config
 
 import dev.ilgax.venus.backend.BackendConfig
+import dev.ilgax.venus.backend.BackendEventConfig
+import dev.ilgax.venus.backend.BackendEventWebConfig
 import dev.ilgax.venus.backend.BackendFileRoot
 import dev.ilgax.venus.backend.BackendFileRootMode
+import dev.ilgax.venus.protocol.EventLimits
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
@@ -171,5 +174,54 @@ class VenusConfigTest {
 
         assertFailsWith<Exception> { VenusConfig.saveRoots(plugin) { it } }
         assertEquals("files:\n  roots: [unclosed\n", file.readText())
+    }
+
+    private fun eventsFrom(yaml: String): BackendEventConfig {
+        val plugin = mockk<JavaPlugin>(relaxed = true)
+        every { plugin.config } returns YamlConfiguration().apply { loadFromString(yaml) }
+        every { plugin.logger } returns Logger.getAnonymousLogger()
+        VenusConfig.load(plugin)
+        return VenusConfig.events
+    }
+
+    @Test
+    fun `event limits and web settings load`() {
+        val events =
+            eventsFrom(
+                """
+                events:
+                  limits:
+                    blocks: 200
+                    steps: 500000
+                    depth: many
+                    rules: 0
+                  web:
+                    port: 8765
+                    address: 0.0.0.0
+                    token: 1234567890123456
+                """.trimIndent(),
+            )
+
+        assertEquals(200, events.limits.blocks)
+        assertEquals(EventLimits.HARD.steps, events.limits.steps)
+        assertEquals(EventLimits().depth, events.limits.depth)
+        assertEquals(EventLimits().rules, events.limits.rules)
+        assertEquals(BackendEventWebConfig(8765, "0.0.0.0", "1234567890123456"), events.web)
+    }
+
+    @Test
+    fun `a bad web port leaves web requests off`() {
+        assertEquals(BackendEventWebConfig(), eventsFrom("events:\n  web:\n    port: soon\n").web)
+    }
+
+    @Test
+    fun `old configs and the shipped config use the event defaults`() {
+        val shipped = javaClass.getResource("/config.yml")!!.readText()
+
+        listOf("events:\n  webhooks: {}\n", shipped).forEach { yaml ->
+            val events = eventsFrom(yaml)
+            assertEquals(EventLimits(), events.limits)
+            assertEquals(BackendEventWebConfig(), events.web)
+        }
     }
 }

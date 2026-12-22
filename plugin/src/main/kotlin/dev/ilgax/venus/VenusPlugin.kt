@@ -10,6 +10,7 @@ import dev.ilgax.venus.commands.VenusCommand
 import dev.ilgax.venus.config.VenusConfig
 import dev.ilgax.venus.handlers.LogHandler
 import dev.ilgax.venus.platform.PaperBackendPlatform
+import dev.ilgax.venus.platform.PaperEventListener
 import dev.ilgax.venus.platform.toBackendPlayer
 import dev.ilgax.venus.protocol.VenusChannels
 import io.papermc.paper.event.player.AsyncChatEvent
@@ -34,6 +35,7 @@ class VenusPlugin :
     private var runtime: BackendRuntime? = null
     private var logHandler: LogHandler? = null
     private var channelListener: ChannelListener? = null
+    private var platform: PaperBackendPlatform? = null
 
     override fun onEnable() {
         VenusConfig.load(this)
@@ -61,9 +63,12 @@ class VenusPlugin :
         logHandler = LogHandler(this, rt.logHandler)
         channelListener = ChannelListener(rt.channelHandler)
         logHandler!!.start()
+        platform.onEventCommand = rt.events::onCommand
+        this.platform = platform
 
         registerCommand("venus", VenusCommand(this, rt.approvals, rt.files) { keyFingerprint })
         server.pluginManager.registerEvents(this, this)
+        server.pluginManager.registerEvents(PaperEventListener(rt.events), this)
 
         BackendIncomingChannel.entries.forEach { channel ->
             server.messenger.registerIncomingPluginChannel(this, channel.channel, channelListener!!)
@@ -76,6 +81,7 @@ class VenusPlugin :
         logger.info("Venus disabled")
         logHandler?.stop()
         runtime?.shutdown()
+        platform?.clearEventCommands()
         BackendIncomingChannel.entries.forEach { channel ->
             server.messenger.unregisterIncomingPluginChannel(this, channel.channel)
         }

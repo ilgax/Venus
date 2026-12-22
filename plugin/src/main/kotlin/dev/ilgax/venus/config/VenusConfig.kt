@@ -4,9 +4,11 @@ import dev.ilgax.venus.backend.BackendAddonConfig
 import dev.ilgax.venus.backend.BackendBackupConfig
 import dev.ilgax.venus.backend.BackendConfig
 import dev.ilgax.venus.backend.BackendEventConfig
+import dev.ilgax.venus.backend.BackendEventWebConfig
 import dev.ilgax.venus.backend.BackendFileConfig
 import dev.ilgax.venus.backend.BackendFileRoot
 import dev.ilgax.venus.backend.BackendFileRootMode
+import dev.ilgax.venus.protocol.EventLimits
 import dev.ilgax.venus.protocol.isEventWebhookName
 import org.bukkit.configuration.file.YamlConfiguration
 import org.bukkit.plugin.java.JavaPlugin
@@ -15,6 +17,7 @@ import java.io.File
 object VenusConfig {
     private const val DEFAULT_MAX_USERS = BackendConfig.DEFAULT_MAX_USERS
     private const val DEFAULT_AUTH_TIMEOUT = BackendConfig.DEFAULT_AUTH_TIMEOUT_SECONDS
+    private const val MAX_PORT = 65_535
 
     var maxUsers: Int = DEFAULT_MAX_USERS
         private set
@@ -117,30 +120,92 @@ object VenusConfig {
         )
     }
 
-    /** `events.webhooks`: a name per webhook URL. Invalid entries are skipped with a warning. */
+    /** `events`: webhooks, limits and the web request server. */
     private fun loadEvents(
         config: org.bukkit.configuration.file.FileConfiguration,
         plugin: JavaPlugin,
-    ): BackendEventConfig {
-        val section = config.getConfigurationSection("events.webhooks") ?: return BackendEventConfig()
-        val webhooks =
-            section
-                .getKeys(false)
-                .mapNotNull { name ->
-                    val url = section.getString(name)?.trim().orEmpty()
-                    when {
-                        !isEventWebhookName(name) -> {
-                            plugin.logger.warning("Invalid Venus webhook name $name (letters, digits, - and _ only); skipping it.")
-                            null
-                        }
-                        !BackendEventConfig.isWebhookUrl(url) -> {
-                            plugin.logger.warning("Venus webhook $name needs an http(s) URL; skipping it.")
-                            null
-                        }
-                        else -> name to url
+    ): BackendEventConfig =
+        BackendEventConfig(
+            webhooks = loadWebhooks(config, plugin),
+            limits = loadEventLimits(config, plugin),
+            web = loadEventWeb(config, plugin),
+        )
+
+    /** `events.webhooks`: a name per webhook URL. Invalid entries are skipped with a warning. */
+    private fun loadWebhooks(
+        config: org.bukkit.configuration.file.FileConfiguration,
+        plugin: JavaPlugin,
+    ): Map<String, String> {
+        val section = config.getConfigurationSection("events.webhooks") ?: return emptyMap()
+        return section
+            .getKeys(false)
+            .mapNotNull { name ->
+                val url = section.getString(name)?.trim().orEmpty()
+                when {
+                    !isEventWebhookName(name) -> {
+                        plugin.logger.warning("Invalid Venus webhook name $name (letters, digits, - and _ only); skipping it.")
+                        null
                     }
-                }.toMap()
-        return BackendEventConfig(webhooks)
+                    !BackendEventConfig.isWebhookUrl(url) -> {
+                        plugin.logger.warning("Venus webhook $name needs an http(s) URL; skipping it.")
+                        null
+                    }
+                    else -> name to url
+                }
+            }.toMap()
+    }
+
+    private fun loadEventLimits(
+        config: org.bukkit.configuration.file.FileConfiguration,
+        plugin: JavaPlugin,
+    ): EventLimits {
+        val section = config.getConfigurationSection("events.limits")
+
+        fun limit(
+            key: String,
+            defaultValue: Int,
+            maxValue: Int,
+        ): Int {
+            val value = section?.get(key) ?: return defaultValue
+            val number = value.toString().toLongOrNull()?.takeIf { it >= 1 }
+            if (number != null && number <= maxValue) return number.toInt()
+            val used = if (number == null) defaultValue else maxValue
+            plugin.logger.warning("Invalid Venus config events.limits.$key=$value; using $used.")
+            return used
+        }
+        val defaults = EventLimits()
+        val max = EventLimits.HARD
+        return EventLimits(
+            blocks = limit("blocks", defaults.blocks, max.blocks),
+            depth = limit("depth", defaults.depth, max.depth),
+            tests = limit("tests", defaults.tests, max.tests),
+            repeat = limit("repeat", defaults.repeat, max.repeat),
+            steps = limit("steps", defaults.steps, max.steps),
+            rules = limit("rules", defaults.rules, max.rules),
+        )
+    }
+
+    /** `events.web`. The token is a secret, so no warning ever repeats a value of this section. */
+    private fun loadEventWeb(
+        config: org.bukkit.configuration.file.FileConfiguration,
+        plugin: JavaPlugin,
+    ): BackendEventWebConfig {
+        val section = config.getConfigurationSection("events.web") ?: return BackendEventWebConfig()
+        val port =
+            section.get("port")?.let { value ->
+                value.toString().toIntOrNull()?.takeIf { it in 0..MAX_PORT }
+                    ?: 0.also { plugin.logger.warning("Invalid Venus config events.web.port; leaving web requests off.") }
+            } ?: 0
+        return BackendEventWebConfig(
+            port = port,
+            address = section.getString("address")?.trim()?.takeIf { it.isNotEmpty() } ?: BackendEventWebConfig.DEFAULT_ADDRESS,
+            token =
+                section
+                    .get("token")
+                    ?.toString()
+                    ?.trim()
+                    .orEmpty(),
+        )
     }
 
     /**

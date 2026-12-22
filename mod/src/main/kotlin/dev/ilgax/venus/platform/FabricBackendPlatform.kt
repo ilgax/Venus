@@ -15,6 +15,8 @@ import dev.ilgax.venus.backend.BackendPlayerProfile
 import dev.ilgax.venus.backend.BackendPlayers
 import dev.ilgax.venus.backend.BackendScheduler
 import dev.ilgax.venus.backend.BackendTask
+import dev.ilgax.venus.backend.EventCommand
+import dev.ilgax.venus.backend.EventPlayerPosition
 import dev.ilgax.venus.network.ErrorPayload
 import dev.ilgax.venus.network.TransferPayload
 import dev.ilgax.venus.network.VenusRawAuthPayload
@@ -31,11 +33,14 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
+import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking
 import net.fabricmc.loader.api.FabricLoader
+import net.minecraft.commands.CommandSourceStack
 import net.minecraft.network.chat.Component
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload
+import net.minecraft.resources.Identifier
 import net.minecraft.server.MinecraftServer
 import net.minecraft.server.level.ServerPlayer
 import net.minecraft.server.permissions.LevelBasedPermissionSet
@@ -88,8 +93,16 @@ class FabricBackendPlatform(
     private val players = FabricBackendPlayers(serverProvider)
     private val json = Json { explicitNulls = false }
 
+    /** Gets the name, player and arguments of an event command that was run. */
+    var onEventCommand: (String, String, String) -> Unit = { _, _, _ -> }
+    private val eventCommands =
+        FabricEventCommands(::isOperatorSource) { name, player, args -> onEventCommand(name, player, args) }
+
     init {
         ServerTickEvents.END_SERVER_TICK.register { schedulerImpl.tick() }
+        // After the other mods, so a command of theirs is there first and is left alone.
+        CommandRegistrationCallback.EVENT.addPhaseOrdering(net.fabricmc.fabric.api.event.Event.DEFAULT_PHASE, COMMAND_PHASE)
+        CommandRegistrationCallback.EVENT.register(COMMAND_PHASE) { dispatcher, _, _ -> eventCommands.register(dispatcher) }
     }
 
     override fun player(uuid: UUID): BackendPlayer? = serverProvider()?.playerList?.getPlayer(uuid)?.toBackendPlayer()
@@ -197,6 +210,48 @@ class FabricBackendPlatform(
 
     private fun onlinePlayer(name: String): ServerPlayer? =
         serverProvider()?.playerList?.players?.firstOrNull { it.name.string.equals(name, ignoreCase = true) }
+
+    override fun playerPositions(): List<EventPlayerPosition> =
+        serverProvider()
+            ?.playerList
+            ?.players
+            ?.map { EventPlayerPosition(it.name.string, it.level().worldId(), it.x, it.y, it.z) }
+            .orEmpty()
+
+    override fun setEventCommands(commands: List<EventCommand>) {
+        val server = serverProvider() ?: return
+        if (eventCommands.set(server.commands.dispatcher, commands)) {
+            server.playerList.players.forEach(server.commands::sendCommands)
+        }
+    }
+
+    /** Turns every event command off, for when the server stops. */
+    fun clearEventCommands() {
+        eventCommands.set(null, emptyList())
+    }
+
+    override fun commandTaken(name: String): Boolean = serverProvider()?.let { eventCommands.taken(it.commands.dispatcher, name) } ?: false
+
+    override fun playerValue(
+        name: String,
+        key: String,
+    ): String? = onlinePlayer(name)?.let { fabricPlayerValue(it, key) }
+
+    override fun worldValue(
+        player: String,
+        key: String,
+    ): String? {
+        val level = onlinePlayer(player)?.level() ?: serverProvider()?.overworld() ?: return null
+        return fabricWorldValue(level, key)
+    }
+
+    override fun score(
+        player: String,
+        objective: String,
+    ): String? = serverProvider()?.let { fabricScore(it, player, objective) }
+
+    private fun isOperatorSource(source: CommandSourceStack): Boolean =
+        source.player?.let { source.server.playerList.isOp(it.nameAndId()) } ?: false
 
     override fun saveFileRoots(update: (List<BackendFileRoot>) -> List<BackendFileRoot>) = rootSaver(update)
 
@@ -734,3 +789,4 @@ private class FabricBackendPlayers(
 }
 
 private const val COMPLETION_TIMEOUT_MS = 250L
+private val COMMAND_PHASE = Identifier.fromNamespaceAndPath("venus", "event_commands")
