@@ -15,6 +15,8 @@ object TextFieldScan {
     class Found(
         val node: TextFieldNode,
         val visible: Boolean,
+        /** An overlay is up and the field isn't part of it. */
+        val covered: Boolean = false,
     )
 
     /** The fields in [root] by key (the last one wins when a key repeats), in tree order. */
@@ -40,7 +42,8 @@ object TextFieldScan {
         if (node is TextFieldNode) {
             val b = node.bounds
             val inside = b.width > 0 && b.height > 0 && b.x >= clip.x && b.y >= clip.y && b.right <= clip.right && b.bottom <= clip.bottom
-            out[node.key] = Found(node, inside && (!overlayOpen || overlay))
+            val covered = overlayOpen && !overlay
+            out[node.key] = Found(node, inside && !covered, covered)
         }
         val next = if (node.style.clip || node.style.scrollable) intersect(clip, node.bounds) else clip
         for (child in node.children) walk(child, next, overlay, overlayOpen, out)

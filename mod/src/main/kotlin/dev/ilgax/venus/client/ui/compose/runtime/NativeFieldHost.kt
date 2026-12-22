@@ -89,8 +89,13 @@ class NativeFieldHost(
             entry.node = hit?.node
             if (hit == null) entry.detached()
             if (hit == null || !hit.visible) {
-                // A pooled box scrolled away keeps its focus, so it is still being typed in when it comes back.
-                if (hit != null && entry.spec.pooled) entry.tuck() else entry.hide()
+                // A pooled box scrolled away keeps its focus and takes typing, which scrolls it back; one
+                // under a dialog keeps its focus only.
+                when {
+                    hit == null || !entry.spec.pooled -> entry.hide()
+                    hit.covered -> entry.tuck()
+                    entry.park(hit.node.value) -> scrollIntoView(hit.node)
+                }
                 hit?.node?.painter = null
                 continue
             }
@@ -156,8 +161,8 @@ class NativeFieldHost(
     /** Whether any box has keyboard focus. */
     fun anyFocused(): Boolean = entries.any { it.widget.isFocused }
 
-    /** Whether a box that is on screen has keyboard focus. */
-    fun visibleFocused(): Boolean = entries.any { it.widget.isFocused && it.widget.visible }
+    /** Whether a box that takes typing has keyboard focus: one on screen, or one scrolled off it. */
+    fun typingFocused(): Boolean = entries.any { it.widget.isFocused && it.widget.visible }
 
     /** The key of the box with keyboard focus, or null. */
     fun focusedKey(): String? = entries.firstOrNull { it.widget.isFocused }?.key
@@ -192,6 +197,15 @@ class NativeFieldHost(
 
         /** Hides the box but leaves it its focus. */
         open fun tuck() = hide()
+
+        /**
+         * Puts the box, which holds [nodeValue], out of sight and reach while it goes on taking keys. True when
+         * its text or caret was changed since the last call.
+         */
+        open fun park(nodeValue: String): Boolean {
+            hide()
+            return false
+        }
 
         abstract val widget: AbstractWidget
         abstract val value: String
@@ -262,6 +276,9 @@ class NativeFieldHost(
 
         override val value: String get() = editBox.value
 
+        /** What a parked box held at the last [park]: text, caret and selection; null while it isn't parked. */
+        private var parked: Triple<String, Int, String>? = null
+
         override fun rebind(value: String) {
             // The node isn't attached yet, so this reports nothing.
             node = null
@@ -270,8 +287,22 @@ class NativeFieldHost(
         }
 
         override fun tuck() {
+            parked = null
             editBox.setVisible(false)
         }
+
+        override fun park(nodeValue: String): Boolean {
+            val changed = parked != null && parked != state()
+            sync(nodeValue)
+            // Minecraft's EditBox takes input only while visible, so it stays so, far outside the window.
+            editBox.setVisible(true)
+            editBox.setX(PARKED)
+            editBox.setY(PARKED)
+            parked = state()
+            return changed
+        }
+
+        private fun state() = Triple(editBox.value, editBox.cursorPosition, editBox.highlighted)
 
         override fun sync(nodeValue: String) {
             if (editBox.value != nodeValue) setValue(nodeValue)
@@ -282,11 +313,13 @@ class NativeFieldHost(
         }
 
         override fun show(bounds: Bounds) {
+            parked = null
             if (search != null) search.layout(bounds) else plain?.layout(bounds)
             editBox.setVisible(true)
         }
 
         override fun hide() {
+            parked = null
             if (editBox.isFocused) editBox.setFocused(false)
             editBox.setVisible(false)
         }
@@ -311,7 +344,7 @@ class NativeFieldHost(
         override fun clickClear(
             x: Double,
             y: Double,
-        ): Boolean = editBox.isVisible && search?.clickClear(x, y) == true
+        ): Boolean = editBox.isVisible && parked == null && search?.clickClear(x, y) == true
 
         override fun paint(
             g: GuiGraphicsExtractor,
@@ -338,6 +371,9 @@ class NativeFieldHost(
     private companion object {
         /** Room left of a command line's text for its prompt glyph. */
         const val PROMPT_INSET = Space.MD
+
+        /** Where a box scrolled off screen waits: no window reaches this far left or up. */
+        const val PARKED = -100_000
 
         /** Narrower command lines leave out the Enter hint. */
         const val HINT_MIN_WIDTH = 240

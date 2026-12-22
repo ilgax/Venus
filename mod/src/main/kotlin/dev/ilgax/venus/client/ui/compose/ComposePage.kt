@@ -176,8 +176,8 @@ class ComposePage(
         return hadNode || hadField
     }
 
-    /** Whether one of the page's native text boxes has keyboard focus. */
-    fun hasFocusedField(): Boolean = nativeFields?.visibleFocused() == true
+    /** Whether one of the page's native text boxes has keyboard focus and takes typing. */
+    fun hasFocusedField(): Boolean = nativeFields?.typingFocused() == true
 
     override fun onEnter() {
         paused = false

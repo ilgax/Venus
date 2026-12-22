@@ -348,6 +348,27 @@ class InputDispatcher(
     }
 }
 
+/** Scrolls the scroll containers around [node] as little as it takes to show it, the innermost first. */
+internal fun scrollIntoView(node: VNode) {
+    var top = node.bounds.y
+    var parent = node.parent
+    while (parent != null) {
+        if (parent.style.scrollable) {
+            val view = parent.bounds
+            val below = (top + node.bounds.height - view.bottom).coerceAtLeast(0)
+            // A node taller than the view shows its top.
+            val delta = minOf(below, top - view.y)
+            val next = (parent.scrollY + delta).coerceIn(0, parent.maxScrollY)
+            if (next != parent.scrollY) {
+                top -= next - parent.scrollY
+                parent.scrollY = next
+                parent.onScrollChange?.invoke(next)
+            }
+        }
+        parent = parent.parent
+    }
+}
+
 /** GLFW key codes the page logic cares about, so it does not need Minecraft's `InputConstants`. */
 object Keys {
     const val ESCAPE = 256
