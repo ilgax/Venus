@@ -13,11 +13,14 @@ import dev.ilgax.venus.protocol.EVENT_SCHEDULE_CRON
 import dev.ilgax.venus.protocol.EVENT_SCHEDULE_DAILY
 import dev.ilgax.venus.protocol.EVENT_SCHEDULE_INTERVAL
 import dev.ilgax.venus.protocol.EVENT_TRIGGER_CHAT
+import dev.ilgax.venus.protocol.EVENT_TRIGGER_COMMAND
 import dev.ilgax.venus.protocol.EVENT_TRIGGER_MSPT_ABOVE
 import dev.ilgax.venus.protocol.EVENT_TRIGGER_PLAYERS_REACH
 import dev.ilgax.venus.protocol.EVENT_TRIGGER_PLAYER_JOIN
 import dev.ilgax.venus.protocol.EVENT_TRIGGER_SCHEDULE
 import dev.ilgax.venus.protocol.EVENT_TRIGGER_TPS_BELOW
+import dev.ilgax.venus.protocol.EVENT_TRIGGER_VARIABLE_CHANGE
+import dev.ilgax.venus.protocol.EVENT_TRIGGER_WEB_REQUEST
 import dev.ilgax.venus.protocol.EventAction
 import dev.ilgax.venus.protocol.EventTrigger
 import dev.ilgax.venus.state.EventHistoryView
@@ -51,6 +54,13 @@ class EventsModelTest {
         assertEquals("When 10 players are online", EventsModel.triggerSummary(EventTrigger(EVENT_TRIGGER_PLAYERS_REACH, threshold = 10.0)))
         assertEquals("When a player joins", EventsModel.triggerSummary(EventTrigger(EVENT_TRIGGER_PLAYER_JOIN)))
         assertEquals("When chat contains \"help\"", EventsModel.triggerSummary(EventTrigger(EVENT_TRIGGER_CHAT, text = "help")))
+        assertEquals("When a variable changes", EventsModel.triggerSummary(EventTrigger(EVENT_TRIGGER_VARIABLE_CHANGE)))
+        assertEquals("When a command is used", EventsModel.triggerSummary(EventTrigger(EVENT_TRIGGER_COMMAND)))
+        assertEquals(
+            "When a command is used by an operator",
+            EventsModel.triggerSummary(EventTrigger(EVENT_TRIGGER_COMMAND, opsOnly = true)),
+        )
+        assertEquals("On a web request", EventsModel.triggerSummary(EventTrigger(EVENT_TRIGGER_WEB_REQUEST)))
     }
 
     @Test

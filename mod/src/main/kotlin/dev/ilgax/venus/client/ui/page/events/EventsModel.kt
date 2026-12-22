@@ -301,9 +301,12 @@ object EventsModel {
             EVENT_TRIGGER_BLOCK_PLACE -> "When a block is placed" + filterNote(trigger.text)
             EVENT_TRIGGER_AREA_ENTER -> "When a player enters an area" + trigger.area?.let { " in ${it.world}" }.orEmpty()
             EVENT_TRIGGER_ADVANCEMENT -> "When a player gets an advancement" + filterNote(trigger.text)
-            EVENT_TRIGGER_COMMAND -> "When /${trigger.text} is used" + if (trigger.opsOnly) " by an operator" else ""
-            EVENT_TRIGGER_VARIABLE_CHANGE -> "When ${trigger.text} changes"
-            EVENT_TRIGGER_WEB_REQUEST -> "On web request ${trigger.text}"
+            EVENT_TRIGGER_COMMAND -> {
+                val command = if (trigger.text.isBlank()) "a command" else "/${trigger.text}"
+                "When $command is used" + if (trigger.opsOnly) " by an operator" else ""
+            }
+            EVENT_TRIGGER_VARIABLE_CHANGE -> "When ${trigger.text.ifBlank { "a variable" }} changes"
+            EVENT_TRIGGER_WEB_REQUEST -> if (trigger.text.isBlank()) "On a web request" else "On web request ${trigger.text}"
             else -> trigger.kind
         }
 
