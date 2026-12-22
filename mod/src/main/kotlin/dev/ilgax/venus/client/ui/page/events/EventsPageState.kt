@@ -12,6 +12,8 @@ import dev.ilgax.venus.protocol.EVENT_ACTION_BROADCAST
 import dev.ilgax.venus.protocol.EVENT_EXTRA_TRIGGER_KINDS
 import dev.ilgax.venus.protocol.EVENT_SCHEDULES
 import dev.ilgax.venus.protocol.EVENT_SCHEDULE_DAILY
+import dev.ilgax.venus.protocol.EVENT_TRIGGER_AREA_ENTER
+import dev.ilgax.venus.protocol.EVENT_TRIGGER_COMMAND
 import dev.ilgax.venus.protocol.EVENT_TRIGGER_KINDS
 import dev.ilgax.venus.protocol.EVENT_TRIGGER_SCHEDULE
 import dev.ilgax.venus.protocol.EventAction
@@ -249,6 +251,13 @@ class EventsPageState(
     var testSamples by mutableStateOf(EventTestSamples())
         private set
 
+    /** The form's [content] as it was opened, which tells whether closing it drops anything. */
+    private var opened: List<Any?> = emptyList()
+
+    /** Counts the forms opened, and the one that was open when the request on its way was sent. */
+    private var form = 0
+    private var sentForm = 0
+
     private var requested = false
     private var requestedAt = 0L
     private var historyRequestedAt = 0L
@@ -438,6 +447,7 @@ class EventsPageState(
     ) {
         if (pendingRequestId != null) return
         pendingKey = key
+        sentForm = form
         // A blank id means nothing was sent, so there is nothing to wait for.
         pendingRequestId = send().ifBlank { null }
         if (pendingRequestId == null) pendingKey = null
@@ -480,12 +490,13 @@ class EventsPageState(
             "run" -> toast(ToastKind.SUCCESS, "Running", result.message)
             "save", "delete" -> {
                 toast(ToastKind.SUCCESS, if (result.action == "save") "Rule saved" else "Rule deleted", result.message)
-                closeEditor()
+                // Not a form opened since the request was sent.
+                if (sentForm == form) closeEditor()
             }
             "save_block", "delete_block" -> {
                 val saved = result.action == "save_block"
                 toast(ToastKind.SUCCESS, if (saved) "Block saved" else "Block deleted", result.message)
-                closeEditor()
+                if (sentForm == form) closeEditor()
             }
         }
         loadRules()
@@ -522,6 +533,7 @@ class EventsPageState(
                 .orEmpty()
         syncTrigger()
         describeToBlocks()
+        markOpened()
     }
 
     /** Opens the form on own block [block], or on a new one when null. */
@@ -535,6 +547,7 @@ class EventsPageState(
         testResult = null
         blocks.load(block?.actions.orEmpty())
         describeToBlocks()
+        markOpened()
     }
 
     fun addInput() {
@@ -613,6 +626,51 @@ class EventsPageState(
 
     /** Whether the panel's top bar shows the way back here, so the page needs no Back button of its own. */
     var pathShown by mutableStateOf(false)
+
+    private fun markOpened() {
+        form++
+        opened = content()
+    }
+
+    /** What the form would be saved from, as typed, so that unfinished boxes compare too. */
+    private fun content(): List<Any?> {
+        val stack = blocks.roots.map { it.content() }
+        if (defining) return listOf(name, inputs, stack)
+        val scheduled = triggerKind == EVENT_TRIGGER_SCHEDULE
+        return listOf(
+            name,
+            EventsModel.parseCooldown(cooldown) ?: cooldown,
+            triggerKind,
+            schedule.takeIf { scheduled },
+            triggerValues[triggerKey].orEmpty(),
+            days.takeIf { scheduled && schedule == EVENT_SCHEDULE_DAILY },
+            opsOnly.takeIf { triggerKind == EVENT_TRIGGER_COMMAND },
+            area.takeIf { triggerKind == EVENT_TRIGGER_AREA_ENTER },
+            stack,
+        )
+    }
+
+    /** Cancel, Back and Esc: closes at once when nothing was changed, otherwise asks before dropping the changes. */
+    fun requestCloseEditor() {
+        if (content() == opened) return closeEditor()
+        val what = name.ifBlank { if (defining) "this block" else "this rule" }
+        confirm(
+            "Discard changes to $what?",
+            "Your changes to $what aren't saved. Closing drops them.",
+            ::closeEditor,
+            ModalKind.DANGER,
+        )
+    }
+
+    /** Goes up a level, from the form or a log; false on the lists. */
+    fun back(): Boolean {
+        when {
+            editing -> requestCloseEditor()
+            logRun != null -> closeLog()
+            else -> return false
+        }
+        return true
+    }
 
     /** Leaves the form for the rules list. */
     fun closeEditor() {

@@ -145,14 +145,7 @@ class ComposeEventsPage(
         return listOf("${run.ruleName} log")
     }
 
-    override fun back(): Boolean {
-        when {
-            state.editing -> state.closeEditor()
-            state.logRun != null -> state.closeLog()
-            else -> return false
-        }
-        return true
-    }
+    override fun back(): Boolean = state.back()
 
     override fun showPath(shown: Boolean) {
         state.pathShown = shown

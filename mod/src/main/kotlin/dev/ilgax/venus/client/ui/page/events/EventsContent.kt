@@ -759,7 +759,7 @@ private fun FormTitle(state: EventsPageState) {
         if (!state.pathShown) {
             Button(
                 "Back",
-                state::closeEditor,
+                state::requestCloseEditor,
                 Mod.size(BACK_W, EventsModel.BUTTON_H),
                 ButtonStyle.Ghost,
                 icon = "back",
@@ -1055,7 +1055,7 @@ private fun Footer(
         if (!state.defining) {
             Button("Test", state::test, Mod.size(cancelWidth, EventsModel.BUTTON_H), ButtonStyle.Ghost, horizontalPadding = 0)
         }
-        Button("Cancel", state::closeEditor, Mod.size(cancelWidth, EventsModel.BUTTON_H), ButtonStyle.Ghost, horizontalPadding = 0)
+        Button("Cancel", state::requestCloseEditor, Mod.size(cancelWidth, EventsModel.BUTTON_H), ButtonStyle.Ghost, horizontalPadding = 0)
         ActionButton(
             state,
             "save",

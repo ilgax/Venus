@@ -117,6 +117,17 @@ class EventBlock(
     /** Whether the block holds other blocks. */
     val control: Boolean get() = kind in EVENT_CONTROL_KINDS
 
+    /** What the block holds as typed, ids aside, so that two stacks can be compared. A hidden else counts for nothing. */
+    fun content(): List<Any?> =
+        listOf(
+            listOf(kind, text, webhook, seconds, onlySpikes, script, target, variable, times, amount, extra, pick, call, source),
+            inputs.filterValues { it.isNotEmpty() },
+            conditions.map { listOf(it.kind, it.left, it.op, it.right, it.not) },
+            join.takeIf { conditions.size > 1 },
+            body.map { it.content() },
+            if (hasElse) otherwise.map { it.content() } else null,
+        )
+
     /** A deep copy, a hidden else included; with [keepIds] it stands for the same blocks, otherwise for new ones. */
     fun copy(keepIds: Boolean = false): EventBlock {
         val from = this
