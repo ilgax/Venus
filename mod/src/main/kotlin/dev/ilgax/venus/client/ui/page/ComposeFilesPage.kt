@@ -102,6 +102,9 @@ class ComposeFilesPage(
     /** The open file's path while it has unsaved edits, so closing the panel can warn first. */
     fun unsavedPath(): String? = state.unsavedPath
 
+    /** The page's state, for tests. */
+    internal val stateForTest: FilesState get() = state
+
     /** A plain copy of the page's state, for tests. */
     internal fun currentUiState(): FilesUiSnapshot = state.snapshot()
 

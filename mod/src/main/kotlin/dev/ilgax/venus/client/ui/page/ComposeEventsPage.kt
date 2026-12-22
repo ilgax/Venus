@@ -84,6 +84,12 @@ class ComposeEventsPage(
     /** The page's native text boxes so far, for the screen to add as widgets; it takes later ones from [compose]. */
     fun widgets(): List<AbstractWidget> = page.widgets()
 
+    /** The name of the rule or block being edited while it has unsaved changes, so closing the panel can warn first. */
+    fun unsavedName(): String? = state.unsavedName
+
+    /** The page's state, for tests. */
+    internal val stateForTest: EventsPageState get() = state
+
     /** A plain copy of the page's state, for tests. */
     internal fun currentUiState(): EventsUiSnapshot = state.snapshot()
 

@@ -2151,16 +2151,24 @@ class ModularVenusScreen(
     /** Set once the player chose to close with unsaved edits, so the second call goes through. */
     private var discardConfirmed = false
 
-    /** Closing the panel drops unsaved file edits, so it asks first while there are some. */
+    /** Closing the panel drops unsaved file, rule and block edits, so it asks first, once, while there are some. */
     override fun onClose() {
-        val unsaved = composeFilesPages.firstNotNullOfOrNull { it.unsavedPath() }
-        if (unsaved == null || discardConfirmed) {
+        val files = composeFilesPages.mapNotNull { it.unsavedPath() }
+        val rules = composeEventsPages.mapNotNull { it.unsavedName() }
+        val unsaved = files + rules
+        if (unsaved.isEmpty() || discardConfirmed) {
             super.onClose()
             return
         }
+        val title =
+            when {
+                unsaved.size > 1 -> "Discard unsaved changes?"
+                files.isNotEmpty() -> FilesModel.discardTitle(files.single())
+                else -> "Discard changes to ${rules.single()}?"
+            }
         showConfirm(
-            FilesModel.discardTitle(unsaved),
-            "Your changes to $unsaved aren't saved. Closing the panel drops them.",
+            title,
+            "Your changes to ${unsaved.joinToString(" and ")} aren't saved. Closing the panel drops them.",
             {
                 discardConfirmed = true
                 onClose()
@@ -2204,6 +2212,12 @@ class ModularVenusScreen(
     internal fun activePageForTest(): String = activePageId
 
     internal fun quickJumpForTest(): QuickJump? = quickJump
+
+    internal fun modalForTest(): VenusModalRequest? = modal
+
+    internal fun filesPageForTest(): ComposeFilesPage = composeFilesPages.first()
+
+    internal fun eventsPageForTest(): ComposeEventsPage = composeEventsPages.first()
 
     internal fun pathForTest(): List<String> = pageModules().flatMap { it.page.trail() }
 

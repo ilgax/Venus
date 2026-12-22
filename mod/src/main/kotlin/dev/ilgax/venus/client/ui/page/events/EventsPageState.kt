@@ -650,10 +650,16 @@ class EventsPageState(
         )
     }
 
+    /** What the open form edits while it has changes that are not saved, else null. */
+    val unsavedName: String?
+        get() {
+            if (!editing || content() == opened) return null
+            return name.ifBlank { if (defining) "this block" else "this rule" }
+        }
+
     /** Cancel, Back and Esc: closes at once when nothing was changed, otherwise asks before dropping the changes. */
     fun requestCloseEditor() {
-        if (content() == opened) return closeEditor()
-        val what = name.ifBlank { if (defining) "this block" else "this rule" }
+        val what = unsavedName ?: return closeEditor()
         confirm(
             "Discard changes to $what?",
             "Your changes to $what aren't saved. Closing drops them.",

@@ -16,6 +16,7 @@ import dev.ilgax.venus.client.ui.render.VenusDraw
 import dev.ilgax.venus.keybind.PanelKeybind
 import dev.ilgax.venus.protocol.PlayerListPacket
 import dev.ilgax.venus.protocol.PlayerSummaryPacket
+import dev.ilgax.venus.state.FileEditorState
 import dev.ilgax.venus.state.SessionState
 import io.mockk.every
 import io.mockk.mockk
@@ -355,6 +356,60 @@ class ModularVenusScreenTest : UiTestFixture() {
         screen.initializeForJvmTest(1280, 720)
 
         assertTrue("transfers" in screen.hiddenModulesForTest())
+    }
+
+    @Test
+    fun `closing the panel asks once about a rule draft left on another page`() {
+        val screen = ModularVenusScreen(services(), FactoryUiProfile.profile)
+        screen.initializeForJvmTest(1280, 720)
+        val events = screen.eventsPageForTest().stateForTest
+        events.openEditor(null)
+        // Left as it was opened, it closes without a question.
+        screen.onClose()
+        assertNull(screen.modalForTest())
+        verify(exactly = 1) { minecraft.gui.setScreen(null) }
+
+        events.updateName("Weekly")
+        assertEquals("dashboard", screen.activePageForTest())
+        screen.keyPressed(UiTestSupport.key(InputConstants.KEY_ESCAPE))
+        assertEquals("Discard changes to Weekly?", screen.modalForTest()?.title)
+        assertEquals("Your changes to Weekly aren't saved. Closing the panel drops them.", screen.modalForTest()?.message)
+        // No: the panel and the draft stay, and the next try asks again.
+        screen.keyPressed(UiTestSupport.key(InputConstants.KEY_ESCAPE))
+        assertNull(screen.modalForTest())
+        screen.keyPressed(UiTestSupport.key(InputConstants.KEY_F6))
+        assertNotNull(screen.modalForTest())
+        assertEquals("Weekly", events.name)
+        assertTrue(events.editing)
+        verify(exactly = 1) { minecraft.gui.setScreen(null) }
+
+        assertNotNull(screen.modalForTest()).onConfirm()
+        verify(exactly = 2) { minecraft.gui.setScreen(null) }
+    }
+
+    @Test
+    fun `an unsaved file and an unsaved block are covered by one question`() {
+        SessionState.openFileEditor(FileEditorState("root", "config/a.yml", "x: 1", "hash"))
+        val screen = ModularVenusScreen(services(), FactoryUiProfile.profile)
+        screen.initializeForJvmTest(1280, 720)
+        val files = screen.filesPageForTest().stateForTest
+        files.poll()
+        files.code.insert("y")
+
+        screen.onClose()
+        assertEquals("Discard changes to a.yml?", screen.modalForTest()?.title)
+        screen.keyPressed(UiTestSupport.key(InputConstants.KEY_ESCAPE))
+
+        val events = screen.eventsPageForTest().stateForTest
+        events.openBlockEditor(null)
+        events.addInput()
+        screen.onClose()
+        val ask = assertNotNull(screen.modalForTest())
+        assertEquals("Discard unsaved changes?", ask.title)
+        assertEquals("Your changes to config/a.yml and this block aren't saved. Closing the panel drops them.", ask.message)
+        verify(exactly = 0) { minecraft.gui.setScreen(null) }
+        ask.onConfirm()
+        verify(exactly = 1) { minecraft.gui.setScreen(null) }
     }
 
     private fun click(
