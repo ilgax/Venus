@@ -50,6 +50,7 @@ class BackendProfilerHandlerTest {
         dir = createTempDirectory("venus-profiler-test")
         platform = mockk(relaxed = true)
         every { platform.dataDirectory } returns dir
+        every { platform.config } returns BackendConfig()
         every { platform.hasCommand("spark") } answers { sparkInstalled }
         every { platform.captureServerCommand(any(), any()) } answers {
             commands += firstArg<String>()

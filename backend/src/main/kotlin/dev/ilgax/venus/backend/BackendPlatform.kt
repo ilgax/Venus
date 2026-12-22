@@ -89,6 +89,21 @@ data class BackendPlayerListSnapshot(
     val knownPlayers: List<PlayerSummaryPacket> = emptyList(),
 )
 
+/** Where an online player is, for area triggers. */
+data class EventPlayerPosition(
+    val name: String,
+    val world: String,
+    val x: Double,
+    val y: Double,
+    val z: Double,
+)
+
+/** A command an enabled rule listens for, without the slash. */
+data class EventCommand(
+    val name: String,
+    val opsOnly: Boolean,
+)
+
 interface BackendPlatform {
     val logger: BackendLogger
     val scheduler: BackendScheduler
@@ -190,6 +205,45 @@ interface BackendPlatform {
 
     /** Minekt's scripts, or null when Minekt isn't installed (it only exists for Fabric). */
     fun minekt(): BackendMinekt? = null
+
+    /** Where the online players are, for area triggers. */
+    fun playerPositions(): List<EventPlayerPosition> = emptyList()
+
+    /**
+     * Makes the registered event commands match [commands]. Called on the server thread at start and whenever
+     * the enabled set changes; running one is reported to [BackendEventsHandler.onCommand].
+     */
+    fun setEventCommands(commands: List<EventCommand>) {}
+
+    /** Whether a command called [name] exists that isn't an event command. */
+    fun commandTaken(name: String): Boolean = false
+
+    /** Like [runServerCommand] for a command that must reach the game's own implementation. */
+    fun runVanillaCommand(command: String): Boolean = runServerCommand(command)
+
+    /**
+     * The {who.[key]} of the online player [name]: health, max_health, food, level, x, y, z, world, gamemode,
+     * item or item_count. Numbers are plain, x, y and z whole, ids without "minecraft:". Null when unknown.
+     */
+    fun playerValue(
+        name: String,
+        key: String,
+    ): String? = null
+
+    /**
+     * The {world.[key]} of the world [player] is in, or of the overworld when they aren't online (or
+     * [player] is empty): time, day, weather or difficulty. Null when unknown.
+     */
+    fun worldValue(
+        player: String,
+        key: String,
+    ): String? = null
+
+    /** The score of [player] in the scoreboard [objective], or null when there is none. */
+    fun score(
+        player: String,
+        objective: String,
+    ): String? = null
 }
 
 enum class BackendAddonKind(

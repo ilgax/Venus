@@ -18,6 +18,9 @@ import dev.ilgax.venus.protocol.ConfigReadPacket
 import dev.ilgax.venus.protocol.ConfigSavePacket
 import dev.ilgax.venus.protocol.ConsoleCmdPacket
 import dev.ilgax.venus.protocol.ConsoleLogSubscribePacket
+import dev.ilgax.venus.protocol.EventBlockDeletePacket
+import dev.ilgax.venus.protocol.EventBlockSavePacket
+import dev.ilgax.venus.protocol.EventBlocksGetPacket
 import dev.ilgax.venus.protocol.EventHistoryGetPacket
 import dev.ilgax.venus.protocol.EventRuleActionPacket
 import dev.ilgax.venus.protocol.EventRuleSavePacket
@@ -70,6 +73,9 @@ enum class BackendCommandRoute(
     EVENT_RULE_SAVE("event_rule_save"),
     EVENT_RULE_ACTION("event_rule_action"),
     EVENT_HISTORY_GET("event_history_get"),
+    EVENT_BLOCKS_GET("event_blocks_get"),
+    EVENT_BLOCK_SAVE("event_block_save"),
+    EVENT_BLOCK_DELETE("event_block_delete"),
     PROFILER_STATUS_GET("profiler_status_get"),
     PROFILER_ACTION("profiler_action"),
     BACKUP_STATUS_GET("backup_status_get"),
@@ -111,7 +117,8 @@ class BackendPacketRouter(
     private val errors: BackendRequestErrors = BackendRequestErrors(platform, json),
     private val accessHandler: BackendAccessHandler? = null,
 ) {
-    private val summaries = BackendActivitySummaries(platform) { id -> eventsHandler?.ruleName(id) }
+    private val summaries =
+        BackendActivitySummaries(platform, { id -> eventsHandler?.blockName(id) }) { id -> eventsHandler?.ruleName(id) }
 
     fun handleCommand(
         player: BackendPlayer,
@@ -196,6 +203,22 @@ class BackendPacketRouter(
                     event(player, type, fields, EventRuleActionPacket.serializer()) { it::handleAction }
                 BackendCommandRoute.EVENT_HISTORY_GET ->
                     event(player, type, fields, EventHistoryGetPacket.serializer()) { it::handleHistoryGet }
+                BackendCommandRoute.EVENT_BLOCKS_GET ->
+                    event(
+                        player,
+                        type,
+                        fields,
+                        EventBlocksGetPacket.serializer(),
+                    ) { it::handleBlocksGet }
+                BackendCommandRoute.EVENT_BLOCK_SAVE ->
+                    event(
+                        player,
+                        type,
+                        fields,
+                        EventBlockSavePacket.serializer(),
+                    ) { it::handleBlockSave }
+                BackendCommandRoute.EVENT_BLOCK_DELETE ->
+                    event(player, type, fields, EventBlockDeletePacket.serializer()) { it::handleBlockDelete }
                 BackendCommandRoute.PROFILER_STATUS_GET ->
                     profiler(player, type, fields, ProfilerStatusGetPacket.serializer()) { it::handleStatusGet }
                 BackendCommandRoute.PROFILER_ACTION ->

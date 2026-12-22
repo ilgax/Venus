@@ -30,6 +30,7 @@ import dev.ilgax.venus.protocol.EventAction
 import dev.ilgax.venus.protocol.EventCondition
 import dev.ilgax.venus.protocol.EventHistoryGetPacket
 import dev.ilgax.venus.protocol.EventHistoryPacket
+import dev.ilgax.venus.protocol.EventLimits
 import dev.ilgax.venus.protocol.EventResultPacket
 import dev.ilgax.venus.protocol.EventRule
 import dev.ilgax.venus.protocol.EventRuleActionPacket
@@ -91,6 +92,8 @@ class BackendEventsHandlerTest {
                             "staff" to "https://discord.com/api/webhooks/1/abc",
                             "log" to "https://example.com/hook",
                         ),
+                        // The numbers these tests count against; EventExtrasTest covers the higher defaults.
+                        EventLimits.LEGACY,
                     ),
             )
         every { platform.sendData(player, any()) } answers {
@@ -596,7 +599,8 @@ class BackendEventsHandlerTest {
                 rule(EventTrigger(EVENT_TRIGGER_SERVER_START), EventAction(EVENT_ACTION_REPEAT, times = 100, body = listOf(inner))),
             ).ruleId!!
         handler.handleAction(player, EventRuleActionPacket("event_rule_action", "run", "run", id))
-        scheduler.advance(0)
+        // A long run goes on over several ticks.
+        repeat(20) { scheduler.advance(1) }
         val run = history().runs.single()
         assertEquals(false, run.success)
         assertTrue(run.message.contains("Stopped after"), run.message)
@@ -661,7 +665,8 @@ class BackendEventsHandlerTest {
     private fun runNow(vararg actions: EventAction) {
         val id = save(rule(EventTrigger(EVENT_TRIGGER_SERVER_START), *actions)).ruleId!!
         handler.handleAction(player, EventRuleActionPacket("event_rule_action", "run", "run", id))
-        scheduler.advance(0)
+        // Long runs go on over several ticks.
+        repeat(20) { scheduler.advance(1) }
     }
 
     @Test

@@ -1,5 +1,7 @@
 package dev.ilgax.venus.backend
 
+import dev.ilgax.venus.protocol.EVENT_ACTION_CALL
+import dev.ilgax.venus.protocol.EVENT_ACTION_EACH_ITEM
 import dev.ilgax.venus.protocol.EVENT_ACTION_EACH_PLAYER
 import dev.ilgax.venus.protocol.EVENT_ACTION_IF
 import dev.ilgax.venus.protocol.EVENT_ACTION_REPEAT
@@ -10,7 +12,8 @@ import dev.ilgax.venus.protocol.EventCondition
 /**
  * A rule's blocks turned into a flat list a run steps through, so a run can stop at a wait (or a
  * backup, profile or script) and pick up again at the same place: if blocks become a branch that jumps
- * over the blocks it doesn't run, loop blocks a loop head and a jump back.
+ * over the blocks it doesn't run, loop blocks a loop head and a jump back. A call runs another program,
+ * that of one of the server's own blocks.
  */
 internal class EventProgram private constructor(
     val ops: List<Op>,
@@ -43,9 +46,13 @@ internal class EventProgram private constructor(
         var to = 0
     }
 
-    /** Starts a repeat: its counter gets [times], and it jumps to [endAt] when there's nothing to repeat. */
+    /**
+     * Starts a repeat: its counter gets [times], or what [timesValue] gives when it isn't empty, and it jumps
+     * to [endAt] when there's nothing to repeat.
+     */
     class Loop(
         val times: Int,
+        val timesValue: String,
         override val number: Int,
     ) : Op {
         var endAt = 0
@@ -66,6 +73,26 @@ internal class EventProgram private constructor(
 
     /** The end of a for-each-player's blocks: on to the next player of the [EachStart] at [startAt]. */
     class EachNext(
+        val startAt: Int,
+        override val number: Int,
+    ) : Op
+
+    /** Runs one of the server's own blocks. */
+    class Call(
+        val action: EventAction,
+        override val number: Int,
+    ) : Op
+
+    /** Starts a loop over the items of [list], jumping to [endAt] when it has none. */
+    class ItemStart(
+        val list: String,
+        override val number: Int,
+    ) : Op {
+        var endAt = 0
+    }
+
+    /** The end of a for-each-item's blocks: on to the next item of the [ItemStart] at [startAt]. */
+    class ItemNext(
         val startAt: Int,
         override val number: Int,
     ) : Op
@@ -110,7 +137,7 @@ internal class EventProgram private constructor(
                         }
                         EVENT_ACTION_REPEAT -> {
                             val loopAt = ops.size
-                            val loop = Loop(action.times, own)
+                            val loop = Loop(action.times, action.timesValue, own)
                             ops += loop
                             emit(action.body)
                             ops += Next(loopAt, own)
@@ -132,6 +159,15 @@ internal class EventProgram private constructor(
                             ops += UntilNext(checkAt, own)
                             check.endAt = ops.size
                         }
+                        EVENT_ACTION_EACH_ITEM -> {
+                            val startAt = ops.size
+                            val start = ItemStart(action.variable, own)
+                            ops += start
+                            emit(action.body)
+                            ops += ItemNext(startAt, own)
+                            start.endAt = ops.size
+                        }
+                        EVENT_ACTION_CALL -> ops += Call(action, own)
                         else -> ops += Do(action, own)
                     }
                 }

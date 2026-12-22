@@ -15,6 +15,8 @@ import dev.ilgax.venus.protocol.BackupActionPacket
 import dev.ilgax.venus.protocol.BackupSettingsSavePacket
 import dev.ilgax.venus.protocol.ConfigSavePacket
 import dev.ilgax.venus.protocol.ConsoleCmdPacket
+import dev.ilgax.venus.protocol.EventBlockDeletePacket
+import dev.ilgax.venus.protocol.EventBlockSavePacket
 import dev.ilgax.venus.protocol.EventRuleActionPacket
 import dev.ilgax.venus.protocol.EventRuleSavePacket
 import dev.ilgax.venus.protocol.FileActionPacket
@@ -43,6 +45,7 @@ data class ActivitySummary(
  */
 class BackendActivitySummaries(
     private val platform: BackendPlatform,
+    private val blockName: (String) -> String? = { null },
     private val ruleName: (String) -> String? = { null },
 ) {
     fun summarize(
@@ -65,6 +68,9 @@ class BackendActivitySummaries(
             is AddonActionPacket -> ActivitySummary(ACTIVITY_ADDONS, addonAction(packet))
             is EventRuleSavePacket -> ActivitySummary(ACTIVITY_EVENTS, "saved rule ${packet.rule.name}")
             is EventRuleActionPacket -> ActivitySummary(ACTIVITY_EVENTS, ruleAction(packet))
+            is EventBlockSavePacket -> ActivitySummary(ACTIVITY_EVENTS, "saved block ${packet.block.name}")
+            is EventBlockDeletePacket ->
+                ActivitySummary(ACTIVITY_EVENTS, "deleted block ${blockName(packet.blockId) ?: packet.blockId}")
             is BackupActionPacket -> ActivitySummary(ACTIVITY_BACKUPS, backupAction(packet))
             is BackupSettingsSavePacket -> ActivitySummary(ACTIVITY_BACKUPS, "saved backup settings")
             is ServerSettingsSavePacket ->

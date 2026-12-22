@@ -24,8 +24,15 @@ data class EventTrigger(
     val cron: String = "",
     /** TPS below, MSPT above, or the player count to reach. */
     val threshold: Double = 0.0,
-    /** Chat triggers: the text a message has to contain, ignoring case. */
+    /**
+     * Chat triggers: the text a message has to contain, ignoring case. Kill, block and advancement triggers:
+     * an optional filter. Command, variable and web triggers: the command, variable or hook name.
+     */
     val text: String = "",
+    /** Area triggers: the box a player has to walk into. */
+    val area: EventArea? = null,
+    /** Command triggers: whether only operators may use the command. */
+    @SerialName("ops_only") val opsOnly: Boolean = false,
 )
 
 /**
@@ -55,8 +62,22 @@ data class EventAction(
     val times: Int = 0,
     /** Set and change blocks: the variable, e.g. `coins`, or `player.coins` for one per player. */
     val variable: String = "",
-    /** Tell blocks: who gets the message; usually {player}. */
+    /** Tell and player blocks: the player it is about; usually {player}. */
     val target: String = "",
+    /** Wait, profile and effect blocks: when not empty, text with `{…}` that gives [seconds] as the block runs. */
+    @SerialName("seconds_value") val secondsValue: String = "",
+    /** Repeat blocks: when not empty, text with `{…}` that gives [times] as the block runs. */
+    @SerialName("times_value") val timesValue: String = "",
+    /** Give blocks: how many. Effect blocks: the level. List remove blocks: the position, from 1. */
+    val amount: String = "",
+    /** Title blocks: the subtitle. */
+    val extra: String = "",
+    /** Read blocks: [EVENT_PICK_ALL] or [EVENT_PICK_NUMBER]. */
+    val pick: String = EVENT_PICK_ALL,
+    /** Call blocks: the id of the [EventBlockDef] to run. */
+    val block: String = "",
+    /** Call blocks: what each of the called block's inputs is set to. */
+    val inputs: Map<String, String> = emptyMap(),
 )
 
 /**
@@ -121,6 +142,10 @@ data class EventRulesPacket(
     val notice: String? = null,
     /** The Minekt scripts this server can run, or null when Minekt isn't installed (no script action then). */
     val scripts: List<String>? = null,
+    /** What this server allows, or null from a server that only knows [EventLimits.LEGACY]. */
+    val limits: EventLimits? = null,
+    /** Whether the web server for web request triggers is listening. */
+    val web: Boolean = false,
 )
 
 /** Creates (empty id) or replaces a rule. */
@@ -193,6 +218,8 @@ data class EventRunPacket(
     val script: String? = null,
     /** Script actions: the last lines of the script's log, oldest first, read when the history was sent. */
     val log: List<String> = emptyList(),
+    /** How many successful runs of this rule the entry stands for; more than 1 only for triggers that fire often. */
+    val count: Int = 1,
 )
 
 /** The newest runs first. */
@@ -212,6 +239,7 @@ const val EVENT_TRIGGER_MSPT_ABOVE = "mspt_above"
 const val EVENT_TRIGGER_PLAYERS_REACH = "players_reach"
 const val EVENT_TRIGGER_CHAT = "chat_contains"
 
+/** The triggers every Events server knows; [EVENT_EXTRA_TRIGGER_KINDS] need [VenusProtocol.EVENT_EXTRAS]. */
 val EVENT_TRIGGER_KINDS: List<String> =
     listOf(
         EVENT_TRIGGER_SCHEDULE,
@@ -281,7 +309,7 @@ const val EVENT_ACTION_UNTIL = "until"
 
 /** Blocks that hold other blocks. */
 val EVENT_CONTROL_KINDS: Set<String> =
-    setOf(EVENT_ACTION_IF, EVENT_ACTION_REPEAT, EVENT_ACTION_EACH_PLAYER, EVENT_ACTION_UNTIL)
+    setOf(EVENT_ACTION_IF, EVENT_ACTION_REPEAT, EVENT_ACTION_EACH_PLAYER, EVENT_ACTION_UNTIL, EVENT_ACTION_EACH_ITEM)
 
 /** Blocks only servers with [VenusProtocol.EVENT_LOGIC] understand. */
 val EVENT_LOGIC_KINDS: Set<String> = setOf(EVENT_ACTION_EACH_PLAYER, EVENT_ACTION_UNTIL)
@@ -290,6 +318,7 @@ val EVENT_LOGIC_KINDS: Set<String> = setOf(EVENT_ACTION_EACH_PLAYER, EVENT_ACTIO
 val EVENT_BLOCK_KINDS: Set<String> =
     setOf(EVENT_ACTION_TELL, EVENT_ACTION_IF, EVENT_ACTION_REPEAT, EVENT_ACTION_SET, EVENT_ACTION_CHANGE, EVENT_ACTION_STOP)
 
+/** The blocks every Events server knows; [EVENT_EXTRA_ACTION_KINDS] need [VenusProtocol.EVENT_EXTRAS]. */
 val EVENT_ACTION_KINDS: List<String> =
     listOf(
         EVENT_ACTION_COMMAND,
@@ -379,10 +408,6 @@ fun isEventVariable(name: String): Boolean =
 fun flattenEventActions(actions: List<EventAction>): List<EventAction> =
     actions.flatMap { listOf(it) + flattenEventActions(it.body) + flattenEventActions(it.otherwise) }
 
-/** How many if / loop blocks deep [actions] go. */
-private fun eventDepth(actions: List<EventAction>): Int =
-    actions.maxOfOrNull { if (it.kind in EVENT_CONTROL_KINDS) 1 + maxOf(eventDepth(it.body), eventDepth(it.otherwise)) else 0 } ?: 0
-
 /**
  * Whether [actions] use anything only servers with [VenusProtocol.EVENT_LOGIC] understand: a loop over
  * players or until a condition, a condition with "not", "or" or more tests, or maths in `{…}`.
@@ -398,6 +423,26 @@ fun usesEventLogic(actions: List<EventAction>): Boolean =
     }
 
 /**
+ * Whether a rule with these [actions] and [trigger] uses anything only servers with
+ * [VenusProtocol.EVENT_EXTRAS] understand: a new block or trigger, a value in a number box, a list, or one
+ * of the dotted tags such as {event.block}.
+ */
+fun usesEventExtras(
+    actions: List<EventAction>,
+    trigger: EventTrigger? = null,
+): Boolean =
+    trigger?.kind in EVENT_EXTRA_TRIGGER_KINDS ||
+        flattenEventActions(actions).any { action ->
+            val condition = action.condition
+            val tests = if (condition == null) emptyList() else listOf(condition) + condition.more
+            action.kind in EVENT_EXTRA_ACTION_KINDS ||
+                action.secondsValue.isNotEmpty() ||
+                action.timesValue.isNotEmpty() ||
+                tests.any { it.kind == EVENT_CONDITION_IN_LIST || (it.kind == EVENT_CONDITION_CHANCE && hasEventTag(it.right)) } ||
+                (listOf(action.text, action.target) + tests.flatMap { listOf(it.left, it.right) }).any(EventValues::usesExtras)
+        }
+
+/**
  * A script action's argument line split into arguments the way Minekt splits `/mks run`: on spaces, with
  * "double quotes" keeping one argument together (the quotes themselves are dropped).
  */
@@ -409,146 +454,4 @@ fun parseEventTime(time: String): Int? {
     val trimmed = time.trim()
     if (!TIME_OF_DAY.matches(trimmed)) return null
     return trimmed.substringBefore(':').toInt() * 60 + trimmed.substringAfter(':').toInt()
-}
-
-/**
- * Why [rule] can't be saved, worded for the panel, or null when it can. Both sides check: the client
- * before it sends, the server before it stores. [webhooks] are the configured webhook names, or null
- * to skip checking them. [minekt] says whether the server has Minekt, for script actions; null skips
- * that check too. The cron syntax itself is checked by the server, which runs it.
- */
-fun eventRuleProblem(
-    rule: EventRule,
-    webhooks: Collection<String>?,
-    minekt: Boolean? = null,
-): String? {
-    if (rule.id.isNotEmpty() && !isEventRuleId(rule.id)) return "The rule id is invalid."
-    if (rule.name.isBlank()) return "Give the rule a name."
-    if (rule.name.length > MAX_EVENT_RULE_NAME_LENGTH) return "The name is longer than $MAX_EVENT_RULE_NAME_LENGTH characters."
-    if (rule.cooldownSeconds !in 0..MAX_EVENT_COOLDOWN_SECONDS) return "The cooldown must be 0 to $MAX_EVENT_COOLDOWN_SECONDS seconds."
-    triggerProblem(rule.trigger)?.let { return it }
-    if (rule.actions.isEmpty()) return "Add at least one action."
-    val blocks = flattenEventActions(rule.actions)
-    if (blocks.size > MAX_EVENT_BLOCKS) return "A rule can have at most $MAX_EVENT_BLOCKS blocks."
-    if (eventDepth(rule.actions) > MAX_EVENT_DEPTH) return "Blocks can be nested at most $MAX_EVENT_DEPTH deep."
-    blocks.forEachIndexed { index, action ->
-        actionProblem(action, webhooks, minekt)?.let { return "Block ${index + 1}: $it" }
-    }
-    if (blocks.all { it.kind == EVENT_ACTION_WAIT || it.kind in EVENT_CONTROL_KINDS }) {
-        return "Add an action that does something besides waiting."
-    }
-    return null
-}
-
-private fun triggerProblem(trigger: EventTrigger): String? {
-    if (trigger.text.length > MAX_EVENT_TEXT_LENGTH) return "The chat text is too long."
-    if (trigger.cron.length > MAX_EVENT_CRON_LENGTH) return "The cron line is too long."
-    if (trigger.days.size > EVENT_DAYS.size || trigger.days.any { it !in EVENT_DAYS }) return "The days are invalid."
-    return when (trigger.kind) {
-        EVENT_TRIGGER_SCHEDULE ->
-            when (trigger.schedule) {
-                EVENT_SCHEDULE_DAILY -> if (parseEventTime(trigger.time) == null) "Enter the time as HH:MM, e.g. 04:00." else null
-                EVENT_SCHEDULE_INTERVAL ->
-                    if (trigger.intervalMinutes !in 1..MAX_EVENT_INTERVAL_MINUTES) {
-                        "The interval must be 1 to $MAX_EVENT_INTERVAL_MINUTES minutes."
-                    } else {
-                        null
-                    }
-                EVENT_SCHEDULE_CRON -> if (trigger.cron.isBlank()) "Enter a cron line, e.g. 0 4 * * *." else null
-                else -> "Unknown schedule."
-            }
-        EVENT_TRIGGER_TPS_BELOW -> if (trigger.threshold !in 0.1..20.0) "The TPS must be between 0.1 and 20." else null
-        EVENT_TRIGGER_MSPT_ABOVE -> if (trigger.threshold !in 1.0..10_000.0) "The MSPT must be between 1 and 10000." else null
-        EVENT_TRIGGER_PLAYERS_REACH ->
-            if (trigger.threshold < 1 || trigger.threshold > 100_000 || trigger.threshold % 1.0 != 0.0) {
-                "The player count must be a whole number from 1."
-            } else {
-                null
-            }
-        EVENT_TRIGGER_CHAT -> if (trigger.text.isBlank()) "Enter the text a chat message has to contain." else null
-        EVENT_TRIGGER_PLAYER_JOIN, EVENT_TRIGGER_PLAYER_LEAVE, EVENT_TRIGGER_SERVER_START -> null
-        else -> "Unknown trigger."
-    }
-}
-
-private fun actionProblem(
-    action: EventAction,
-    webhooks: Collection<String>?,
-    minekt: Boolean?,
-): String? {
-    if (action.text.length > MAX_EVENT_TEXT_LENGTH) return "the text is longer than $MAX_EVENT_TEXT_LENGTH characters."
-    if (action.target.length > MAX_EVENT_TEXT_LENGTH) return "the player is longer than $MAX_EVENT_TEXT_LENGTH characters."
-    if (action.kind !in EVENT_CONTROL_KINDS && (action.body.isNotEmpty() || action.otherwise.isNotEmpty())) {
-        return "only if and repeat blocks can hold blocks."
-    }
-    if (action.kind != EVENT_ACTION_IF && action.otherwise.isNotEmpty()) return "only if blocks have an else."
-    return when (action.kind) {
-        EVENT_ACTION_COMMAND -> if (action.text.isBlank()) "enter a command." else null
-        EVENT_ACTION_BROADCAST -> if (action.text.isBlank()) "enter a message." else null
-        EVENT_ACTION_WEBHOOK ->
-            when {
-                action.text.isBlank() -> "enter a message."
-                !isEventWebhookName(action.webhook) -> "pick a webhook."
-                webhooks != null && action.webhook !in webhooks -> "the server has no webhook named ${action.webhook}."
-                else -> null
-            }
-        EVENT_ACTION_WAIT ->
-            if (action.seconds !in 1..MAX_EVENT_WAIT_SECONDS) "a wait must be 1 to $MAX_EVENT_WAIT_SECONDS seconds." else null
-        EVENT_ACTION_BACKUP -> null
-        EVENT_ACTION_SCRIPT ->
-            when {
-                minekt == false -> "Minekt isn't installed on this server."
-                !isEventScriptName(action.script) -> "pick a script."
-                else -> null
-            }
-        EVENT_ACTION_PROFILE ->
-            if (action.seconds !in MIN_PROFILE_SECONDS..MAX_PROFILE_SECONDS) {
-                "a profile must run $MIN_PROFILE_SECONDS to $MAX_PROFILE_SECONDS seconds."
-            } else {
-                null
-            }
-        EVENT_ACTION_TELL ->
-            when {
-                action.target.isBlank() -> "say who gets the message, e.g. {player}."
-                action.text.isBlank() -> "enter a message."
-                else -> null
-            }
-        EVENT_ACTION_IF, EVENT_ACTION_UNTIL ->
-            if (action.condition == null) "pick a condition." else conditionProblem(action.condition)
-        EVENT_ACTION_EACH_PLAYER -> null
-        EVENT_ACTION_REPEAT -> if (action.times !in 1..MAX_EVENT_REPEAT) "repeat 1 to $MAX_EVENT_REPEAT times." else null
-        EVENT_ACTION_SET, EVENT_ACTION_CHANGE ->
-            when {
-                !isEventVariable(action.variable) -> "name the variable with a-z, 0-9 and _, e.g. coins or player.coins."
-                action.kind == EVENT_ACTION_CHANGE && action.text.trim().isEmpty() -> "enter a number to add, e.g. 1 or -1."
-                else -> null
-            }
-        EVENT_ACTION_STOP -> null
-        else -> "unknown action."
-    }
-}
-
-private fun conditionProblem(condition: EventCondition): String? {
-    if (condition.join !in EVENT_JOINS) return "pick and or or."
-    if (condition.more.size > MAX_EVENT_CONDITIONS - 1) return "a condition can have at most $MAX_EVENT_CONDITIONS tests."
-    if (condition.more.any { it.more.isNotEmpty() || it.join != EVENT_JOIN_AND }) return "conditions can't be nested."
-    return testProblem(condition) ?: condition.more.firstNotNullOfOrNull(::testProblem)
-}
-
-private fun testProblem(condition: EventCondition): String? {
-    if (condition.left.length > MAX_EVENT_TEXT_LENGTH || condition.right.length > MAX_EVENT_TEXT_LENGTH) return "the condition is too long."
-    return when (condition.kind) {
-        EVENT_CONDITION_COMPARE ->
-            when {
-                condition.op !in EVENT_COMPARE_OPS -> "pick a comparison."
-                condition.left.isBlank() -> "fill in what to compare, e.g. {online}."
-                else -> null
-            }
-        EVENT_CONDITION_OP -> if (condition.left.isBlank()) "say which player, e.g. {player}." else null
-        EVENT_CONDITION_CHANCE -> {
-            val percent = condition.right.trim().toDoubleOrNull()
-            if (percent == null || percent <= 0 || percent > 100) "the chance must be a percent from 1 to 100." else null
-        }
-        else -> "unknown condition."
-    }
 }

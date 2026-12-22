@@ -1,5 +1,7 @@
 package dev.ilgax.venus.backend
 
+import dev.ilgax.venus.protocol.EventLimits
+
 data class BackendConfig(
     val maxUsers: Int = DEFAULT_MAX_USERS,
     val authTimeoutSeconds: Int = DEFAULT_AUTH_TIMEOUT_SECONDS,
@@ -80,6 +82,10 @@ data class BackendAddonConfig(
 /** The Events page. [webhooks] maps a name rules can pick to its URL, which never leaves the server. */
 data class BackendEventConfig(
     val webhooks: Map<String, String> = emptyMap(),
+    /** `events.limits`; values outside 1 to [EventLimits.HARD] are pulled back in when used. */
+    val limits: EventLimits = EventLimits(),
+    /** `events.web`, the server for web request triggers. */
+    val web: BackendEventWebConfig = BackendEventWebConfig(),
 ) {
     companion object {
         /** Whether [url] can be a webhook: http or https, with a host. */
@@ -87,6 +93,19 @@ data class BackendEventConfig(
             runCatching { java.net.URI(url) }
                 .getOrNull()
                 ?.let { (it.scheme == "https" || it.scheme == "http") && !it.host.isNullOrBlank() } == true
+    }
+}
+
+/** Where web requests can start rules. Port 0 turns it off; [token] is a secret and is never logged. */
+data class BackendEventWebConfig(
+    val port: Int = 0,
+    val address: String = DEFAULT_ADDRESS,
+    val token: String = "",
+) {
+    override fun toString(): String = "BackendEventWebConfig(port=$port, address=$address)"
+
+    companion object {
+        const val DEFAULT_ADDRESS = "127.0.0.1"
     }
 }
 

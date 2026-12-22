@@ -11,11 +11,15 @@ import kotlin.math.min
  * use this, so they can't disagree. Random numbers are passed in by the caller.
  */
 object EventValues {
-    private const val NAME_PATTERN = "[a-z][a-z0-9_]*(?:\\.[a-z][a-z0-9_]*)?"
+    /** A plain or dotted name; scoreboard objectives may also hold capitals. */
+    private const val NAME_PATTERN = "score\\.[A-Za-z0-9_]+|[a-z][a-z0-9_]*(?:\\.[a-z][a-z0-9_]*)?"
     private const val MAX_TOKENS = 64
 
     private val BRACES = Regex("\\{([^{}]*)\\}")
     private val NAME = Regex(NAME_PATTERN)
+
+    /** The first part of the dotted tags, which read as empty when unset instead of being left as typed. */
+    private val TAG_PREFIXES = setOf("event", "web", "who", "world", "score", "input", "loop")
     private val TOKEN = token("[.,]")
 
     /** [TOKEN] where a comma separates arguments rather than marking decimals. */
@@ -24,25 +28,47 @@ object EventValues {
     /** Functions by name, with how many arguments each takes. */
     private val FUNCTIONS = mapOf("random" to 2, "round" to 1, "floor" to 1, "ceil" to 1, "abs" to 1, "min" to 2, "max" to 2)
 
+    /** Functions whose first argument names a list, with how many arguments each takes. */
+    private val LIST_FUNCTIONS = mapOf("count" to 1, "item" to 2, "pick" to 1, "all" to 1)
+
     private fun token(decimal: String) = Regex("\\s*(?:(\\d+(?:$decimal\\d+)?)|($NAME_PATTERN)|([-+*/%(),]))")
 
     /**
      * [text] with each `{name}` that [lookup] knows replaced, and each `{…}` holding maths replaced by its
      * result; the rest is left as typed. [random] gives a whole number from its first to its second argument,
-     * both included.
+     * both included. [list] gives a list's items by name for count, item, pick and all.
      */
     fun fill(
         text: String,
         lookup: (String) -> String?,
         random: (Int, Int) -> Int,
+        list: (String) -> List<String>? = { null },
     ): String =
         BRACES.replace(text) { match ->
             val inside = match.groupValues[1]
             if (NAME.matches(inside)) {
-                lookup(inside) ?: match.value
+                lookup(inside) ?: if (isTag(inside)) "" else match.value
             } else {
-                val expression = parse(inside)
-                if (expression == null) match.value else formatNumber(finite(expression(Scope(lookup, random))))
+                val scope = Scope(lookup, random, list)
+                when (val expression = parse(inside)) {
+                    null -> match.value
+                    is ListText -> expression.text(scope)
+                    else -> formatNumber(finite(expression(scope)))
+                }
+            }
+        }
+
+    private fun isTag(name: String): Boolean = '.' in name && name.substringBefore('.') in TAG_PREFIXES
+
+    /** Whether [text] holds a dotted tag or a list function, which only newer servers fill in. */
+    fun usesExtras(text: String): Boolean =
+        BRACES.findAll(text).any { match ->
+            val inside = match.groupValues[1]
+            if (NAME.matches(inside)) {
+                isTag(inside)
+            } else {
+                parse(inside) != null &&
+                    (TAG_PREFIXES.any { "$it." in inside } || LIST_FUNCTIONS.keys.any { Regex("\\b$it\\s*\\(").containsMatchIn(inside) })
             }
         }
 
@@ -89,13 +115,18 @@ object EventValues {
         fill: (String) -> String,
         isOperator: (String) -> Boolean,
         random: () -> Double,
+        list: (String) -> List<String>? = { null },
     ): Boolean {
         val test = { it: EventCondition ->
             val result =
                 when (it.kind) {
                     EVENT_CONDITION_COMPARE -> compare(fill(it.left).trim(), it.op, fill(it.right).trim())
                     EVENT_CONDITION_OP -> fill(it.left).trim().let { name -> name.isNotEmpty() && isOperator(name) }
-                    EVENT_CONDITION_CHANCE -> random() < (it.right.trim().toDoubleOrNull() ?: 0.0)
+                    EVENT_CONDITION_CHANCE -> random() < (fill(it.right).trim().toDoubleOrNull() ?: 0.0)
+                    EVENT_CONDITION_IN_LIST -> {
+                        val value = fill(it.left).trim()
+                        list(fill(it.right).trim()).orEmpty().any { item -> item.trim().equals(value, ignoreCase = true) }
+                    }
                     else -> false
                 }
             result != it.not
@@ -107,11 +138,21 @@ object EventValues {
     private class Scope(
         val lookup: (String) -> String?,
         val random: (Int, Int) -> Int,
+        val list: (String) -> List<String>?,
     )
 
     private fun interface Expression {
         operator fun invoke(scope: Scope): Double
     }
+
+    /** item, pick and all: text on its own, and read as a number inside maths. */
+    private class ListText(
+        val text: (Scope) -> String,
+    ) : Expression {
+        override fun invoke(scope: Scope): Double = number(text(scope))
+    }
+
+    private fun number(text: String?): Double = finite(text?.trim()?.replace(',', '.')?.toDoubleOrNull() ?: 0.0)
 
     private fun finite(value: Double): Double = if (value.isFinite()) value else 0.0
 
@@ -130,7 +171,10 @@ object EventValues {
             val pattern = if (separating.lastOrNull() == true) WHOLE_COMMA_TOKEN else TOKEN
             val token = pattern.matchAt(text, at) ?: return null
             when (token.groupValues[3]) {
-                "(" -> separating.addLast((FUNCTIONS[tokens.lastOrNull()?.groupValues?.get(2)] ?: 0) > 1)
+                "(" -> {
+                    val function = tokens.lastOrNull()?.groupValues?.get(2)
+                    separating.addLast((FUNCTIONS[function] ?: LIST_FUNCTIONS[function] ?: 0) > 1)
+                }
                 ")" -> separating.removeLastOrNull()
             }
             tokens += token
@@ -212,18 +256,39 @@ object EventValues {
             }
             if (name.isEmpty()) return null
             if (take("(")) return call(name)
-            return Expression { scope ->
-                finite(
-                    scope
-                        .lookup(name)
-                        ?.trim()
-                        ?.replace(',', '.')
-                        ?.toDoubleOrNull() ?: 0.0,
-                )
+            return Expression { number(it.lookup(name)) }
+        }
+
+        private fun listCall(name: String): Expression? {
+            val list =
+                tokens
+                    .getOrNull(next)
+                    ?.groupValues
+                    ?.get(2)
+                    .orEmpty()
+            if (list.isEmpty()) return null
+            next++
+            val position = if (name == "item") (if (take(",")) expr() else null) ?: return null else null
+            if (!take(")")) return null
+            val items = { scope: Scope -> scope.list(list).orEmpty() }
+            return when (name) {
+                "count" -> Expression { items(it).size.toDouble() }
+                "item" ->
+                    ListText { scope ->
+                        val at = roundHalfUp(finite(position!!(scope))).toInt()
+                        items(scope).getOrNull(at - 1).orEmpty()
+                    }
+                "pick" ->
+                    ListText { scope ->
+                        val all = items(scope)
+                        if (all.isEmpty()) "" else all.getOrNull(scope.random(0, all.size - 1)).orEmpty()
+                    }
+                else -> ListText { items(it).joinToString(", ") }
             }
         }
 
         private fun call(name: String): Expression? {
+            if (name in LIST_FUNCTIONS) return listCall(name)
             val arity = FUNCTIONS[name] ?: return null
             val arguments = mutableListOf<Expression>()
             do {

@@ -1,5 +1,6 @@
 package dev.ilgax.venus.backend
 
+import dev.ilgax.venus.protocol.EventBlockDef
 import dev.ilgax.venus.protocol.EventRule
 import dev.ilgax.venus.protocol.isEventRuleId
 import kotlinx.serialization.Serializable
@@ -10,11 +11,18 @@ import java.nio.file.StandardCopyOption
 import java.nio.file.attribute.FileTime
 import kotlin.random.Random
 
+/** What events.json holds. */
+internal data class EventData(
+    val rules: List<EventRule> = emptyList(),
+    val blocks: List<EventBlockDef> = emptyList(),
+)
+
 /**
- * The rules in Venus's events.json. The file can also be edited by hand (or in the panel's Files
+ * The rules and own blocks in Venus's events.json. The file can also be edited by hand (or in the panel's Files
  * page), so it is re-read whenever it changes on disk. A file that can't be read is never
  * overwritten: saving fails until it is fixed.
  */
+
 internal class EventStore(
     private val file: Path,
     private val logger: BackendLogger,
@@ -23,6 +31,7 @@ internal class EventStore(
     private data class EventsFile(
         val version: Int = 1,
         val rules: List<EventRule> = emptyList(),
+        val blocks: List<EventBlockDef> = emptyList(),
     )
 
     /** Why events.json couldn't be read, or null when it was fine. */
@@ -33,9 +42,9 @@ internal class EventStore(
     private var loaded = false
     private var modified: FileTime? = null
 
-    /** The rules on disk when the file changed since the last call (or on the first), otherwise null. */
+    /** What is on disk when the file changed since the last call (or on the first), otherwise null. */
     @Synchronized
-    fun loadIfChanged(): List<EventRule>? {
+    fun loadIfChanged(): EventData? {
         val exists = Files.isRegularFile(file)
         val mtime = if (exists) runCatching { Files.getLastModifiedTime(file) }.getOrNull() else null
         if (loaded && mtime == modified) return null
@@ -43,13 +52,16 @@ internal class EventStore(
         modified = mtime
         if (!exists) {
             loadError = null
-            return emptyList()
+            return EventData()
         }
         return try {
             val decoded = JSON.decodeFromString(EventsFile.serializer(), Files.readString(file))
             if (loadError != null) logger.info("Venus events.json is readable again.")
             loadError = null
-            withUsableIds(decoded.rules)
+            EventData(
+                withUsableIds(decoded.rules, { it.id }) { rule, id -> rule.copy(id = id) },
+                withUsableIds(decoded.blocks, { it.id }) { block, id -> block.copy(id = id) },
+            )
         } catch (e: Exception) {
             val reason =
                 e.message
@@ -63,11 +75,14 @@ internal class EventStore(
     }
 
     @Synchronized
-    fun save(rules: List<EventRule>) {
+    fun save(data: EventData) {
         loadError?.let { throw IllegalStateException(it) }
         Files.createDirectories(file.parent)
         val temporary = file.resolveSibling("${file.fileName}.tmp")
-        Files.writeString(temporary, JSON.encodeToString(EventsFile.serializer(), EventsFile(rules = rules)) + "\n")
+        Files.writeString(
+            temporary,
+            JSON.encodeToString(EventsFile.serializer(), EventsFile(rules = data.rules, blocks = data.blocks)) + "\n",
+        )
         try {
             Files.move(temporary, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
         } catch (e: java.nio.file.AtomicMoveNotSupportedException) {
@@ -77,14 +92,18 @@ internal class EventStore(
         loaded = true
     }
 
-    /** Hand-written rules may lack an id or repeat one; give those a fresh id so the panel can address them. */
-    private fun withUsableIds(rules: List<EventRule>): List<EventRule> {
+    /** Hand-written entries may lack an id or repeat one; give those a fresh id so the panel can address them. */
+    private fun <T> withUsableIds(
+        entries: List<T>,
+        idOf: (T) -> String,
+        withId: (T, String) -> T,
+    ): List<T> {
         val seen = mutableSetOf<String>()
-        return rules.map { rule ->
-            if (isEventRuleId(rule.id) && seen.add(rule.id)) {
-                rule
+        return entries.map { entry ->
+            if (isEventRuleId(idOf(entry)) && seen.add(idOf(entry))) {
+                entry
             } else {
-                rule.copy(id = newId(seen + rules.map { it.id })).also { seen += it.id }
+                withId(entry, newId(seen + entries.map(idOf))).also { seen += idOf(it) }
             }
         }
     }
