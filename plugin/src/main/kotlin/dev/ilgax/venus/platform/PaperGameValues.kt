@@ -1,5 +1,6 @@
 package dev.ilgax.venus.platform
 
+import io.papermc.paper.world.WorldClocks
 import org.bukkit.World
 import org.bukkit.attribute.Attribute
 import org.bukkit.entity.Player
@@ -68,14 +69,21 @@ internal fun paperPlayerValue(
         else -> null
     }
 
+/**
+ * The clock {world.time} and {world.day} read in [world]: its own, or the overworld's when it has no day
+ * cycle, like the Nether and the End.
+ */
+private fun dayClockTime(world: World): Long =
+    if (world.defaultClock != null && !world.isFixedTime) world.fullTime else world.getFullTime(WorldClocks.OVERWORLD)
+
 /** The {world.[key]} of [world]. */
 internal fun paperWorldValue(
     world: World,
     key: String,
 ): String? =
     when (key) {
-        "time" -> Math.floorMod(world.fullTime, TICKS_PER_DAY).toString()
-        "day" -> Math.floorDiv(world.fullTime, TICKS_PER_DAY).toString()
+        "time" -> Math.floorMod(dayClockTime(world), TICKS_PER_DAY).toString()
+        "day" -> Math.floorDiv(dayClockTime(world), TICKS_PER_DAY).toString()
         "weather" ->
             when {
                 !world.hasStorm() -> "clear"

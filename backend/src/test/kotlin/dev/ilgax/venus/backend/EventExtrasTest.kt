@@ -65,6 +65,7 @@ import java.nio.file.Path
 import java.time.ZoneId
 import java.time.ZonedDateTime
 import java.util.UUID
+import kotlin.concurrent.thread
 import kotlin.io.path.createTempDirectory
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
@@ -355,9 +356,11 @@ class EventExtrasTest {
         saved(rule(trigger(EVENT_TRIGGER_PLAYER_JOIN), EventAction(EVENT_ACTION_WAIT, seconds = 1), command("hi {player}")))
         saved(rule(trigger(EVENT_TRIGGER_BLOCK_BREAK), command("broke"), name = "Miner"))
         handler.onPlayerJoin("Steve")
+        scheduler.run()
+        // Dropped, as the run is waiting.
         handler.onPlayerJoin("steve")
         handler.onPlayerJoin("Alex")
-        scheduler.run(20)
+        scheduler.run(40)
         assertEquals(listOf("hi Steve", "hi Alex"), commands)
 
         logged.clear()
@@ -487,6 +490,162 @@ class EventExtrasTest {
         scheduler.run()
 
         assertEquals(listOf("Alex 5"), commands)
+    }
+
+    // ---- Queued firings ----
+
+    private fun killRule(
+        vararg actions: EventAction,
+        cooldown: Int = 0,
+    ) = saved(rule(trigger(EVENT_TRIGGER_PLAYER_KILL), *actions).copy(cooldownSeconds = cooldown))
+
+    private fun kill(vararg targets: String) = targets.forEach { handler.onPlayerKill("Steve", it) }
+
+    /** Makes a server command named loop behave as the event command does: it fires at once. */
+    private fun commandsFireRules() {
+        every { platform.runServerCommand(any()) } answers {
+            val words = firstArg<String>().split(" ", limit = 2)
+            commands += firstArg<String>()
+            handler.onCommand(words[0], "", words.getOrElse(1) { "" })
+            true
+        }
+    }
+
+    @Test
+    fun `two kills in one tick give two runs in order with their own values`() {
+        killRule(command("say {event.target}"))
+        kill("zombie", "pig")
+        scheduler.run()
+        assertEquals(listOf("say zombie"), commands)
+        scheduler.run(1)
+
+        assertEquals(listOf("say zombie", "say pig"), commands)
+        val run = history().runs.single()
+        assertEquals(2, run.count)
+        assertEquals(true, run.success)
+    }
+
+    @Test
+    fun `at most a hundred firings wait and they start a tick apart`() {
+        killRule(command("say {event.target}"))
+        kill(*Array(150) { "mob$it" })
+        scheduler.run()
+        assertEquals(1, commands.size)
+        scheduler.run(10)
+        assertEquals(11, commands.size)
+        scheduler.run(200)
+
+        assertEquals((0..100).map { "say mob$it" }, commands)
+    }
+
+    @Test
+    fun `a waiting run drops new firings but those queued before still follow`() {
+        killRule(EventAction(EVENT_ACTION_WAIT, seconds = 1), command("say {event.target}"))
+        kill("zombie", "pig")
+        scheduler.run()
+        kill("cow")
+        scheduler.run(100)
+
+        assertEquals(listOf("say zombie", "say pig"), commands)
+    }
+
+    @Test
+    fun `a firing during a read step is queued`() {
+        answer = listOf("1")
+        killRule(EventAction(EVENT_ACTION_READ, "list", variable = "r"), command("say {event.target}"))
+        kill("zombie")
+        scheduler.run()
+        assertTrue(commands.isEmpty())
+        kill("pig")
+        scheduler.run(10)
+
+        assertEquals(listOf("say zombie", "say pig"), commands)
+    }
+
+    @Test
+    fun `a run doesn't queue itself, directly or over several ticks`() {
+        commandsFireRules()
+        saved(rule(trigger(EVENT_TRIGGER_COMMAND, "loop"), command("loop")))
+        handler.onCommand("loop", "", "")
+        scheduler.run(10)
+        assertEquals(listOf("loop"), commands)
+
+        // The change is reported a tick later, while the run that made it is still going.
+        saved(
+            rule(
+                trigger(EVENT_TRIGGER_VARIABLE_CHANGE, "n"),
+                change("n", "1"),
+                repeatBlock(100, *Array(6) { set("m", "1") }),
+                name = "Own",
+            ),
+        )
+        runNow(set("n", "1"))
+
+        assertEquals(1, history().runs.count { it.ruleName == "Own" })
+    }
+
+    @Test
+    fun `a firing from another thread while a run executes is queued`() {
+        saved(rule(trigger(EVENT_TRIGGER_COMMAND, "loop"), command("say hi")))
+        var first = true
+        every { platform.runServerCommand(any()) } answers {
+            commands += firstArg<String>()
+            if (first) {
+                first = false
+                thread { handler.onCommand("loop", "", "") }.join()
+            }
+            true
+        }
+        handler.onCommand("loop", "", "")
+        scheduler.run(10)
+
+        assertEquals(listOf("say hi", "say hi"), commands)
+    }
+
+    @Test
+    fun `a cooldown refuses the second firing and run now is refused while firings wait`() {
+        val id = killRule(command("say {event.target}"), cooldown = 60)
+        kill("zombie", "pig")
+        scheduler.run(10)
+        assertEquals(listOf("say zombie"), commands)
+
+        commands.clear()
+        act("delete", id)
+        val free = killRule(command("say {event.target}"))
+        // As the player Run now runs for.
+        handler.onPlayerKill("Admin", "zombie")
+        handler.onPlayerKill("Admin", "pig")
+        scheduler.run()
+        assertFalse(act("run", free).success)
+        scheduler.run(10)
+        assertEquals(listOf("say zombie", "say pig"), commands)
+    }
+
+    @Test
+    fun `turning a rule off, deleting it or stopping the server drops what waits`() {
+        fun queued(end: (String) -> Unit) {
+            val id = killRule(command("say {event.target}"))
+            kill("zombie", "pig", "cow")
+            scheduler.run()
+            end(id)
+            scheduler.run(10)
+            assertEquals(listOf("say zombie"), commands)
+            commands.clear()
+            act("delete", id)
+        }
+        queued {
+            act("disable", it)
+            act("enable", it)
+        }
+        queued { act("delete", it) }
+        queued {
+            save(rule(trigger(EVENT_TRIGGER_PLAYER_KILL), command("say {event.target}")).copy(id = it, enabled = false))
+            act("enable", it)
+        }
+        queued {
+            handler.shutdown()
+            handler.start()
+        }
     }
 
     // ---- Web requests ----

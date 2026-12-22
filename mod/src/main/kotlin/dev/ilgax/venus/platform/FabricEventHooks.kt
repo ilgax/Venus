@@ -2,7 +2,6 @@ package dev.ilgax.venus.platform
 
 import dev.ilgax.venus.backend.BackendEventsHandler
 import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents
-import net.fabricmc.fabric.api.event.player.PlayerBlockBreakEvents
 import net.minecraft.advancements.AdvancementHolder
 import net.minecraft.core.BlockPos
 import net.minecraft.core.registries.BuiltInRegistries
@@ -18,8 +17,8 @@ import net.minecraft.world.level.block.Block
 import java.util.UUID
 
 /**
- * Tells the events engine what happened in the game. Block placing and advancements come from mixins, which
- * also load where no backend runs (the client's own server); nothing happens until [register] is called.
+ * Tells the events engine what happened in the game. Block placing, block breaking and advancements come from
+ * mixins, which also load where no backend runs (the client's own server); nothing happens until [register] is called.
  */
 object FabricEventHooks {
     @Volatile
@@ -35,11 +34,17 @@ object FabricEventHooks {
             true
         }
         ServerLivingEntityEvents.AFTER_DEATH.register(::onDeath)
-        PlayerBlockBreakEvents.AFTER.register { level, player, pos, state, _ ->
-            if (player is ServerPlayer && level is ServerLevel) {
-                events?.onBlockBreak(player.name.string, level.worldId(), blockId(state.block), pos.x, pos.y, pos.z)
-            }
-        }
+    }
+
+    /** [player] has broken what was [block]; refused breaks never get here. */
+    @JvmStatic
+    fun onBlockBroken(
+        player: ServerPlayer,
+        level: ServerLevel,
+        pos: BlockPos,
+        block: Block,
+    ) {
+        events?.onBlockBreak(player.name.string, level.worldId(), blockId(block), pos.x, pos.y, pos.z)
     }
 
     /** A block was placed; dispensers and the like have no player and don't count. */

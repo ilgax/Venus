@@ -46,14 +46,23 @@ internal fun fabricPlayerValue(
         else -> null
     }
 
+/**
+ * The clock {world.time} and {world.day} read in [level]: its own, or the overworld's when it has no day
+ * cycle, like the Nether and the End.
+ */
+private fun dayClockTime(level: ServerLevel): Long {
+    val type = level.dimensionType()
+    return if (type.defaultClock().isPresent && !type.hasFixedTime()) level.defaultClockTime else level.overworldClockTime
+}
+
 /** The {world.[key]} of [level]. */
 internal fun fabricWorldValue(
     level: ServerLevel,
     key: String,
 ): String? =
     when (key) {
-        "time" -> Math.floorMod(level.defaultClockTime, TICKS_PER_DAY).toString()
-        "day" -> Math.floorDiv(level.defaultClockTime, TICKS_PER_DAY).toString()
+        "time" -> Math.floorMod(dayClockTime(level), TICKS_PER_DAY).toString()
+        "day" -> Math.floorDiv(dayClockTime(level), TICKS_PER_DAY).toString()
         "weather" ->
             when {
                 !level.weatherData.isRaining -> "clear"

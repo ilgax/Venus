@@ -77,7 +77,7 @@ class BackendEventsHandler(
     /** The rules and own blocks in force; replaced as a whole under [lock]. */
     @Volatile
     private var book = EventBook.empty()
-    private val runs = EventRuns()
+    private val runs = EventRuns { key -> startNextLater(key) }
     private val runner =
         EventRunner(platform, json, lock, runs, { variables }, profiler, backups, random, webhooks, clock, ::onVariableChange)
     private val pages = EventPages(json, platform.logger)
@@ -294,7 +294,7 @@ class BackendEventsHandler(
         val values = mapOf("player" to player, "event.value" to new, "event.old" to old)
         // A tick later at the earliest, so the run that made the change can end first.
         platform.scheduler.runLater(0) {
-            watching.forEach { fire(it, "$name changed", values, manual = false, chain = run.chain + 1) }
+            watching.forEach { fire(it, "$name changed", values, manual = false, chain = run.chain + 1, cause = run) }
         }
     }
 
@@ -422,6 +422,10 @@ class BackendEventsHandler(
     /**
      * Starts [rule] unless it is off, broken, cooling down or still running for the same player. Returns why
      * it didn't start, or null. [manual] (Run now) skips the on/off switch and the cooldown.
+     *
+     * An automatic firing that finds the run before it busy but not waiting is queued and starts after it.
+     * It is dropped instead when that run caused it: [cause] made the change, or the run is executing its
+     * blocks on this very thread. [fromQueue] starts a firing whose turn has come.
      */
     private fun fire(
         rule: EventRule,
@@ -429,6 +433,8 @@ class BackendEventsHandler(
         values: Map<String, String>,
         manual: Boolean,
         chain: Int = 0,
+        cause: EventRun? = null,
+        fromQueue: Boolean = false,
     ): String? {
         val now = System.currentTimeMillis()
         val frequent = rule.trigger.kind in FREQUENT_TRIGGERS
@@ -440,9 +446,18 @@ class BackendEventsHandler(
                 book.problems[current.id]?.let { return "This rule has a problem: $it" }
                 if (!manual && !current.enabled) return "This rule is off."
                 val key = "${current.id} ${values["player"].orEmpty().lowercase()}"
-                if (runs.isRunning(key)) return "This rule is still running."
+                val busy = runs.running(key)
+                val behind = !fromQueue && (busy != null || runs.hasQueued(key))
+                if (behind) {
+                    val selfMade = busy != null && (busy === cause || busy.executingOn === Thread.currentThread())
+                    if (manual || selfMade || busy?.waiting == true) return "This rule is still running."
+                }
                 val last = lastFired[current.id]
                 if (!manual && last != null && now - last < current.cooldownSeconds * 1000L) return "This rule is cooling down."
+                if (behind) {
+                    runs.queue(key, EventFiring(current, reason, values, chain))
+                    return "This rule is still running."
+                }
                 if (runs.full) return "Too many rules are running."
                 lastFired[current.id] = now
                 val stats = latestStats
@@ -475,6 +490,22 @@ class BackendEventsHandler(
         if (!frequent) platform.logger.info("Venus event \"${rule.name}\" fired: $reason")
         synchronized(lock) { run.task = platform.scheduler.runLater(0) { runner.advance(run) } }
         return null
+    }
+
+    /** A tick apart, so a long line of firings doesn't run all at once or on top of itself. */
+    private fun startNextLater(key: String) {
+        platform.scheduler.runLater(1) { startNext(key) }
+    }
+
+    /** Starts the firing that waited longest for [key], passing over those that may no longer run. */
+    private fun startNext(key: String) {
+        synchronized(lock) {
+            while (!runs.isRunning(key) && runs.hasQueued(key)) {
+                if (runs.full) return startNextLater(key)
+                val firing = runs.next(key) ?: return
+                fire(firing.rule, firing.reason, firing.values, manual = false, chain = firing.chain, fromQueue = true)
+            }
+        }
     }
 
     // ---- Panel requests ----

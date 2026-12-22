@@ -73,6 +73,15 @@ internal class EventRunner(
     private val listener: EventVariableListener,
 ) {
     fun advance(run: EventRun) {
+        run.executingOn = Thread.currentThread()
+        try {
+            takeSteps(run)
+        } finally {
+            run.executingOn = null
+        }
+    }
+
+    private fun takeSteps(run: EventRun) {
         var steps = 0
         while (true) {
             val frame: EventFrame
@@ -414,7 +423,7 @@ internal class EventRunner(
         }
         synchronized(lock) {
             if (run.stopped != null) return true
-            run.waitingOn = "Reading"
+            run.waitingOn = EventRun.READING
             run.task =
                 platform.scheduler.runLater(1) {
                     if (run.stopped == null) {

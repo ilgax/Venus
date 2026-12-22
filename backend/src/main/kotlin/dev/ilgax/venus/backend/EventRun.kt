@@ -91,6 +91,12 @@ internal class EventRun(
     var scriptJob: Int? = null
     var task: BackendTask? = null
     var waitingSeconds = 0
+
+    /** The thread taking this run through its blocks right now, or null between those turns. */
+    var executingOn: Thread? = null
+
+    /** Whether the run waits for something that takes a while; a read only takes a tick, so it doesn't count. */
+    val waiting: Boolean get() = waitingSeconds > 0 || (waitingOn != null && waitingOn != READING)
     var pendingWebhooks = 0
     var finished = false
     var stopped: String? = null
@@ -137,9 +143,12 @@ internal class EventRun(
         )
     }
 
-    private companion object {
-        const val MAX_REASON_TEXT = 100
-        const val MAX_RUN_MESSAGE = 200
-        const val MAX_KEPT_FAILURES = 20
+    companion object {
+        /** What [waitingOn] says during a read step. */
+        const val READING = "Reading"
+
+        private const val MAX_REASON_TEXT = 100
+        private const val MAX_RUN_MESSAGE = 200
+        private const val MAX_KEPT_FAILURES = 20
     }
 }
