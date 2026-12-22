@@ -16,6 +16,9 @@ class BoxPool<T>(
 
     private val made = mutableListOf<T>()
 
+    /** The boxes no name has. */
+    fun free(): Collection<T> = free
+
     /** The box of [key], or null while it has none. */
     operator fun get(key: String): T? = bound[key]
 

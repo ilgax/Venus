@@ -83,7 +83,10 @@ class NativeFieldHost(
         still: Boolean = false,
     ) {
         val found = TextFieldScan.scan(root, area)
+        // A field whose box has gone to another must not go on painting it.
+        found.values.forEach { it.node.painter = null }
         if (pools.isNotEmpty()) assign(found)
+        hideFree()
         for (entry in entries) {
             val hit = found[entry.key]
             entry.node = hit?.node
@@ -96,7 +99,6 @@ class NativeFieldHost(
                     hit.covered -> entry.tuck()
                     entry.park(hit.node.value) -> scrollIntoView(hit.node)
                 }
-                hit?.node?.painter = null
                 continue
             }
             val node: TextFieldNode = hit.node
@@ -181,6 +183,15 @@ class NativeFieldHost(
             it.node?.painter = null
             it.hide()
         }
+        hideFree()
+    }
+
+    /**
+     * Keeps the boxes no field has out of sight: the screen makes every widget of a page visible when it
+     * activates the page or lays itself out again, and they would show their old text where they last were.
+     */
+    private fun hideFree() {
+        for ((_, pool) in pools) pool.free().forEach { it.hide() }
     }
 
     /** One declared box: the widget and how it follows its node. */

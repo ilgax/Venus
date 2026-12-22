@@ -6,6 +6,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.mojang.blaze3d.platform.InputConstants
 import dev.ilgax.venus.client.ui.UiTestFixture
+import dev.ilgax.venus.client.ui.compose.node.TextFieldNode
+import dev.ilgax.venus.client.ui.compose.node.VNode
 import dev.ilgax.venus.client.ui.compose.runtime.BoxPool
 import dev.ilgax.venus.client.ui.compose.runtime.ComposeHost
 import dev.ilgax.venus.client.ui.compose.runtime.NativeFieldHost
@@ -165,11 +167,50 @@ class BoxPoolTest : UiTestFixture() {
         page.dispose()
     }
 
+    @Test
+    fun `free boxes stay out of sight when the screen shows every widget again`() {
+        val page = Page()
+        page.count = 2
+        page.sync()
+        // What activating the page or laying the screen out again does.
+        page.fields.widgets().forEach { it.visible = true }
+        page.sync()
+        assertEquals(2, page.shown().size)
+
+        // The page is left and entered again, and a field has moved by then.
+        page.fields.hideAll()
+        page.fields.widgets().forEach { it.visible = true }
+        page.gap = 30
+        page.sync()
+        assertEquals(2, page.shown().size)
+        val nodes = page.nodes()
+        for (box in page.shown()) assertTrue(nodes.any { it.bounds.contains(box.x, box.y) }, "box at ${box.x}, ${box.y}")
+
+        page.count = 0
+        page.sync()
+        page.fields.widgets().forEach { it.visible = true }
+        page.fields.hideAll()
+        assertTrue(page.shown().isEmpty())
+        page.dispose()
+    }
+
+    @Test
+    fun `a field that gives up its box is no longer painted with it`() {
+        val page = Page()
+        assertTrue(page.nodes().first().painter != null)
+        page.scrollAway()
+        assertNull(page.nodes().first().painter)
+        page.dispose()
+    }
+
     /** A scrolled list of pooled fields, two containers deep. */
     private inner class Page {
         val texts = mutableStateMapOf<Int, String>()
         var count by mutableStateOf(30)
         var dialog by mutableStateOf(false)
+
+        /** Room above the first field, to move them all down. */
+        var gap by mutableStateOf(0)
         private val compose = ComposeHost(FakeMeasurer)
         private val area = Bounds(0, 0, 200, 100)
         private var frame = 0
@@ -179,6 +220,7 @@ class BoxPoolTest : UiTestFixture() {
             compose.setContent {
                 ScrollColumn(Mod.fillMaxSize()) {
                     ScrollColumn(Mod.width(200).height(150)) {
+                        Spacer(Mod.height(gap))
                         for (index in 0 until count) {
                             TextField("box.$index", texts[index] ?: "text $index", { texts[index] = it }, Mod.width(80).height(20))
                         }
@@ -195,6 +237,12 @@ class BoxPoolTest : UiTestFixture() {
             compose.frame(16_000_000L * ++frame)
             fields.sync(compose.root, area, graphics, 0, 0)
         }
+
+        fun shown() = fields.widgets().filter { it.visible }
+
+        fun nodes() = descendants(compose.root).filterIsInstance<TextFieldNode>().toList()
+
+        private fun descendants(node: VNode): Sequence<VNode> = sequenceOf(node) + node.children.asSequence().flatMap { descendants(it) }
 
         fun focusSecondBox(): EditBox {
             val box = fields.widgets()[1] as EditBox
