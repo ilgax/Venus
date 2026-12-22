@@ -36,6 +36,7 @@ class FakeEventsSession : EventsSession {
     override var supportsProfiler = true
     override var supportsBackups = true
     override var supportsBlocks = true
+    override var supportsLogic = true
     override var rules = EventRulesView()
     override var history = EventHistoryView()
     override var result: EventResultPacket? = null

@@ -90,9 +90,9 @@ class EventsModelTest {
 
     @Test
     fun `the palette depends on what the server can do`() {
-        val all = EventsModel.actionKinds(profiler = true, backups = true, blocks = true, minekt = true)
+        val all = EventsModel.actionKinds(profiler = true, backups = true, blocks = true, logic = true, minekt = true)
         assertTrue(EVENT_ACTION_PROFILE in all && EVENT_ACTION_BACKUP in all && EVENT_ACTION_SCRIPT in all && EVENT_ACTION_IF in all)
-        val old = EventsModel.actionKinds(profiler = false, backups = false, blocks = false, minekt = false)
+        val old = EventsModel.actionKinds(profiler = false, backups = false, blocks = false, logic = false, minekt = false)
         assertFalse(EVENT_ACTION_PROFILE in old)
         assertFalse(EVENT_ACTION_BACKUP in old)
         assertFalse(EVENT_ACTION_SCRIPT in old)
@@ -290,8 +290,8 @@ class EventsModelTest {
     }
 
     @Test
-    fun `the pool of boxes covers every block twice`() {
-        assertEquals(64, EventsFields.BLOCK_POOL)
+    fun `the pool of boxes covers every block and every test`() {
+        assertEquals(192, EventsFields.BLOCK_POOL)
         assertEquals("event.block5", EventsFields.block(5))
         assertNotNull(EventsFields.NAME)
     }

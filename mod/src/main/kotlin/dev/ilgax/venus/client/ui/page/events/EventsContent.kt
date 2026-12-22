@@ -506,19 +506,23 @@ private fun RuleForm(
         Spacer(Mod.height(SECTION_GAP))
         NameRow(state)
         Spacer(Mod.height(FIELD_GAP))
-        val test = state.testLines
+        val test = state.testResult
         if (test != null) {
-            TestResult(state, test, Mod.fillWidth().weight(1f))
+            TestView(state, test, EventsModel.blocksArea(innerWidth), measurer, Mod.fillWidth().weight(1f))
         } else {
             val blocksWidth = EventsModel.blocksArea(innerWidth)
             EventBlocksContent(state.blocks, blocksWidth, measurer, Mod.fillWidth().weight(1f)) { width ->
                 WhenHat(state, width, measurer)
             }
         }
-        if (EventsModel.showsHint(innerHeight, measurer.lineHeight)) {
+        if (test == null && EventsModel.showsHint(innerHeight, measurer.lineHeight)) {
             Spacer(Mod.height(Space.XS))
             Text(
-                "Placeholders: ${EVENT_PLACEHOLDERS.joinToString(" ")}  ·  variables: {name}, {player.name}  ·  &a colors",
+                if (state.blocks.logic) {
+                    "Drag values into a text box  ·  maths: {online + 1}  ·  variables: {coins}, {player.coins}  ·  &a colors"
+                } else {
+                    "Placeholders: ${EVENT_PLACEHOLDERS.joinToString(" ")}  ·  variables: {name}, {player.name}  ·  &a colors"
+                },
                 Mod.fillWidth(),
                 VenusTheme.TEXT_DISABLED,
             )
@@ -528,22 +532,113 @@ private fun RuleForm(
     }
 }
 
-/** What the rule would do if it fired now, step by step, with a way back to the blocks. */
+/**
+ * What the rule would do if it fired now: the sample values, then the blocks marked with what ran beside the
+ * list of steps, or above it where there is no room for both side by side.
+ */
 @Composable
-private fun TestResult(
+private fun TestView(
     state: EventsPageState,
-    lines: List<String>,
+    result: EventTestResult,
+    width: Int,
+    measurer: TextMeasurer,
+    mod: Mod,
+) {
+    Column(mod, gap = Space.XS) {
+        Row(Mod.fillWidth().height(EventsModel.BUTTON_H), gap = Space.XS, align = Align.Center) {
+            Text("Test: nothing runs", Mod.weight(1f).clip(), VenusTheme.TEXT_MUTED)
+            Button("Run again", state::test, style = ButtonStyle.Ghost, horizontalPadding = Space.SM)
+            Button("Back to blocks", state::closeTest, style = ButtonStyle.Ghost, horizontalPadding = Space.SM)
+        }
+        TestSamples(state, width, measurer)
+        if (width >= TEST_SIDE_BY_SIDE_W) {
+            val stepsWidth = width * 2 / 5
+            Row(Mod.fillWidth().weight(1f), gap = Space.SM, align = Align.Stretch) {
+                EventBlocksContent(state.blocks, width - stepsWidth - Space.SM, measurer, Mod.weight(1f))
+                TestSteps(result, measurer, Mod.width(stepsWidth))
+            }
+        } else {
+            EventBlocksContent(state.blocks, width, measurer, Mod.fillWidth().weight(1f))
+            TestSteps(result, measurer, Mod.fillWidth().weight(1f))
+        }
+    }
+}
+
+private const val TEST_SIDE_BY_SIDE_W = 420
+private const val TEST_ONE_ROW_W = 440
+private const val TEST_NAME_W = 56
+private const val TEST_NUMBER_W = 34
+private const val TEST_INDENT = 8
+
+/** The sample values, on one row or two. */
+@Composable
+private fun TestSamples(
+    state: EventsPageState,
+    width: Int,
+    measurer: TextMeasurer,
+) {
+    val samples = state.testSamples
+    val first: @Composable () -> Unit = {
+        SampleBox("Player", EventsFields.TEST_PLAYER, samples.player, Mod.width(TEST_NAME_W)) {
+            state.updateSamples(state.testSamples.copy(player = it))
+        }
+        SampleBox("Online", EventsFields.TEST_ONLINE, samples.online, Mod.width(TEST_NUMBER_W)) {
+            state.updateSamples(state.testSamples.copy(online = it))
+        }
+        SampleBox("TPS", EventsFields.TEST_TPS, samples.tps, Mod.width(TEST_NUMBER_W)) {
+            state.updateSamples(state.testSamples.copy(tps = it))
+        }
+    }
+    val second: @Composable () -> Unit = {
+        SampleBox("Message", EventsFields.TEST_MESSAGE, samples.message, Mod.weight(1f).minWidth(30)) {
+            state.updateSamples(state.testSamples.copy(message = it))
+        }
+        val label = "Player is op"
+        Button(
+            label,
+            { state.updateSamples(state.testSamples.copy(isOp = !state.testSamples.isOp)) },
+            Mod.size(measurer.width(label) + Space.SM * 2, EventsModel.FIELD_H),
+            if (samples.isOp) ButtonStyle.Secondary else ButtonStyle.Ghost,
+            horizontalPadding = 0,
+        )
+    }
+    val row = Mod.fillWidth().height(EventsModel.FIELD_H)
+    if (width >= TEST_ONE_ROW_W) {
+        Row(row, gap = Space.XS, align = Align.Center) {
+            first()
+            second()
+        }
+    } else {
+        Row(row, gap = Space.XS, align = Align.Center) { first() }
+        Row(row, gap = Space.XS, align = Align.Center) { second() }
+    }
+}
+
+@Composable
+private fun SampleBox(
+    label: String,
+    key: String,
+    value: String,
+    mod: Mod,
+    onChange: (String) -> Unit,
+) {
+    Text(label, Mod, VenusTheme.TEXT_MUTED)
+    TextField(key, value, onChange, mod.height(EventsModel.FIELD_H))
+}
+
+/** Only what ran, in order, indented by how deep it was. */
+@Composable
+private fun TestSteps(
+    result: EventTestResult,
+    measurer: TextMeasurer,
     mod: Mod,
 ) {
     Card(mod, fill = VenusTheme.WINDOW) {
-        Column(Mod.fillMaxSize().padding(Space.MD, Space.SM).clip(), gap = Space.XS) {
-            Row(Mod.fillWidth().height(EventsModel.BUTTON_H), align = Align.Center) {
-                Text("Test: nothing ran. Sample values fill the placeholders.", Mod.weight(1f), VenusTheme.TEXT_MUTED)
-                Button("Back to blocks", state::closeTest, style = ButtonStyle.Ghost, horizontalPadding = Space.SM)
-            }
-            lines.forEachIndexed { index, line ->
-                Text(if (line.startsWith(" ")) line else "${index + 1}. $line", Mod.fillWidth(), VenusTheme.TEXT)
-            }
+        val lines = result.lines
+        val rowHeight = measurer.lineHeight + Space.XS
+        LazyColumn(lines.size, rowHeight, Mod.fillMaxSize().padding(Space.SM, Space.XS), scrollStep = rowHeight * 3) { index ->
+            val line = lines[index]
+            Text(line.text, Mod.fillWidth().padding(line.depth * TEST_INDENT, 0, 0, 0), VenusTheme.TEXT)
         }
     }
 }

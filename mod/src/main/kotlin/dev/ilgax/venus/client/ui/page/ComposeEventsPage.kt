@@ -71,6 +71,7 @@ class ComposeEventsPage(
 
     init {
         state.blocks.fieldFocused = page::hasFocusedField
+        state.blocks.focusedField = page::focusedFieldKey
     }
 
     /** The page's native text boxes (name, cooldown, trigger, then the blocks' pool), for the screen to add as widgets. */
@@ -154,12 +155,16 @@ class ComposeEventsPage(
     fun dispose() = page.dispose()
 }
 
-/** The boxes the page declares: name, cooldown, trigger, then the pool the blocks draw from. */
+/** The boxes the page declares: name, cooldown, trigger, the test's samples, then the pool the blocks draw from. */
 private fun eventsFieldSpecs(): List<TextFieldSpec> =
     listOf(
         TextFieldSpec(EventsFields.NAME, "Name, e.g. Nightly restart", maxLength = MAX_EVENT_RULE_NAME_LENGTH),
         TextFieldSpec(EventsFields.COOLDOWN, "0", maxLength = EVENT_COOLDOWN_LENGTH),
         TextFieldSpec(EventsFields.TRIGGER, maxLength = maxOf(MAX_EVENT_TEXT_LENGTH, MAX_EVENT_CRON_LENGTH)),
+        TextFieldSpec(EventsFields.TEST_PLAYER, maxLength = MAX_EVENT_RULE_NAME_LENGTH),
+        TextFieldSpec(EventsFields.TEST_ONLINE, maxLength = EVENT_COOLDOWN_LENGTH),
+        TextFieldSpec(EventsFields.TEST_TPS, maxLength = EVENT_COOLDOWN_LENGTH),
+        TextFieldSpec(EventsFields.TEST_MESSAGE, maxLength = MAX_EVENT_TEXT_LENGTH),
     ) + (0 until EventsFields.BLOCK_POOL).map { TextFieldSpec(EventsFields.block(it), maxLength = MAX_EVENT_TEXT_LENGTH) }
 
 private const val EVENT_COOLDOWN_LENGTH = 6
@@ -178,6 +183,7 @@ private object EventsSessionView : EventsSession {
     override val supportsProfiler: Boolean get() = SessionState.serverProtocol.supports(VenusProtocol.PROFILER)
     override val supportsBackups: Boolean get() = SessionState.serverProtocol.supports(VenusProtocol.BACKUPS)
     override val supportsBlocks: Boolean get() = SessionState.serverProtocol.supports(VenusProtocol.EVENT_BLOCKS)
+    override val supportsLogic: Boolean get() = SessionState.serverProtocol.supports(VenusProtocol.EVENT_LOGIC)
     override val rules: EventRulesView get() = EventState.rules
     override val history: EventHistoryView get() = EventState.history
     override val result: EventResultPacket? get() = EventState.result

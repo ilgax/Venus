@@ -47,6 +47,7 @@ import dev.ilgax.venus.protocol.EVENT_ACTION_BACKUP
 import dev.ilgax.venus.protocol.EVENT_ACTION_BROADCAST
 import dev.ilgax.venus.protocol.EVENT_ACTION_CHANGE
 import dev.ilgax.venus.protocol.EVENT_ACTION_COMMAND
+import dev.ilgax.venus.protocol.EVENT_ACTION_EACH_PLAYER
 import dev.ilgax.venus.protocol.EVENT_ACTION_IF
 import dev.ilgax.venus.protocol.EVENT_ACTION_PROFILE
 import dev.ilgax.venus.protocol.EVENT_ACTION_REPEAT
@@ -54,12 +55,16 @@ import dev.ilgax.venus.protocol.EVENT_ACTION_SCRIPT
 import dev.ilgax.venus.protocol.EVENT_ACTION_SET
 import dev.ilgax.venus.protocol.EVENT_ACTION_STOP
 import dev.ilgax.venus.protocol.EVENT_ACTION_TELL
+import dev.ilgax.venus.protocol.EVENT_ACTION_UNTIL
 import dev.ilgax.venus.protocol.EVENT_ACTION_WAIT
 import dev.ilgax.venus.protocol.EVENT_ACTION_WEBHOOK
 import dev.ilgax.venus.protocol.EVENT_COMPARE_OPS
 import dev.ilgax.venus.protocol.EVENT_CONDITION_CHANCE
 import dev.ilgax.venus.protocol.EVENT_CONDITION_OP
+import dev.ilgax.venus.protocol.EVENT_JOIN_AND
+import dev.ilgax.venus.protocol.EVENT_JOIN_OR
 import dev.ilgax.venus.protocol.MAX_EVENT_BLOCKS
+import dev.ilgax.venus.protocol.MAX_EVENT_CONDITIONS
 import dev.ilgax.venus.protocol.PROFILE_SPIKE_MILLIS
 
 private const val LEFT_BUTTON = 0
@@ -96,6 +101,9 @@ private fun fillOf(color: Int): Int = Colors.blend(VenusTheme.RAISED, color, FIL
  * A block is dragged by its name or off the palette: the press, the moves and the release arrive through
  * the input system's drag support, so a block lifted off the stack keeps following the pointer.
  *
+ * While [EventBlocksState.testMarks] is set the stack is only to look at: no palette, boxes or buttons, and
+ * each block shows whether the test ran it.
+ *
  * [header], if given, is drawn as a hat block on top of the stack and gets the width inside it. Right-clicking
  * a block's row offers Duplicate, Copy, Paste after and Delete; Ctrl+Z and Ctrl+Y undo and redo.
  */
@@ -113,9 +121,12 @@ fun EventBlocksContent(
         direction = Direction.Row,
         gap = Space.SM,
         onDraw = {},
-        onDrawOver = { drawGhost(it, state) },
+        onDrawOver = {
+            drawGhost(it, state)
+            drawValueGhost(it, state)
+        },
     ) {
-        Palette(state, EventBlocksModel.paletteWidth(areaWidth))
+        if (!state.readOnly) Palette(state, EventBlocksModel.paletteWidth(areaWidth))
         Stack(state, areaWidth, measurer, header)
     }
 }
@@ -155,6 +166,21 @@ private fun drawGhost(
     if (ghost.removing) canvas.text("Drop to remove", x + 8, y + rowH + 3, VenusTheme.DANGER, 200)
 }
 
+/** The value block under the cursor while it is dragged, as a pill. */
+private fun drawValueGhost(
+    scope: DrawScope,
+    state: EventBlocksState,
+) {
+    val ghost = state.valueGhost() ?: return
+    val canvas = scope.canvas
+    val h = EventBlocksModel.PALETTE_ITEM_H
+    val w = canvas.width(ghost.item.label) + h
+    val x = ghost.x - w / 2
+    val y = ghost.y - h / 2
+    canvas.box(x, y, w, h, h / 2, fillOf(VenusTheme.SUCCESS), border = VenusTheme.SUCCESS)
+    canvas.text(ghost.item.label, x + h / 2, y + (h - canvas.lineHeight) / 2 + 1, VenusTheme.TEXT, w)
+}
+
 // ---- Palette ----
 
 @Composable
@@ -177,6 +203,7 @@ private fun Palette(
                 Text(title, Mod.fillWidth().height(EventBlocksModel.PALETTE_TITLE_H).padding(Space.XXS, 0), VenusTheme.TEXT_DISABLED)
                 for (kind in kinds) PaletteItem(state, kind, !full)
             }
+            if (state.logic) Values(state)
         }
         if (full) {
             Text("$MAX_EVENT_BLOCKS blocks max", Mod.fillWidth().padding(Space.XS, 0, Space.XS, Space.XXS), VenusTheme.WARNING)
@@ -223,6 +250,55 @@ private fun PaletteItem(
     )
 }
 
+/** The Values group: the value blocks, the four sums side by side, then one for each of the rule's variables. */
+@Composable
+private fun Values(state: EventBlocksState) {
+    state.observe()
+    Text("Values", Mod.fillWidth().height(EventBlocksModel.PALETTE_TITLE_H).padding(Space.XXS, 0), VenusTheme.TEXT_DISABLED)
+    val (sums, rest) = EventBlocksModel.VALUES.partition { it.label.length == 1 }
+    for (item in rest.filter { it.wrap == null }) ValuePill(state, item, Mod.fillWidth())
+    Row(Mod.fillWidth(), gap = Space.XXS) {
+        for (item in sums) ValuePill(state, item, Mod.weight(1f))
+    }
+    for (item in rest.filter { it.wrap != null }) ValuePill(state, item, Mod.fillWidth())
+    for (item in EventBlocksModel.variableValues(state.roots)) key(item.label) { ValuePill(state, item, Mod.fillWidth()) }
+}
+
+@Composable
+private fun ValuePill(
+    state: EventBlocksState,
+    item: ValueItem,
+    mod: Mod,
+) {
+    val fade = remember { HoverFade() }
+    Canvas(
+        mod =
+            mod
+                .height(EventBlocksModel.PALETTE_ITEM_H)
+                .onMouseDown { x, y, button, _ -> if (button == LEFT_BUTTON) state.beginValueDrag(item, x, y) }
+                .onDrag { x, y -> state.dragTo(x, y) }
+                .pointer(onRelease = { state.release() })
+                .hoverable(),
+        layoutKey = item,
+        onDraw = { scope ->
+            val b = scope.bounds
+            val color = VenusTheme.SUCCESS
+            val base = fillOf(color)
+            val hover = fade.update(scope.hovered)
+            val fill = Colors.blend(base, Colors.blend(base, color, PALETTE_HOVER), hover)
+            scope.canvas.box(b.x, b.y, b.width, b.height, b.height / 2, fill, border = Colors.withAlpha(color, SNAP_BORDER))
+            val textWidth = scope.canvas.width(item.label)
+            scope.canvas.text(
+                item.label,
+                b.x + maxOf(Space.XXS, (b.width - textWidth) / 2),
+                b.y + (b.height - scope.canvas.lineHeight) / 2 + 1,
+                VenusTheme.TEXT,
+                b.width - Space.XXS,
+            )
+        },
+    )
+}
+
 // ---- The stack ----
 
 @Composable
@@ -233,7 +309,8 @@ private fun Stack(
     header: (@Composable (width: Int) -> Unit)?,
 ) {
     state.observe()
-    val stackWidth = areaWidth - EventBlocksModel.paletteWidth(areaWidth) - 6
+    val readOnly = state.readOnly
+    val stackWidth = if (readOnly) areaWidth else areaWidth - EventBlocksModel.paletteWidth(areaWidth) - 6
     val long = "Drag blocks here, or click one on the left"
     val hint = if (measurer.width(long) <= stackWidth - 12) long else "Drag blocks here"
     val empty = state.roots.isEmpty()
@@ -254,7 +331,7 @@ private fun Stack(
         },
     ) {
         Column(Mod.fillMaxSize()) {
-            StackButtons(state)
+            if (!readOnly) StackButtons(state)
             ScrollColumn(Mod.fillWidth().weight(1f).padding(EventBlocksModel.STACK_PAD), scrollToEnd = state.scrollToEnd) {
                 if (header != null) Hat(EventBlocksModel.blockWidth(areaWidth, 0), header)
                 BlockList(state, state.roots, 0, areaWidth, measurer, Mod.fillWidth())
@@ -363,7 +440,7 @@ private fun ListEnd(
     list: MutableList<EventBlock>,
     depth: Int,
 ) {
-    val height = if (list.isEmpty()) EventBlocksModel.EMPTY_H else 0
+    val height = if (list.isEmpty() && !state.readOnly) EventBlocksModel.EMPTY_H else 0
     Canvas(
         mod = Mod.fillWidth().height(height),
         onDraw = { scope ->
@@ -404,7 +481,7 @@ private fun BlockView(
         return
     }
     val color = EventBlocksModel.colorOf(block.kind)
-    val width = EventBlocksModel.blockWidth(areaWidth, depth)
+    val width = EventBlocksModel.blockWidth(areaWidth, depth, !state.readOnly)
     Column(Mod.fillWidth()) {
         BlockRow(state, block, list, index, depth, areaWidth, measurer)
         if (state.isCollapsed(block)) {
@@ -521,10 +598,15 @@ private fun BlockRow(
     areaWidth: Int,
     measurer: TextMeasurer,
 ) {
+    state.observe()
     val color = EventBlocksModel.colorOf(block.kind)
-    val width = EventBlocksModel.blockWidth(areaWidth, depth)
+    val readOnly = state.readOnly
+    val width = EventBlocksModel.blockWidth(areaWidth, depth, !readOnly)
     val twoLines = EventBlocksModel.twoLines(block, width)
     val rowH = EventBlocksModel.ROW_H
+    val condition = EventBlocksModel.hasCondition(block.kind)
+    val tests = if (condition) block.conditions.size else 1
+    val wraps = EventBlocksModel.testsWrap(block, width)
     val menu = {
         listOf(
             MenuItem("Duplicate") { state.duplicate(list, block) },
@@ -533,34 +615,37 @@ private fun BlockRow(
             MenuItem("Delete", danger = true) { state.remove(list, block) },
         )
     }
+    val frame = Mod.fillWidth().height(EventBlocksModel.rowHeight(block, width)).hoverable()
     Canvas(
-        mod =
-            Mod
-                .fillWidth()
-                .height(if (twoLines) rowH + EventBlocksModel.LINE2_H else rowH)
-                .hoverable()
-                .contextMenu(menu),
+        mod = if (readOnly) frame else frame.contextMenu(menu),
         onDraw = { scope ->
             val b = scope.bounds
             state.reportSlot(list, index, b.x, b.y, depth)
             val base = fillOf(color)
-            val hover = if (scope.hovered && !state.dragging) ROW_HOVER else 0f
+            val hover = if (scope.hovered && !state.dragging && !readOnly) ROW_HOVER else 0f
             scope.canvas.box(b.x, b.y, b.width, b.height, 4, Colors.blend(base, Colors.blend(base, color, ROW_HOVER), hover))
             scope.canvas.box(b.x, b.y, 3, b.height, 1, color)
             drawDropBar(scope, state, list, index)
         },
+        onDrawOver = { scope -> drawTestMark(scope, state, block) },
     ) {
         Row(Mod.fillWidth().height(rowH).padding(0, 0, REMOVE_RIGHT, 0), gap = CHIP_GAP, align = Align.Center) {
-            if (block.control) FoldToggle(state, block)
+            if (block.control && !readOnly) FoldToggle(state, block)
             Grip(state, block, list, measurer)
             if (twoLines) {
                 Spacer(Mod.weight(1f))
-                if (block.kind == EVENT_ACTION_IF) ElseChip(state, block)
+                // A narrow block has no room for this beside its only test.
+                if (condition && tests == 1) AddTest(state, block, measurer)
             } else {
                 BlockFields(state, block, width, measurer)
-                if (block.kind == EVENT_ACTION_IF) ElseChip(state, block)
+                if (condition && tests == 1) AddTest(state, block, measurer)
             }
-            RemoveButton(state, list, block)
+            if (block.kind == EVENT_ACTION_IF && !readOnly) ElseChip(state, block)
+            if (!readOnly) RemoveButton(state, list, block)
+        }
+        if (wraps) {
+            for (test in 0 until tests) WrappedTest(state, block, test, measurer)
+            return@Canvas
         }
         if (twoLines) {
             Row(
@@ -571,7 +656,102 @@ private fun BlockRow(
                 BlockFields(state, block, width, measurer)
             }
         }
+        for (test in 1 until tests) TestLine(state, block, test, measurer)
     }
+}
+
+/** The mark a test leaves on a block: green down its side and how often it ran, or dimmed when it didn't. */
+private fun drawTestMark(
+    scope: DrawScope,
+    state: EventBlocksState,
+    block: EventBlock,
+) {
+    val marks = state.testMarks ?: return
+    val b = scope.bounds
+    val canvas = scope.canvas
+    val times = marks[block.id]
+    if (times == null) {
+        canvas.box(b.x, b.y, b.width, b.height, 4, Colors.withAlpha(VenusTheme.BACKGROUND, DIM_ALPHA))
+        return
+    }
+    canvas.box(b.x, b.y, 3, b.height, 1, VenusTheme.SUCCESS)
+    if (times > 1) {
+        val badge = "×$times"
+        val w = canvas.width(badge) + CHIP_PAD * 2
+        val x = b.right - w - REMOVE_RIGHT
+        val h = canvas.lineHeight + 3
+        val y = b.y + (EventBlocksModel.ROW_H - h) / 2
+        canvas.box(x, y, w, h, h / 2, VenusTheme.SUCCESS)
+        canvas.text(badge, x + CHIP_PAD, y + 2, VenusTheme.ON_ACCENT, w)
+    }
+}
+
+/** A test after the first: the word that joins it, which flips for all of them, the test and a way to remove it. */
+@Composable
+private fun TestLine(
+    state: EventBlocksState,
+    block: EventBlock,
+    test: Int,
+    measurer: TextMeasurer,
+) {
+    state.observe()
+    Row(
+        Mod.fillWidth().height(EventBlocksModel.LINE_H).padding(GRIP_PAD, 0, REMOVE_RIGHT, 0),
+        gap = CHIP_GAP,
+        align = Align.Start,
+    ) {
+        BlockChip(block.join, { state.toggleJoin(block) }, enabled = !state.readOnly)
+        TestFields(state, block, test)
+        if (test == block.conditions.lastIndex) AddTest(state, block, measurer)
+        if (!state.readOnly) RemoveButton { state.removeTest(block, test) }
+    }
+}
+
+/** A test on two lines, for a narrow block: what it is above, what it compares below. */
+@Composable
+private fun WrappedTest(
+    state: EventBlocksState,
+    block: EventBlock,
+    test: Int,
+    measurer: TextMeasurer,
+) {
+    state.observe()
+    val line = Mod.fillWidth().height(EventBlocksModel.LINE_H).padding(GRIP_PAD, 0, REMOVE_RIGHT, 0)
+    Row(line, gap = CHIP_GAP, align = Align.Start) {
+        if (test > 0) BlockChip(block.join, { state.toggleJoin(block) }, enabled = !state.readOnly)
+        TestKind(state, block, test)
+        NotChip(state, block, test)
+        if (test > 0 && !state.readOnly) {
+            Spacer(Mod.weight(1f))
+            RemoveButton { state.removeTest(block, test) }
+        }
+    }
+    Row(line, gap = CHIP_GAP, align = Align.Start) {
+        TestOperands(state, block, test)
+        if (test > 0 && test == block.conditions.lastIndex) AddTest(state, block, measurer)
+    }
+}
+
+/** Adds another test, until the condition is full. The first one asks for "and" or "or"; the rest follow it. */
+@Composable
+private fun AddTest(
+    state: EventBlocksState,
+    block: EventBlock,
+    measurer: TextMeasurer,
+) {
+    state.observe()
+    if (!state.logic || state.readOnly || block.conditions.size >= MAX_EVENT_CONDITIONS) return
+    if (block.conditions.size > 1) {
+        BlockChip("+ ${block.join}", { state.addTest(block, block.join) }, ButtonStyle.Ghost)
+        return
+    }
+    BlockMenu(
+        "+",
+        listOf("and…", "or…"),
+        "",
+        { state.addTest(block, if (it == "or…") EVENT_JOIN_OR else EVENT_JOIN_AND) },
+        measurer.width("+") + dropdownRoom(),
+    )
 }
 
 /** The block's name: the press that lifts it off the stack. */
@@ -587,10 +767,14 @@ private fun Grip(
     val grab =
         Mod
             .size(measurer.width(label) + GRIP_PAD + GRIP_DOTS + GRIP_TAIL, EventBlocksModel.ROW_H)
-            .onMouseDown { x, y, button, _ -> if (button == LEFT_BUTTON) state.beginBlockDrag(block, list, x, y) }
-            .onDrag { x, y -> state.dragTo(x, y) }
-            .pointer(onRelease = { state.release() })
-            .hoverable()
+            .let { mod ->
+                if (state.readOnly) return@let mod
+                mod
+                    .onMouseDown { x, y, button, _ -> if (button == LEFT_BUTTON) state.beginBlockDrag(block, list, x, y) }
+                    .onDrag { x, y -> state.dragTo(x, y) }
+                    .pointer(onRelease = { state.release() })
+                    .hoverable()
+            }
     Canvas(
         mod = grab,
         layoutKey = label,
@@ -603,7 +787,7 @@ private fun Grip(
             // Six dots, two columns of three: the handle the block is dragged by.
             val dots = if (hovered) VenusTheme.TEXT else Colors.withAlpha(VenusTheme.TEXT_MUTED, DOT_ALPHA)
             val top = b.y + (b.height - DOT * 5) / 2
-            for (row in 0 until 3) {
+            for (row in 0 until if (state.readOnly) 0 else 3) {
                 for (column in 0 until 2) {
                     scope.canvas.box(b.x + DOT_LEFT + column * DOT * 2, top + row * DOT * 2, DOT, DOT, 0, dots)
                 }
@@ -659,19 +843,23 @@ private const val HAT_BUMP_W = 72
 private const val EMPTY_HINT_H = 30
 private const val SNAP_FILL = 0.12f
 private const val SNAP_BORDER = 0.7f
+private const val DIM_ALPHA = 0.6f
 
 @Composable
 private fun RemoveButton(
     state: EventBlocksState,
     list: MutableList<EventBlock>,
     block: EventBlock,
-) {
+) = RemoveButton { state.remove(list, block) }
+
+@Composable
+private fun RemoveButton(onClick: () -> Unit) {
     val fade = remember { HoverFade() }
     Canvas(
         mod =
             Mod
                 .size(EventBlocksModel.SMALL, EventBlocksModel.SMALL)
-                .clickable { if (it == LEFT_BUTTON) state.remove(list, block) }
+                .clickable { if (it == LEFT_BUTTON) onClick() }
                 .hoverable(),
         layoutKey = "remove",
         onDraw = { scope ->
@@ -712,6 +900,7 @@ private fun BlockMenu(
     onPick: (String) -> Unit,
     width: Int,
     labelOf: (String) -> String = { it },
+    enabled: Boolean = true,
 ) {
     Dropdown(
         values.map(labelOf),
@@ -719,7 +908,7 @@ private fun BlockMenu(
         { onPick(values[it]) },
         Mod.size(width, EventBlocksModel.FIELD_H),
         label = label,
-        enabled = values.isNotEmpty(),
+        enabled = enabled && values.isNotEmpty(),
     )
 }
 
@@ -733,18 +922,57 @@ private fun Field(
 ) {
     state.observe()
     val key = state.fieldKey(block, offset)
-    val binding = EventBlocksModel.bindings(block).getOrNull(offset)
+    val binding = EventBlocksModel.binding(block, offset)
     if (key == null || binding == null) {
         Spacer(mod.height(EventBlocksModel.FIELD_H))
         return
     }
-    TextField(
-        key,
-        binding.get(),
-        { state.typed(block, offset, it) },
-        // A right-click on a text box is not one on its block, so it opens no menu.
-        mod.height(EventBlocksModel.FIELD_H).onContext { _, _ -> },
-        binding.placeholder,
+    if (state.readOnly) {
+        StillField(binding, mod)
+        return
+    }
+    Canvas(
+        mod = mod.height(EventBlocksModel.FIELD_H),
+        onDraw = { scope -> state.reportBox(block, offset, scope.bounds) },
+        onDrawOver = { scope ->
+            val b = scope.bounds
+            if (state.takesValue(block, offset, b)) {
+                scope.canvas.box(b.x - 1, b.y - 1, b.width + 2, b.height + 2, VenusTheme.RADIUS, 0, border = VenusTheme.ACCENT)
+            }
+        },
+    ) {
+        TextField(
+            key,
+            binding.get(),
+            { state.typed(block, offset, it) },
+            // A right-click on a text box is not one on its block, so it opens no menu.
+            Mod.fillWidth().height(EventBlocksModel.FIELD_H).onContext { _, _ -> },
+            binding.placeholder,
+        )
+    }
+}
+
+/** A box as a picture of its text, for the test's stack, where nothing can be typed. */
+@Composable
+private fun StillField(
+    binding: FieldBinding,
+    mod: Mod,
+) {
+    val text = binding.get()
+    Canvas(
+        mod = mod.height(EventBlocksModel.FIELD_H),
+        layoutKey = text,
+        onDraw = { scope ->
+            val b = scope.bounds
+            scope.canvas.box(b.x, b.y, b.width, b.height, 3, Colors.withAlpha(VenusTheme.BACKGROUND, 0.45f))
+            scope.canvas.text(
+                text,
+                b.x + Space.XS,
+                b.y + (b.height - scope.canvas.lineHeight) / 2 + 1,
+                VenusTheme.TEXT,
+                b.width - Space.XS * 2,
+            )
+        },
     )
 }
 
@@ -775,7 +1003,7 @@ private fun BlockFields(
         EVENT_ACTION_WEBHOOK -> {
             Field(state, block, 0, fill())
             val name = block.webhook.ifEmpty { if (state.webhooks.isEmpty()) "no webhook" else "pick" }
-            BlockMenu(name, state.webhooks, block.webhook, { state.pickWebhook(block, it) }, HOOK_W)
+            BlockMenu(name, state.webhooks, block.webhook, { state.pickWebhook(block, it) }, HOOK_W, enabled = !state.readOnly)
         }
         EVENT_ACTION_WAIT -> {
             Field(state, block, 0, fixed(EventBlocksModel.NUMBER_W))
@@ -792,7 +1020,12 @@ private fun BlockFields(
                     measurer.width(caption) +
                     CHIP_GAP * 3
             if (used + chipWidth + EventBlocksModel.SMALL + REMOVE_RIGHT + BODY_MARGIN <= width) {
-                BlockChip(spikes, { state.toggleSpikes(block) }, if (block.onlySpikes) ButtonStyle.Secondary else ButtonStyle.Ghost)
+                BlockChip(
+                    spikes,
+                    { state.toggleSpikes(block) },
+                    if (block.onlySpikes) ButtonStyle.Secondary else ButtonStyle.Ghost,
+                    enabled = !state.readOnly,
+                )
             }
             Spacer(Mod.weight(1f))
         }
@@ -812,6 +1045,7 @@ private fun BlockFields(
                 block.script,
                 { state.pickScript(block, it) },
                 minOf(SCRIPT_CHIP_MAX, measurer.width(name) + dropdownRoom()),
+                enabled = !state.readOnly,
             )
             Field(state, block, 0, fill())
         }
@@ -831,38 +1065,90 @@ private fun BlockFields(
             Field(state, block, 1, fixed(EventBlocksModel.NUMBER_W))
             Spacer(Mod.weight(1f))
         }
-        EVENT_ACTION_IF -> IfFields(state, block)
+        EVENT_ACTION_EACH_PLAYER -> {
+            Caption("online player, as {player}")
+            Spacer(Mod.weight(1f))
+        }
+        EVENT_ACTION_IF, EVENT_ACTION_UNTIL -> TestFields(state, block, 0)
     }
 }
 
+/** One test of a condition: its kind, what that kind needs and "not". */
 @Composable
-private fun IfFields(
+private fun TestFields(
     state: EventBlocksState,
     block: EventBlock,
+    index: Int,
+) {
+    TestKind(state, block, index)
+    TestOperands(state, block, index)
+    NotChip(state, block, index)
+}
+
+/** The chip that cycles a test's kind. */
+@Composable
+private fun TestKind(
+    state: EventBlocksState,
+    block: EventBlock,
+    index: Int,
 ) {
     state.observe()
-    BlockChip(EventBlocksModel.conditionLabel(block), { state.cycleCondition(block) })
-    when (block.conditionKind) {
+    if (index > block.conditions.lastIndex) return
+    BlockChip(EventBlocksModel.conditionLabel(block, index), { state.cycleCondition(block, index) }, enabled = !state.readOnly)
+}
+
+/** What a test's kind needs: its boxes and the comparison between them. */
+@Composable
+private fun TestOperands(
+    state: EventBlocksState,
+    block: EventBlock,
+    index: Int,
+) {
+    state.observe()
+    val test = block.conditions.getOrNull(index) ?: return
+    val first = index * EventBlocksModel.BASE_FIELDS
+    when (test.kind) {
         EVENT_CONDITION_OP -> {
-            Field(state, block, 0, fill())
+            Field(state, block, first, fill())
             Caption("is an operator")
         }
         EVENT_CONDITION_CHANCE -> {
-            Field(state, block, 0, fixed(EventBlocksModel.NUMBER_W))
+            Field(state, block, first, fixed(EventBlocksModel.NUMBER_W))
             Caption("% of the time")
             Spacer(Mod.weight(1f))
         }
         else -> {
-            Field(state, block, 0, fill())
+            Field(state, block, first, fill())
             BlockMenu(
-                EventBlocksModel.opLabel(block.op),
+                EventBlocksModel.opLabel(test.op),
                 EVENT_COMPARE_OPS,
-                block.op,
-                { state.pickOp(block, it) },
+                test.op,
+                { state.pickOp(block, it, index) },
                 OP_W,
                 EventBlocksModel::opLabel,
+                !state.readOnly,
             )
-            Field(state, block, 1, fill())
+            Field(state, block, first + 1, fill())
         }
     }
+}
+
+/** The chip that turns a test around. */
+@Composable
+private fun NotChip(
+    state: EventBlocksState,
+    block: EventBlock,
+    index: Int,
+) {
+    state.observe()
+    val test = block.conditions.getOrNull(index) ?: return
+    // Without event logic it only shows to be switched off.
+    if (!state.logic && !test.not) return
+    BlockChip(
+        "not",
+        { state.toggleNot(block, index) },
+        if (test.not) ButtonStyle.Secondary else ButtonStyle.Ghost,
+        !state.readOnly,
+        Mod.tooltip(listOf("Turn this test around")),
+    )
 }

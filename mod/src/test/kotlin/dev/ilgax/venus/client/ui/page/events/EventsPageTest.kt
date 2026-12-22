@@ -840,10 +840,10 @@ class EventsPageTest {
     fun `the placeholder line is left out of a short form`() {
         val tall = harness(height = 340)
         tall.newRule()
-        assertTrue(tall.textsWith("Placeholders:").isNotEmpty())
+        assertTrue(tall.textsWith("&a colors").isNotEmpty())
         val short = harness(height = 240)
         short.newRule()
-        assertTrue(short.textsWith("Placeholders:").isEmpty())
+        assertTrue(short.textsWith("&a colors").isEmpty())
     }
 
     @Test

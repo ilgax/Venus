@@ -190,6 +190,9 @@ class ComposePage(
     /** Whether the declared text box named [key] has keyboard focus. */
     fun isFieldFocused(key: String): Boolean = nativeFields?.isFocused(key) == true
 
+    /** The name of the declared text box with keyboard focus, or null. */
+    fun focusedFieldKey(): String? = nativeFields?.focusedKey()
+
     /** What the declared text box named [key] holds right now (it may differ from the Compose value while typing), or null. */
     fun fieldText(key: String): String? = nativeFields?.text(key)
 

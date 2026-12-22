@@ -19,8 +19,13 @@ import dev.ilgax.venus.protocol.EventRule
 import dev.ilgax.venus.protocol.EventRunPacket
 import dev.ilgax.venus.protocol.EventTrigger
 import dev.ilgax.venus.protocol.eventRuleProblem
+import dev.ilgax.venus.protocol.usesEventLogic
 import dev.ilgax.venus.state.EventHistoryView
 import dev.ilgax.venus.state.EventRulesView
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import kotlin.random.Random
 
 /**
  * What the Events page reads from the live session. In the game this is `SessionState` and `EventState`;
@@ -41,6 +46,9 @@ interface EventsSession {
 
     /** Whether the server knows the block kinds (if, repeat, variables). */
     val supportsBlocks: Boolean
+
+    /** Whether the server knows not/and/or, maths in braces and the loops over players and until. */
+    val supportsLogic: Boolean
 
     /** The server's rules. */
     val rules: EventRulesView
@@ -116,6 +124,8 @@ class EventsPageState(
     private val clock: () -> Long = System::currentTimeMillis,
     /** A success toast with Undo (title, message, undo). */
     private val undoToast: (String, String, () -> Unit) -> Unit = { title, message, _ -> toast(ToastKind.SUCCESS, title, message) },
+    /** Decides a test's chances and random numbers. */
+    private val random: Random = Random.Default,
 ) {
     // ---- What the session says (refreshed by poll) ----
     var sessionActive by mutableStateOf(false)
@@ -182,8 +192,12 @@ class EventsPageState(
     /** The blocks of the rule being edited. */
     val blocks = EventBlocksState(toast, clock)
 
-    /** What the Test button found the rule would do, one step a line; null while the form shows the blocks. */
-    var testLines by mutableStateOf<List<String>?>(null)
+    /** What the Test button found the rule would do; null while the form edits the blocks. */
+    var testResult by mutableStateOf<EventTestResult?>(null, referentialEqualityPolicy())
+        private set
+
+    /** The sample values the test fills in, which the user can change. */
+    var testSamples by mutableStateOf(EventTestSamples())
         private set
 
     private var requested = false
@@ -240,8 +254,10 @@ class EventsPageState(
                 session.supportsProfiler,
                 session.supportsBackups,
                 session.supportsBlocks,
+                session.supportsLogic,
                 currentRules.scripts != null,
             )
+        blocks.logic = session.supportsLogic
         blocks.webhooks = currentRules.webhooks
         blocks.scripts = currentRules.scripts.orEmpty()
     }
@@ -397,6 +413,7 @@ class EventsPageState(
         days = trigger.days.toSet()
         triggerValues.clear()
         triggerValues.putAll(EventsModel.triggerValues(trigger))
+        testResult = null
         blocks.load(rule?.actions ?: listOf(EventAction(EVENT_ACTION_BROADCAST, "&eRestarting in 5 minutes")))
         name = rule?.name.orEmpty()
         cooldown =
@@ -414,6 +431,7 @@ class EventsPageState(
     /** Leaves the form for the rules list. */
     fun closeEditor() {
         blocks.cancelDrag()
+        closeTest()
         editing = false
     }
 
@@ -459,6 +477,14 @@ class EventsPageState(
     fun saveRule() {
         if (pendingRequestId != null) return
         val rule = buildRule() ?: return
+        if (!session.supportsLogic && usesEventLogic(rule.actions)) {
+            toast(
+                ToastKind.WARN,
+                "Can't save yet",
+                "This server's Venus is too old for not, and/or, maths or the new loops; update Venus on the server.",
+            )
+            return
+        }
         val problem = eventRuleProblem(rule, rules.webhooks, rules.scripts != null)
         if (problem != null) {
             toast(ToastKind.WARN, "Can't save yet", problem)
@@ -478,16 +504,34 @@ class EventsPageState(
         return EventsModel.sentence(trigger, actions)
     }
 
-    /** Shows what the rule would do if it fired now, without running anything. */
+    /** Shows what the rule would do if it fired now, without running anything; again, it rolls again. */
     fun test() {
         val actions = blocks.toActions() ?: return
-        val lines = EventsModel.dryRun(actions, name.trim().ifEmpty { "this rule" })
-        testLines = lines.ifEmpty { listOf("Nothing: the rule has no actions yet.") }
+        blocks.cancelDrag()
+        val time =
+            Instant
+                .ofEpochMilli(clock())
+                .atZone(ZoneId.systemDefault())
+                .format(DateTimeFormatter.ofPattern("HH:mm"))
+        val result = EventTestRun(testSamples, name.trim().ifEmpty { "this rule" }, time, random).run(actions)
+        testResult = result
+        // The simulation numbers blocks as the editor does.
+        val numbered = EventBlocksModel.flatten(blocks.roots)
+        blocks.testMarks = result.counts.entries.associate { (number, times) -> numbered[number - 1].id to times }
+    }
+
+    /** Changes a sample value and runs the test with it. */
+    fun updateSamples(samples: EventTestSamples) {
+        // A box also reports the text it is given, which is no edit.
+        if (samples == testSamples) return
+        testSamples = samples
+        if (testResult != null) test()
     }
 
     /** Back from the test to the blocks. */
     fun closeTest() {
-        testLines = null
+        testResult = null
+        blocks.testMarks = null
     }
 
     /** The rule as the form shows it, or null (after a toast) when a number doesn't read. */
