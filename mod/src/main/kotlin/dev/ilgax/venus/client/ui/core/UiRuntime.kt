@@ -46,8 +46,22 @@ internal object UiRuntime {
     /** The system clipboard's text. */
     fun readClipboard(): String = clipboardReader()
 
+    /**
+     * True while [openLink] runs. Minecraft's question replaces the open screen within that call, so a screen
+     * removed now is coming back and must not throw itself away.
+     */
+    var openingLink = false
+        private set
+
     /** Opens [url] in the browser, after Minecraft asks to confirm. */
-    fun openLink(url: String) = linkOpener(url)
+    fun openLink(url: String) {
+        openingLink = true
+        try {
+            linkOpener(url)
+        } finally {
+            openingLink = false
+        }
+    }
 
     fun gameDirectory(): Path = gameDirectoryProvider()
 

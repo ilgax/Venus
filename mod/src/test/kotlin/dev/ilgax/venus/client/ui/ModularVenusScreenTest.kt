@@ -14,8 +14,10 @@ import dev.ilgax.venus.client.ui.profile.UiProfileController
 import dev.ilgax.venus.client.ui.profile.UiProfileStore
 import dev.ilgax.venus.client.ui.render.VenusDraw
 import dev.ilgax.venus.keybind.PanelKeybind
+import dev.ilgax.venus.protocol.PeerProtocol
 import dev.ilgax.venus.protocol.PlayerListPacket
 import dev.ilgax.venus.protocol.PlayerSummaryPacket
+import dev.ilgax.venus.protocol.VenusProtocol
 import dev.ilgax.venus.state.FileEditorState
 import dev.ilgax.venus.state.SessionState
 import io.mockk.every
@@ -26,6 +28,7 @@ import net.minecraft.client.input.CharacterEvent
 import org.junit.Test
 import kotlin.io.path.createTempDirectory
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
@@ -410,6 +413,83 @@ class ModularVenusScreenTest : UiTestFixture() {
         verify(exactly = 0) { minecraft.gui.setScreen(null) }
         ask.onConfirm()
         verify(exactly = 1) { minecraft.gui.setScreen(null) }
+    }
+
+    /** What Minecraft does with the open-link question: it takes the screen's place and then sets the same one back. */
+    private fun followLink(screen: ModularVenusScreen) {
+        UiRuntime.linkOpener = { screen.removed() }
+        UiRuntime.openLink("https://spark.lucko.me/abc")
+        screen.init(1280, 720)
+    }
+
+    @Test
+    fun `coming back from a link finds the page and its draft as they were`() {
+        SessionState.markActive()
+        SessionState.setServerProtocol(PeerProtocol(VenusProtocol.VERSION, setOf(VenusProtocol.EVENTS)))
+        val screen = ModularVenusScreen(services(), FactoryUiProfile.profile)
+        screen.init(1280, 720)
+        (0..20).first { index ->
+            val item = screen.navigationItemForTest(index)
+            click(screen, item.centerX, item.centerY)
+            screen.activePageForTest() == FactoryUiProfile.EVENTS_PAGE_ID
+        }
+        val events = screen.eventsPageForTest().stateForTest
+        events.openEditor(null)
+        events.updateName("Weekly")
+
+        fun render() = screen.extractRenderState(graphics, -1, -1, 0f)
+
+        fun nameBox() = screen.children().filterIsInstance<EditBox>().singleOrNull { it.visible && it.value == events.name }
+        render()
+        assertNotNull(nameBox(), "before the link")
+
+        followLink(screen)
+        render()
+        assertEquals(FactoryUiProfile.EVENTS_PAGE_ID, screen.activePageForTest())
+        assertTrue(events.editing)
+        assertEquals("Weekly", events.name)
+        val box = assertNotNull(nameBox(), "the form is on screen again")
+        assertTrue(box.x > 0 && box.y > 0)
+        // It still answers both ways: typing reaches the draft, and a change reaches the screen.
+        box.value = "Typed"
+        assertEquals("Typed", events.name)
+        events.updateName("Later")
+        render()
+        assertEquals("Later", box.value)
+    }
+
+    @Test
+    fun `coming back from a link subscribes to the page's data again`() {
+        var subscribed = 0
+        val screen = ModularVenusScreen(services().copy(subscribeStats = { subscribed++ }), FactoryUiProfile.profile)
+        screen.init(1280, 720)
+        assertEquals(1, subscribed)
+        followLink(screen)
+        assertEquals(2, subscribed)
+    }
+
+    @Test
+    fun `a panel left for a link that never returns is disposed when the next one opens`() {
+        val first = ModularVenusScreen(services(), FactoryUiProfile.profile)
+        first.init(1280, 720)
+        val events = first.eventsPageForTest()
+        UiRuntime.linkOpener = { first.removed() }
+        UiRuntime.openLink("https://spark.lucko.me/abc")
+        assertFalse(events.compose.isDisposedForTest)
+
+        ModularVenusScreen(services(), FactoryUiProfile.profile).init(1280, 720)
+        assertTrue(events.compose.isDisposedForTest)
+    }
+
+    @Test
+    fun `a panel closed any other way is disposed at once, also after a link that did not open`() {
+        val screen = ModularVenusScreen(services(), FactoryUiProfile.profile)
+        screen.init(1280, 720)
+        UiRuntime.linkOpener = { error("no browser") }
+        assertFailsWith<IllegalStateException> { UiRuntime.openLink("https://spark.lucko.me/abc") }
+        val events = screen.eventsPageForTest()
+        screen.removed()
+        assertTrue(events.compose.isDisposedForTest)
     }
 
     private fun click(

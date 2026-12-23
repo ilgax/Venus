@@ -162,6 +162,9 @@ class ModularVenusScreen(
     private val toasts = ToastStack()
     private var activated = false
 
+    /** Set while the panel is away for a link, its pages kept for when it comes back. */
+    private var away = false
+
     // ---- Motion state ----
     private val openAnim = Animation(VenusDimensions.ANIM_OPEN_MS)
 
@@ -202,6 +205,9 @@ class ModularVenusScreen(
     }
 
     override fun init() {
+        // A panel that went to a link and never came back still holds its pages.
+        leftForLink?.takeIf { it !== this }?.disposePages()
+        leftForLink = null
         VenusEffects.ensureLoaded()
         // Venus' own GUI scale: when it differs from the window's, switch and take the new size.
         if (VenusScale.enter()) {
@@ -237,7 +243,10 @@ class ModularVenusScreen(
                 UiProfileRecovery.NONE -> Unit
             }
             activated = true
+        } else if (away) {
+            activateCurrentPage()
         }
+        away = false
         popup?.let { it.layout(popupBounds(it)) }
         navHighlight.snap(navigationTargetPosition())
     }
@@ -273,7 +282,8 @@ class ModularVenusScreen(
 
     /** Lays the shell out again, and starts and stops modules when that swaps the normal and compact layouts. */
     private fun relayoutShell() {
-        if (!activated) {
+        // Nothing is running yet, or any more: init starts what the layout shows.
+        if (!activated || away) {
             layoutShell()
             return
         }
@@ -2180,6 +2190,17 @@ class ModularVenusScreen(
     override fun removed() {
         deactivateCurrentPage()
         dataRuntime.clear()
+        if (UiRuntime.openingLink) {
+            away = true
+            leftForLink = this
+        } else {
+            disposePages()
+        }
+        VenusScale.leave()
+        super.removed()
+    }
+
+    private fun disposePages() {
         // Compose pages hold a composition and a global snapshot observer until disposed.
         composePlayersPages.forEach(ComposePlayersPage::dispose)
         composePlayersPages.clear()
@@ -2203,8 +2224,6 @@ class ModularVenusScreen(
         composeActivityPages.clear()
         composeSettingsPages.forEach(ComposeSettingsOverviewPage::dispose)
         composeSettingsPages.clear()
-        VenusScale.leave()
-        super.removed()
     }
 
     override fun isPauseScreen(): Boolean = false
@@ -2246,6 +2265,9 @@ class ModularVenusScreen(
     internal companion object {
         /** Sidebar dots already seen this game session, so they stay away until something new needs the player. */
         private val seenNeeds = mutableSetOf<String>()
+
+        /** The panel waiting behind a link's question. */
+        private var leftForLink: ModularVenusScreen? = null
         private const val PATH_RESERVE = 150
         private const val NEED_DOT = 5
         private const val DANGER_DOT = 9

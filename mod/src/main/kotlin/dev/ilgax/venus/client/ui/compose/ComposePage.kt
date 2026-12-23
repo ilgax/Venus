@@ -298,6 +298,9 @@ class ComposePage(
     private fun composeButton(button: Int): Int =
         if (button == InputConstants.MOUSE_BUTTON_LEFT) COMPOSE_LEFT_BUTTON else COMPOSE_OTHER_BUTTONS + button
 
+    /** Whether [dispose] has run, for tests. */
+    internal val isDisposedForTest: Boolean get() = host.isDisposed
+
     /** Stops recomposition and drops the node tree. The page is unusable afterwards. */
     fun dispose() {
         host.dispose()

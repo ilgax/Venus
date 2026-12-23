@@ -49,6 +49,9 @@ class ComposeHost(
     private var area = Bounds(0, 0, 0, 0)
     private var disposed = false
 
+    /** Whether [dispose] has run. */
+    val isDisposed: Boolean get() = disposed
+
     init {
         scope.launch { recomposer.runRecomposeAndApplyChanges() }
         dispatcher.drain()
