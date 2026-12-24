@@ -51,6 +51,9 @@ interface BackupsSession {
     /** The newest answer to what a restore would replace. */
     val restorePreview: BackupRestoreInfoPacket? get() = null
 
+    /** Whether [rules] holds the server's current list, rather than nothing yet or a list being fetched again. */
+    val rulesKnown: Boolean get() = true
+
     /** The server's clock and time zone as Events sends it, e.g. "14:05 Europe/Istanbul". */
     val serverTime: String get() = ""
 }
@@ -101,6 +104,7 @@ class BackupsState(
     /** action (start, delete, keep, unkeep), backup file name */
     private val action: (String, String) -> String,
     private val saveRule: (EventRule) -> String,
+    private val requestRules: () -> String = { "" },
     /** Asks before a destructive action (title, message, action, kind). */
     private val confirm: (String, String, () -> Unit, ModalKind) -> Unit,
     /** kind, title, message */
@@ -136,6 +140,14 @@ class BackupsState(
     /** When the next scheduled backup runs ("Next backup tomorrow at 03:00"), or null when none is scheduled. */
     var nextBackup by mutableStateOf<String?>(null)
         private set
+
+    /** Whether to offer the nightly rule: only once the server's rules are known and none backs up on a schedule. */
+    var offerNightly by mutableStateOf(false)
+        private set
+    private var rulesRequested = false
+
+    /** The server took the nightly rule, which the list of rules may not show yet. */
+    private var nightlyAdded = false
 
     // ---- The panel's edits on top of the server's settings ----
 
@@ -266,9 +278,14 @@ class BackupsState(
         if (session.restoreSupported != restoreSupported) restoreSupported = session.restoreSupported
         if (!sessionActive || !supported) {
             requested = false
+            rulesRequested = false
             return
         }
         requestIfNeeded()
+        if (eventsSupported && !rulesRequested) {
+            rulesRequested = true
+            requestRules()
+        }
         resolveResult()
         resolvePreview()
         resolveRule()
@@ -279,10 +296,14 @@ class BackupsState(
         if (timedOut != waitedOut) waitedOut = timedOut
         val next = if (eventsSupported) BackupsModel.nextBackup(session.rules, session.serverTime, clock()) else null
         if (next != nextBackup) nextBackup = next
+        val offer = eventsSupported && session.rulesKnown && !nightlyAdded && session.rules.none(BackupsModel::backsUpOnSchedule)
+        if (offer != offerNightly) offerNightly = offer
     }
 
-    /** The page became active: ask for the status again. */
+    /** The page became active: ask for the status and the rules again. */
     fun onEnter() {
+        rulesRequested = false
+        nightlyAdded = false
         requested = false
         requestIfNeeded()
     }
@@ -392,10 +413,11 @@ class BackupsState(
 
     /** Asks, then adds the nightly backup rule to Events. */
     fun addNightly() {
+        if (ruleRequestId != null) return
         confirm(
             BackupsModel.NIGHTLY_TITLE,
             BackupsModel.NIGHTLY_MESSAGE,
-            { ruleRequestId = saveRule(BackupsModel.nightlyRule()).ifBlank { null } },
+            { if (ruleRequestId == null && !nightlyAdded) ruleRequestId = saveRule(BackupsModel.nightlyRule()).ifBlank { null } },
             ModalKind.INFO,
         )
     }
@@ -446,6 +468,9 @@ class BackupsState(
         val result = session.ruleResult?.takeIf { it.requestId == requestId } ?: return
         ruleRequestId = null
         if (result.success) {
+            nightlyAdded = true
+            // For the next run's line.
+            requestRules()
             toast(ToastKind.SUCCESS, "Nightly backup added", BackupsModel.NIGHTLY_ADDED_MESSAGE)
         } else {
             toast(ToastKind.DANGER, "Couldn't add the rule", result.message)

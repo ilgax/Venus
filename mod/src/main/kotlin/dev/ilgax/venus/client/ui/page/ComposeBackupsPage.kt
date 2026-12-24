@@ -46,6 +46,7 @@ class ComposeBackupsPage(
     failed: (String, String, () -> Unit) -> Unit = { title, message, _ -> toast(ToastKind.DANGER, title, message) },
     /** Always asks: restoring ignores the setting that skips confirm dialogs. */
     confirmRestore: (String, String, () -> Unit) -> Unit = { _, _, _ -> },
+    requestRules: () -> String = { "" },
 ) : VenusPageContract {
     override val compose: ComposePage get() = page
 
@@ -56,6 +57,7 @@ class ComposeBackupsPage(
             saveSettings = services.saveSettings,
             action = services.action,
             saveRule = saveRule,
+            requestRules = requestRules,
             confirm = confirm,
             toast = toast,
             failed = failed,
@@ -154,5 +156,6 @@ private object BackupsSessionView : BackupsSession {
     override val result: BackupResultPacket? get() = BackupState.result
     override val ruleResult: EventResultPacket? get() = EventState.result
     override val rules: List<EventRule> get() = EventState.rules.rules
+    override val rulesKnown: Boolean get() = EventState.rules.let { it.loaded && !it.loading }
     override val serverTime: String get() = EventState.rules.serverTime
 }

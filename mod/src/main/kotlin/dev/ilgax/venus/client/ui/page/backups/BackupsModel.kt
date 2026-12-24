@@ -116,6 +116,10 @@ object BackupsModel {
             else -> "$bytes B"
         }
 
+    /** Whether [rule] makes a backup on a schedule, switched on or not. */
+    fun backsUpOnSchedule(rule: EventRule): Boolean =
+        rule.trigger.kind == EVENT_TRIGGER_SCHEDULE && rule.actions.any { it.kind == EVENT_ACTION_BACKUP }
+
     /**
      * When the next enabled scheduled rule with a backup action runs, on the server's clock: "Next backup
      * today at 03:00", "tomorrow", or the weekday. Interval rules say how often; cron rules only that they
@@ -126,10 +130,7 @@ object BackupsModel {
         serverTime: String,
         now: Long,
     ): String? {
-        val scheduled =
-            rules.filter { rule ->
-                rule.enabled && rule.trigger.kind == EVENT_TRIGGER_SCHEDULE && rule.actions.any { it.kind == EVENT_ACTION_BACKUP }
-            }
+        val scheduled = rules.filter { it.enabled && backsUpOnSchedule(it) }
         if (scheduled.isEmpty()) return null
         val zone = runCatching { ZoneId.of(serverTime.substringAfter(' ', "").trim()) }.getOrNull() ?: ZoneId.systemDefault()
         val at = Instant.ofEpochMilli(now).atZone(zone)

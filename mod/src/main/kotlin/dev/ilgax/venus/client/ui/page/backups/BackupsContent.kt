@@ -315,7 +315,7 @@ private fun SettingsRow(
             reason = "Nothing has changed",
         )
         Spacer(Mod.weight(1f))
-        if (state.eventsSupported && BackupsModel.nightlyFits(innerWidth, nightlyWidth, used)) {
+        if (state.offerNightly && BackupsModel.nightlyFits(innerWidth, nightlyWidth, used)) {
             Button(
                 "Add nightly backup",
                 state::addNightly,

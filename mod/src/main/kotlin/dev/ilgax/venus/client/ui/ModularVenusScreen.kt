@@ -520,6 +520,7 @@ class ModularVenusScreen(
                 backupsToast,
                 backupsFailed,
                 backupsConfirmRestore,
+                services.events.requestRules,
             )
         composeBackupsPages += page
         return PageWorkflowModule(instance, page, page::widgets)

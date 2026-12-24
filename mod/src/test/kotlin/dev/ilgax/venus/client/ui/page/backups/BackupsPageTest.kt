@@ -522,7 +522,37 @@ class BackupsPageTest {
         h.session.ruleResult = EventResultPacket("event_result", "request-1", "save", true, "Saved")
         h.frame()
         assertEquals(listOf(Triple(ToastKind.SUCCESS, "Nightly backup added", BackupsModel.NIGHTLY_ADDED_MESSAGE)), h.toasts)
+        assertFalse(h.hasButton("Add nightly backup"))
+        // Asked once on showing the page and again for the new rule.
+        assertEquals(2, h.ruleRequests)
+    }
+
+    @Test
+    fun `the nightly button waits for the rules and goes once one backs up on a schedule`() {
+        val h = harness()
+        assertEquals(1, h.ruleRequests)
+        h.session.rulesKnown = false
+        h.frame()
+        assertFalse(h.hasButton("Add nightly backup"))
+        h.session.rulesKnown = true
+        h.session.rules = listOf(BackupsModel.nightlyRule().copy(enabled = false))
+        h.frame()
+        assertFalse(h.hasButton("Add nightly backup"))
+        h.session.rules = emptyList()
+        h.frame()
         assertTrue(h.hasButton("Add nightly backup"))
+    }
+
+    @Test
+    fun `asking twice for the nightly backup adds one rule`() {
+        val h = harness()
+        val accepts = mutableListOf<() -> Unit>()
+        h.confirmHook = { accepts += it }
+        h.state.addNightly()
+        h.state.addNightly()
+        accepts.toList().forEach { it() }
+        h.state.addNightly()
+        assertEquals(1, h.rules.size)
     }
 
     @Test

@@ -36,6 +36,8 @@ class FakeBackupsSession : BackupsSession {
     override var ruleResult: EventResultPacket? = null
     override var restoreSupported = true
     override var restorePreview: BackupRestoreInfoPacket? = null
+    override var rules: List<EventRule> = emptyList()
+    override var rulesKnown = true
 }
 
 val BACKUP_ITEMS: List<BackupItem> =
@@ -138,6 +140,7 @@ class BackupsHarness(
     val saves = mutableListOf<BackupSettings>()
     val actions = mutableListOf<BackupActionCall>()
     val rules = mutableListOf<EventRule>()
+    var ruleRequests = 0
     val confirms = mutableListOf<Triple<String, String, ModalKind>>()
     val previews = mutableListOf<String>()
     val toasts = mutableListOf<Triple<ToastKind, String, String>>()
@@ -168,6 +171,10 @@ class BackupsHarness(
             saveRule = {
                 rules += it
                 requestId(++requests)
+            },
+            requestRules = {
+                ruleRequests++
+                "rules-$ruleRequests"
             },
             confirm = { title, message, action, kind: ModalKind ->
                 confirms += Triple(title, message, kind)
