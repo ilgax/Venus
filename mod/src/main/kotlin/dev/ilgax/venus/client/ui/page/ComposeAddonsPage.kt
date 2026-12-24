@@ -34,7 +34,7 @@ import net.minecraft.client.gui.components.AbstractWidget
  * update and remove as the classic `AddonsPage`, with the same constructor. All the logic lives in
  * [AddonsState] and [AddonsModel]; `AddonsContent` draws it. This class connects them to the
  * screen: it feeds `AddonState` into the state every frame and hosts the native search box. It
- * declares one box per source so the placeholder can say "Search Modrinth..." or "Search
+ * declares one box for the installed list and one per source so the placeholder can say "Search Modrinth..." or "Search
  * Hangar..."; only the one the page uses shows. Addon icons and gallery pictures are drawn by the
  * canvas, which loads them in the background.
  *
@@ -67,6 +67,7 @@ class ComposeAddonsPage(
         ComposePage(
             { AddonsContent(state, width.intValue, height.intValue, lineHeight) },
             listOf(
+                TextFieldSpec(AddonsFields.SEARCH_INSTALLED, "Search installed...", maxLength = MAX_ADDON_QUERY_LENGTH, search = true),
                 TextFieldSpec(
                     AddonsFields.SEARCH_MODRINTH,
                     "Search ${AddonsModel.sourceName(ADDON_SOURCE_MODRINTH)}...",

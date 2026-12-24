@@ -65,7 +65,10 @@ import dev.ilgax.venus.state.AddonVersionsView
 
 /** The names of the page's native text boxes: what `TextField` asks for and what the page declares. */
 object AddonsFields {
-    /** The search box while Browse looks at Modrinth (or the page lists installed jars). */
+    /** The search box that filters the installed jars. */
+    const val SEARCH_INSTALLED = "search_installed"
+
+    /** The search box while Browse looks at Modrinth. */
     const val SEARCH_MODRINTH = "search_modrinth"
 
     /** The search box while Browse looks at Hangar; a second box only so its placeholder can differ. */
@@ -151,7 +154,8 @@ private fun ListView(
             } else {
                 foundLabel(state.query, state.installedEntries.size)
             }
-        TextField(AddonsFields.search(state.source), state.query, state::updateQuery, Mod.fillWidth(), status = found)
+        val field = if (state.tab == AddonsTab.INSTALLED) AddonsFields.SEARCH_INSTALLED else AddonsFields.search(state.source)
+        TextField(field, state.query, state::updateQuery, Mod.fillWidth(), status = found)
         Spacer(Mod.height(VenusSpacing.SM))
         StatusRow(state, info)
         Spacer(Mod.height(VenusSpacing.SM))

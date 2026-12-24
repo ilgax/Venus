@@ -367,9 +367,9 @@ class AddonsPageTest {
         val h = harness()
         h.state.switchTab(AddonsTab.INSTALLED)
         h.answerInstalled(listOf(installedEntry("a.jar", "Alpha"), installedEntry("b.jar", "Beta")))
-        h.type(AddonsFields.SEARCH_MODRINTH, "bet")
+        h.type(AddonsFields.SEARCH_INSTALLED, "bet")
         assertEquals(1, h.rows().size)
-        h.type(AddonsFields.SEARCH_MODRINTH, "nope")
+        h.type(AddonsFields.SEARCH_INSTALLED, "nope")
         val none = ImageRecorder().also { h.draw(it) }
         assertEquals(listOf("No installed plugins match \"nope\""), none.empties)
         // Typing on Installed does not search Browse.
