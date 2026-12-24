@@ -2,6 +2,7 @@ package dev.ilgax.venus.backend
 
 import dev.ilgax.venus.auth.AuthorizedKeys
 import dev.ilgax.venus.auth.Handshake
+import dev.ilgax.venus.auth.KeyInfoStore
 import dev.ilgax.venus.auth.SessionManager
 import dev.ilgax.venus.protocol.ACTIVITY_ACCESS
 import dev.ilgax.venus.protocol.AccessRequestEntry
@@ -20,6 +21,7 @@ class BackendApprovalService(
     private val sessionManager: SessionManager,
     private val cleanupActiveSession: (java.util.UUID) -> Unit = {},
     private val activityLog: BackendActivityLog? = null,
+    private val keyInfo: KeyInfoStore? = null,
 ) {
     fun allowNextPending(): BackendApprovalResult {
         while (true) {
@@ -50,6 +52,7 @@ class BackendApprovalService(
             }
             sessionManager.removePendingApproval(uuid)
             authHandler.cancelPendingApproval(uuid)
+            keyInfo?.approved(fingerprint, CONSOLE_ACTOR)
             authHandler.startApprovedChallenge(player, approval.clientPublicKey)
             platform.logger.info("${player.name} (key $fingerprint) authorized via console.")
             activityLog?.record(CONSOLE_ACTOR, null, null, ACTIVITY_ACCESS, "approved ${player.name} (key ${shortKey(fingerprint)})")
@@ -115,6 +118,7 @@ class BackendApprovalService(
                         "Revoke one to make room.",
             )
         }
+        keyInfo?.approved(fingerprint, actor.name)
         authHandler.startApprovedChallenge(player, approval.clientPublicKey)
         platform.logger.info("${player.name} (key $fingerprint) authorized by ${actor.name}.")
         activityLog?.record(actor, ACTIVITY_ACCESS, "approved ${player.name} (key ${shortKey(fingerprint)})")
@@ -134,9 +138,29 @@ class BackendApprovalService(
             }
     }
 
+    /**
+     * Revokes a key for the Venus user [actor], as [revoke] does for the console. The last key stays:
+     * without it nobody could use the panel, so only the console may take it.
+     */
+    fun revokeFromPanel(
+        fingerprint: String,
+        actor: BackendPlayer,
+    ): BackendApprovalResult =
+        synchronized(AuthorizedKeys) {
+            val entries = AuthorizedKeys.list()
+            when {
+                entries.none { it.fingerprint == fingerprint } ->
+                    BackendApprovalResult(success = false, message = "That key is no longer approved.")
+                entries.size <= 1 ->
+                    BackendApprovalResult(success = false, message = "The last key can only be revoked from the server console.")
+                else -> revoke(fingerprint, actor.name, actor)
+            }
+        }
+
     fun revoke(
         fingerprint: String,
         actor: String,
+        player: BackendPlayer? = null,
     ): BackendApprovalResult {
         if (!fingerprint.startsWith("SHA256:")) {
             return BackendApprovalResult(
@@ -149,9 +173,16 @@ class BackendApprovalService(
         val removed =
             AuthorizedKeys.removeEntryByFingerprint(fingerprint)
                 ?: return BackendApprovalResult(success = false, message = "No authorized Venus key found for $fingerprint.")
+        keyInfo?.forget(fingerprint)
+        // Logged before the sessions end, or revoking your own key would lose which key you signed in with.
+        val summary = "revoked key ${shortKey(fingerprint)}"
+        if (player == null) {
+            activityLog?.record(actor, null, null, ACTIVITY_ACCESS, summary)
+        } else {
+            activityLog?.record(player, ACTIVITY_ACCESS, summary)
+        }
         val deactivated = deactivateSessionsForKey(removed.publicKeyBase64)
         platform.logger.info("Venus key revoked by $actor: $fingerprint; deactivated $deactivated active session(s)")
-        activityLog?.record(actor, null, null, ACTIVITY_ACCESS, "revoked key ${shortKey(fingerprint)}")
         return BackendApprovalResult(success = true, message = "Revoked Venus key $fingerprint.")
     }
 

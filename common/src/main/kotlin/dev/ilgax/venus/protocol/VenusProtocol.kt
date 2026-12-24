@@ -65,6 +65,11 @@ object VenusProtocol {
 
     /** The Players page's Whitelist, Operators and Bans tabs: `server_list_get`, `whitelist_set` and `ip_ban`. */
     const val SERVER_LISTS = "server_lists"
+    /** The Access page's approved keys: listing them and revoking one. */
+    const val ACCESS_KEYS = "access_keys"
+
+    /** Alerts for a closed panel: `alert_subscribe` asks, `alert` tells. */
+    const val ALERTS = "alerts"
 
     val CAPABILITIES: List<String> =
         listOf(
@@ -84,6 +89,8 @@ object VenusProtocol {
             EVENT_LOGIC,
             EVENT_EXTRAS,
             SERVER_LISTS,
+            ACCESS_KEYS,
+            ALERTS,
         )
 }
 

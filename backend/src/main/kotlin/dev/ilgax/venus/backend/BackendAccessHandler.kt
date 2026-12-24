@@ -37,6 +37,11 @@ class BackendAccessHandler(
         platform.sendData(player, json.encodeToString(AccessResultPacket.serializer(), answer))
     }
 
+    /** Sends the waiting requests to [player] unasked, when there are any. */
+    fun sendCurrent(player: BackendPlayer) {
+        if (approvals.pending().isNotEmpty()) platform.sendData(player, encodeList(""))
+    }
+
     /** Sends the list to every live session that understands it. */
     fun broadcast() {
         val ids = sessionManager.activeIds().filter { sessionManager.peerProtocol(it).supports(VenusProtocol.ACCESS_REQUESTS) }

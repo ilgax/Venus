@@ -135,6 +135,20 @@ class BackendBackupsHandlerTest {
         }
 
     @Test
+    fun `failures are told of, but not a scheduled backup that finds one running`() {
+        val failures = mutableListOf<String>()
+        handler.onFailure = { failures += it }
+        config = config.copy(files = BackendFileConfig(reservedFreeBytes = Long.MAX_VALUE / 2))
+        handler.startForEvent("Nightly") { _, _ -> }
+        assertTrue(failures.single().startsWith("Not enough free space"))
+
+        config = config.copy(files = BackendFileConfig(reservedFreeBytes = 0))
+        save(BackupSettings(listOf("gone")))
+        handler.startForEvent("Nightly") { _, _ -> }
+        assertEquals(2, failures.size)
+    }
+
+    @Test
     fun `the panel is offered what belongs in a backup, worlds and configs picked`() {
         val status = status()
         val kinds = status.items.associate { it.path to it.kind }

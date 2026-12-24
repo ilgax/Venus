@@ -68,6 +68,9 @@ class BackendBackupsHandler(
     @Volatile
     private var shuttingDown = false
 
+    /** Told why, whenever a backup fails or a scheduled one can't start. Called from any thread. */
+    var onFailure: (String) -> Unit = {}
+
     private class Active(
         var run: BackupRunPacket,
         val done: ((BackupEntry?, String?) -> Unit)?,
@@ -158,7 +161,10 @@ class BackendBackupsHandler(
     fun startForEvent(
         startedBy: String,
         done: (BackupEntry?, String?) -> Unit,
-    ): String? = start(startedBy, done)
+    ): String? {
+        val running = synchronized(lock) { active != null }
+        return start(startedBy, done)?.also { if (!running) onFailure(it) }
+    }
 
     fun shutdown() {
         shuttingDown = true
@@ -324,6 +330,7 @@ class BackendBackupsHandler(
             platform.logger.info("Venus backup ${entry.name} done (${formatBytes(entry.sizeBytes)}, ${entry.files} files$also)")
         } else {
             platform.logger.warning("Venus backup ${run.name} failed: $failure")
+            if (!shuttingDown) onFailure(failure ?: "The backup failed.")
         }
         done?.let { callback ->
             try {

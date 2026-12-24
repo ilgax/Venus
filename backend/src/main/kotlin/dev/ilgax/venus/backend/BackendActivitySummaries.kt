@@ -10,7 +10,9 @@ import dev.ilgax.venus.protocol.ACTIVITY_PLAYERS
 import dev.ilgax.venus.protocol.ACTIVITY_PROFILER
 import dev.ilgax.venus.protocol.ACTIVITY_SETTINGS
 import dev.ilgax.venus.protocol.AccessDecisionPacket
+import dev.ilgax.venus.protocol.AccessRevokePacket
 import dev.ilgax.venus.protocol.AddonActionPacket
+import dev.ilgax.venus.protocol.AlertSubscribePacket
 import dev.ilgax.venus.protocol.BackupActionPacket
 import dev.ilgax.venus.protocol.BackupSettingsSavePacket
 import dev.ilgax.venus.protocol.ConfigSavePacket
@@ -89,6 +91,8 @@ class BackendActivitySummaries(
             is ProfilerActionPacket -> ActivitySummary(ACTIVITY_PROFILER, profilerAction(packet))
             // The approval service writes its own line, naming who was let in.
             is AccessDecisionPacket -> null
+            // Revoking is logged where `venus revoke` logs it; subscribing to alerts changes nothing.
+            is AccessRevokePacket, is AlertSubscribePacket -> null
             else -> if (isReadOnly(type)) null else ActivitySummary(ACTIVITY_SETTINGS, "sent $type")
         }
 

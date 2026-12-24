@@ -2,6 +2,7 @@ package dev.ilgax.venus.backend
 
 import dev.ilgax.venus.auth.AuthorizedKeys
 import dev.ilgax.venus.auth.Handshake
+import dev.ilgax.venus.auth.KeyInfoStore
 import dev.ilgax.venus.auth.KeyManager
 import dev.ilgax.venus.auth.PendingApproval
 import dev.ilgax.venus.auth.PendingSession
@@ -28,6 +29,7 @@ class BackendAuthHandler(
     private val subscriptions: BackendStatSubscriptionManager,
     private val sessionManager: SessionManager,
     private val activityLog: BackendActivityLog? = null,
+    private val keyInfo: KeyInfoStore? = null,
 ) {
     private val sessionTimeoutTasks = ConcurrentHashMap<UUID, BackendTask>()
     private val approvalTimeoutTasks = ConcurrentHashMap<UUID, BackendTask>()
@@ -196,6 +198,7 @@ class BackendAuthHandler(
         }
         sessionTimeoutTasks.remove(player.uuid)?.cancel()
         val protocolVersion = sessionManager.peerProtocol(player.uuid).version
+        keyInfo?.used(Handshake.fingerprint(pending.clientPublicKey))
         platform.logger.info(
             "Venus session active for ${player.name} (key ${Handshake.fingerprint(pending.clientPublicKey)}, protocol $protocolVersion)",
         )

@@ -1,5 +1,6 @@
 package dev.ilgax.venus.backend
 
+import dev.ilgax.venus.auth.KeyInfoStore
 import dev.ilgax.venus.auth.KeyManager
 import dev.ilgax.venus.auth.SessionManager
 import kotlinx.serialization.json.Json
@@ -20,6 +21,8 @@ class BackendRuntime private constructor(
     private val players: BackendPlayersHandler,
     private val history: PlayerHistoryStore,
     private val activity: BackendActivityLog,
+    private val keyInfo: KeyInfoStore,
+    private val alerts: BackendAlertsHandler,
     private val sessionManager: SessionManager,
     private val endSession: (UUID) -> Unit,
 ) {
@@ -48,7 +51,9 @@ class BackendRuntime private constructor(
         events.shutdown()
         profiler.shutdown()
         backups.shutdown()
+        alerts.shutdown()
         activity.shutdown()
+        keyInfo.shutdown()
         sessionManager.clearAll()
     }
 
@@ -62,6 +67,8 @@ class BackendRuntime private constructor(
             val statSubscriptions = BackendStatSubscriptionManager(platform, sessionManager)
             val logHandler = BackendLogHandler(platform, json, sessionManager)
             val activityLog = BackendActivityLog(platform, json, sessionManager)
+            val keyInfo =
+                KeyInfoStore(platform.dataDirectory.resolve("keys").resolve(KeyInfoStore.FILE_NAME), platform.logger)
             val authHandler =
                 BackendAuthHandler(
                     platform,
@@ -70,6 +77,7 @@ class BackendRuntime private constructor(
                     statSubscriptions,
                     sessionManager,
                     activityLog,
+                    keyInfo,
                 )
             val filesHandler = BackendFilesHandler(platform, json, sessionManager)
             val history = PlayerHistoryStore(platform.dataDirectory.resolve(PlayerHistoryStore.FILE_NAME), platform.logger)
@@ -82,6 +90,7 @@ class BackendRuntime private constructor(
             logHandler.observeLines(profilerHandler::onConsoleLine)
             val backupsHandler = BackendBackupsHandler(platform, json)
             val eventsHandler = BackendEventsHandler(platform, json, profiler = profilerHandler, backups = backupsHandler)
+            var alertsHandler: BackendAlertsHandler? = null
             // Frees what a Venus session holds. Quitting and key revocation both end here, so a new per-player
             // resource only needs adding once.
             val endSession = { uuid: UUID ->
@@ -90,10 +99,15 @@ class BackendRuntime private constructor(
                 filesHandler.cleanupPlayer(uuid)
                 playersHandler.cleanupPlayer(uuid)
                 listsHandler.cleanupPlayer(uuid)
+                alertsHandler?.unsubscribe(uuid)
+                Unit
             }
-            val approvals = BackendApprovalService(platform, authHandler, sessionManager, endSession, activityLog)
+            val approvals = BackendApprovalService(platform, authHandler, sessionManager, endSession, activityLog, keyInfo)
             val accessHandler = BackendAccessHandler(platform, json, sessionManager, approvals)
             authHandler.onApprovalsChanged = accessHandler::broadcast
+            val alerts = BackendAlertsHandler(platform, json, sessionManager, accessHandler)
+            alertsHandler = alerts
+            backupsHandler.onFailure = alerts::backupFailed
             val packetRouter =
                 BackendPacketRouter(
                     platform,
@@ -116,6 +130,8 @@ class BackendRuntime private constructor(
                     activityLog,
                     accessHandler = accessHandler,
                     listsHandler = listsHandler,
+                    accessKeysHandler = BackendAccessKeysHandler(platform, json, sessionManager, approvals, keyInfo),
+                    alertsHandler = alerts,
                 )
             return BackendRuntime(
                 authHandler = authHandler,
@@ -131,6 +147,8 @@ class BackendRuntime private constructor(
                 players = playersHandler,
                 history = history,
                 activity = activityLog,
+                keyInfo = keyInfo,
+                alerts = alerts,
                 sessionManager = sessionManager,
                 endSession = endSession,
             )

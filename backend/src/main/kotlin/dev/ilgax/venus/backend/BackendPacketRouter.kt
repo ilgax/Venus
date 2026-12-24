@@ -2,13 +2,16 @@ package dev.ilgax.venus.backend
 
 import dev.ilgax.venus.auth.SessionManager
 import dev.ilgax.venus.protocol.AccessDecisionPacket
+import dev.ilgax.venus.protocol.AccessKeysGetPacket
 import dev.ilgax.venus.protocol.AccessRequestsGetPacket
+import dev.ilgax.venus.protocol.AccessRevokePacket
 import dev.ilgax.venus.protocol.ActivityGetPacket
 import dev.ilgax.venus.protocol.AddonActionPacket
 import dev.ilgax.venus.protocol.AddonInfoGetPacket
 import dev.ilgax.venus.protocol.AddonInstalledGetPacket
 import dev.ilgax.venus.protocol.AddonSearchPacket
 import dev.ilgax.venus.protocol.AddonVersionsGetPacket
+import dev.ilgax.venus.protocol.AlertSubscribePacket
 import dev.ilgax.venus.protocol.BackupActionPacket
 import dev.ilgax.venus.protocol.BackupSettingsSavePacket
 import dev.ilgax.venus.protocol.BackupStatusGetPacket
@@ -96,6 +99,9 @@ enum class BackendCommandRoute(
     SERVER_LIST_GET("server_list_get"),
     WHITELIST_SET("whitelist_set"),
     IP_BAN("ip_ban"),
+    ACCESS_KEYS_GET("access_keys_get"),
+    ACCESS_REVOKE("access_revoke"),
+    ALERT_SUBSCRIBE("alert_subscribe"),
     ;
 
     companion object {
@@ -123,6 +129,8 @@ class BackendPacketRouter(
     private val errors: BackendRequestErrors = BackendRequestErrors(platform, json),
     private val accessHandler: BackendAccessHandler? = null,
     private val listsHandler: BackendServerListsHandler? = null,
+    private val accessKeysHandler: BackendAccessKeysHandler? = null,
+    private val alertsHandler: BackendAlertsHandler? = null,
 ) {
     private val summaries =
         BackendActivitySummaries(platform, { id -> eventsHandler?.blockName(id) }) { id -> eventsHandler?.ruleName(id) }
@@ -261,6 +269,12 @@ class BackendPacketRouter(
                 BackendCommandRoute.WHITELIST_SET ->
                     lists(player, type, fields, WhitelistSetPacket.serializer()) { it::handleWhitelistSet }
                 BackendCommandRoute.IP_BAN -> lists(player, type, fields, IpBanPacket.serializer()) { it::handleIpBan }
+                BackendCommandRoute.ACCESS_KEYS_GET ->
+                    accessKeys(player, type, fields, AccessKeysGetPacket.serializer()) { it::handleGet }
+                BackendCommandRoute.ACCESS_REVOKE ->
+                    accessKeys(player, type, fields, AccessRevokePacket.serializer()) { it::handleRevoke }
+                BackendCommandRoute.ALERT_SUBSCRIBE ->
+                    alerts(player, type, fields, AlertSubscribePacket.serializer()) { it::handleSubscribe }
                 null -> {
                     platform.logger.warning("${player.name} sent unknown cmd packet type: $type")
                     errors.send(player, fields, "unsupported", "This server's Venus version doesn't support that request.")
@@ -414,6 +428,38 @@ class BackendPacketRouter(
             return
         }
         dispatch(player, type, fields, serializer, handler(lists))
+    }
+
+    /** Like [dispatch] for the approved keys on the Access page. */
+    private fun <T> accessKeys(
+        player: BackendPlayer,
+        type: String,
+        fields: JsonObject,
+        serializer: KSerializer<T>,
+        handler: (BackendAccessKeysHandler) -> (BackendPlayer, T) -> Unit,
+    ) {
+        val keys = accessKeysHandler
+        if (keys == null) {
+            errors.send(player, fields, "unsupported", "This server's Venus can't manage keys from the panel.")
+            return
+        }
+        dispatch(player, type, fields, serializer, handler(keys))
+    }
+
+    /** Like [dispatch] for alert subscriptions. */
+    private fun <T> alerts(
+        player: BackendPlayer,
+        type: String,
+        fields: JsonObject,
+        serializer: KSerializer<T>,
+        handler: (BackendAlertsHandler) -> (BackendPlayer, T) -> Unit,
+    ) {
+        val alerts = alertsHandler
+        if (alerts == null) {
+            errors.send(player, fields, "unsupported", "This server's Venus doesn't send alerts.")
+            return
+        }
+        dispatch(player, type, fields, serializer, handler(alerts))
     }
 
     /** Writes the activity line for a decoded packet; reading routes have none. Logging must never stop a request. */
