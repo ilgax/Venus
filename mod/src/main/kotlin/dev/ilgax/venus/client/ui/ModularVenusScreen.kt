@@ -412,7 +412,7 @@ class ModularVenusScreen(
     private fun createModule(instance: UiModuleInstance): UiModule =
         when (instance.type) {
             UiModuleType.SERVER_STATUS -> ServerStatusModule(instance)
-            UiModuleType.METRIC_CARD -> MetricCardModule(instance, ::onCardAction)
+            UiModuleType.METRIC_CARD -> MetricCardModule(instance, ::onCardAction, services.requestStatHistory)
             UiModuleType.STAT_GRAPH -> StatGraphModule(instance)
             UiModuleType.ONLINE_PLAYERS -> OnlinePlayersModule(instance, ::openPlayers)
             UiModuleType.ACTIVE_TRANSFERS -> ActiveTransfersModule(instance)
@@ -791,6 +791,11 @@ class ModularVenusScreen(
         }
         graphics.disableScissor()
         renderGrip(graphics, panelX, panelY)
+        if (modal == null &&
+            content.contains(panelX, panelY)
+        ) {
+            visibleModules().forEach { it.renderOverlay(graphics, uiFont, panelX, panelY) }
+        }
         pose.popMatrix()
 
         renderPopup(graphics, mouseX, mouseY, partialTick)
@@ -1535,6 +1540,7 @@ class ModularVenusScreen(
         pageModules().forEach {
             if (it.keyPressed(event.key(), 0, event.modifiers())) return true
         }
+        if (!typing && activeModules().filterIsInstance<ServerStatusModule>().any { it.keyPressed(event.key()) }) return true
         if (focusKey(event)) return true
         return super.keyPressed(event)
     }

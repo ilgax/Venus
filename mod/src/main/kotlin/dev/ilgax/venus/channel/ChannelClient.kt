@@ -70,6 +70,7 @@ import dev.ilgax.venus.protocol.ServerKeyPacket
 import dev.ilgax.venus.protocol.ServerListGetPacket
 import dev.ilgax.venus.protocol.ServerSettingsGetPacket
 import dev.ilgax.venus.protocol.ServerSettingsSavePacket
+import dev.ilgax.venus.protocol.StatHistoryGetPacket
 import dev.ilgax.venus.protocol.VenusProtocol
 import dev.ilgax.venus.protocol.WhitelistSetPacket
 import dev.ilgax.venus.state.AccessState
@@ -328,6 +329,16 @@ class ChannelClient(
             )
         sendCommand(json.encodeToString(ActivityGetPacket.serializer(), packet))
         return requestId
+    }
+
+    /** Asks for the server's recorded stats over the last [rangeSeconds], in about [points] points. */
+    fun requestStatHistory(
+        requestId: String,
+        rangeSeconds: Int,
+        points: Int,
+    ) {
+        val packet = StatHistoryGetPacket("stat_history_get", requestId, rangeSeconds, points)
+        sendCommand(json.encodeToString(StatHistoryGetPacket.serializer(), packet))
     }
 
     /** Asks for the clients waiting to be let in. */

@@ -176,6 +176,7 @@ object PanelKeybind {
                         requestKeys = channelClient::requestAccessKeys,
                         revoke = channelClient::revokeAccessKey,
                     ),
+                requestStatHistory = channelClient::requestStatHistory,
                 backups =
                     BackupServices(
                         requestStatus = channelClient::requestBackupStatus,

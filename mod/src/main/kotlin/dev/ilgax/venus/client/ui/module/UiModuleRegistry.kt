@@ -21,6 +21,14 @@ interface UiModule {
         partialTick: Float,
     )
 
+    /** Drawn after every module, over its neighbours: hover readouts and tooltips. */
+    fun renderOverlay(
+        graphics: GuiGraphicsExtractor,
+        font: Font,
+        mouseX: Int,
+        mouseY: Int,
+    ) {}
+
     fun onActivate() {}
 
     fun onDeactivate() {}

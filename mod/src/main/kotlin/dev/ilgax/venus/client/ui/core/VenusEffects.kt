@@ -28,6 +28,8 @@ internal object VenusEffects {
         val textSize: TextSize = TextSize.NORMAL,
         /** Animations, the logo's spin, pulsing dots and glows off, whatever the profile and preset say. */
         val reduceEffects: Boolean = false,
+        /** How far back the Dashboard's trend lines reach. */
+        val statsRange: StatsRange = StatsRange.TEN_MINUTES,
     )
 
     private val json =
@@ -70,6 +72,10 @@ internal object VenusEffects {
     var textSize: TextSize = TextSize.NORMAL
         private set
 
+    /** How far back the Dashboard's trend lines reach. Saved for this PC. */
+    var statsRange: StatsRange = StatsRange.TEN_MINUTES
+        private set
+
     /** Motion and glows off everywhere in Venus. Saved for this PC. */
     var reduceEffects: Boolean = false
         private set
@@ -87,6 +93,14 @@ internal object VenusEffects {
         guiScale = saved.guiScale.coerceIn(0, MAX_GUI_SCALE)
         textSize = saved.textSize
         reduceEffects = saved.reduceEffects
+        statsRange = saved.statsRange
+    }
+
+    fun setStatsRange(next: StatsRange) {
+        ensureLoaded()
+        if (next == statsRange) return
+        statsRange = next
+        save()
     }
 
     fun setTextSize(next: TextSize) {
@@ -156,7 +170,7 @@ internal object VenusEffects {
                 target,
                 json.encodeToString(
                     Settings.serializer(),
-                    Settings(config, palette, fonts, uiFont, consoleFont, guiScale, textSize, reduceEffects),
+                    Settings(config, palette, fonts, uiFont, consoleFont, guiScale, textSize, reduceEffects, statsRange),
                 ),
             )
         }
@@ -173,6 +187,7 @@ internal object VenusEffects {
         guiScale = 0
         textSize = TextSize.NORMAL
         reduceEffects = false
+        statsRange = StatsRange.TEN_MINUTES
     }
 
     private const val MAX_GUI_SCALE = 4

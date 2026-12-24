@@ -44,6 +44,8 @@ data class UiScreenServices(
     val serverSettings: ServerSettingsServices = ServerSettingsServices(),
     val configFiles: ConfigFileServices = ConfigFileServices(),
     val serverLists: ServerListServices = ServerListServices(),
+    /** request id, range in seconds, points wanted */
+    val requestStatHistory: (String, Int, Int) -> Unit = { _, _, _ -> },
 )
 
 /** Requests for the Players page's list tabs. Each returns the request id it sent. */
@@ -55,6 +57,7 @@ data class ServerListServices(
     val ipBan: (String, Boolean, String?, Long?) -> String = { _, _, _, _ -> "" },
     /** name, list (whitelist, ban or operator), reason, ban minutes */
     val add: (String, String, String?, Long?) -> String = { _, _, _, _ -> "" },
+
 )
 
 /** Requests for the Plugins / Mods page. Each returns the request id it sent. */

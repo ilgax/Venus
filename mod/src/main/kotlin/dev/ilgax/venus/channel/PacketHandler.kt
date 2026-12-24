@@ -47,6 +47,7 @@ import dev.ilgax.venus.protocol.RequestErrorPacket
 import dev.ilgax.venus.protocol.ServerListPacket
 import dev.ilgax.venus.protocol.ServerSettingsPacket
 import dev.ilgax.venus.protocol.ServerSettingsResultPacket
+import dev.ilgax.venus.protocol.StatHistoryPacket
 import dev.ilgax.venus.protocol.StatSubscribePacket
 import dev.ilgax.venus.protocol.StatsPacket
 import dev.ilgax.venus.protocol.VenusProtocol
@@ -63,6 +64,7 @@ import dev.ilgax.venus.state.ServerListState
 import dev.ilgax.venus.state.ServerSettingsState
 import dev.ilgax.venus.state.SessionState
 import dev.ilgax.venus.state.SessionState.HandshakeState
+import dev.ilgax.venus.state.StatHistoryState
 import dev.ilgax.venus.transfer.ClientFileTransferManager
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
@@ -149,6 +151,7 @@ class PacketHandler(
             "backup_status" -> decodeInto(data, BackupStatusPacket.serializer(), BackupState::updateStatus)
             "backup_result" -> decodeInto(data, BackupResultPacket.serializer(), BackupState::updateResult)
             "backup_restore_info" -> decodeInto(data, BackupRestoreInfoPacket.serializer(), BackupState::updateRestorePreview)
+            "stat_history" -> decodeInto(data, StatHistoryPacket.serializer(), StatHistoryState::update)
             "activity_list" -> decodeInto(data, ActivityListPacket.serializer(), ActivityState::update)
             "access_requests" -> decodeInto(data, AccessRequestsPacket.serializer(), ::handleAccessRequests)
             "access_keys" -> decodeInto(data, AccessKeysPacket.serializer(), AccessKeysState::update)
@@ -322,6 +325,7 @@ class PacketHandler(
             "player_list_get" -> SessionState.failPlayerListRequest(packet.requestId, message)
             "player_detail_get" -> SessionState.failPlayerDetail(message)
             "console_cmd" -> SessionState.addConsoleLines(listOf("Venus: $message"))
+            "stat_history_get" -> packet.requestId?.let(StatHistoryState::updateError)
             else -> {
                 val requestId = packet.requestId ?: return
                 if (packet.requestType in PLAYER_CHANGE_REQUESTS) {

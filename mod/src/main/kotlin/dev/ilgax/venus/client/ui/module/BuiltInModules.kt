@@ -9,6 +9,7 @@ import dev.ilgax.venus.client.ui.core.Ease
 import dev.ilgax.venus.client.ui.core.Motion
 import dev.ilgax.venus.client.ui.core.Smooth
 import dev.ilgax.venus.client.ui.core.Space
+import dev.ilgax.venus.client.ui.core.StatsRange
 import dev.ilgax.venus.client.ui.core.TypeScale
 import dev.ilgax.venus.client.ui.core.UiRuntime
 import dev.ilgax.venus.client.ui.core.VenusDimensions
@@ -21,8 +22,10 @@ import dev.ilgax.venus.client.ui.render.ScissorStack
 import dev.ilgax.venus.client.ui.render.VenusDraw
 import dev.ilgax.venus.client.ui.render.VenusIcons
 import dev.ilgax.venus.client.ui.render.gpu.GpuShapes
+import dev.ilgax.venus.protocol.MAX_STAT_HISTORY_POINTS
 import dev.ilgax.venus.protocol.StatsPacket
 import dev.ilgax.venus.state.SessionState
+import dev.ilgax.venus.state.StatHistoryState
 import net.minecraft.client.gui.Font
 import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.gui.components.AbstractWidget
@@ -101,6 +104,25 @@ abstract class BaseUiModule(
 class ServerStatusModule(
     instance: UiModuleInstance,
 ) : BaseUiModule(instance) {
+    private val picker = StatRangePicker()
+
+    internal val rangeSegments: List<Bounds> get() = picker.segments
+
+    override fun mouseClicked(
+        mouseX: Double,
+        mouseY: Double,
+        button: Int,
+    ): Boolean = button == InputConstants.MOUSE_BUTTON_LEFT && picker.click(mouseX, mouseY)
+
+    fun keyPressed(key: Int): Boolean = picker.keyPressed(key)
+
+    override fun renderOverlay(
+        graphics: GuiGraphicsExtractor,
+        font: Font,
+        mouseX: Int,
+        mouseY: Int,
+    ) = picker.renderTip(graphics, font, mouseX, mouseY)
+
     override fun render(
         graphics: GuiGraphicsExtractor,
         font: Font,
@@ -129,18 +151,28 @@ class ServerStatusModule(
         VenusDraw.pulseDot(graphics, bounds.x + 14, bounds.centerY, stateColor, if (active) Motion.phase(2000f) else 0f, 3)
         val server = SessionState.serverListName ?: SessionState.serverAddress ?: "No server"
         var x = bounds.x + 26
+        var right = picker.render(graphics, font, bounds, mouseX, mouseY).x - 8
+        val range = StatTrends.range()
+        val since = StatTrends.historyStart(range, StatHistoryState.view, StatHistoryState.liveSamples(), StatHistoryState.now())
+        if (since != null) {
+            val label = StatTrends.historyStartLabel(since, range)
+            if (right - font.width(label) > x + font.width(server) + 8) {
+                VenusDraw.textRight(graphics, font, label, right, textY, VenusTheme.TEXT_DISABLED)
+                right -= font.width(label) + 8
+            }
+        }
         val stats = SessionState.latestStats
         val chipH = font.lineHeight + 5
         val chipY = bounds.centerY - chipH / 2
-        val nameMax = bounds.width - 36
-        x += font.width(VenusDraw.textTruncated(graphics, font, server, x, textY, nameMax * 2 / 3, VenusTheme.TEXT)) + 8
+        val nameMax = (right - x).coerceAtLeast(1)
+        x += font.width(VenusDraw.textTruncated(graphics, font, server, x, textY, nameMax, VenusTheme.TEXT)) + 8
         val version = stats?.minecraftVersion
-        if (version != null && x + VenusDraw.chipWidth(font, version) < bounds.right - 10) {
+        if (version != null && x + VenusDraw.chipWidth(font, version) < right) {
             x += VenusDraw.chip(graphics, font, version, x, chipY, VenusTheme.TEXT_MUTED, chipH) + 8
         }
         val motd = stats?.serverName
-        if (motd != null && motd != server && x < bounds.right - 30) {
-            VenusDraw.textTruncated(graphics, font, motd, x, textY, bounds.right - 10 - x, VenusTheme.TEXT_MUTED)
+        if (motd != null && motd != server && x < right - 20) {
+            VenusDraw.textTruncated(graphics, font, motd, x, textY, right - x, VenusTheme.TEXT_MUTED)
         }
     }
 }
@@ -152,8 +184,26 @@ class ServerStatusModule(
 class MetricCardModule(
     instance: UiModuleInstance,
     private val onAction: ((UiModuleInstance) -> Unit)? = null,
+    /** Asks the server for recorded stats: request id, range in seconds, points wanted. */
+    private val requestHistory: (String, Int, Int) -> Unit = { _, _, _ -> },
 ) : BaseUiModule(instance) {
     private val meter = Smooth(speed = 8f)
+
+    /** The hover readout for the trend line under the pointer, filled while drawing it. */
+    internal var readout: List<String> = emptyList()
+        private set
+
+    override fun renderOverlay(
+        graphics: GuiGraphicsExtractor,
+        font: Font,
+        mouseX: Int,
+        mouseY: Int,
+    ) {
+        if (readout.isEmpty() || !bounds.contains(mouseX, mouseY)) return
+        val width = readout.maxOf { font.width(it) } + Space.MD * 2
+        val x = (mouseX + 8).coerceAtMost(bounds.right - width).coerceAtLeast(2)
+        VenusDraw.tooltip(graphics, font, readout, x, mouseY - 4)
+    }
 
     private val action: String?
         get() = if (onAction != null) actionLabel(instance) else null
@@ -204,8 +254,10 @@ class MetricCardModule(
         val pad = instance.style.padding ?: CARD_PADDING
         val trendTop = inner.y + (font.lineHeight * scale).roundToInt() + 3
         val trendBottom = if (ratio != null) bounds.bottom - pad / 2 - 4 else inner.bottom
+        readout = emptyList()
         if (primary in TREND_METRICS && trendBottom - trendTop >= MIN_TREND_HEIGHT) {
-            drawTrend(graphics, primary!!, secondary, Bounds(inner.x, trendTop, inner.width, trendBottom - trendTop), status)
+            val area = Bounds(inner.x, trendTop, inner.width, trendBottom - trendTop)
+            drawTrend(graphics, font, primary!!, secondary, area, status, mouseX, mouseY)
         }
         if (ratio != null) {
             meter.target = ratio.toFloat()
@@ -222,33 +274,80 @@ class MetricCardModule(
         meter.snap(0f)
     }
 
-    /** The last ten minutes of [metric] as a thin line over a faint fill, coloured like the value. */
+    /**
+     * [metric] over the chosen range as a thin line over a faint fill, coloured like the value, with a
+     * fainter stroke out to each moment's worst value. Time without data stays empty.
+     */
     private fun drawTrend(
         graphics: GuiGraphicsExtractor,
+        font: Font,
         metric: String,
         secondary: String?,
         area: Bounds,
         status: Int?,
+        mouseX: Int,
+        mouseY: Int,
     ) {
-        val history = SessionState.statsHistory
-        val samples = history.mapNotNull { statValue(it, metric) }
-        if (samples.size < 2 || area.width < 2) return
-        val hi = trendCeiling(metric, secondary, history.last(), samples)
+        if (area.width < 2) return
+        val range = StatTrends.range()
+        val recorded = metric in StatTrends.RECORDED
+        if (recorded && StatTrends.supported() && SessionState.sessionActive) {
+            StatHistoryState.claim(range.seconds)?.let { id ->
+                requestHistory(id, range.seconds, area.width.coerceIn(MIN_HISTORY_POINTS, MAX_STAT_HISTORY_POINTS))
+            }
+        }
+        val view = StatHistoryState.view
+        if (recorded && StatTrends.supported() && !view.failed && (view.rangeSeconds != range.seconds || view.answer == null)) {
+            val shade = VenusDraw.withAlpha(VenusTheme.BORDER, 0.35f + 0.4f * Motion.pulse(SKELETON_MS))
+            VenusDraw.roundRect(graphics, area, shade)
+            return
+        }
+        // A metric the server doesn't record says that its line still covers ten minutes.
+        if (!recorded && range != StatsRange.TEN_MINUTES) {
+            VenusDraw.textRight(graphics, font, StatsRange.TEN_MINUTES.label, area.right, area.y, VenusTheme.TEXT_DISABLED)
+        }
+        val low = StatTrends.lowIsWorst(metric)
+        val trend = StatTrends.trend(metric, range, view, StatHistoryState.liveSamples(), StatHistoryState.now())
+        val columns = StatTrends.columns(trend, area.width, low)
+        val samples = columns.flatMap { listOfNotNull(it.avg, it.worst) }
+        val latest = SessionState.latestStats
+        if (samples.isEmpty() || latest == null) return
+        val hi = trendCeiling(metric, secondary, latest, samples)
         if (hi <= 0.0) return
         val color = status ?: VenusTheme.ACCENT
         val fill = VenusDraw.withAlpha(color, TREND_FILL_ALPHA)
-        val last = samples.size - 1
+        val spike = VenusDraw.withAlpha(color, TREND_WORST_ALPHA)
+
+        fun yFor(v: Double): Int = area.bottom - 1 - ((v / hi).coerceIn(0.0, 1.0) * (area.height - 1)).roundToInt()
+
         var prevY = -1
-        for (col in 0 until area.width) {
-            val at = col * last / (area.width - 1).toFloat()
-            val i = at.toInt().coerceAtMost(last - 1)
-            val v = samples[i] + (samples[i + 1] - samples[i]) * (at - i)
-            val y = area.bottom - 1 - ((v / hi).coerceIn(0.0, 1.0) * (area.height - 1)).roundToInt()
+        columns.forEachIndexed { col, point ->
+            val v = point.avg
+            if (v == null) {
+                prevY = -1
+                return@forEachIndexed
+            }
+            val y = yFor(v)
             val top = if (prevY < 0) y else minOf(prevY, y)
             val bottom = if (prevY < 0) y else maxOf(prevY, y)
             VenusDraw.rect(graphics, area.x + col, top, 1, bottom - top + 1, color)
             if (y + 1 < area.bottom) VenusDraw.rect(graphics, area.x + col, y + 1, 1, area.bottom - y - 1, fill)
+            val worst = yFor(point.worst ?: v)
+            if (worst != y) VenusDraw.rect(graphics, area.x + col, minOf(worst, y), 1, kotlin.math.abs(worst - y), spike)
             prevY = y
+        }
+
+        if (area.contains(mouseX, mouseY)) {
+            val point = columns[(mouseX - area.x).coerceIn(0, columns.size - 1)]
+            VenusDraw.vSeparator(graphics, mouseX, area.y, area.height, VenusDraw.withAlpha(VenusTheme.TEXT, 0.25f))
+            val time = StatTrends.formatTime(point.time, if (recorded) range else StatsRange.TEN_MINUTES)
+            readout =
+                if (point.avg == null) {
+                    listOf(time, "No data")
+                } else {
+                    val worst = formatValue(metric, point.worst ?: point.avg)
+                    listOf(time, "avg ${formatValue(metric, point.avg)}", "${if (low) "min" else "max"} $worst")
+                }
         }
     }
 
@@ -273,6 +372,9 @@ class MetricCardModule(
 
         private const val MIN_TREND_HEIGHT = 6
         private const val TREND_FILL_ALPHA = 0.14f
+        private const val TREND_WORST_ALPHA = 0.45f
+        private const val MIN_HISTORY_POINTS = 60
+        private const val SKELETON_MS = 1600f
         const val PROFILER = "Profiler"
         const val PLAYERS = "Players"
 
@@ -845,7 +947,7 @@ internal fun formatMetric(metric: String?): String {
     return formatValue(metric, value)
 }
 
-private fun formatValue(
+internal fun formatValue(
     metric: String?,
     value: Double,
 ): String =

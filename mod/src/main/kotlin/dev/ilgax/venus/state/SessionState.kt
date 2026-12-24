@@ -166,6 +166,7 @@ object SessionState {
 
     fun updateStats(stats: StatsPacket) {
         latestStats = stats
+        StatHistoryState.addLive(stats)
         synchronized(statHistory) {
             statHistory.add(stats)
             if (statHistory.size > MAX_STAT_HISTORY) {
@@ -320,6 +321,7 @@ object SessionState {
         BackupState.reset()
         ActivityState.reset()
         ServerListState.reset()
+        StatHistoryState.reset()
         AccessState.reset()
         AccessKeysState.reset()
         AlertState.reset()
