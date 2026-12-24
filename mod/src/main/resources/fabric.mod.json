@@ -15,6 +15,12 @@
   "icon": "assets/venus/icon.png",
   "environment": "*",
   "entrypoints": {
+    "preLaunch": [
+      {
+        "adapter": "kotlin",
+        "value": "dev.ilgax.venus.VenusRestorePreLaunch"
+      }
+    ],
     "server": [
       {
         "adapter": "kotlin",

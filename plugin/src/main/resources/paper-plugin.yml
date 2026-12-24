@@ -1,6 +1,7 @@
 name: Venus
 version: "${version}"
 main: dev.ilgax.venus.VenusPlugin
+bootstrapper: dev.ilgax.venus.VenusBootstrap
 api-version: "26.3"
 description: In-game server management over plugin messaging channels
 authors:
