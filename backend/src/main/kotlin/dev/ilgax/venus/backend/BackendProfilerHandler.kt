@@ -296,7 +296,7 @@ class BackendProfilerHandler(
         link: String? = null,
         savedTo: String? = null,
     ) {
-        val (finished, done) =
+        val (finished, done, saveError) =
             synchronized(lock) {
                 val current = active ?: return
                 active = null
@@ -310,16 +310,20 @@ class BackendProfilerHandler(
                     )
                 recent.addFirst(run)
                 while (recent.size > MAX_RECENT_PROFILES) recent.removeLast()
-                saveRecent()
-                run to current.done
+                Triple(run, current.done, saveRecent())
             }
-        val outcome = finished.link ?: finished.file ?: finished.message
-        platform.logger.info("Venus spark ${label(finished)} ${finished.state}: $outcome")
-        done?.let { callback ->
-            try {
-                callback(finished)
-            } catch (e: Exception) {
-                platform.logger.warning("Venus profile callback failed", e)
+        // spark's last line can get here from inside the console log appender, where log4j drops anything
+        // logged ("Recursive call to appender"), so what may log waits for the next tick.
+        platform.scheduler.runLater(0) {
+            saveError?.let { platform.logger.warning("Venus could not save ${file.fileName}: $it") }
+            val outcome = finished.link ?: finished.file ?: finished.message
+            platform.logger.info("Venus spark ${label(finished)} ${finished.state}: $outcome")
+            done?.let { callback ->
+                try {
+                    callback(finished)
+                } catch (e: Exception) {
+                    platform.logger.warning("Venus profile callback failed", e)
+                }
             }
         }
     }
@@ -385,8 +389,8 @@ class BackendProfilerHandler(
         }
     }
 
-    /** Call with [lock] held. */
-    private fun saveRecent() {
+    /** Call with [lock] held. Returns why it couldn't save, for the caller to log. */
+    private fun saveRecent(): String? =
         try {
             Files.createDirectories(file.parent)
             val temporary = file.resolveSibling("${file.fileName}.tmp")
@@ -399,10 +403,10 @@ class BackendProfilerHandler(
             } catch (e: java.nio.file.AtomicMoveNotSupportedException) {
                 Files.move(temporary, file, StandardCopyOption.REPLACE_EXISTING)
             }
+            null
         } catch (e: Exception) {
-            platform.logger.warning("Venus could not save ${file.fileName}: ${e.message}")
+            e.message ?: e.javaClass.simpleName
         }
-    }
 
     private fun <T> send(
         player: BackendPlayer,

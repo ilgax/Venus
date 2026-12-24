@@ -101,6 +101,29 @@ class BackendProfilerHandlerTest {
     }
 
     @Test
+    fun `nothing is logged while spark's last line is being read, as that can be inside the log appender`() {
+        val logger = mockk<BackendLogger>(relaxed = true)
+        val logged = mutableListOf<String>()
+        val finished = mutableListOf<String?>()
+        every { platform.logger } returns logger
+        every { logger.info(any()) } answers {
+            logged += firstArg<String>()
+            Unit
+        }
+        assertNull(handler.startForEvent(30, false, "rule") { finished += it.link })
+        logged.clear()
+
+        spark("[\u26A1] Profiler stopped & upload complete!", "https://spark.lucko.me/abc123")
+        assertEquals(emptyList(), logged)
+        assertEquals(emptyList(), finished)
+        assertNull(status().active)
+
+        runLater()
+        assertEquals(listOf("Venus spark CPU profile done: https://spark.lucko.me/abc123"), logged)
+        assertEquals(listOf<String?>("https://spark.lucko.me/abc123"), finished)
+    }
+
+    @Test
     fun `a timed profile follows spark to its link and is remembered`() {
         assertTrue(act("start", 30, spikes = true).success)
         assertEquals(listOf("spark profiler start --timeout 30 --only-ticks-over 50"), commands)
