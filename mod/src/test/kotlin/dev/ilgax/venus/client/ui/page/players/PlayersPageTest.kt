@@ -87,6 +87,17 @@ class PlayersPageTest {
     }
 
     @Test
+    fun `a page already open asks for the list as soon as the session is live`() {
+        h.session.active = false
+        h.frame()
+        val before = h.listRequests
+        h.session.active = true
+        h.frame()
+        h.frame()
+        assertEquals(before + 1, h.listRequests)
+    }
+
+    @Test
     fun `losing the session keeps the last list on screen`() {
         h.session.active = false
         h.frame()

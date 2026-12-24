@@ -120,6 +120,7 @@ class PlayersState(
         private set
     var requestedList = false
         private set
+    private var awaitingSession = false
 
     // ---- Dialogs ----
     var dialog by mutableStateOf<PlayersDialog?>(null)
@@ -180,6 +181,14 @@ class PlayersState(
     fun poll() {
         val now = clock()
         if (session.active != sessionActive) sessionActive = session.active
+        // The page can be open before the session is live: ask once it comes up.
+        if (!sessionActive) {
+            awaitingSession = true
+            requestedList = false
+        } else if (awaitingSession) {
+            awaitingSession = false
+            onEnter()
+        }
         if (session.playerList !== playerList) playerList = session.playerList
         if (session.playerDetail !== playerDetail) playerDetail = session.playerDetail
         if (session.playerListError != playerListError) playerListError = session.playerListError
