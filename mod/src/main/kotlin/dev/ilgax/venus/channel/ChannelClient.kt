@@ -53,6 +53,7 @@ import dev.ilgax.venus.protocol.FileListGetPacket
 import dev.ilgax.venus.protocol.FileRootSavePacket
 import dev.ilgax.venus.protocol.FileRootsGetPacket
 import dev.ilgax.venus.protocol.FileUploadStartPacket
+import dev.ilgax.venus.protocol.IpBanPacket
 import dev.ilgax.venus.protocol.MAX_ACTIVITY_QUERY_LENGTH
 import dev.ilgax.venus.protocol.MAX_COMMAND_LENGTH
 import dev.ilgax.venus.protocol.PlayerActionPacket
@@ -62,9 +63,11 @@ import dev.ilgax.venus.protocol.PlayerListGetPacket
 import dev.ilgax.venus.protocol.ProfilerActionPacket
 import dev.ilgax.venus.protocol.ProfilerStatusGetPacket
 import dev.ilgax.venus.protocol.ServerKeyPacket
+import dev.ilgax.venus.protocol.ServerListGetPacket
 import dev.ilgax.venus.protocol.ServerSettingsGetPacket
 import dev.ilgax.venus.protocol.ServerSettingsSavePacket
 import dev.ilgax.venus.protocol.VenusProtocol
+import dev.ilgax.venus.protocol.WhitelistSetPacket
 import dev.ilgax.venus.state.AccessState
 import dev.ilgax.venus.state.ActivityState
 import dev.ilgax.venus.state.AddonState
@@ -629,14 +632,49 @@ class ChannelClient(
         name: String,
         list: String,
         reason: String?,
+        durationMinutes: Long? = null,
     ): String {
         val requestId = UUID.randomUUID().toString()
         sendCommand(
             json.encodeToString(
                 PlayerAddPacket.serializer(),
-                PlayerAddPacket(type = "player_add", requestId = requestId, name = name, list = list, reason = reason),
+                PlayerAddPacket("player_add", requestId, name, list, reason, durationMinutes),
             ),
         )
+        return requestId
+    }
+
+    fun requestServerList(
+        list: String,
+        query: String,
+        sort: String,
+        ascending: Boolean,
+        offset: Int,
+    ): String {
+        val requestId = UUID.randomUUID().toString()
+        sendCommand(
+            json.encodeToString(
+                ServerListGetPacket.serializer(),
+                ServerListGetPacket("server_list_get", requestId, list, query.ifEmpty { null }, sort, ascending, offset),
+            ),
+        )
+        return requestId
+    }
+
+    fun setWhitelist(enabled: Boolean): String {
+        val requestId = UUID.randomUUID().toString()
+        sendCommand(json.encodeToString(WhitelistSetPacket.serializer(), WhitelistSetPacket("whitelist_set", requestId, enabled)))
+        return requestId
+    }
+
+    fun sendIpBan(
+        ip: String,
+        banned: Boolean,
+        reason: String?,
+        durationMinutes: Long?,
+    ): String {
+        val requestId = UUID.randomUUID().toString()
+        sendCommand(json.encodeToString(IpBanPacket.serializer(), IpBanPacket("ip_ban", requestId, ip, banned, reason, durationMinutes)))
         return requestId
     }
 

@@ -6,16 +6,26 @@ import dev.ilgax.venus.client.ui.compose.runtime.Keys
 import dev.ilgax.venus.client.ui.compose.runtime.TextFieldSpec
 import dev.ilgax.venus.client.ui.core.Bounds
 import dev.ilgax.venus.client.ui.core.VenusEffects
-import dev.ilgax.venus.client.ui.page.players.PlayersContent
+import dev.ilgax.venus.client.ui.module.ServerListServices
 import dev.ilgax.venus.client.ui.page.players.PlayersFields
 import dev.ilgax.venus.client.ui.page.players.PlayersModel
 import dev.ilgax.venus.client.ui.page.players.PlayersPageHandle
 import dev.ilgax.venus.client.ui.page.players.PlayersSession
 import dev.ilgax.venus.client.ui.page.players.PlayersState
+import dev.ilgax.venus.client.ui.page.players.PlayersTab
+import dev.ilgax.venus.client.ui.page.players.PlayersTabs
+import dev.ilgax.venus.client.ui.page.players.ServerListFields
+import dev.ilgax.venus.client.ui.page.players.ServerListsSession
+import dev.ilgax.venus.client.ui.page.players.ServerListsState
+import dev.ilgax.venus.client.ui.shell.QuickAction
+import dev.ilgax.venus.protocol.MAX_IP_LENGTH
+import dev.ilgax.venus.protocol.MAX_LIST_QUERY_LENGTH
 import dev.ilgax.venus.protocol.PlayerActionResultPacket
 import dev.ilgax.venus.protocol.PlayerDetail
 import dev.ilgax.venus.protocol.PlayerListPacket
+import dev.ilgax.venus.protocol.ServerListPacket
 import dev.ilgax.venus.protocol.VenusProtocol
+import dev.ilgax.venus.state.ServerListState
 import dev.ilgax.venus.state.SessionState
 import net.minecraft.client.gui.Font
 import net.minecraft.client.gui.GuiGraphicsExtractor
@@ -43,6 +53,7 @@ class ComposePlayersPage(
     historySupported: () -> Boolean = { SessionState.serverProtocol.supports(VenusProtocol.PLAYER_HISTORY) },
     /** A toast for a whitelist or operator change, with Undo (message, undo). */
     undo: (String, () -> Unit) -> Unit = { _, _ -> },
+    serverLists: ServerListServices = ServerListServices(),
 ) : VenusPageContract,
     PlayersPageHandle {
     override val compose: ComposePage get() = page
@@ -60,14 +71,26 @@ class ComposePlayersPage(
             glowEnabled = { VenusEffects.glow },
             undo = undo,
         )
+    private val lists =
+        ServerListsState(
+            session = ServerListsSessionView,
+            services = serverLists,
+            sendPlayerAction = sendPlayerAction,
+            confirm = confirm,
+            undo = undo,
+        )
     private val width = mutableIntStateOf(0)
     private val page =
         ComposePage(
-            { PlayersContent(state, width.intValue) },
+            { PlayersTabs(state, lists, width.intValue) },
             listOf(
                 TextFieldSpec(PlayersFields.SEARCH, "Search players...", search = true),
                 TextFieldSpec(PlayersFields.NAME, "Player name", maxLength = PlayersModel.MAX_NAME_LENGTH),
                 TextFieldSpec(PlayersFields.REASON, "Reason (optional)"),
+                TextFieldSpec(ServerListFields.SEARCH, "Search this list...", maxLength = MAX_LIST_QUERY_LENGTH, search = true),
+                TextFieldSpec(ServerListFields.NAME, "Player name", maxLength = PlayersModel.MAX_NAME_LENGTH),
+                TextFieldSpec(ServerListFields.IP, "203.0.113.5", maxLength = MAX_IP_LENGTH),
+                TextFieldSpec(ServerListFields.REASON, "Reason (optional)"),
             ),
         )
 
@@ -87,6 +110,7 @@ class ComposePlayersPage(
         partialTick: Float,
     ) {
         state.poll()
+        lists.poll()
         page.render(g, font, mouseX, mouseY, partialTick)
     }
 
@@ -130,6 +154,14 @@ class ComposePlayersPage(
 
     override fun trail(): List<String> = if (state.selectedUuid == null) emptyList() else listOf(state.openDetail()?.name ?: "Profile")
 
+    override fun quickActions(): List<QuickAction> =
+        PlayersTab.entries.drop(1).map { tab ->
+            QuickAction(if (tab == PlayersTab.BANS) "Ban list" else tab.label) {
+                state.back()
+                lists.selectTab(tab)
+            }
+        }
+
     override fun back(): Boolean {
         if (state.selectedUuid == null) return false
         state.back()
@@ -156,4 +188,13 @@ private object SessionStateView : PlayersSession {
     override val actionResult: PlayerActionResultPacket? get() = SessionState.latestPlayerActionResult
 
     override fun clearDetailError() = SessionState.clearPlayerDetailError()
+}
+
+/** The session as the list tabs read it. */
+private object ServerListsSessionView : ServerListsSession {
+    override val active: Boolean get() = SessionState.sessionActive
+    override val supported: Boolean get() = SessionState.serverProtocol.supports(VenusProtocol.SERVER_LISTS)
+    override val list: ServerListPacket? get() = ServerListState.latest
+    override val failure: Pair<String, String>? get() = ServerListState.failure
+    override val actionResult: PlayerActionResultPacket? get() = SessionState.latestPlayerActionResult
 }

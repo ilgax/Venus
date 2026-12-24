@@ -13,7 +13,7 @@ Press `F6` in game to open the panel. `Shift+F6` opens the factory recovery prof
 | Page | What it does |
 | --- | --- |
 | Dashboard | Server status, TPS / MSPT, memory, player count, uptime, online players, active transfers and a live console feed. |
-| Players | All, online, offline, whitelisted, operator and banned players, player details, and actions such as whitelist, op and ban. |
+| Players | All, online, offline, whitelisted, operator and banned players, player details, and actions such as whitelist, op and ban. Tabs manage the whitelist (with its on/off switch), operators, and player and IP bans. |
 | Files | Browse configured server file roots, edit text files, upload and download. Approved clients can add and remove roots from the panel. |
 | Plugins / Mods | Search Modrinth and install, update or remove plugins or mods. On Paper, Hangar is a second source. Changes take effect after a restart. |
 | Console | Live server log with stack traces, console commands and command history. |

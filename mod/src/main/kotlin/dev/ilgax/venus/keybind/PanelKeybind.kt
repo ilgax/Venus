@@ -11,6 +11,7 @@ import dev.ilgax.venus.client.ui.module.BackupServices
 import dev.ilgax.venus.client.ui.module.ConfigFileServices
 import dev.ilgax.venus.client.ui.module.EventServices
 import dev.ilgax.venus.client.ui.module.ProfilerServices
+import dev.ilgax.venus.client.ui.module.ServerListServices
 import dev.ilgax.venus.client.ui.module.ServerSettingsServices
 import dev.ilgax.venus.client.ui.module.UiScreenServices
 import dev.ilgax.venus.client.ui.profile.FactoryUiProfile
@@ -110,7 +111,14 @@ object PanelKeybind {
                         else -> channelClient.sendPlayerAction(uuid, action, null)
                     }
                 },
-                sendPlayerAdd = channelClient::sendPlayerAdd,
+                sendPlayerAdd = { name, list, reason -> channelClient.sendPlayerAdd(name, list, reason) },
+                serverLists =
+                    ServerListServices(
+                        request = channelClient::requestServerList,
+                        setWhitelist = channelClient::setWhitelist,
+                        ipBan = channelClient::sendIpBan,
+                        add = channelClient::sendPlayerAdd,
+                    ),
                 subscribeStats = channelClient::sendStatSubscribe,
                 requestFileRoots = channelClient::requestFileRoots,
                 saveFileRoot = channelClient::saveFileRoot,

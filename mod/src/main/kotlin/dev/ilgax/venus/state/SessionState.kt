@@ -319,6 +319,7 @@ object SessionState {
         ProfilerState.reset()
         BackupState.reset()
         ActivityState.reset()
+        ServerListState.reset()
         AccessState.reset()
         ServerSettingsState.reset()
         ConfigState.reset()

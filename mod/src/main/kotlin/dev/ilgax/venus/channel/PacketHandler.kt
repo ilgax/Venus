@@ -39,6 +39,7 @@ import dev.ilgax.venus.protocol.ProfilerResultPacket
 import dev.ilgax.venus.protocol.ProfilerStatusPacket
 import dev.ilgax.venus.protocol.ReadyPacket
 import dev.ilgax.venus.protocol.RequestErrorPacket
+import dev.ilgax.venus.protocol.ServerListPacket
 import dev.ilgax.venus.protocol.ServerSettingsPacket
 import dev.ilgax.venus.protocol.ServerSettingsResultPacket
 import dev.ilgax.venus.protocol.StatSubscribePacket
@@ -50,6 +51,7 @@ import dev.ilgax.venus.state.BackupState
 import dev.ilgax.venus.state.ConfigState
 import dev.ilgax.venus.state.EventState
 import dev.ilgax.venus.state.ProfilerState
+import dev.ilgax.venus.state.ServerListState
 import dev.ilgax.venus.state.ServerSettingsState
 import dev.ilgax.venus.state.SessionState
 import dev.ilgax.venus.state.SessionState.HandshakeState
@@ -143,6 +145,7 @@ class PacketHandler(
             "config_files" -> decodeInto(data, ConfigFilesPacket.serializer(), ConfigState::updateFiles)
             "config_content" -> decodeInto(data, ConfigContentPacket.serializer(), ConfigState::updateContent)
             "config_result" -> decodeInto(data, ConfigResultPacket.serializer(), ConfigState::updateResult)
+            "server_list" -> decodeInto(data, ServerListPacket.serializer(), ServerListState::update)
             "request_error" -> handleRequestError(data)
             else -> log("Venus: unexpected data packet type: $type")
         }
@@ -307,10 +310,12 @@ class PacketHandler(
             "console_cmd" -> SessionState.addConsoleLines(listOf("Venus: $message"))
             else -> {
                 val requestId = packet.requestId ?: return
-                if (packet.requestType == "player_action" || packet.requestType == "player_add") {
+                if (packet.requestType in PLAYER_CHANGE_REQUESTS) {
                     SessionState.updatePlayerActionResult(
                         PlayerActionResultPacket("player_action_result", requestId, "", "", success = false, message = message),
                     )
+                } else if (packet.requestType == "server_list_get") {
+                    ServerListState.updateError(requestId, message.take(MAX_ACTION_MESSAGE_LENGTH))
                 } else if (packet.requestType.startsWith("file_")) {
                     applyFileActionResult(FileActionResultPacket("file_action_result", requestId, false, packet.reason, message))
                 } else if (packet.requestType == "addon_action") {
@@ -412,3 +417,6 @@ internal fun statSubscribeJson(json: Json): String =
             stats = listOf("tps", "ram", "mspt", "uptime", "players", "server", "cpu"),
         ),
     )
+
+/** Requests answered with a `player_action_result`. */
+private val PLAYER_CHANGE_REQUESTS = setOf("player_action", "player_add", "whitelist_set", "ip_ban")

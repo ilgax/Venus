@@ -531,6 +531,7 @@ class ModularVenusScreen(
                 ::confirmDanger,
                 services.sendPlayerAdd,
                 undo = { message, undo -> showToast(message, ToastKind.SUCCESS, null, undo, ToastStack.UNDO) },
+                serverLists = services.serverLists,
             )
         playersPage = page
         composePlayersPages += page
