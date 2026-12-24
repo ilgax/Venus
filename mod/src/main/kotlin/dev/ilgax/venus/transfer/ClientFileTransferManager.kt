@@ -304,11 +304,12 @@ class ClientFileTransferManager(
                     val temp = transfer.temp ?: error("missing partial file")
                     FileMoves.commit(temp, target, transfer.overwrite)
                 }
+                // The end shows here before the server hears of it, so nothing that follows sees it still running.
+                completeTransfer(transfer, "Download completed.")
                 send(
                     FileTransferResultPacket("file_transfer_result", transfer.id, true, "ok", "Download completed.", hash),
                     FileTransferResultPacket.serializer(),
                 )
-                completeTransfer(transfer, "Download completed.")
             } catch (e: Exception) {
                 failLocal(transfer, "integrity_failed", "Download could not be verified or committed.")
             }
@@ -334,8 +335,8 @@ class ClientFileTransferManager(
         code: String,
         message: String,
     ) {
-        send(FileCancelPacket("file_cancel", transfer.id, code), FileCancelPacket.serializer())
         closeTransfer(transfer, code, message)
+        send(FileCancelPacket("file_cancel", transfer.id, code), FileCancelPacket.serializer())
     }
 
     private fun completeTransfer(

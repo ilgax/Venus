@@ -220,6 +220,36 @@ class ClientFileTransferManagerTest {
     }
 
     @Test
+    fun `how a transfer ended shows before the server is told`() {
+        withFixture { fixture, directory ->
+            val statuses = ConcurrentLinkedQueue<String>()
+            fixture.manager.dispatch = { task ->
+                SessionState.activeFileTransfers.lastOrNull()?.let { statuses += it.status }
+                task()
+            }
+            val bytes = "downloaded".toByteArray()
+            fixture.manager.prepareDownload("request", directory.resolve("a.txt").toString(), "a.txt", overwrite = false)
+            fixture.manager.handleReady(ready("request", "done", "download", bytes.size.toLong()))
+            fixture.await(FileAckPacket.serializer())
+            fixture.manager.handle(json.encodeToString(FileChunkPacket.serializer(), chunk("done", 0, bytes)))
+            fixture.await(FileAckPacket.serializer())
+            statuses.clear()
+            val finish = FileFinishPacket("file_finish", "done", bytes.size.toLong(), bytes.sha256())
+            fixture.manager.handle(json.encodeToString(FileFinishPacket.serializer(), finish))
+            fixture.await(FileTransferResultPacket.serializer())
+            assertEquals("completed", statuses.poll())
+
+            fixture.manager.prepareDownload("next", directory.resolve("b.txt").toString(), "b.txt", overwrite = false)
+            fixture.manager.handleReady(ready("next", "failed", "download", bytes.size.toLong()))
+            fixture.await(FileAckPacket.serializer())
+            statuses.clear()
+            fixture.manager.handle(json.encodeToString(FileChunkPacket.serializer(), chunk("failed", 5, bytes)))
+            fixture.await(FileCancelPacket.serializer())
+            assertEquals("invalid_request", statuses.poll())
+        }
+    }
+
+    @Test
     fun `download rejects invalid chunk and removes partial file`() {
         withFixture { fixture, directory ->
             val target = directory.resolve("download.txt")
