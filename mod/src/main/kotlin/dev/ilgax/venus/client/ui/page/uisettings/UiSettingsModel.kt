@@ -90,6 +90,9 @@ enum class EffectSwitch(
             GLOWS -> config.copy(glow = index == 1)
         }
 
+    /** True while "Reduce motion and glow" holds this off, whatever the switch is set to. */
+    fun overridden(reduceEffects: Boolean): Boolean = reduceEffects && this == GLOWS
+
     /** False while the switch would do nothing, e.g. a fill-drawing setting while GPU shapes draw everything. */
     fun shown(gpu: GpuSupport): Boolean =
         when (this) {

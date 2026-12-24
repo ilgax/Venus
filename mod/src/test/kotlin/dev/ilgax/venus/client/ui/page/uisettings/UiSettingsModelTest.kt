@@ -161,4 +161,10 @@ class UiSettingsModelTest {
         assertEquals(VenusTheme.ACCENT, UiSettingsModel.faceStatusColor(FaceStatus.Missing))
         assertEquals(VenusTheme.TEXT_MUTED, UiSettingsModel.faceStatusColor(FaceStatus.Ready))
     }
+
+    @Test
+    fun `reduce motion and glow overrides only the glows row`() {
+        assertEquals(listOf(EffectSwitch.GLOWS), EffectSwitch.entries.filter { it.overridden(true) })
+        assertEquals(emptyList(), EffectSwitch.entries.filter { it.overridden(false) })
+    }
 }

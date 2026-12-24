@@ -386,7 +386,9 @@ private fun SwitchRow(
         Text(switch.label, Mod.weight(1f).clip())
         val options = switch.options(state.gpu)
         val selected = switch.selected(state.config, state.gpu)
-        if (options == UiSettingsModel.OFF_ON) {
+        if (switch.overridden(state.reduceEffects)) {
+            Text("Off: reduce motion", Mod, VenusTheme.TEXT_DISABLED)
+        } else if (options == UiSettingsModel.OFF_ON) {
             Switch(selected == 1, { state.pickSwitch(switch, if (it) 1 else 0) })
         } else {
             SegmentedControl(
