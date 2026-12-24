@@ -12,6 +12,7 @@ import dev.ilgax.venus.client.ui.compose.node.TextNode
 import dev.ilgax.venus.client.ui.compose.node.VNode
 import dev.ilgax.venus.client.ui.compose.runtime.ComposeHost
 import dev.ilgax.venus.client.ui.compose.runtime.NodeRenderer
+import dev.ilgax.venus.client.ui.compose.ui.MenuMath
 import dev.ilgax.venus.client.ui.compose.ui.MenuState
 import dev.ilgax.venus.client.ui.core.Bounds
 import dev.ilgax.venus.client.ui.core.ModalKind
@@ -400,6 +401,20 @@ class AddonsHarness(
         gallery: List<AddonGalleryImagePacket> = emptyList(),
     ) {
         session.versions = session.versions!!.copy(versions = versions, loading = false, gallery = gallery)
+        frame()
+    }
+
+    /** Right-clicks row [index] and picks [label] from its menu with a click, as in the game. */
+    fun chooseInMenu(
+        index: Int,
+        label: String,
+    ) {
+        val b = rows()[index].bounds
+        check(host.input.contextClicked(b.centerX, b.centerY)) { "row $index has no menu" }
+        val option = menu.options.indexOf(label).also { check(it >= 0) { "no $label" } }
+        menu.draw(RecordingCanvas(), Bounds(0, 0, width, height), b.centerX, b.centerY)
+        val rowHeight = (menu.bounds.height - MenuMath.PAD * 2) / menu.options.size
+        menu.click(menu.bounds.centerX, menu.bounds.y + MenuMath.PAD + option * rowHeight + rowHeight / 2)
         frame()
     }
 

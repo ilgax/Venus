@@ -412,6 +412,19 @@ class AddonsPageTest {
     }
 
     @Test
+    fun `the row menu's Remove asks like the button does`() {
+        val h = harness()
+        var confirmed: (() -> Unit)? = null
+        h.confirmHook = { confirmed = it }
+        h.state.switchTab(AddonsTab.INSTALLED)
+        h.answerInstalled(listOf(installedEntry("a.jar", "Alpha")))
+        h.chooseInMenu(0, "Remove")
+        assertEquals(listOf("Remove Alpha?"), h.confirms)
+        confirmed!!.invoke()
+        assertEquals(ActionCall("remove", "p-Alpha", null, "a.jar", ADDON_SOURCE_MODRINTH), h.actions.single())
+    }
+
+    @Test
     fun `protected jars and browse-only servers cannot be changed`() {
         val h = harness()
         h.state.switchTab(AddonsTab.INSTALLED)
