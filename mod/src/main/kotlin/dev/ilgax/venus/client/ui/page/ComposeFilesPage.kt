@@ -1,5 +1,6 @@
 package dev.ilgax.venus.client.ui.page
 
+import com.mojang.blaze3d.platform.InputConstants
 import dev.ilgax.venus.client.ui.compose.ComposePage
 import dev.ilgax.venus.client.ui.compose.editor.EditorClipboard
 import dev.ilgax.venus.client.ui.compose.runtime.TextFieldSpec
@@ -80,12 +81,19 @@ class ComposeFilesPage(
     /** The page's native text boxes, for the screen to add as widgets. */
     fun widgets(): List<AbstractWidget> = page.widgets()
 
-    /** A key went down: the code editor, when focused, takes it. True when consumed. */
+    /** A key went down: Enter in the path box opens it, the code editor takes the rest. True when consumed. */
     fun keyPressed(
         key: Int,
         scanCode: Int,
         modifiers: Int,
-    ): Boolean = page.keyPressed(key, scanCode, modifiers)
+    ): Boolean {
+        val enter = key == InputConstants.KEY_RETURN || key == InputConstants.KEY_NUMPADENTER
+        if (enter && page.isFieldFocused(FilesFields.PATH)) {
+            state.refresh()
+            return true
+        }
+        return page.keyPressed(key, scanCode, modifiers)
+    }
 
     /** A character was typed; the focused code editor takes it. True when consumed. */
     fun charTyped(codepoint: Int): Boolean = page.charTyped(codepoint)

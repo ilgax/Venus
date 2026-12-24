@@ -192,6 +192,13 @@ class FilesState(
     /** The page of the listing being shown, from 1. */
     var pageNumber by mutableIntStateOf(1)
         private set
+
+    /** Why the folder typed in the path box couldn't be listed, until the box is edited. */
+    var pathError by mutableStateOf<String?>(null)
+        private set
+
+    /** The list request and folder of a typed path that isn't answered yet; the listing stays until it is. */
+    private var typedRequest: Pair<String, String>? = null
     private var requestedRoots = false
     private var lastListRequest: String? = null
     private var lastActionRequest: String? = null
@@ -269,6 +276,7 @@ class FilesState(
         if (view != FilesView.SETUP) setupOpen = false
         if (view == FilesView.BROWSER) {
             ensureRoot()
+            resolveTypedPath()
             syncEntries()
         }
     }
@@ -330,6 +338,7 @@ class FilesState(
     }
 
     fun updatePath(value: String) {
+        if (value != pathInput) pathError = null
         pathInput = value
     }
 
@@ -341,10 +350,38 @@ class FilesState(
         localInput = value
     }
 
-    /** Lists the folder typed in the path box. */
+    /** Lists the folder typed in the path box. Another folder than the current one only opens once it is listed. */
     fun refresh() {
-        if (selectedRootId == null) return
-        navigate(pathInput)
+        val root = selectedRootId ?: return
+        val path = FilesModel.normalizePath(pathInput)
+        if (path == currentPath) {
+            navigate(path)
+            return
+        }
+        pathError = null
+        pathInput = path
+        typedRequest = requestList(root, path, 0, null) to path
+    }
+
+    private fun resolveTypedPath() {
+        val (request, path) = typedRequest ?: return
+        val failure = session.actionResult?.takeIf { it.requestId == request && !it.success }
+        if (failure != null) {
+            typedRequest = null
+            pathError = failure.message
+        } else if (session.list?.requestId == request) {
+            typedRequest = null
+            currentPath = path
+            pathInput = path
+            pageStarts.clear()
+            pageStarts += PageStart(0, null)
+            list.scrollTo(0)
+            selectedPath = null
+            selectedKind = null
+            selectedEditable = false
+            pageNumber = 1
+            lastListRequest = request
+        }
     }
 
     /** Lists the folder above the current one. */
@@ -361,6 +398,8 @@ class FilesState(
         val root = selectedRootId ?: return
         currentPath = FilesModel.normalizePath(path)
         pathInput = currentPath
+        pathError = null
+        typedRequest = null
         if (!keepPage) {
             pageStarts.clear()
             pageStarts += PageStart(0, null)

@@ -1,6 +1,7 @@
 package dev.ilgax.venus.client.ui.page.files
 
 import dev.ilgax.venus.client.ui.compose.dropdown
+import dev.ilgax.venus.client.ui.compose.node.TextNode
 import dev.ilgax.venus.client.ui.core.ModalKind
 import dev.ilgax.venus.client.ui.core.ToastKind
 import dev.ilgax.venus.protocol.FileRootPacket
@@ -557,5 +558,37 @@ class FilesPageTest {
         assertEquals(2, h.rows().size)
         val texts = h.draw().texts
         assertTrue(texts.containsAll(listOf("World", "world", "Writable", "Gone", "gone", "Folder missing")))
+    }
+
+    @Test
+    fun `a typed folder that does not exist keeps the listing and says why`() {
+        val h = FilesHarness(width = 572, height = 303)
+        h.ready()
+        val rows = h.rows().size
+
+        h.type(FilesFields.PATH, "nope")
+        h.state.refresh()
+        h.frame()
+        h.session.actionResult = actionResult("list-${h.sequence}", false, "not_directory", "Path is not a directory.")
+        h.frame()
+
+        assertEquals("", h.state.snapshot().currentPath)
+        assertEquals(rows, h.rows().size)
+        assertEquals("nope", h.state.pathInput)
+        assertTrue(h.field(FilesFields.PATH)!!.error)
+        assertTrue(h.all().filterIsInstance<TextNode>().any { it.text == "Path is not a directory." })
+        assertTrue(h.toasts.isEmpty())
+
+        h.type(FilesFields.PATH, "world")
+        assertNull(h.state.pathError)
+        assertFalse(h.field(FilesFields.PATH)!!.error)
+
+        h.state.refresh()
+        h.frame()
+        h.session.list = fileList("list-${h.sequence}", listOf(fileEntry("level.dat", "world/level.dat")), path = "world")
+        h.frame()
+        assertEquals("world", h.state.snapshot().currentPath)
+        assertEquals(1, h.rows().size)
+        h.dispose()
     }
 }

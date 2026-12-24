@@ -142,6 +142,7 @@ private fun BrowserView(state: FilesState) {
         Spacer(Mod.height(HEADER_GAP))
         ControlsRow(state)
         Spacer(Mod.height(VenusSpacing.SM))
+        state.pathError?.let { Text(it, Mod.fillWidth().padding(0, Space.XXS, 0, 0), VenusTheme.DANGER) }
         EntriesCard(state, Mod.fillWidth().weight(1f).minHeight(MIN_LIST_HEIGHT))
         Spacer(Mod.height(VenusSpacing.SM))
         Row(Mod.fillWidth().height(VenusDimensions.INPUT_HEIGHT), gap = VenusSpacing.SM) {
@@ -241,7 +242,13 @@ private fun ControlsRow(state: FilesState) {
             label = label,
             icon = if (label.length <= ROOT_ICON_MAX_LABEL) "folder" else null,
         )
-        TextField(FilesFields.PATH, state.pathInput, state::updatePath, Mod.weight(1f).height(inputHeight))
+        TextField(
+            FilesFields.PATH,
+            state.pathInput,
+            state::updatePath,
+            Mod.weight(1f).height(inputHeight),
+            error = state.pathError != null,
+        )
         val small = Mod.width(SMALL_BUTTON_WIDTH).height(inputHeight)
         Button(
             "Roots",
