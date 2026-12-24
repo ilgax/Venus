@@ -1016,8 +1016,11 @@ class ModularVenusScreen(
             navTipSince = System.currentTimeMillis()
         }
         if (index < 0) return
+        val labelled = navigationLabelled(index)
+        // A tip that would only repeat a label shown in full says nothing.
+        if (labelled && index >= PAGE_KEYS.size && needFor(pages[index].id) == null) return
         // Without labels the tooltip is the only name an icon has, so it comes sooner.
-        val delay = if (navigationLabelled(index)) NAV_TIP_DELAY_MS else ICON_TIP_DELAY_MS
+        val delay = if (labelled) NAV_TIP_DELAY_MS else ICON_TIP_DELAY_MS
         if (System.currentTimeMillis() - navTipSince < delay) return
         val shortcut = if (index < PAGE_KEYS.size) " · Ctrl+${index + 1}" else ""
         val line = pages[index].title + shortcut + (needFor(pages[index].id)?.let { " · ${it.reason}" } ?: "")
@@ -1399,6 +1402,9 @@ class ModularVenusScreen(
             }
             visiblePages().forEachIndexed { index, page ->
                 if (navigationItemBounds(index).contains(mouseX, mouseY)) {
+                    // The click is the answer: no tip over the page until the pointer leaves this item.
+                    navTipIndex = index
+                    navTipSince = Long.MAX_VALUE
                     navigate(page.id)
                     return true
                 }
@@ -2171,12 +2177,6 @@ class ModularVenusScreen(
         }
     }
 
-    /** The action button (Retry, Undo) at the right edge of a toast that offers one. */
-    private fun retryBounds(toast: Bounds): Bounds = Bounds(toast.right - TOAST_RETRY_W - 6, toast.centerY - 7, TOAST_RETRY_W, 14)
-
-    /** A click on a toast: its action button (Retry, Undo) runs the action, anywhere else dismisses it. */
-    private fun clickToast(
-        mouseX: Int,
     /** How much width a toast's text has, beside its action button or close cross. */
     private fun toastTextWidth(toast: ToastStack.Toast): Int {
         val actionW =
@@ -2190,6 +2190,12 @@ class ModularVenusScreen(
 
     private fun toastLines(toast: ToastStack.Toast): List<String> = ToastStack.lines(toast.message, toastTextWidth(toast), uiFont::width)
 
+    /** The action button (Retry, Undo) at the right edge of a toast that offers one. */
+    private fun retryBounds(toast: Bounds): Bounds = Bounds(toast.right - TOAST_RETRY_W - 6, toast.centerY - 7, TOAST_RETRY_W, 14)
+
+    /** A click on a toast: its action button (Retry, Undo) runs the action, anywhere else dismisses it. */
+    private fun clickToast(
+        mouseX: Int,
         mouseY: Int,
     ): Boolean {
         val (toast, bounds) = toastLayout().firstOrNull { it.second.contains(mouseX, mouseY) } ?: return false

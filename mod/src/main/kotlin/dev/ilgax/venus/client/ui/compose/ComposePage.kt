@@ -19,8 +19,8 @@ import dev.ilgax.venus.client.ui.compose.ui.LocalCopy
 import dev.ilgax.venus.client.ui.compose.ui.LocalMenu
 import dev.ilgax.venus.client.ui.compose.ui.MenuState
 import dev.ilgax.venus.client.ui.core.Bounds
-import dev.ilgax.venus.client.ui.core.Space
 import dev.ilgax.venus.client.ui.core.UiRuntime
+import dev.ilgax.venus.client.ui.core.VenusSpacing
 import dev.ilgax.venus.client.ui.core.VenusTheme
 import dev.ilgax.venus.client.ui.page.VenusPageContract
 import net.minecraft.client.Minecraft
@@ -129,7 +129,7 @@ class ComposePage(
             cutText.clear()
             return
         }
-        val textWidth = (bounds.width - TOOLTIP_PAD * 4).coerceIn(1, TOOLTIP_MAX_WIDTH)
+        val textWidth = (bounds.width - VenusSpacing.SM * 4).coerceIn(1, TOOLTIP_MAX_WIDTH)
         val cut = cutText.lines(canvas, mouseX, mouseY, textWidth, TOOLTIP_DELAY_MS)
         val rested = System.currentTimeMillis() - host.input.hoveredSince >= TOOLTIP_DELAY_MS
         val own =
@@ -137,8 +137,9 @@ class ComposePage(
                 ?.tooltip
                 ?.takeIf { it.isNotEmpty() && rested }
         val lines = own ?: cut ?: return
-        val width = lines.maxOf { canvas.width(it) } + TOOLTIP_PAD * 2
-        val height = lines.size * canvas.lineHeight + TOOLTIP_PAD * 2
+        // The same padding the box is drawn with, or it runs past the page's edge.
+        val width = lines.maxOf { canvas.width(it) } + VenusSpacing.SM * 2
+        val height = lines.size * canvas.lineHeight + VenusSpacing.SM * 2
         // Below and right of the pointer, kept inside the page.
         val x = (mouseX + 8).coerceAtMost(bounds.right - width).coerceAtLeast(bounds.x)
         val below = mouseY + 14
@@ -339,9 +340,6 @@ private const val TOOLTIP_MAX_WIDTH = 260
 private fun copy(text: String) {
     Minecraft.getInstance().keyboardHandler.setClipboard(text)
 }
-
-/** Space inside a tooltip around its text. */
-private const val TOOLTIP_PAD = Space.XS
 
 /** The left button as Compose code sees it. */
 private const val COMPOSE_LEFT_BUTTON = 0

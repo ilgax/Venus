@@ -14,6 +14,7 @@ import dev.ilgax.venus.client.ui.core.ToastKind
 import dev.ilgax.venus.client.ui.core.UiRuntime
 import dev.ilgax.venus.client.ui.core.VenusDimensions
 import dev.ilgax.venus.client.ui.core.VenusModalRequest
+import dev.ilgax.venus.client.ui.core.VenusSpacing
 import dev.ilgax.venus.client.ui.core.VenusTheme
 import dev.ilgax.venus.client.ui.render.ScissorStack
 import dev.ilgax.venus.client.ui.render.SkinHeads
@@ -489,7 +490,8 @@ class VenusNodeCanvas(
         y: Int,
     ) {
         val g = graphics ?: return
-        VenusDraw.tooltip(g, currentFont(), lines, x, y)
+        // VenusDraw.tooltip draws upwards from its y, so give it the box's bottom edge.
+        VenusDraw.tooltip(g, currentFont(), lines, x, y + lines.size * currentFont().lineHeight + VenusSpacing.SM * 2)
     }
 
     override fun scrollbar(
