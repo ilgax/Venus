@@ -18,7 +18,7 @@ Press `F6` in game to open the panel. `Shift+F6` opens the factory recovery prof
 | Plugins / Mods | Search Modrinth and install, update or remove plugins or mods. On Paper, Hangar is a second source. Changes take effect after a restart. |
 | Console | Live server log with stack traces, console commands and command history. |
 | Events | Rules that run commands, broadcasts, webhooks, backups, profiles or Minekt scripts on a schedule or when something happens. Includes a block editor for rules. |
-| Backups | Zip the worlds and configs picked in the panel, keep the last few, and pin backups to keep. |
+| Backups | Zip the worlds and configs picked in the panel, keep the last few, and pin backups to keep. A backup can be restored at the next server restart. |
 | Activity | A log of what happened in the console, the files and the player list. |
 | Profiler | Start and stop [spark](https://spark.lucko.me/) profiles and open their results. |
 | Access | Approve, deny and trust pending client keys and see the session status. |
@@ -157,6 +157,7 @@ backups:
 - **Addons.** Set `addons.install: false` to allow browsing Modrinth and Hangar without installing.
 - **Webhooks.** Named under `events.webhooks`, so their URLs never reach the panel. A Discord webhook URL gets a Discord message; any other URL gets a JSON POST.
 - **Backups.** `backups.directory` is relative to the server folder or absolute. Files shows it read-only as Backups.
+- **Restoring.** Restore on the Backups page makes a safety backup, then restores at the next server start, before the worlds load. Venus never restarts the server itself. World folders are replaced whole; other files are overwritten and nothing else is removed. Jars, logs and Venus's data folder are never restored. What was replaced stays in `.venus-restore/` in the server folder until the next restore. Don't remove Venus between asking and restarting.
 
 Event rules, backup settings and recent profiles are stored as `events.json`, `backups.json` and `profiles.json` next to `config.yml`.
 
