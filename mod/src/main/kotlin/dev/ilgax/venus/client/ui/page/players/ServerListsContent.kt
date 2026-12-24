@@ -84,18 +84,31 @@ fun PlayersTabs(
         return
     }
     val pad = VenusDimensions.CONTENT_PADDING
-    Column(Mod.fillMaxSize()) {
-        Row(Mod.fillWidth().padding(pad, pad, pad, 0)) {
-            val tabs = PlayersTab.entries
-            SegmentedControl(
-                tabs.map { it.label },
-                lists.tab.ordinal,
-                { lists.selectTab(tabs[it]) },
-                Mod.shrink(1f),
-            )
+    Box(Mod.fillMaxSize()) {
+        Column(Mod.fillMaxSize()) {
+            Row(Mod.fillWidth().padding(pad, pad, pad, 0)) {
+                val tabs = PlayersTab.entries
+                SegmentedControl(
+                    tabs.map { it.label },
+                    lists.tab.ordinal,
+                    { lists.selectTab(tabs[it]) },
+                    Mod.shrink(1f),
+                )
+            }
+            Box(Mod.fillWidth().weight(1f)) {
+                if (lists.tab == PlayersTab.PLAYERS) {
+                    PlayersContent(players, width, ownDialog = false)
+                } else {
+                    ServerListsContent(players, lists, width)
+                }
+            }
         }
-        Box(Mod.fillWidth().weight(1f)) {
-            if (lists.tab == PlayersTab.PLAYERS) PlayersContent(players, width) else ServerListsContent(players, lists, width)
+        // The dialogs sit here, not under the tabs, so they dim the whole page.
+        val list = lists.listId
+        if (list == null) {
+            PlayersDialogLayer(players)
+        } else if (lists.dialogOpen) {
+            AddDialog(lists, list)
         }
     }
 }
@@ -178,7 +191,6 @@ private fun ServerListsContent(
                     ListCard(players, state, list, narrow, Mod.fillWidth().weight(1f))
                 }
         }
-        if (state.dialogOpen) AddDialog(state, list)
     }
 }
 

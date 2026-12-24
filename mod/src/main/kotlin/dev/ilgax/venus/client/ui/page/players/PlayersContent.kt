@@ -92,6 +92,8 @@ private const val STATUS_COLUMN = PLAYER_STATUS_W + Space.SM * 2 - Space.XXS
 fun PlayersContent(
     state: PlayersState,
     width: Int,
+    /** False when the caller draws the dialog itself, to cover more than this page (see [PlayersDialogLayer]). */
+    ownDialog: Boolean = true,
 ) {
     val pad = VenusDimensions.CONTENT_PADDING
     val innerWidth = width - pad * 2
@@ -103,9 +105,15 @@ fun PlayersContent(
             // A new profile starts scrolled to the top.
             key(uuid) { PlayerDetailView(state, uuid, innerWidth) }
         }
-        val dialog = state.dialog
-        if (dialog != null) DialogOverlay(state, dialog)
+        if (ownDialog) PlayersDialogLayer(state)
     }
+}
+
+/** The open Ban or Add player dialog, dimming whatever it is placed in. */
+@Composable
+internal fun PlayersDialogLayer(state: PlayersState) {
+    val dialog = state.dialog
+    if (dialog != null) DialogOverlay(state, dialog)
 }
 
 // ---- List ----

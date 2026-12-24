@@ -178,6 +178,23 @@ class ServerListsPageTest {
     }
 
     @Test
+    fun `a dialog dims the whole page, the tabs too`() {
+        show()
+
+        fun dim() = all().single { it.style.absolute }.bounds
+
+        players.state.openDialog(PlayersDialog.ADD)
+        frame()
+        assertEquals(host.root.bounds, dim())
+        players.state.closeDialog()
+
+        open(PlayersTab.WHITELIST, listOf(entry("Alice")))
+        state.openDialog()
+        frame()
+        assertEquals(host.root.bounds, dim())
+    }
+
+    @Test
     fun `an older server says it needs a newer Venus`() {
         session.supported = false
         show(300)
