@@ -5,6 +5,7 @@ import dev.ilgax.venus.client.ui.compose.node.eyebrowWidth
 import dev.ilgax.venus.client.ui.core.Space
 import dev.ilgax.venus.client.ui.core.VenusTheme
 import dev.ilgax.venus.client.ui.page.RunTimes
+import dev.ilgax.venus.client.ui.shell.ConnectionProblem
 import dev.ilgax.venus.protocol.AccessRequestEntry
 
 /** Where the handshake with the server has got to; the Auth page's only live input today. */
@@ -46,19 +47,31 @@ object AuthModel {
         AuthRequest(entry.id, entry.playerName, entry.id, RunTimes.formatWhen(entry.requestedAt), entry.fingerprint)
 
     /** The current session's label ("Active") and the colour that goes with it. */
-    fun status(handshake: AuthHandshake): AuthStatus =
+    fun status(
+        handshake: AuthHandshake,
+        problem: ConnectionProblem? = null,
+    ): AuthStatus =
         when (handshake) {
             AuthHandshake.ACTIVE -> AuthStatus("Active", VenusTheme.SUCCESS)
             AuthHandshake.EXPECTING_READY -> AuthStatus("Authenticating", VenusTheme.WARNING)
-            AuthHandshake.IDLE -> AuthStatus("Idle", VenusTheme.TEXT_MUTED)
+            AuthHandshake.IDLE ->
+                if (problem == null) {
+                    AuthStatus("Idle", VenusTheme.TEXT_MUTED)
+                } else {
+                    AuthStatus(problem.word, VenusTheme.WARNING)
+                }
         }
 
     /** Recent auth history, derived from the handshake: no history is invented. */
-    fun history(handshake: AuthHandshake): List<String> =
+    fun history(
+        handshake: AuthHandshake,
+        problem: ConnectionProblem? = null,
+    ): List<String> =
         when (handshake) {
             AuthHandshake.ACTIVE -> listOf("Session authenticated and active")
             AuthHandshake.EXPECTING_READY -> listOf("Awaiting server ready signal")
-            AuthHandshake.IDLE -> listOf("No active session")
+            // One line each sentence: the card is narrow.
+            AuthHandshake.IDLE -> problem?.detail?.split(". ")?.map { it.removeSuffix(".") } ?: listOf("No active session")
         }
 
     /** Whether the status medallion pulses: only while a session is coming up or live. */

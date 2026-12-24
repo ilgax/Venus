@@ -120,6 +120,7 @@ class ChannelClient(
     }
 
     fun sendHello() {
+        SessionState.signInError = null
         payloadSender(HelloPayload)
     }
 
@@ -652,6 +653,7 @@ class ChannelClient(
     ): String = sendPlayerAction(uuid, action, JsonPrimitive(value))
 
     private fun handleServerKey(data: String) {
+        SessionState.signInError = null
         val packet =
             try {
                 json.decodeFromString(ServerKeyPacket.serializer(), data)
@@ -871,6 +873,7 @@ class ChannelClient(
         log(logMessage)
         showAuthFailure(toastMessage)
         SessionState.markIdle()
+        SessionState.signInError = toastMessage
     }
 
     private fun getServerAddress(): ServerKeyStore.ServerIdentity? {

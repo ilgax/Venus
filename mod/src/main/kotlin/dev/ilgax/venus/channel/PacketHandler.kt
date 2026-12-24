@@ -162,6 +162,12 @@ class PacketHandler(
         }
         val sanitizedReason = LogSanitizer.sanitize(packet.reason)
         SessionState.markIdle()
+        SessionState.signInError =
+            if (sanitizedReason == "auth_max_users") {
+                "This server's key list is full. Ask a server admin."
+            } else {
+                authFailureMessage(sanitizedReason)
+            }
         showAuthFailure(authFailureMessage(sanitizedReason))
         log("Venus: auth failed - $sanitizedReason")
     }

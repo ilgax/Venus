@@ -8,6 +8,14 @@ import java.util.Locale
 /** Where the panel's link to the server stands, as the top bar's status pill and the content banner show it. */
 enum class ConnectionPhase { OFFLINE, AUTHENTICATING, CONNECTED }
 
+/** Why the session isn't coming up although the server has answered: shown instead of waiting for it. */
+data class ConnectionProblem(
+    /** The status pill's word. */
+    val word: String,
+    val title: String,
+    val detail: String,
+)
+
 /** What the panel says about the connection. Pure, so the words can be tested without Minecraft. */
 object ConnectionStatus {
     fun phase(handshake: SessionState.HandshakeState): ConnectionPhase =
@@ -17,12 +25,19 @@ object ConnectionStatus {
             SessionState.HandshakeState.IDLE -> ConnectionPhase.OFFLINE
         }
 
-    fun word(phase: ConnectionPhase): String =
+    fun word(
+        phase: ConnectionPhase,
+        problem: ConnectionProblem? = null,
+    ): String =
         when (phase) {
             ConnectionPhase.CONNECTED -> "Connected"
             ConnectionPhase.AUTHENTICATING -> "Authenticating"
-            ConnectionPhase.OFFLINE -> "Offline"
+            ConnectionPhase.OFFLINE -> problem?.word ?: "Offline"
         }
+
+    /** What stands in the way of the session, from why the last sign-in failed; null when nothing is known to. */
+    fun problem(signInError: String?): ConnectionProblem? =
+        signInError?.let { ConnectionProblem("Not signed in", "Couldn't sign in to this server", it) }
 
     /** The server's tick rate for the pill, such as "19.8 TPS"; null when there's no live number to show. */
     fun tps(
@@ -41,11 +56,13 @@ object ConnectionStatus {
         protocol: Int?,
         pingMs: Int?,
         keyFingerprint: String?,
+        problem: ConnectionProblem? = null,
     ): List<String> =
         buildList {
             add(serverName ?: address ?: "Not on a server")
             if (serverName != null && address != null && address != serverName) add(address)
-            add("Status: ${word(phase)}")
+            add("Status: ${word(phase, problem)}")
+            if (phase == ConnectionPhase.OFFLINE && problem != null) add(problem.detail)
             if (phase == ConnectionPhase.CONNECTED && protocol != null) add("Venus protocol v$protocol")
             if (pingMs != null && pingMs > 0) add("Ping: $pingMs ms")
             add(if (keyFingerprint != null) "Server key: $keyFingerprint" else "Server key: not trusted yet")
@@ -56,11 +73,13 @@ object ConnectionStatus {
     fun banner(
         phase: ConnectionPhase,
         onServer: Boolean,
+        problem: ConnectionProblem? = null,
     ): Pair<String, String>? =
         when {
             phase == ConnectionPhase.CONNECTED -> null
             phase == ConnectionPhase.AUTHENTICATING -> "Authenticating…" to "Checking the server's key. Last known data is shown below."
             !onServer -> "Not connected to a server" to "Join a server running Venus to manage it. Last known data is shown below."
+            problem != null -> problem.title to problem.detail
             else -> "Waiting for the server…" to "Venus on this server hasn't answered yet. Check Access if it's a new server."
         }
 

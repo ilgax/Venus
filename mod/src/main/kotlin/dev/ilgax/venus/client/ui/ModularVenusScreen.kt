@@ -894,7 +894,7 @@ class ModularVenusScreen(
                 ConnectionPhase.AUTHENTICATING -> VenusTheme.WARNING
                 ConnectionPhase.OFFLINE -> VenusTheme.TEXT_DISABLED
             }
-        val word = ConnectionStatus.word(phase)
+        val word = ConnectionStatus.word(phase, connectionProblem())
         val tps = ConnectionStatus.tps(phase, SessionState.latestStats?.tps)
         val h = uiFont.lineHeight + 7
         val dot = shell.showConnectionState
@@ -938,6 +938,7 @@ class ModularVenusScreen(
                 SessionState.serverProtocol.version.takeIf { SessionState.sessionActive },
                 pingMs(),
                 serverKeyFingerprint(address),
+                connectionProblem(),
             )
         val pad = VenusSpacing.SM
         val w = lines.maxOf { uiFont.width(it) } + pad * 2
@@ -945,6 +946,8 @@ class ModularVenusScreen(
         // VenusDraw.tooltip draws upwards from its y, so aim at the bottom edge below the pill.
         VenusDraw.tooltip(graphics, uiFont, lines, (b.right - w).coerceAtLeast(2), b.bottom + 4 + h)
     }
+
+    private fun connectionProblem() = ConnectionStatus.problem(SessionState.signInError)
 
     /** This player's ping to the server, from Minecraft's player list; null when unknown. */
     private fun pingMs(): Int? =
@@ -1025,7 +1028,7 @@ class ModularVenusScreen(
         bannerActionBounds = null
         val phase = ConnectionStatus.phase(SessionState.handshakeState)
         val onServer = SessionState.serverAddress != null
-        val (title, detail) = ConnectionStatus.banner(phase, onServer) ?: return
+        val (title, detail) = ConnectionStatus.banner(phase, onServer, connectionProblem()) ?: return
         val content = geometry.content
         val margin = 8
         val h = uiFont.lineHeight * 2 + 14

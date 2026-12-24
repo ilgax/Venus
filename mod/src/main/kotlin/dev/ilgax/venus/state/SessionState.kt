@@ -38,6 +38,10 @@ object SessionState {
     @Volatile
     var pendingTrust: PendingTrust? = null
 
+    /** Why the last sign-in to this server failed, until another one starts or succeeds. */
+    @Volatile
+    var signInError: String? = null
+
     @Volatile
     var handshakeState: HandshakeState = HandshakeState.IDLE
         private set
@@ -124,6 +128,7 @@ object SessionState {
     fun markActive() {
         handshakeState = HandshakeState.ACTIVE
         sessionActive = true
+        signInError = null
     }
 
     fun markIdle() {
@@ -278,6 +283,7 @@ object SessionState {
     fun reset() {
         markIdle()
         pendingTrust = null
+        signInError = null
         commandCompletions = null
         latestStats = null
         serverAddress = null

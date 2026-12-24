@@ -209,7 +209,7 @@ private fun SessionStatus(
     cardWidth: Int,
     measurer: TextMeasurer,
 ) {
-    val status = AuthModel.status(state.handshake)
+    val status = AuthModel.status(state.handshake, state.problem)
     val live = AuthModel.pulses(state.handshake)
     val textWidth = cardWidth - DETAIL_PAD - MEDALLION - 8 - DETAIL_PAD
     Column(Mod.fillWidth().padding(DETAIL_PAD, DETAIL_PAD), gap = DETAIL_PAD) {
@@ -229,7 +229,7 @@ private fun SessionStatus(
         }
         Column(Mod.fillWidth(), gap = VenusSpacing.SM) {
             Eyebrow(AuthModel.fitLabel(measurer, "Recent History", "History", cardWidth - DETAIL_PAD * 2), VenusTheme.TEXT_DISABLED)
-            AuthModel.history(state.handshake).forEach { line -> TimelineRow(line, status.color) }
+            AuthModel.history(state.handshake, state.problem).forEach { line -> TimelineRow(line, status.color) }
         }
     }
 }

@@ -35,6 +35,16 @@ class ConnectionStatusTest {
     }
 
     @Test
+    fun `a refused sign-in says why instead of waiting`() {
+        val problem = ConnectionStatus.problem("This server's key list is full. Ask a server admin.")
+        val banner = ConnectionStatus.banner(ConnectionPhase.OFFLINE, onServer = true, problem)
+        assertEquals("Couldn't sign in to this server" to "This server's key list is full. Ask a server admin.", banner)
+        assertEquals("Not signed in", ConnectionStatus.word(ConnectionPhase.OFFLINE, problem))
+        assertEquals("Connected", ConnectionStatus.word(ConnectionPhase.CONNECTED, problem))
+        assertNull(ConnectionStatus.problem(null))
+    }
+
+    @Test
     fun `details name the server, the ping and the key`() {
         val lines = ConnectionStatus.details(ConnectionPhase.CONNECTED, "Survival", "play.example.net", 7, 42, "SHA256:abc")
         assertEquals("Survival", lines.first())

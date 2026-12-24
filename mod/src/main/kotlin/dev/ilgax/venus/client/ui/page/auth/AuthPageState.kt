@@ -3,6 +3,7 @@ package dev.ilgax.venus.client.ui.page.auth
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import dev.ilgax.venus.client.ui.shell.ConnectionProblem
 
 /**
  * What the Auth page reads from the live session. In the game this is `SessionState`; tests use a
@@ -11,6 +12,9 @@ import androidx.compose.runtime.setValue
 interface AuthSession {
     /** How far the handshake has got. */
     val handshake: AuthHandshake
+
+    /** Why the session isn't coming up, when the server has answered. */
+    val problem: ConnectionProblem? get() = null
 
     /** Access requests waiting for a decision, as the server last sent them. */
     val pending: List<AuthRequest> get() = emptyList()
@@ -38,6 +42,8 @@ class AuthPageState(
         private set
     var pending by mutableStateOf<List<AuthRequest>>(emptyList())
         private set
+    var problem by mutableStateOf<ConnectionProblem?>(null)
+        private set
     var selectedRequestId by mutableStateOf<String?>(null)
         private set
 
@@ -49,6 +55,8 @@ class AuthPageState(
         if (session.handshake != handshake) handshake = session.handshake
         val current = session.pending
         if (current != pending) pending = current
+        val why = session.problem
+        if (why != problem) problem = why
     }
 
     /** Shows the request with [id] in the details card. */

@@ -379,4 +379,16 @@ class PacketHandlerTest {
         sendError("console_cmd", null)
         assertTrue(SessionState.consoleLines.last().contains("Nope."))
     }
+
+    @Test
+    fun `a refusal is kept for the panel until a session starts`() {
+        val handler = PacketHandler(json = Json { ignoreUnknownKeys = true }, sendCommand = {}, log = {})
+
+        handler.handleError("""{"type":"error","reason":"auth_max_users"}""")
+        assertEquals("This server's key list is full. Ask a server admin.", SessionState.signInError)
+
+        SessionState.markActive()
+        assertNull(SessionState.signInError)
+        SessionState.reset()
+    }
 }

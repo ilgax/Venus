@@ -12,6 +12,8 @@ import dev.ilgax.venus.client.ui.page.auth.AuthPageState
 import dev.ilgax.venus.client.ui.page.auth.AuthRequest
 import dev.ilgax.venus.client.ui.page.auth.AuthSession
 import dev.ilgax.venus.client.ui.page.auth.AuthUiSnapshot
+import dev.ilgax.venus.client.ui.shell.ConnectionProblem
+import dev.ilgax.venus.client.ui.shell.ConnectionStatus
 import dev.ilgax.venus.protocol.AccessRequestEntry
 import dev.ilgax.venus.state.AccessState
 import dev.ilgax.venus.state.SessionState
@@ -101,6 +103,9 @@ private object AuthSessionView : AuthSession {
                 SessionState.HandshakeState.EXPECTING_READY -> AuthHandshake.EXPECTING_READY
                 SessionState.HandshakeState.IDLE -> AuthHandshake.IDLE
             }
+
+    override val problem: ConnectionProblem?
+        get() = ConnectionStatus.problem(SessionState.signInError)
 
     private var source: List<AccessRequestEntry>? = null
     private var mapped: List<AuthRequest> = emptyList()
