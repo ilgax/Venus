@@ -84,6 +84,9 @@ object VenusProtocol {
     /** The Console page's Logs tab: the server's log files and crash reports. */
     const val SERVER_LOGS = "server_logs"
 
+    /** Copy, move, zip, unzip and search on the Files page. */
+    const val FILE_TOOLS = "file_tools"
+
     val CAPABILITIES: List<String> =
         listOf(
             FILE_LIST_CURSOR,
@@ -108,6 +111,7 @@ object VenusProtocol {
             STATS_HISTORY,
             CHAT,
             SERVER_LOGS,
+            FILE_TOOLS,
         )
 }
 

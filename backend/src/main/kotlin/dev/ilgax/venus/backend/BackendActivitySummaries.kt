@@ -25,6 +25,9 @@ import dev.ilgax.venus.protocol.EventRuleActionPacket
 import dev.ilgax.venus.protocol.EventRuleSavePacket
 import dev.ilgax.venus.protocol.FileActionPacket
 import dev.ilgax.venus.protocol.FileRootSavePacket
+import dev.ilgax.venus.protocol.FileSearchPacket
+import dev.ilgax.venus.protocol.FileTaskCancelPacket
+import dev.ilgax.venus.protocol.FileTaskStartPacket
 import dev.ilgax.venus.protocol.FileUploadStartPacket
 import dev.ilgax.venus.protocol.IpBanPacket
 import dev.ilgax.venus.protocol.PlayerActionPacket
@@ -98,6 +101,8 @@ class BackendActivitySummaries(
             is AccessRevokePacket, is AlertSubscribePacket -> null
             // The chat handler writes its own line, only for messages that were sent.
             is ChatSendPacket -> null
+            // A file operation writes its own line once it starts changing files; searching changes nothing.
+            is FileTaskStartPacket, is FileTaskCancelPacket, is FileSearchPacket -> null
             else -> if (isReadOnly(type)) null else ActivitySummary(ACTIVITY_SETTINGS, "sent $type")
         }
 

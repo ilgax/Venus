@@ -36,6 +36,9 @@ import dev.ilgax.venus.protocol.FileDownloadStartPacket
 import dev.ilgax.venus.protocol.FileListGetPacket
 import dev.ilgax.venus.protocol.FileRootSavePacket
 import dev.ilgax.venus.protocol.FileRootsGetPacket
+import dev.ilgax.venus.protocol.FileSearchPacket
+import dev.ilgax.venus.protocol.FileTaskCancelPacket
+import dev.ilgax.venus.protocol.FileTaskStartPacket
 import dev.ilgax.venus.protocol.FileUploadStartPacket
 import dev.ilgax.venus.protocol.IpBanPacket
 import dev.ilgax.venus.protocol.LogCancelPacket
@@ -116,6 +119,9 @@ enum class BackendCommandRoute(
     SERVER_LOGS_GET("server_logs_get"),
     SERVER_LOG_READ("server_log_read"),
     SERVER_LOG_CANCEL("server_log_cancel"),
+    FILE_TASK_START("file_task_start"),
+    FILE_TASK_CANCEL("file_task_cancel"),
+    FILE_SEARCH("file_search"),
     ;
 
     companion object {
@@ -302,6 +308,12 @@ class BackendPacketRouter(
                 BackendCommandRoute.SERVER_LOG_READ -> serverLogs(player, type, fields, LogReadPacket.serializer()) { it::handleRead }
                 BackendCommandRoute.SERVER_LOG_CANCEL ->
                     serverLogs(player, type, fields, LogCancelPacket.serializer()) { it::handleCancel }
+                BackendCommandRoute.FILE_TASK_START ->
+                    dispatch(player, type, fields, FileTaskStartPacket.serializer(), filesHandler::handleTaskStart)
+                BackendCommandRoute.FILE_TASK_CANCEL ->
+                    dispatch(player, type, fields, FileTaskCancelPacket.serializer(), filesHandler::handleTaskCancel)
+                BackendCommandRoute.FILE_SEARCH ->
+                    dispatch(player, type, fields, FileSearchPacket.serializer(), filesHandler::handleSearch)
                 null -> {
                     platform.logger.warning("${player.name} sent unknown cmd packet type: $type")
                     errors.send(player, fields, "unsupported", "This server's Venus version doesn't support that request.")

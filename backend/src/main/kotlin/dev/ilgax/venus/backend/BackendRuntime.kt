@@ -89,7 +89,7 @@ class BackendRuntime private constructor(
                     activityLog,
                     keyInfo,
                 )
-            val filesHandler = BackendFilesHandler(platform, json, sessionManager)
+            val filesHandler = BackendFilesHandler(platform, json, sessionManager, activityLog = activityLog)
             val history = PlayerHistoryStore(platform.dataDirectory.resolve(PlayerHistoryStore.FILE_NAME), platform.logger)
             platform.players().setKnownNames(history::nameOf)
             val playersHandler = BackendPlayersHandler(platform, json, history = history)
