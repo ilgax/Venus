@@ -1,5 +1,7 @@
 package dev.ilgax.venus.channel
 
+import dev.ilgax.venus.client.ui.core.AlertSettings
+import dev.ilgax.venus.protocol.AccessKeysPacket
 import dev.ilgax.venus.protocol.AccessRequestsPacket
 import dev.ilgax.venus.protocol.AccessResultPacket
 import dev.ilgax.venus.protocol.ActivityListPacket
@@ -10,6 +12,8 @@ import dev.ilgax.venus.protocol.AddonInstalledGetPacket
 import dev.ilgax.venus.protocol.AddonInstalledPacket
 import dev.ilgax.venus.protocol.AddonSearchResultPacket
 import dev.ilgax.venus.protocol.AddonVersionsPacket
+import dev.ilgax.venus.protocol.AlertPacket
+import dev.ilgax.venus.protocol.AlertSubscribePacket
 import dev.ilgax.venus.protocol.BackupResultPacket
 import dev.ilgax.venus.protocol.BackupStatusPacket
 import dev.ilgax.venus.protocol.CmdResponsePacket
@@ -44,9 +48,12 @@ import dev.ilgax.venus.protocol.ServerSettingsPacket
 import dev.ilgax.venus.protocol.ServerSettingsResultPacket
 import dev.ilgax.venus.protocol.StatSubscribePacket
 import dev.ilgax.venus.protocol.StatsPacket
+import dev.ilgax.venus.protocol.VenusProtocol
+import dev.ilgax.venus.state.AccessKeysState
 import dev.ilgax.venus.state.AccessState
 import dev.ilgax.venus.state.ActivityState
 import dev.ilgax.venus.state.AddonState
+import dev.ilgax.venus.state.AlertState
 import dev.ilgax.venus.state.BackupState
 import dev.ilgax.venus.state.ConfigState
 import dev.ilgax.venus.state.EventState
@@ -93,6 +100,9 @@ class PacketHandler(
         showAuthSuccess()
         log("Venus: session ready")
         sendCommand(statSubscribeJson(json))
+        if (SessionState.serverProtocol.supports(VenusProtocol.ALERTS)) {
+            sendCommand(alertSubscribeJson(json, AlertSettings.tpsThreshold))
+        }
     }
 
     fun handleData(data: String) {
@@ -138,7 +148,9 @@ class PacketHandler(
             "backup_status" -> decodeInto(data, BackupStatusPacket.serializer(), BackupState::updateStatus)
             "backup_result" -> decodeInto(data, BackupResultPacket.serializer(), BackupState::updateResult)
             "activity_list" -> decodeInto(data, ActivityListPacket.serializer(), ActivityState::update)
-            "access_requests" -> decodeInto(data, AccessRequestsPacket.serializer(), AccessState::update)
+            "access_requests" -> decodeInto(data, AccessRequestsPacket.serializer(), ::handleAccessRequests)
+            "access_keys" -> decodeInto(data, AccessKeysPacket.serializer(), AccessKeysState::update)
+            "alert" -> decodeInto(data, AlertPacket.serializer(), AlertState::onAlert)
             "access_result" -> decodeInto(data, AccessResultPacket.serializer(), AccessState::updateResult)
             "server_settings" -> decodeInto(data, ServerSettingsPacket.serializer(), ServerSettingsState::updateStatus)
             "server_settings_result" -> decodeInto(data, ServerSettingsResultPacket.serializer(), ServerSettingsState::updateResult)
@@ -331,7 +343,7 @@ class PacketHandler(
                     ConfigState.updateError(requestId, message.take(MAX_ACTION_MESSAGE_LENGTH))
                 } else if (packet.requestType.startsWith("server_settings_")) {
                     ServerSettingsState.updateError(requestId, message.take(MAX_ACTION_MESSAGE_LENGTH))
-                } else if (packet.requestType == "access_decide") {
+                } else if (packet.requestType == "access_decide" || packet.requestType == "access_revoke") {
                     AccessState.updateResult(AccessResultPacket("access_result", requestId, false, message.take(MAX_ACTION_MESSAGE_LENGTH)))
                 } else if (packet.requestType == "activity_get") {
                     ActivityState.updateError(requestId, message.take(MAX_ACTION_MESSAGE_LENGTH))
@@ -385,6 +397,11 @@ class PacketHandler(
         }
     }
 
+    private fun handleAccessRequests(packet: AccessRequestsPacket) {
+        AccessState.update(packet)
+        AlertState.onAccessRequests(packet.requests)
+    }
+
     private fun <T> decodeInto(
         data: String,
         serializer: kotlinx.serialization.KSerializer<T>,
@@ -406,6 +423,11 @@ class PacketHandler(
             else -> reason.replace('_', ' ').replaceFirstChar { it.uppercase() }
         }
 }
+
+internal fun alertSubscribeJson(
+    json: Json,
+    tpsThreshold: Int,
+): String = json.encodeToString(AlertSubscribePacket.serializer(), AlertSubscribePacket("alert_subscribe", tpsThreshold))
 
 /** Every stat the client UI can display, refreshed once per second. */
 internal fun statSubscribeJson(json: Json): String =

@@ -5,12 +5,16 @@ import dev.ilgax.venus.auth.ServerKeyStore
 import dev.ilgax.venus.channel.ChannelClient
 import dev.ilgax.venus.channel.PacketHandler
 import dev.ilgax.venus.client.ui.DevGallery
+import dev.ilgax.venus.client.ui.ModularVenusScreen
+import dev.ilgax.venus.client.ui.editor.UiEditorScreen
 import dev.ilgax.venus.client.ui.profile.PanelPlaces
 import dev.ilgax.venus.client.ui.profile.UiProfileController
 import dev.ilgax.venus.client.ui.profile.UiProfileStore
 import dev.ilgax.venus.client.ui.render.gpu.GpuShapes
+import dev.ilgax.venus.gui.AlertToasts
 import dev.ilgax.venus.gui.AuthToasts
 import dev.ilgax.venus.keybind.PanelKeybind
+import dev.ilgax.venus.state.AlertState
 import dev.ilgax.venus.state.SessionState
 import kotlinx.serialization.json.Json
 import net.fabricmc.api.ClientModInitializer
@@ -47,6 +51,11 @@ class VenusMod : ClientModInitializer {
             ).attachFileTransfers(channelClient.fileTransfers)
         channelClient.register(packetHandler)
         PanelKeybind.register(channelClient, profiles, PanelPlaces(File(venusFolder, PanelPlaces.FILE_NAME)))
+        AlertState.present = AlertToasts::show
+        AlertState.panelOpen = {
+            val screen = Minecraft.getInstance().gui.screen()
+            screen is ModularVenusScreen || screen is UiEditorScreen
+        }
         DevGallery.register()
         GpuShapes.register()
 

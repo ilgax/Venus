@@ -18,6 +18,7 @@ import dev.ilgax.venus.client.ui.profile.FactoryUiProfile
 import dev.ilgax.venus.client.ui.profile.PanelPlaces
 import dev.ilgax.venus.client.ui.profile.UiProfileController
 import dev.ilgax.venus.gui.AuthToasts
+import dev.ilgax.venus.state.AlertState
 import dev.ilgax.venus.state.SessionState
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents
 import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper
@@ -57,6 +58,9 @@ object PanelKeybind {
         }
     }
 
+    /** The key that opens the panel, as the player has it bound. */
+    fun keyName(): String = keybind.translatedKeyMessage.string
+
     fun matches(
         keyEvent: KeyEvent,
         textInputFocused: Boolean = false,
@@ -85,7 +89,9 @@ object PanelKeybind {
         } else {
             val profile = profiles.resolve(SessionState.serverAddress)
             AuthToasts.dismiss()
-            client.gui.setScreen(ModularVenusScreen(services, profile))
+            val screen = ModularVenusScreen(services, profile)
+            client.gui.setScreen(screen)
+            AlertState.takePending()?.let(screen::showAlert)
         }
     }
 
@@ -163,7 +169,13 @@ object PanelKeybind {
                         save = channelClient::saveServerSettings,
                     ),
                 activity = ActivityServices(request = channelClient::requestActivity),
-                access = AccessServices(request = channelClient::requestAccessRequests, decide = channelClient::decideAccess),
+                access =
+                    AccessServices(
+                        request = channelClient::requestAccessRequests,
+                        decide = channelClient::decideAccess,
+                        requestKeys = channelClient::requestAccessKeys,
+                        revoke = channelClient::revokeAccessKey,
+                    ),
                 backups =
                     BackupServices(
                         requestStatus = channelClient::requestBackupStatus,
@@ -175,6 +187,7 @@ object PanelKeybind {
                         requestStatus = channelClient::requestProfilerStatus,
                         action = channelClient::sendProfilerAction,
                     ),
+                alertThresholdChanged = channelClient::subscribeAlerts,
                 openEditor = { profile ->
                     client.gui.setScreen(UiEditorScreen(services, profile, SessionState.serverAddress))
                 },

@@ -5,7 +5,9 @@ import dev.ilgax.venus.client.ui.compose.ComposePage
 import dev.ilgax.venus.client.ui.compose.node.TextMeasurer
 import dev.ilgax.venus.client.ui.core.Bounds
 import dev.ilgax.venus.client.ui.core.UiRuntime
-import dev.ilgax.venus.client.ui.page.auth.AuthContent
+import dev.ilgax.venus.client.ui.page.auth.AccessContent
+import dev.ilgax.venus.client.ui.page.auth.AccessKeysPageState
+import dev.ilgax.venus.client.ui.page.auth.AccessKeysSession
 import dev.ilgax.venus.client.ui.page.auth.AuthHandshake
 import dev.ilgax.venus.client.ui.page.auth.AuthModel
 import dev.ilgax.venus.client.ui.page.auth.AuthPageState
@@ -14,7 +16,10 @@ import dev.ilgax.venus.client.ui.page.auth.AuthSession
 import dev.ilgax.venus.client.ui.page.auth.AuthUiSnapshot
 import dev.ilgax.venus.client.ui.shell.ConnectionProblem
 import dev.ilgax.venus.client.ui.shell.ConnectionStatus
+import dev.ilgax.venus.protocol.AccessKeyEntry
 import dev.ilgax.venus.protocol.AccessRequestEntry
+import dev.ilgax.venus.protocol.VenusProtocol
+import dev.ilgax.venus.state.AccessKeysState
 import dev.ilgax.venus.state.AccessState
 import dev.ilgax.venus.state.SessionState
 import net.minecraft.client.gui.Font
@@ -33,13 +38,16 @@ class ComposeAuthPage(
     onApprove: (String) -> Unit,
     onDeny: (String) -> Unit,
     onTrust: (String) -> Unit,
+    onRequestKeys: () -> Unit = {},
+    onRevoke: (AccessKeyEntry) -> Unit = {},
 ) : VenusPageContract {
     override val compose: ComposePage get() = page
 
     private val state: AuthPageState = AuthPageState(AuthSessionView, onApprove, onDeny, onTrust)
     private val width = mutableIntStateOf(0)
     private val measurer: TextMeasurer = AuthFontMeasurer()
-    private val page: ComposePage = ComposePage({ AuthContent(state, width.intValue, measurer) })
+    private val keys = AccessKeysPageState(AccessKeysSessionView, onRequestKeys, onRevoke)
+    private val page: ComposePage = ComposePage({ AccessContent(state, keys, width.intValue, measurer) })
 
     /** A plain copy of the page's state, for tests. */
     internal fun currentUiState(): AuthUiSnapshot = state.snapshot()
@@ -57,6 +65,7 @@ class ComposeAuthPage(
         partialTick: Float,
     ) {
         state.poll()
+        keys.poll()
         page.render(g, font, mouseX, mouseY, partialTick)
     }
 
@@ -85,6 +94,13 @@ class ComposeAuthPage(
 
     /** Stops the page's composition; it cannot be used afterwards. */
     fun dispose() = page.dispose()
+}
+
+private object AccessKeysSessionView : AccessKeysSession {
+    override val active: Boolean get() = SessionState.sessionActive
+    override val supported: Boolean get() = SessionState.serverProtocol.supports(VenusProtocol.ACCESS_KEYS)
+    override val keys: List<AccessKeyEntry>? get() = AccessKeysState.keys
+    override val total: Int get() = AccessKeysState.total
 }
 
 /** Measures text with the game's font, for the labels that give way to shorter ones. */

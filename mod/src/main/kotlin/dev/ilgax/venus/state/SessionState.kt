@@ -321,6 +321,8 @@ object SessionState {
         ActivityState.reset()
         ServerListState.reset()
         AccessState.reset()
+        AccessKeysState.reset()
+        AlertState.reset()
         ServerSettingsState.reset()
         ConfigState.reset()
         synchronized(fileTransfers) { fileTransfers.clear() }

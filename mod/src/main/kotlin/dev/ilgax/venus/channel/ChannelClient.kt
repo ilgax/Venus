@@ -3,6 +3,7 @@ package dev.ilgax.venus.channel
 import dev.ilgax.venus.auth.Handshake
 import dev.ilgax.venus.auth.KeyManager
 import dev.ilgax.venus.auth.ServerKeyStore
+import dev.ilgax.venus.client.ui.core.AlertSettings
 import dev.ilgax.venus.network.AuthResponsePayload
 import dev.ilgax.venus.network.ClientKeyPayload
 import dev.ilgax.venus.network.CmdPayload
@@ -15,7 +16,9 @@ import dev.ilgax.venus.network.VenusRawDataPayload
 import dev.ilgax.venus.network.VenusRawPayload
 import dev.ilgax.venus.network.VenusRawReadyPayload
 import dev.ilgax.venus.protocol.AccessDecisionPacket
+import dev.ilgax.venus.protocol.AccessKeysGetPacket
 import dev.ilgax.venus.protocol.AccessRequestsGetPacket
+import dev.ilgax.venus.protocol.AccessRevokePacket
 import dev.ilgax.venus.protocol.ActivityGetPacket
 import dev.ilgax.venus.protocol.AddonActionPacket
 import dev.ilgax.venus.protocol.AddonInfoGetPacket
@@ -360,6 +363,24 @@ class ChannelClient(
             ),
         )
         return requestId
+    }
+
+    fun requestAccessKeys(): String {
+        val requestId = UUID.randomUUID().toString()
+        sendCommand(json.encodeToString(AccessKeysGetPacket.serializer(), AccessKeysGetPacket("access_keys_get", requestId)))
+        return requestId
+    }
+
+    fun revokeAccessKey(fingerprint: String): String {
+        val requestId = UUID.randomUUID().toString()
+        sendCommand(json.encodeToString(AccessRevokePacket.serializer(), AccessRevokePacket("access_revoke", requestId, fingerprint)))
+        return requestId
+    }
+
+    /** Tells the server the alert threshold changed; nothing to do without a session on a server that alerts. */
+    fun subscribeAlerts() {
+        if (!SessionState.sessionActive || !SessionState.serverProtocol.supports(VenusProtocol.ALERTS)) return
+        sendCommand(alertSubscribeJson(json, AlertSettings.tpsThreshold))
     }
 
     fun sendBackupAction(

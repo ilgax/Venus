@@ -52,6 +52,7 @@ import dev.ilgax.venus.client.ui.page.ComposeSettingsOverviewPage
 import dev.ilgax.venus.client.ui.page.ConsoleParts
 import dev.ilgax.venus.client.ui.page.FontSettingsPopup
 import dev.ilgax.venus.client.ui.page.SettingsParts
+import dev.ilgax.venus.client.ui.page.auth.AccessKeysModel
 import dev.ilgax.venus.client.ui.page.files.FilesModel
 import dev.ilgax.venus.client.ui.page.players.PlayersPageHandle
 import dev.ilgax.venus.client.ui.profile.FactoryUiProfile
@@ -76,9 +77,11 @@ import dev.ilgax.venus.client.ui.shell.PageAttention
 import dev.ilgax.venus.client.ui.shell.QuickJump
 import dev.ilgax.venus.client.ui.shell.ToastStack
 import dev.ilgax.venus.keybind.PanelKeybind
+import dev.ilgax.venus.protocol.AccessKeyEntry
 import dev.ilgax.venus.protocol.VenusProtocol
 import dev.ilgax.venus.state.AccessState
 import dev.ilgax.venus.state.AddonState
+import dev.ilgax.venus.state.AlertKind
 import dev.ilgax.venus.state.SessionState
 import net.minecraft.client.gui.Font
 import net.minecraft.client.gui.GuiGraphicsExtractor
@@ -451,7 +454,15 @@ class ModularVenusScreen(
         onThemeChange: () -> Unit = {},
         onFontSettings: () -> Unit = {},
     ): UiModule {
-        val page = ComposeSettingsOverviewPage({ profile.name }, ::openEditor, parts, onThemeChange, onFontSettings)
+        val page =
+            ComposeSettingsOverviewPage(
+                { profile.name },
+                ::openEditor,
+                parts,
+                onThemeChange,
+                onFontSettings,
+                services.alertThresholdChanged,
+            )
         composeSettingsPages += page
         return PageWorkflowModule(instance, page, dragHandler = page::mouseDragged)
     }
@@ -460,7 +471,18 @@ class ModularVenusScreen(
         val decide = { id: String, allow: Boolean ->
             accessRequest = services.access.decide(id, allow).ifBlank { null }
         }
-        val page = ComposeAuthPage({ decide(it, true) }, { decide(it, false) }, { decide(it, true) })
+        // The answer to a revoke is toasted like the answer to a decision.
+        val revoke = { key: AccessKeyEntry ->
+            openModal(AccessKeysModel.revokeRequest(key) { accessRequest = services.access.revoke(key.fingerprint).ifBlank { null } })
+        }
+        val page =
+            ComposeAuthPage(
+                { decide(it, true) },
+                { decide(it, false) },
+                { decide(it, true) },
+                { services.access.requestKeys() },
+                revoke,
+            )
         composeAuthPages += page
         return PageWorkflowModule(instance, page)
     }
@@ -1993,6 +2015,17 @@ class ModularVenusScreen(
 
     private fun reapplyTheme() {
         UiThemeRuntime.activate(profile.theme)
+    }
+
+    /** Goes to the page an alert was about. */
+    internal fun showAlert(kind: AlertKind) {
+        val type =
+            when (kind) {
+                AlertKind.ACCESS -> UiModuleType.AUTH_WORKFLOW
+                AlertKind.BACKUP_FAILED -> UiModuleType.BACKUPS_WORKFLOW
+                AlertKind.LOW_TPS -> null
+            }
+        (type?.let(::pageHosting) ?: dashboardPage())?.let(::navigate)
     }
 
     private fun openConsole() {

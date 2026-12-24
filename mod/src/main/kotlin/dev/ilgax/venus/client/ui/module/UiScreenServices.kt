@@ -33,6 +33,8 @@ data class UiScreenServices(
     /** Where the panel was left on each server; null keeps nothing. */
     val places: PanelPlaces? = null,
     val openEditor: (UiProfile) -> Unit = {},
+    /** The low-TPS alert threshold changed in the settings. */
+    val alertThresholdChanged: () -> Unit = {},
     val addons: AddonServices = AddonServices(),
     val events: EventServices = EventServices(),
     val profiler: ProfilerServices = ProfilerServices(),
@@ -105,6 +107,9 @@ data class AccessServices(
     val request: () -> String = { "" },
     /** request id (the player's UUID), allow */
     val decide: (String, Boolean) -> String = { _, _ -> "" },
+    val requestKeys: () -> String = { "" },
+    /** key fingerprint */
+    val revoke: (String) -> String = { "" },
 )
 
 /** Requests for the Server Settings page. Each returns the request id it sent. */

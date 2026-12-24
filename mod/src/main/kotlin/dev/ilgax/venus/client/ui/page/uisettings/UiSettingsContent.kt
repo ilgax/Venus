@@ -76,6 +76,7 @@ fun UiSettingsContent(
     state: UiSettingsState,
     width: Int,
     height: Int,
+    alerts: AlertsCardState? = null,
 ) {
     val parts = state.parts
     val inset = UiSettingsModel.inset(parts)
@@ -102,6 +103,11 @@ fun UiSettingsContent(
                     Spacer(Mod.height(UiSettingsModel.CARD_GAP))
                     EffectsCard(state, effectsWidth, effectsHeight)
                 }
+            }
+            if (alerts != null && parts == SettingsParts.FULL) {
+                Spacer(Mod.height(UiSettingsModel.CARD_GAP))
+                val alertsWidth = if (beside) cardWidth + UiSettingsModel.CARD_GAP + effectsWidth else cardWidth
+                AlertsCard(alerts, alertsWidth)
             }
         }
         if (state.fontsOpen) FontSettingsOverlay(state, width)
