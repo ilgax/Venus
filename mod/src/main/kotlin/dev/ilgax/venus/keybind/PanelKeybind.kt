@@ -16,6 +16,7 @@ import dev.ilgax.venus.client.ui.module.UiScreenServices
 import dev.ilgax.venus.client.ui.profile.FactoryUiProfile
 import dev.ilgax.venus.client.ui.profile.PanelPlaces
 import dev.ilgax.venus.client.ui.profile.UiProfileController
+import dev.ilgax.venus.gui.AuthToasts
 import dev.ilgax.venus.state.SessionState
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents
 import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper
@@ -76,11 +77,13 @@ object PanelKeybind {
     ) {
         val services = services(client, channelClient, profiles, places)
         if (safeMode) {
+            AuthToasts.dismiss()
             client.gui.setScreen(ModularVenusScreen(services, FactoryUiProfile.profile, safeMode = true))
         } else if (client.gui.screen() is ModularVenusScreen || client.gui.screen() is UiEditorScreen) {
             client.gui.setScreen(null)
         } else {
             val profile = profiles.resolve(SessionState.serverAddress)
+            AuthToasts.dismiss()
             client.gui.setScreen(ModularVenusScreen(services, profile))
         }
     }
