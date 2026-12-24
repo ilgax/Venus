@@ -773,6 +773,11 @@ object EventsModel {
         full: Boolean,
     ): String = (if (full) day else day.take(2)).replaceFirstChar { it.uppercase() }
 
+    /** Under this page height the rule editor packs its form so the blocks keep room. */
+    private const val SHORT_PAGE_H = 220
+
+    fun isShort(height: Int): Boolean = height < SHORT_PAGE_H
+
     /**
      * Whether the hint under the blocks has room: the blocks keep at least [MIN_BLOCKS_H] above it. [height] is the
      * form's height and [lineHeight] the font's.

@@ -861,4 +861,18 @@ class EventsPageTest {
         assertEquals(0, h.state.rulesList.position)
         assertEquals(0, h.state.historyList.position)
     }
+
+    @Test
+    fun `a short rule editor gives the blocks most of the page`() {
+        // The page at 1280x800 and at 1920x1080, both at GUI scale 3.
+        for ((width, height, room) in listOf(Triple(411, 186, 100), Triple(572, 303, 150))) {
+            val short = EventsHarness(width = width, height = height)
+            short.edit(joinRule())
+            val blocks = short.all().first { it.style.scrollable }
+            assertTrue(blocks.bounds.height >= room, "blocks ${blocks.bounds} at ${width}x$height")
+            assertTrue(short.button("Save").bounds.bottom <= height)
+            assertTrue(short.field(EventsFields.NAME) != null)
+            short.dispose()
+        }
+    }
 }

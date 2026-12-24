@@ -104,7 +104,9 @@ fun EventsContent(
     height: Int,
     measurer: TextMeasurer,
 ) {
-    val pad = VenusDimensions.CONTENT_PADDING
+    // A short rule editor gives its margins to the blocks.
+    val compact = state.view == EventsView.READY && state.editing && EventsModel.isShort(height)
+    val pad = if (compact) Space.XS else VenusDimensions.CONTENT_PADDING
     Column(Mod.fillMaxSize().padding(pad)) {
         when (state.view) {
             EventsView.INACTIVE -> Spacer(Mod.fillMaxSize())
@@ -112,7 +114,7 @@ fun EventsContent(
                 MessageCard("events", "This server's Venus doesn't have Events", "Update Venus on the server to use rules")
             EventsView.READY ->
                 if (state.editing) {
-                    RuleForm(state, width - pad * 2, height - pad * 2, measurer)
+                    RuleForm(state, width - pad * 2, height - pad * 2, compact, measurer)
                 } else {
                     Tabs(state, width - pad * 2, height - pad * 2, measurer)
                 }
@@ -584,14 +586,22 @@ private fun RuleForm(
     innerHeight: Int,
     measurer: TextMeasurer,
 ) {
-    val pad = EventsModel.PAD
+    compact: Boolean,
+    val pad = if (compact) Space.XS else EventsModel.PAD
+    val gap = if (compact) Space.XS else FIELD_GAP
     Card(Mod.fillMaxSize().padding(pad)) {
-        FormTitle(state)
-        Spacer(Mod.height(SECTION_GAP))
-        // An own block's name is in its Define hat.
-        if (!state.defining) {
-            NameRow(state)
-            Spacer(Mod.height(FIELD_GAP))
+        // A short form drops its title: the name takes that row, with Back beside it.
+        if (compact && !state.defining) {
+            NameRow(state, back = !state.pathShown)
+            Spacer(Mod.height(gap))
+        } else {
+            FormTitle(state)
+            Spacer(Mod.height(if (compact) Space.XS else SECTION_GAP))
+            // An own block's name is in its Define hat.
+            if (!state.defining) {
+                NameRow(state)
+                Spacer(Mod.height(gap))
+            }
         }
         val test = state.testResult
         if (test != null) {
@@ -614,7 +624,7 @@ private fun RuleForm(
                 VenusTheme.TEXT_DISABLED,
             )
         }
-        Spacer(Mod.height(FIELD_GAP))
+        Spacer(Mod.height(gap))
         Footer(state, innerWidth)
     }
 }
@@ -756,26 +766,32 @@ private fun FormTitle(state: EventsPageState) {
         Title(if (state.editingId.isEmpty()) "New $what" else "Edit $what")
         // What the rule does, in one line, beside the title so the form keeps its room.
         Text(state.draftSentence().orEmpty(), Mod.weight(1f), VenusTheme.TEXT_MUTED)
-        if (!state.pathShown) {
-            Button(
-                "Back",
-                state::requestCloseEditor,
-                Mod.size(BACK_W, EventsModel.BUTTON_H),
-                ButtonStyle.Ghost,
-                icon = "back",
-                horizontalPadding = 0,
-            )
-        }
+        if (!state.pathShown) BackButton(state)
     }
 }
 
 @Composable
 private fun FormLabel(text: String) {
+@Composable
+private fun BackButton(state: EventsPageState) {
+    Button(
+        "Back",
+        state::requestCloseEditor,
+        Mod.size(BACK_W, EventsModel.BUTTON_H),
+        ButtonStyle.Ghost,
+        icon = "back",
+        horizontalPadding = 0,
+    )
+}
+
     Text(text, Mod.width(EventsModel.LABEL_W), VenusTheme.TEXT_MUTED)
 }
 
 @Composable
-private fun NameRow(state: EventsPageState) {
+private fun NameRow(
+    state: EventsPageState,
+    back: Boolean = false,
+) {
     Row(Mod.fillWidth().height(EventsModel.FIELD_H), gap = FIELD_GAP, align = Align.Center) {
         FormLabel("Name")
         TextField(EventsFields.NAME, state.name, state::updateName, Mod.weight(1f).minWidth(30).height(EventsModel.FIELD_H))
@@ -790,6 +806,7 @@ private fun NameRow(state: EventsPageState) {
         Text("s", Mod, VenusTheme.TEXT_MUTED)
     }
 }
+        if (back) BackButton(state)
 
 /** What the "Define" hat of an own block holds: its name and its inputs' names. */
 @Composable
