@@ -709,6 +709,9 @@ class ModularVenusScreen(
      * Screen; typed characters go to the Screen's focused child, so hand it the box.
      */
     private fun syncInputFocus() {
+        // A page also hides or blurs a box on its own. The Screen would go on holding it as focused and, since
+        // setFocused ignores the child it already has, a click could never give that box the keyboard back.
+        if ((focused as? net.minecraft.client.gui.components.EditBox)?.isFocused == false) setFocused(null)
         val box =
             visibleModules()
                 .flatMap(UiModule::children)

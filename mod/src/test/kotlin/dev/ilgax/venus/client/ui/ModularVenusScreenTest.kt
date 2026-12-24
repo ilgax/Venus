@@ -25,6 +25,7 @@ import io.mockk.mockk
 import io.mockk.verify
 import net.minecraft.client.gui.components.EditBox
 import net.minecraft.client.input.CharacterEvent
+import net.minecraft.client.input.MouseButtonInfo
 import org.junit.Test
 import kotlin.io.path.createTempDirectory
 import kotlin.test.assertEquals
@@ -334,6 +335,27 @@ class ModularVenusScreenTest : UiTestFixture() {
 
         val focused = screen.focused
         assertTrue(focused is EditBox && focused.isFocused)
+    }
+
+    @Test
+    fun `a box its page hid takes typing again when clicked`() {
+        val screen = ModularVenusScreen(services(), FactoryUiProfile.profile)
+        screen.initializeForJvmTest(1280, 720)
+        val console = assertNotNull(screen.moduleBoundsForTest("console_feed"))
+        click(screen, console.centerX, console.centerY)
+        screen.extractRenderState(graphics, -1, -1, 0f)
+        val box = screen.focused as EditBox
+
+        // What a page does to the box of a closed dialog: the screen isn't told.
+        box.setFocused(false)
+        screen.extractRenderState(graphics, -1, -1, 0f)
+        val press = UiTestSupport.mouse(box.x + 2.0, box.y + 2.0, InputConstants.MOUSE_BUTTON_LEFT)
+        // The box itself reads this, which a click that only reaches the page's cards doesn't.
+        every { press.buttonInfo() } returns MouseButtonInfo(InputConstants.MOUSE_BUTTON_LEFT, 0)
+        every { press.hasShiftDown() } returns false
+        screen.mouseClicked(press, false)
+
+        assertTrue(screen.focused === box && box.isFocused)
     }
 
     @Test
