@@ -37,12 +37,23 @@ internal class FileActions(
                 "delete" -> delete(root, packet.path)
                 else -> fail("invalid_request", "Unsupported file action.")
             }
-            replies.sendSuccess(player, packet.requestId, "File action completed.")
+            replies.sendSuccess(player, packet.requestId, done(packet))
         } catch (e: FileFailure) {
             replies.sendFailure(player, packet.requestId, e)
         } catch (e: Exception) {
             logger.warning("File action failed for ${player.name}", e)
             replies.sendFailure(player, packet.requestId, FileFailure("io_error", "File action failed."))
+        }
+    }
+
+    /** What was done to which file, for the panel's toast. */
+    private fun done(packet: FileActionPacket): String {
+        val name = cleanRelative(packet.path).substringAfterLast('/')
+        return when (packet.action) {
+            "create_file" -> "Created $name."
+            "create_directory" -> "Created the folder $name."
+            "move" -> "Moved $name to ${cleanRelative(packet.destination.orEmpty())}."
+            else -> "Deleted $name."
         }
     }
 

@@ -260,12 +260,12 @@ class BackendFilesHandlerTest {
 
     @Test
     fun `file actions create move and recursively delete content`() {
-        action("create_directory", "folder")
-        action("create_file", "folder/file.txt")
-        action("move", "folder/file.txt", "moved.txt")
+        assertTrue("Created the folder folder." in action("create_directory", "folder"))
+        assertTrue("Created file.txt." in action("create_file", "folder/file.txt"))
+        assertTrue("Moved file.txt to moved.txt." in action("move", "folder/file.txt", "moved.txt"))
         root.resolve("folder/nested").mkdirs()
         root.resolve("folder/nested/data.txt").writeText("data")
-        action("delete", "folder")
+        assertTrue("Deleted folder." in action("delete", "folder"))
 
         assertTrue(root.resolve("moved.txt").isFile)
         assertFalse(root.resolve("folder").exists())
@@ -485,10 +485,12 @@ class BackendFilesHandlerTest {
         path: String,
         destination: String? = null,
         expectedSuccess: Boolean = true,
-    ) {
+    ): String {
         val packet = FileActionPacket("file_action", UUID.randomUUID().toString(), "files", action, path, destination)
         handler.handleAction(player, packet)
-        assertEquals(expectedSuccess, await(dataPackets).contains("\"success\":true"))
+        val reply = await(dataPackets)
+        assertEquals(expectedSuccess, reply.contains("\"success\":true"))
+        return reply
     }
 
     private fun await(queue: ConcurrentLinkedQueue<String>): String {
