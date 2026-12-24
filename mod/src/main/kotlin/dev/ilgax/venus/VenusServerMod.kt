@@ -2,10 +2,12 @@ package dev.ilgax.venus
 
 import com.mojang.brigadier.arguments.StringArgumentType
 import dev.ilgax.venus.auth.AuthorizedKeys
+import dev.ilgax.venus.auth.Handshake
 import dev.ilgax.venus.auth.KeyManager
 import dev.ilgax.venus.backend.BackendApprovalResult
 import dev.ilgax.venus.backend.BackendLogHandler
 import dev.ilgax.venus.backend.BackendRuntime
+import dev.ilgax.venus.backend.ServerKeyNotice
 import dev.ilgax.venus.config.FabricVenusConfig
 import dev.ilgax.venus.log.FabricLogRelay
 import dev.ilgax.venus.network.AuthResponsePayload
@@ -42,6 +44,7 @@ class VenusServerMod : DedicatedServerModInitializer {
     private lateinit var runtime: BackendRuntime
     private lateinit var config: FabricVenusConfig
     private lateinit var logRelay: FabricLogRelay
+    private lateinit var keyFingerprint: String
     private var ticksSinceLogFlush = 0L
 
     override fun onInitializeServer() {
@@ -56,6 +59,8 @@ class VenusServerMod : DedicatedServerModInitializer {
         config.load()
         val keyManager = KeyManager(dataFolder)
         keyManager.loadOrGenerate()
+        keyFingerprint = Handshake.fingerprint(keyManager.publicKey)
+        LOGGER.info(ServerKeyNotice.startupLine(keyFingerprint))
         AuthorizedKeys.init(dataFolder)
 
         val platform = FabricBackendPlatform({ server }, LOGGER, config::backendConfig, config::saveRoots, dataFolder.toPath())
@@ -106,6 +111,7 @@ class VenusServerMod : DedicatedServerModInitializer {
                     .then(Commands.literal("deny").executes { handleDeny(it.source) })
                     .then(Commands.literal("reload").executes { handleReload(it.source) })
                     .then(Commands.literal("list").executes { handleList(it.source) })
+                    .then(Commands.literal("key").executes { handleKey(it.source) })
                     .then(
                         Commands
                             .literal("revoke")
@@ -160,6 +166,12 @@ class VenusServerMod : DedicatedServerModInitializer {
     private fun handleList(source: CommandSourceStack): Int {
         if (!requireConsole(source)) return 0
         runtime.approvals.listAuthorized().forEach { source.sendSystemMessage(Component.literal(it)) }
+        return 1
+    }
+
+    private fun handleKey(source: CommandSourceStack): Int {
+        if (!requireConsole(source)) return 0
+        ServerKeyNotice.commandLines(keyFingerprint).forEach { source.sendSystemMessage(Component.literal(it)) }
         return 1
     }
 

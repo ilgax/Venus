@@ -3,6 +3,7 @@ package dev.ilgax.venus.commands
 import dev.ilgax.venus.VenusPlugin
 import dev.ilgax.venus.backend.BackendApprovalService
 import dev.ilgax.venus.backend.BackendFilesHandler
+import dev.ilgax.venus.backend.ServerKeyNotice
 import dev.ilgax.venus.config.VenusConfig
 import io.papermc.paper.command.brigadier.BasicCommand
 import io.papermc.paper.command.brigadier.CommandSourceStack
@@ -56,8 +57,7 @@ class VenusCommand(
 
             "key" -> {
                 // The public key's fingerprint is no secret: anyone may read it to check a trust screen.
-                sender.sendMessage("Venus server key: ${serverKeyFingerprint()}")
-                sender.sendMessage("Players see this on the Venus trust screen the first time they connect.")
+                ServerKeyNotice.commandLines(serverKeyFingerprint()).forEach { sender.sendMessage(it) }
             }
 
             else -> {
