@@ -493,7 +493,7 @@ fun PlayerRow(
 }
 
 /** The least room a player row's status takes. */
-private const val PLAYER_STATUS_W = 84
+const val PLAYER_STATUS_W = 84
 
 /**
  * An image from a URL (an addon's icon or gallery picture) filling its box, which `mod` must size.

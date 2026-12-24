@@ -309,6 +309,8 @@ private fun InstalledRows(
             { state.installedSort = it },
             Mod.padding(Space.XS, Space.XXS, Space.SM, 0),
             trailing = listOf(AddonsModel.INSTALLED_UPDATES),
+            // The Update buttons end before each row's Remove button.
+            trailingInset = ROW_BUTTON_WIDTH + Space.SM,
         )
         val inset = Mod.fillWidth().weight(1f).padding(Space.XXS, 0, Space.SM, 0)
         LazyColumn(entries.size, ROW_HEIGHT, inset, state.installedList, ROW_HEIGHT * VenusDimensions.SCROLL_LINES) { index ->

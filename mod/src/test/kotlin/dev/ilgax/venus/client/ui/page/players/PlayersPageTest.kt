@@ -1,5 +1,6 @@
 package dev.ilgax.venus.client.ui.page.players
 
+import dev.ilgax.venus.client.ui.compose.node.CanvasNode
 import dev.ilgax.venus.client.ui.compose.runtime.Keys
 import dev.ilgax.venus.client.ui.compose.runtime.TextFieldScan
 import dev.ilgax.venus.client.ui.core.Bounds
@@ -469,5 +470,29 @@ class PlayersPageTest {
         val feed = narrow.button("Feed")
         assertTrue(heal.bounds.y == feed.bounds.y || feed.bounds.y > heal.bounds.y)
         narrow.dispose()
+    }
+
+    @Test
+    fun `the header sits above the first row with Op over the chips at GUI scale 3`() {
+        for ((width, height) in listOf(572 to 303, 411 to 186)) {
+            val page = PlayersHarness(width = width, height = height)
+            val name = page.button("Name ▲").bounds
+            assertTrue(
+                name.centerY <
+                    page
+                        .rows()
+                        .first()
+                        .bounds.y,
+            )
+            val chip =
+                page
+                    .all()
+                    .filterIsInstance<CanvasNode>()
+                    .first { it.layoutKey == "OP" }
+                    .bounds
+            val op = page.button("Op").bounds
+            assertEquals(chip.x to chip.right, op.x to op.right)
+            page.dispose()
+        }
     }
 }

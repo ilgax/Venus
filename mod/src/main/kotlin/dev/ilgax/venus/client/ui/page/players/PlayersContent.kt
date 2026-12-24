@@ -21,6 +21,7 @@ import dev.ilgax.venus.client.ui.compose.ui.MenuItem
 import dev.ilgax.venus.client.ui.compose.ui.Mod
 import dev.ilgax.venus.client.ui.compose.ui.Notice
 import dev.ilgax.venus.client.ui.compose.ui.Overlay
+import dev.ilgax.venus.client.ui.compose.ui.PLAYER_STATUS_W
 import dev.ilgax.venus.client.ui.compose.ui.PlayerHead
 import dev.ilgax.venus.client.ui.compose.ui.PlayerRow
 import dev.ilgax.venus.client.ui.compose.ui.Row
@@ -77,6 +78,9 @@ private const val MAX_SEARCH_WIDTH = 260
 private const val MIN_SEARCH_WIDTH = 80
 private const val MODAL_WIDTH = 300
 private const val MODAL_PAD = Space.MD
+
+/** The status header's width: a row's status and the gap before it, less the header's narrower gap. */
+private const val STATUS_COLUMN = PLAYER_STATUS_W + Space.SM * 2 - Space.XXS
 
 /**
  * The Players page as Compose: the player list with search and filters, a profile with its tiles
@@ -189,7 +193,8 @@ private fun PlayerListCard(
                             state.sort,
                             { state.sort = it },
                             Mod.padding(Space.XS, Space.XXS, Space.SM, 0),
-                            trailing = listOf(PlayersSort.ROLE, PlayersSort.STATUS),
+                            // As wide as a row's status, so Op sits over the OP chips.
+                            trailing = listOf(PlayersSort.ROLE, PlayersSort.STATUS.copy(width = STATUS_COLUMN)),
                         )
                     } else {
                         BulkBar(state, Mod.padding(Space.XS, Space.XXS, Space.SM, 0))

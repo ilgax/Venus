@@ -4,6 +4,7 @@ import dev.ilgax.venus.client.ui.compose.RecordingCanvas
 import dev.ilgax.venus.client.ui.compose.dropdown
 import dev.ilgax.venus.client.ui.compose.node.CanvasNode
 import dev.ilgax.venus.client.ui.compose.node.ImageFit
+import dev.ilgax.venus.client.ui.core.Space
 import dev.ilgax.venus.client.ui.core.ToastKind
 import dev.ilgax.venus.protocol.ADDON_SOURCE_HANGAR
 import dev.ilgax.venus.protocol.ADDON_SOURCE_MODRINTH
@@ -672,5 +673,14 @@ class AddonsPageTest {
         assertTrue(snap.requestedInfo)
         assertNull(snap.lightbox)
         assertEquals(AddonInstalledView(), h.session.installed)
+    }
+
+    @Test
+    fun `the updates header ends where the update buttons do`() {
+        val h = harness()
+        h.state.switchTab(AddonsTab.INSTALLED)
+        h.answerInstalled(listOf(installedEntry("a.jar", update = "2.0")))
+        h.frame()
+        assertEquals(h.button("Update to 2.0").bounds.right, h.button("Updates").bounds.right - Space.SM)
     }
 }

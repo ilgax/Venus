@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import dev.ilgax.venus.client.ui.compose.node.Align
 import dev.ilgax.venus.client.ui.compose.node.ButtonStyle
+import dev.ilgax.venus.client.ui.compose.node.Justify
 import dev.ilgax.venus.client.ui.compose.runtime.Keys
 import dev.ilgax.venus.client.ui.core.Space
 
@@ -17,6 +18,8 @@ data class SortColumn(
     val key: String,
     val label: String,
     val startAscending: Boolean = true,
+    /** The least width the column takes, its header at the right end; for a right-hand column wider than its label. */
+    val width: Int = 0,
 )
 
 /** Which column a list is sorted by, and which way. */
@@ -40,7 +43,7 @@ data class TableSort(
 /**
  * The header strip above a list: one quiet button per column that sorts by it. It sits outside the
  * list's scroll, so it stays in view. [trailing] columns line up on the right, over the row's
- * right-aligned values.
+ * right-aligned values, [trailingInset] in from the header's end when the rows have something after them.
  */
 @Composable
 fun SortHeader(
@@ -49,11 +52,20 @@ fun SortHeader(
     onSort: (TableSort) -> Unit,
     mod: Mod = Mod,
     trailing: List<SortColumn> = emptyList(),
+    trailingInset: Int = 0,
 ) {
     Row(mod.fillWidth().height(TABLE_HEADER_HEIGHT), gap = Space.XXS, align = Align.Center) {
         for (column in leading) HeaderButton(column, sort, onSort)
         Spacer(Mod.weight(1f))
-        for (column in trailing) HeaderButton(column, sort, onSort)
+        for (column in trailing) {
+            if (column.width > 0) {
+                Row(Mod.minWidth(column.width), justify = Justify.End) { HeaderButton(column, sort, onSort) }
+            } else {
+                HeaderButton(column, sort, onSort)
+            }
+        }
+        // The row's own gap makes up the rest of the inset.
+        if (trailingInset > 0) Spacer(Mod.width(trailingInset - Space.XXS))
     }
 }
 
