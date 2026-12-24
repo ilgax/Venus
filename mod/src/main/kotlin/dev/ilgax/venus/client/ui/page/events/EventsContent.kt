@@ -353,7 +353,7 @@ private fun RuleRow(
     val lastRun = state.lastRuns[rule.id]?.let { EventsModel.lastRunLine(it) }
     val stateWord = EventsModel.ruleStateWord(rule.enabled, problem)
     val dotColor = EventsModel.ruleDotColor(rule.enabled, problem)
-    // The state word sits after the name and takes its room from the last run beside it.
+    // The state word sits beside the switch and takes its room from the last run.
     val nameRoom = textWidth - measurer.width(stateWord) - ROW_PAD
     val beside = lastRun?.takeIf { EventsModel.lastRunBeside(nameRoom, measurer.width(it.text)) }
     // A narrow row keeps the name whole and moves the last run to the start of the second line.
@@ -386,7 +386,6 @@ private fun RuleRow(
         Column(Mod.weight(1f).clip(), gap = ROW_TEXT_GAP) {
             Row(Mod.fillWidth(), gap = ROW_PAD) {
                 Text(rule.name, Mod.weight(1f), if (rule.enabled) VenusTheme.TEXT else VenusTheme.TEXT_MUTED)
-                Text(stateWord, Mod, if (problem != null) VenusTheme.DANGER else VenusTheme.TEXT_MUTED)
                 if (beside != null) Text(beside.text, Mod, beside.color)
             }
             Row(Mod.fillWidth(), gap = ROW_PAD - 2) {
@@ -394,6 +393,8 @@ private fun RuleRow(
                 Text(summary.text, Mod.weight(1f), summary.color)
             }
         }
+        // Beside the switch it names.
+        Text(stateWord, Mod, if (problem != null) VenusTheme.DANGER else VenusTheme.TEXT_MUTED)
         Row(gap = Space.XS) {
             val small = Mod.size(EventsModel.ROW_BUTTON_W, EventsModel.BUTTON_H)
             RuleSwitch(state, rule)
@@ -585,9 +586,9 @@ private fun RuleForm(
     state: EventsPageState,
     innerWidth: Int,
     innerHeight: Int,
+    compact: Boolean,
     measurer: TextMeasurer,
 ) {
-    compact: Boolean,
     val pad = if (compact) Space.XS else EventsModel.PAD
     val gap = if (compact) Space.XS else FIELD_GAP
     Card(Mod.fillMaxSize().padding(pad)) {
@@ -772,8 +773,6 @@ private fun FormTitle(state: EventsPageState) {
 }
 
 @Composable
-private fun FormLabel(text: String) {
-@Composable
 private fun BackButton(state: EventsPageState) {
     Button(
         "Back",
@@ -785,6 +784,8 @@ private fun BackButton(state: EventsPageState) {
     )
 }
 
+@Composable
+private fun FormLabel(text: String) {
     Text(text, Mod.width(EventsModel.LABEL_W), VenusTheme.TEXT_MUTED)
 }
 
@@ -805,9 +806,9 @@ private fun NameRow(
             error = state.cooldownProblem != null,
         )
         Text("s", Mod, VenusTheme.TEXT_MUTED)
+        if (back) BackButton(state)
     }
 }
-        if (back) BackButton(state)
 
 /** What the "Define" hat of an own block holds: its name and its inputs' names. */
 @Composable
