@@ -181,6 +181,7 @@ object PanelKeybind {
                         requestStatus = channelClient::requestBackupStatus,
                         saveSettings = channelClient::saveBackupSettings,
                         action = channelClient::sendBackupAction,
+                        restorePreview = channelClient::requestRestorePreview,
                     ),
                 profiler =
                     ProfilerServices(

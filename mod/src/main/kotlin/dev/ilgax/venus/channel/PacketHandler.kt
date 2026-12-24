@@ -14,6 +14,7 @@ import dev.ilgax.venus.protocol.AddonSearchResultPacket
 import dev.ilgax.venus.protocol.AddonVersionsPacket
 import dev.ilgax.venus.protocol.AlertPacket
 import dev.ilgax.venus.protocol.AlertSubscribePacket
+import dev.ilgax.venus.protocol.BackupRestoreInfoPacket
 import dev.ilgax.venus.protocol.BackupResultPacket
 import dev.ilgax.venus.protocol.BackupStatusPacket
 import dev.ilgax.venus.protocol.CmdResponsePacket
@@ -147,6 +148,7 @@ class PacketHandler(
             "profiler_result" -> decodeInto(data, ProfilerResultPacket.serializer(), ProfilerState::updateResult)
             "backup_status" -> decodeInto(data, BackupStatusPacket.serializer(), BackupState::updateStatus)
             "backup_result" -> decodeInto(data, BackupResultPacket.serializer(), BackupState::updateResult)
+            "backup_restore_info" -> decodeInto(data, BackupRestoreInfoPacket.serializer(), BackupState::updateRestorePreview)
             "activity_list" -> decodeInto(data, ActivityListPacket.serializer(), ActivityState::update)
             "access_requests" -> decodeInto(data, AccessRequestsPacket.serializer(), ::handleAccessRequests)
             "access_keys" -> decodeInto(data, AccessKeysPacket.serializer(), AccessKeysState::update)

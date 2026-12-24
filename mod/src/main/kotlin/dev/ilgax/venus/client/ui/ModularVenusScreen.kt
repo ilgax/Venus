@@ -82,6 +82,7 @@ import dev.ilgax.venus.protocol.VenusProtocol
 import dev.ilgax.venus.state.AccessState
 import dev.ilgax.venus.state.AddonState
 import dev.ilgax.venus.state.AlertKind
+import dev.ilgax.venus.state.BackupState
 import dev.ilgax.venus.state.SessionState
 import net.minecraft.client.gui.Font
 import net.minecraft.client.gui.GuiGraphicsExtractor
@@ -502,7 +503,19 @@ class ModularVenusScreen(
             String,
             () -> Unit,
         ) -> Unit = { title, message, retry -> showToast(message, ToastKind.DANGER, title, retry) }
-        val page = ComposeBackupsPage(services.backups, services.events.save, backupsConfirm, backupsToast, backupsFailed)
+        val backupsConfirmRestore: (String, String, () -> Unit) -> Unit = { title, message, action ->
+            val name = ConfirmText.required(title)
+            openModal(VenusModalRequest(ModalKind.IRREVERSIBLE, title, message, "Restore", onConfirm = action, requiredText = name))
+        }
+        val page =
+            ComposeBackupsPage(
+                services.backups,
+                services.events.save,
+                backupsConfirm,
+                backupsToast,
+                backupsFailed,
+                backupsConfirmRestore,
+            )
         composeBackupsPages += page
         return PageWorkflowModule(instance, page, page::widgets)
     }
@@ -724,6 +737,7 @@ class ModularVenusScreen(
         pageModules().forEach { it.page.showPath(pathShown) }
         markNeedsSeen()
         pollAccess()
+        pollRestore()
         openAnim.tickFrame()
         pageAnim.tickFrame()
         modalAnim.tickFrame()
@@ -1672,6 +1686,12 @@ class ModularVenusScreen(
             if (result.success) ToastKind.SUCCESS else ToastKind.DANGER,
             if (result.success) "Done" else "Couldn't do that",
         )
+    }
+
+    /** Asks once a session how backups stand, so a waiting or finished restore gets its sidebar dot. */
+    private fun pollRestore() {
+        val supported = SessionState.sessionActive && SessionState.serverProtocol.supports(VenusProtocol.BACKUP_RESTORE)
+        if (supported && BackupState.status.requestId == null) services.backups.requestStatus()
     }
 
     /** The Approve or Deny waiting for the server's answer. */

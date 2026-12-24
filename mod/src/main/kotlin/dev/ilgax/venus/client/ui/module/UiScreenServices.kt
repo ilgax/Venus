@@ -92,8 +92,10 @@ data class ProfilerServices(
 data class BackupServices(
     val requestStatus: () -> String = { "" },
     val saveSettings: (BackupSettings) -> String = { "" },
-    /** action (start, delete, keep, unkeep), backup file name */
+    /** action (start, delete, keep, unkeep, restore, restore_cancel, restore_dismiss), backup file name */
     val action: (String, String) -> String = { _, _ -> "" },
+    /** Asks what restoring the backup file would replace. */
+    val restorePreview: (String) -> String = { "" },
 )
 
 /** Requests for the Activity page. */

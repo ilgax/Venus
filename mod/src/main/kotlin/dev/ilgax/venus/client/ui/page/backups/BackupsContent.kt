@@ -199,6 +199,10 @@ private fun Body(
     innerHeight: Int,
     measurer: TextMeasurer,
 ) {
+    packet.restore?.let {
+        RestoreBanner(state, it, innerWidth, measurer)
+        Spacer(Mod.height(VenusSpacing.SM))
+    }
     Picks(state, packet, innerWidth, innerHeight, measurer)
     SettingsRow(state, innerWidth, measurer)
     Spacer(Mod.height(BackupsModel.CHIP_GAP))
@@ -422,11 +426,21 @@ private fun BackupRow(
     val copy = LocalCopy.current
     val keepAction = BackupsModel.keepAction(backup)
     val keepLabel = if (backup.kept) "Unkeep" else "Keep"
+    val restore = state.status.packet?.restore
+    val needed = RestoreModel.needs(restore, backup.name)
+    val restoreBlocked =
+        when {
+            !state.restoreSupported -> RestoreModel.UPDATE_SERVER
+            RestoreModel.waiting(restore) -> RestoreModel.ALREADY_WAITING
+            state.status.packet?.active != null -> "A backup is running"
+            else -> null
+        }
     val menu = {
         buildList {
             if (state.pendingRequestId == null) {
+                if (restoreBlocked == null) add(MenuItem("Restore") { state.restore(backup) })
                 add(MenuItem(keepLabel) { state.toggleKept(backup) })
-                add(MenuItem("Delete", danger = true) { state.delete(backup) })
+                if (!needed) add(MenuItem("Delete", danger = true) { state.delete(backup) })
             }
             add(MenuItem("Copy name") { copy(backup.name) })
         }
@@ -453,7 +467,8 @@ private fun BackupRow(
             }
         },
     ) {
-        val dotColor = BackupsModel.backupDotColor(backup)
+        val restoring = needed && restore?.name == backup.name
+        val dotColor = if (needed) VenusTheme.WARNING else BackupsModel.backupDotColor(backup)
         Canvas(
             mod = Mod.size(DOT, DOT),
             onDraw = { scope ->
@@ -466,8 +481,24 @@ private fun BackupRow(
                 Text(BackupsModel.backupTitle(backup), Mod.weight(1f))
                 Text(BackupsModel.formatBytes(backup.sizeBytes), Mod, VenusTheme.TEXT_MUTED)
             }
-            Text(BackupsModel.backupDetails(backup), Mod.fillWidth(), BackupsModel.backupDetailsColor(backup))
+            Text(
+                (if (restoring) "restore waiting  ·  " else "") + BackupsModel.backupDetails(backup),
+                Mod.fillWidth(),
+                if (restoring) VenusTheme.WARNING else BackupsModel.backupDetailsColor(backup),
+            )
         }
+        ActionButton(
+            state,
+            "restore-preview:${backup.name}",
+            "Restore",
+            ButtonStyle.Ghost,
+            { state.restore(backup) },
+            Mod.size(BackupsModel.RESTORE_W, BackupsModel.BUTTON_H).reveal {
+                picked || state.inUse("restore-preview:${backup.name}")
+            },
+            enabled = restoreBlocked == null,
+            reason = restoreBlocked,
+        )
         ActionButton(
             state,
             "$keepAction:${backup.name}",
@@ -483,6 +514,8 @@ private fun BackupRow(
             ButtonStyle.Danger,
             { state.delete(backup) },
             Mod.size(BackupsModel.DELETE_W, BackupsModel.BUTTON_H).reveal { picked || state.inUse("delete:${backup.name}") },
+            enabled = !needed,
+            reason = RestoreModel.NEEDED,
         )
     }
 }

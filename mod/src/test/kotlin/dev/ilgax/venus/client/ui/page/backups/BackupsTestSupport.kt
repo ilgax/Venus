@@ -16,6 +16,8 @@ import dev.ilgax.venus.protocol.BACKUP_STATE_PREPARING
 import dev.ilgax.venus.protocol.BACKUP_STATE_ZIPPING
 import dev.ilgax.venus.protocol.BackupEntry
 import dev.ilgax.venus.protocol.BackupItem
+import dev.ilgax.venus.protocol.BackupRestoreInfoPacket
+import dev.ilgax.venus.protocol.BackupRestoreState
 import dev.ilgax.venus.protocol.BackupResultPacket
 import dev.ilgax.venus.protocol.BackupRunPacket
 import dev.ilgax.venus.protocol.BackupSettings
@@ -32,6 +34,8 @@ class FakeBackupsSession : BackupsSession {
     override var status = BackupStatusView()
     override var result: BackupResultPacket? = null
     override var ruleResult: EventResultPacket? = null
+    override var restoreSupported = true
+    override var restorePreview: BackupRestoreInfoPacket? = null
 }
 
 val BACKUP_ITEMS: List<BackupItem> =
@@ -68,6 +72,7 @@ fun backupStatus(
     lastFailure: String? = null,
     freeBytes: Long? = 40L shl 30,
     totalBytes: Long = backups.sumOf { it.sizeBytes },
+    restore: BackupRestoreState? = null,
 ) = BackupStatusPacket(
     "backup_status",
     "status-1",
@@ -80,6 +85,7 @@ fun backupStatus(
     "backups",
     freeBytes,
     totalBytes,
+    restore,
 )
 
 /** One action request the page sent. */
@@ -133,6 +139,7 @@ class BackupsHarness(
     val actions = mutableListOf<BackupActionCall>()
     val rules = mutableListOf<EventRule>()
     val confirms = mutableListOf<Triple<String, String, ModalKind>>()
+    val previews = mutableListOf<String>()
     val toasts = mutableListOf<Triple<ToastKind, String, String>>()
     var now = 1_000_000L
 
@@ -168,6 +175,10 @@ class BackupsHarness(
             },
             toast = { kind, title, message -> toasts += Triple(kind, title, message) },
             clock = { now },
+            restorePreview = {
+                previews += it
+                requestId(++requests)
+            },
         )
     val host = ComposeHost(FakeMeasurer)
     private var nanos = 0L

@@ -23,6 +23,7 @@ import dev.ilgax.venus.protocol.EVENT_TRIGGER_SCHEDULE
 import dev.ilgax.venus.protocol.EventAction
 import dev.ilgax.venus.protocol.EventRule
 import dev.ilgax.venus.protocol.EventTrigger
+import dev.ilgax.venus.protocol.RESTORE_PREPARING
 import dev.ilgax.venus.state.BackupStatusView
 import java.time.Instant
 import java.time.ZoneId
@@ -52,6 +53,7 @@ object BackupsModel {
     const val ACTIVE_HEIGHT = 40
     const val REFRESH_W = 60
     const val DELETE_W = 50
+    const val RESTORE_W = 52
     const val KEEP_BUTTON_W = 52
     const val KEEP_W = 40
     const val CAP_W = 56
@@ -225,7 +227,8 @@ object BackupsModel {
     }
 
     /** How often to ask for the status: faster while [packet] says a backup is running. */
-    fun refreshEveryMs(packet: BackupStatusPacket?): Long = if (packet?.active != null) ACTIVE_REFRESH_MS else IDLE_REFRESH_MS
+    fun refreshEveryMs(packet: BackupStatusPacket?): Long =
+        if (packet?.active != null || packet?.restore?.state == RESTORE_PREPARING) ACTIVE_REFRESH_MS else IDLE_REFRESH_MS
 
     /** Width of a button that sizes to [label]. */
     fun buttonWidth(labelWidth: Int): Int = labelWidth + BUTTON_PAD

@@ -10,6 +10,7 @@ import dev.ilgax.venus.client.ui.compose.ui.RowSelection
 import dev.ilgax.venus.client.ui.core.ModalKind
 import dev.ilgax.venus.client.ui.core.ToastKind
 import dev.ilgax.venus.protocol.BackupEntry
+import dev.ilgax.venus.protocol.BackupRestoreInfoPacket
 import dev.ilgax.venus.protocol.BackupResultPacket
 import dev.ilgax.venus.protocol.BackupSettings
 import dev.ilgax.venus.protocol.EventResultPacket
@@ -43,6 +44,12 @@ interface BackupsSession {
 
     /** The Events rules the panel knows, for when the next scheduled backup runs. */
     val rules: List<EventRule> get() = emptyList()
+
+    /** Whether the server's Venus can restore a backup. */
+    val restoreSupported: Boolean get() = true
+
+    /** The newest answer to what a restore would replace. */
+    val restorePreview: BackupRestoreInfoPacket? get() = null
 
     /** The server's clock and time zone as Events sends it, e.g. "14:05 Europe/Istanbul". */
     val serverTime: String get() = ""
@@ -101,6 +108,11 @@ class BackupsState(
     private val clock: () -> Long = System::currentTimeMillis,
     /** An error toast that offers to run the failed request again (title, message, retry). */
     private val failed: (String, String, () -> Unit) -> Unit = { title, message, _ -> toast(ToastKind.DANGER, title, message) },
+    private val restorePreview: (String) -> String = { "" },
+    /** The restore dialog (title, message, action), which asks for the backup's name. */
+    private val confirmRestore: (String, String, () -> Unit) -> Unit = { title, message, action ->
+        confirm(title, message, action, ModalKind.IRREVERSIBLE)
+    },
 ) {
     /** Sends the last request again, for the error toast's Retry. */
     private var lastSend: (() -> Unit)? = null
@@ -111,6 +123,8 @@ class BackupsState(
     var supported by mutableStateOf(true)
         private set
     var eventsSupported by mutableStateOf(false)
+        private set
+    var restoreSupported by mutableStateOf(true)
         private set
     var status by mutableStateOf(BackupStatusView(), referentialEqualityPolicy())
         private set
@@ -249,12 +263,14 @@ class BackupsState(
         if (session.active != sessionActive) sessionActive = session.active
         if (session.supported != supported) supported = session.supported
         if (session.eventsSupported != eventsSupported) eventsSupported = session.eventsSupported
+        if (session.restoreSupported != restoreSupported) restoreSupported = session.restoreSupported
         if (!sessionActive || !supported) {
             requested = false
             return
         }
         requestIfNeeded()
         resolveResult()
+        resolvePreview()
         resolveRule()
         val current = session.status
         if (current !== status) status = current
@@ -349,6 +365,29 @@ class BackupsState(
             { send("delete:${backup.name}") { action("delete", backup.name) } },
             ModalKind.IRREVERSIBLE,
         )
+    }
+
+    /** Asks what restoring [backup] would replace; the answer opens the dialog. */
+    fun restore(backup: BackupEntry) {
+        send("restore-preview:${backup.name}") { restorePreview(backup.name) }
+    }
+
+    fun cancelRestore() = send("restore_cancel") { action("restore_cancel", "") }
+
+    fun dismissRestore() = send("restore_dismiss") { action("restore_dismiss", "") }
+
+    private fun resolvePreview() {
+        val requestId = pendingRequestId ?: return
+        val info = session.restorePreview?.takeIf { it.requestId == requestId } ?: return
+        pendingRequestId = null
+        pendingKey = null
+        if (!info.success) {
+            toast(ToastKind.DANGER, "Can't restore that backup", info.message)
+            return
+        }
+        confirmRestore(RestoreModel.title(info.name), RestoreModel.confirmMessage(info)) {
+            send("restore:${info.name}") { action("restore", info.name) }
+        }
     }
 
     /** Asks, then adds the nightly backup rule to Events. */

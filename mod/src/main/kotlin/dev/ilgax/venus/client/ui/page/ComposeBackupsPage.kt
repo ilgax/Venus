@@ -16,6 +16,7 @@ import dev.ilgax.venus.client.ui.page.backups.BackupsSession
 import dev.ilgax.venus.client.ui.page.backups.BackupsState
 import dev.ilgax.venus.client.ui.page.backups.BackupsUiSnapshot
 import dev.ilgax.venus.client.ui.shell.QuickAction
+import dev.ilgax.venus.protocol.BackupRestoreInfoPacket
 import dev.ilgax.venus.protocol.BackupResultPacket
 import dev.ilgax.venus.protocol.EventResultPacket
 import dev.ilgax.venus.protocol.EventRule
@@ -43,6 +44,8 @@ class ComposeBackupsPage(
     confirm: (String, String, () -> Unit, ModalKind) -> Unit = { _, _, action, _ -> action() },
     toast: (ToastKind, String, String) -> Unit = { _, _, _ -> },
     failed: (String, String, () -> Unit) -> Unit = { title, message, _ -> toast(ToastKind.DANGER, title, message) },
+    /** Always asks: restoring ignores the setting that skips confirm dialogs. */
+    confirmRestore: (String, String, () -> Unit) -> Unit = { _, _, _ -> },
 ) : VenusPageContract {
     override val compose: ComposePage get() = page
 
@@ -56,6 +59,8 @@ class ComposeBackupsPage(
             confirm = confirm,
             toast = toast,
             failed = failed,
+            restorePreview = services.restorePreview,
+            confirmRestore = confirmRestore,
         )
     private val width = mutableIntStateOf(0)
     private val height = mutableIntStateOf(0)
@@ -143,6 +148,8 @@ private object BackupsSessionView : BackupsSession {
     override val active: Boolean get() = SessionState.sessionActive
     override val supported: Boolean get() = SessionState.serverProtocol.supports(VenusProtocol.BACKUPS)
     override val eventsSupported: Boolean get() = SessionState.serverProtocol.supports(VenusProtocol.EVENTS)
+    override val restoreSupported: Boolean get() = SessionState.serverProtocol.supports(VenusProtocol.BACKUP_RESTORE)
+    override val restorePreview: BackupRestoreInfoPacket? get() = BackupState.restorePreview
     override val status: BackupStatusView get() = BackupState.status
     override val result: BackupResultPacket? get() = BackupState.result
     override val ruleResult: EventResultPacket? get() = EventState.result

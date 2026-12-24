@@ -1,5 +1,6 @@
 package dev.ilgax.venus.state
 
+import dev.ilgax.venus.protocol.BackupRestoreInfoPacket
 import dev.ilgax.venus.protocol.BackupResultPacket
 import dev.ilgax.venus.protocol.BackupStatusPacket
 
@@ -13,7 +14,18 @@ object BackupState {
     var result: BackupResultPacket? = null
         private set
 
+    /** What the newest preview said a restore would replace. */
+    @Volatile
+    var restorePreview: BackupRestoreInfoPacket? = null
+        private set
+
     private val lock = Any()
+
+    fun updateRestorePreview(packet: BackupRestoreInfoPacket) {
+        synchronized(lock) {
+            restorePreview = packet
+        }
+    }
 
     fun beginStatus(requestId: String) {
         synchronized(lock) {
@@ -52,6 +64,7 @@ object BackupState {
         synchronized(lock) {
             status = BackupStatusView()
             result = null
+            restorePreview = null
         }
     }
 }

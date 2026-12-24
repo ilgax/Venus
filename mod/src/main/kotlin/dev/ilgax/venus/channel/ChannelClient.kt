@@ -29,6 +29,7 @@ import dev.ilgax.venus.protocol.AddonVersionsGetPacket
 import dev.ilgax.venus.protocol.AuthChallengePacket
 import dev.ilgax.venus.protocol.AuthResponsePacket
 import dev.ilgax.venus.protocol.BackupActionPacket
+import dev.ilgax.venus.protocol.BackupRestorePreviewPacket
 import dev.ilgax.venus.protocol.BackupSettings
 import dev.ilgax.venus.protocol.BackupSettingsSavePacket
 import dev.ilgax.venus.protocol.BackupStatusGetPacket
@@ -389,6 +390,17 @@ class ChannelClient(
     ): String {
         val requestId = UUID.randomUUID().toString()
         sendCommand(json.encodeToString(BackupActionPacket.serializer(), BackupActionPacket("backup_action", requestId, action, name)))
+        return requestId
+    }
+
+    fun requestRestorePreview(name: String): String {
+        val requestId = UUID.randomUUID().toString()
+        sendCommand(
+            json.encodeToString(
+                BackupRestorePreviewPacket.serializer(),
+                BackupRestorePreviewPacket("backup_restore_preview", requestId, name),
+            ),
+        )
         return requestId
     }
 
