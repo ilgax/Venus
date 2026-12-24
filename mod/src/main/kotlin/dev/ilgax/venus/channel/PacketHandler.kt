@@ -7,6 +7,7 @@ import dev.ilgax.venus.protocol.AccessResultPacket
 import dev.ilgax.venus.protocol.ActivityListPacket
 import dev.ilgax.venus.protocol.AddonActionResultPacket
 import dev.ilgax.venus.protocol.AddonErrorPacket
+import dev.ilgax.venus.protocol.AddonInfoGetPacket
 import dev.ilgax.venus.protocol.AddonInfoPacket
 import dev.ilgax.venus.protocol.AddonInstalledGetPacket
 import dev.ilgax.venus.protocol.AddonInstalledPacket
@@ -115,6 +116,10 @@ class PacketHandler(
         if (SessionState.serverProtocol.supports(VenusProtocol.ALERTS)) {
             sendCommand(alertSubscribeJson(json, AlertSettings.tpsThreshold))
         }
+        // Says whether this server runs plugins or mods, which the menu and Ctrl+K name the page after.
+        val requestId = UUID.randomUUID().toString()
+        AddonState.beginInfo(requestId)
+        sendCommand(json.encodeToString(AddonInfoGetPacket.serializer(), AddonInfoGetPacket("addon_info_get", requestId)))
     }
 
     fun handleData(data: String) {

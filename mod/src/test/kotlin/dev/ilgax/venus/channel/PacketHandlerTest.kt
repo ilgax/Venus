@@ -1,5 +1,7 @@
 package dev.ilgax.venus.channel
 
+import dev.ilgax.venus.protocol.AddonInfoGetPacket
+import dev.ilgax.venus.protocol.AddonInfoPacket
 import dev.ilgax.venus.protocol.CmdResponsePacket
 import dev.ilgax.venus.protocol.ConsoleLogPacket
 import dev.ilgax.venus.protocol.ErrorPacket
@@ -18,6 +20,7 @@ import dev.ilgax.venus.protocol.ReadyPacket
 import dev.ilgax.venus.protocol.RequestErrorPacket
 import dev.ilgax.venus.protocol.StatSubscribePacket
 import dev.ilgax.venus.protocol.StatsPacket
+import dev.ilgax.venus.state.AddonState
 import dev.ilgax.venus.state.EventState
 import dev.ilgax.venus.state.SessionState
 import kotlinx.serialization.json.Json
@@ -62,10 +65,27 @@ class PacketHandlerTest {
 
         assertTrue(SessionState.sessionActive)
         assertEquals(1, successToasts)
-        val subscription = json.decodeFromString(StatSubscribePacket.serializer(), sent.single())
+        assertEquals(2, sent.size)
+        val subscription = json.decodeFromString(StatSubscribePacket.serializer(), sent.first())
         assertEquals("stat_subscribe", subscription.type)
         assertEquals(1, subscription.intervalSeconds)
         assertEquals(listOf("tps", "ram", "mspt", "uptime", "players", "server", "cpu"), subscription.stats)
+    }
+
+    @Test
+    fun `ready asks whether the server runs plugins or mods before any page is opened`() {
+        val sent = mutableListOf<String>()
+        val handler = PacketHandler(json, sent::add) {}
+        SessionState.markExpectingReady()
+        handler.handleReady(json.encodeToString(ReadyPacket.serializer(), ReadyPacket("ready")))
+        val asked = json.decodeFromString(AddonInfoGetPacket.serializer(), sent.last())
+        assertEquals("addon_info_get", asked.type)
+
+        val info = AddonInfoPacket("addon_info", asked.requestId, "mod", listOf("fabric"), "1.21.1", true)
+        handler.handleData(json.encodeToString(AddonInfoPacket.serializer(), info))
+
+        assertEquals("mod", AddonState.info?.kind)
+        AddonState.reset()
     }
 
     @Test
