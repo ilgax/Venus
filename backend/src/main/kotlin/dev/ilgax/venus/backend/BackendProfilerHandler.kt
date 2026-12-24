@@ -256,7 +256,9 @@ class BackendProfilerHandler(
                             "spark is already running a profile that wasn't started here. Stop it with /spark profiler stop."
                     }
                 is Signal.Refused -> if (run.state == PROFILE_STATE_STARTING) outcome = PROFILE_STATE_FAILED to signal.message
-                is Signal.Uploading -> update(current, PROFILE_STATE_UPLOADING, if (signal.saving) "Saving..." else "Uploading...")
+                // A timed profile that goes to a file still finishes with spark's "Uploading results".
+                is Signal.Uploading ->
+                    update(current, PROFILE_STATE_UPLOADING, if (signal.saving || run.saveToFile) "Saving..." else "Uploading...")
                 Signal.LinkNext -> {
                     current.expectingLink = true
                     if (run.state != PROFILE_STATE_UPLOADING) update(current, PROFILE_STATE_UPLOADING, "Uploading...")

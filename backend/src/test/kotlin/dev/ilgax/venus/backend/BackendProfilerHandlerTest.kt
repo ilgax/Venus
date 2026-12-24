@@ -156,6 +156,14 @@ class BackendProfilerHandlerTest {
     }
 
     @Test
+    fun `a timed profile going to a file says it is saving`() {
+        act("start", 60, save = true)
+        spark("[\u26A1] Profiler is now running! (async)")
+        spark("[\u26A1] The active profiler has completed! Uploading results...")
+        assertEquals("Saving...", status().active!!.message)
+    }
+
+    @Test
     fun `one profile at a time`() {
         act("start", 60)
         val second = act("heap")
