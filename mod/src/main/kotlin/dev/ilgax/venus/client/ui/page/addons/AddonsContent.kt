@@ -371,7 +371,7 @@ private fun ProjectRow(
                 Text(project.title, Mod.shrink(1f))
                 Text(AddonsModel.projectByline(project.author, project.downloads), Mod.shrink(1f), VenusTheme.TEXT_DISABLED)
             }
-            Text(project.description, Mod.fillWidth(), VenusTheme.TEXT_MUTED)
+            Text(AddonsModel.oneLine(project.description), Mod.fillWidth(), VenusTheme.TEXT_MUTED)
         }
         // The button area takes clicks even while its button is disabled, so they do not open the project.
         Row(Mod.width(ROW_BUTTON_WIDTH).clickable { }, justify = Justify.Center) {

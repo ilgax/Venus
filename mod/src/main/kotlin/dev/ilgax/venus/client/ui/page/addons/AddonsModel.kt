@@ -362,6 +362,11 @@ object AddonsModel {
         count: Int,
     ): Int = (index + step + count) % count
 
+    private val LINE_BREAKS = Regex("\\s*[\\r\\n\\t\\u2028\\u2029]+\\s*")
+
+    /** [text] with its line breaks as spaces: text drawn as one line has no glyph for them. */
+    fun oneLine(text: String): String = text.replace(LINE_BREAKS, " ")
+
     /**
      * Splits [text] into lines no wider than [maxWidth] (as [width] measures), breaking at spaces,
      * and keeps the first [maxLines]. A single word wider than the line stays whole.
@@ -375,7 +380,7 @@ object AddonsModel {
         if (text.isEmpty()) return listOf("")
         val lines = mutableListOf<String>()
         var current = ""
-        for (word in text.split(" ")) {
+        for (word in oneLine(text).split(" ")) {
             val candidate = if (current.isEmpty()) word else "$current $word"
             if (width(candidate) <= maxWidth) {
                 current = candidate
@@ -385,6 +390,6 @@ object AddonsModel {
             }
         }
         if (current.isNotEmpty()) lines.add(current)
-        return (if (lines.isEmpty()) listOf(text) else lines).take(maxLines)
+        return (if (lines.isEmpty()) listOf(oneLine(text)) else lines).take(maxLines)
     }
 }

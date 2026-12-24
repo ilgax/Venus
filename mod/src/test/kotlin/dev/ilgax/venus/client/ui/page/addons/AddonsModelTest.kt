@@ -191,4 +191,10 @@ class AddonsModelTest {
         assertEquals(listOf("averyveryverylongword"), AddonsModel.wrap("averyveryverylongword", 30, width = width))
         assertEquals(listOf("a", "b"), AddonsModel.wrap("a b c d", 6, 2, width))
     }
+
+    @Test
+    fun `line breaks in a description become spaces`() {
+        assertEquals("One two three", AddonsModel.oneLine("One\r\n\r\ntwo \n three"))
+        assertEquals(listOf("One two"), AddonsModel.wrap("One\ntwo", 100) { it.length })
+    }
 }
