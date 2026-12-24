@@ -57,6 +57,17 @@ class ConnectionStatusTest {
     }
 
     @Test
+    fun `a new server's key waits on the player, not on the server`() {
+        val trust = SessionState.PendingTrust("play.example.net:25565", "SHA256:new", null, {}, {})
+        val problem = ConnectionStatus.problem(null, trust)
+        assertEquals("Not trusted", ConnectionStatus.word(ConnectionPhase.OFFLINE, problem))
+        assertEquals(
+            "Waiting for you to trust this server",
+            ConnectionStatus.banner(ConnectionPhase.OFFLINE, onServer = true, problem)?.first,
+        )
+    }
+
+    @Test
     fun `details name the server, the ping and the key`() {
         val lines = ConnectionStatus.details(ConnectionPhase.CONNECTED, "Survival", "play.example.net", 7, 42, "SHA256:abc")
         assertEquals("Survival", lines.first())

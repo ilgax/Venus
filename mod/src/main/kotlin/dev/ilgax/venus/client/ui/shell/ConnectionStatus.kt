@@ -50,6 +50,13 @@ object ConnectionStatus {
                     "Blocked until you trust the new key.",
                     reviewKey = true,
                 )
+            untrustedKey != null ->
+                ConnectionProblem(
+                    "Not trusted",
+                    "Waiting for you to trust this server",
+                    "Venus connects once you trust the server's key.",
+                    reviewKey = true,
+                )
             else -> signInError?.let { ConnectionProblem("Not signed in", "Couldn't sign in to this server", it) }
         }
 
