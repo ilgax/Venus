@@ -131,7 +131,15 @@ class UiModuleRuntime(
 ) {
     private var activeRequirements: Set<UiDataRequirement> = emptySet()
 
-    fun activate(instances: Collection<UiModuleInstance>) {
+    /** Asks for what [instances] newly need; while not [live] nothing is asked, and all of it is owed again. */
+    fun activate(
+        instances: Collection<UiModuleInstance>,
+        live: Boolean = true,
+    ) {
+        if (!live) {
+            clear()
+            return
+        }
         val next = instances.flatMapTo(mutableSetOf()) { registry.descriptor(it.type).requirements }
         (next - activeRequirements).forEach {
             when (it) {

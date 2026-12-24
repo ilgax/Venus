@@ -293,7 +293,12 @@ class ModularVenusScreen(
         if (before.toSet() == after.toSet()) return
         (before - after.toSet()).forEach(UiModule::onDeactivate)
         (after - before.toSet()).forEach(UiModule::onActivate)
-        dataRuntime.activate(after.map(UiModule::instance))
+        activateData(after)
+    }
+
+    /** Asks the server for what [shown] needs, once the session is authenticated. */
+    private fun activateData(shown: Collection<UiModule>) {
+        dataRuntime.activate(shown.map(UiModule::instance), SessionState.sessionActive)
     }
 
     /** Everything again at the panel's new size. */
@@ -623,7 +628,7 @@ class ModularVenusScreen(
     private fun activateCurrentPage() {
         val active = activeModules()
         active.forEach(UiModule::onActivate)
-        dataRuntime.activate(active.map(UiModule::instance))
+        activateData(active)
         updateChildVisibility()
     }
 
@@ -689,6 +694,8 @@ class ModularVenusScreen(
         Motion.frame()
         if (VenusScale.takeChange()) applyScaleChange()
         refreshHiddenModules()
+        // The session can come up, or drop, while the panel is open.
+        activateData(activeModules())
         syncInputFocus()
         val pathShown = shell.showTitle && geometry.topBar.height > 0
         pageModules().forEach { it.page.showPath(pathShown) }

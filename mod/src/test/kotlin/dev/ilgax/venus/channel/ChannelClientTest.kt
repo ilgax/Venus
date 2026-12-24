@@ -122,6 +122,22 @@ class ChannelClientTest {
     }
 
     @Test
+    fun `no command leaves before the session is authenticated`() {
+        val fixture = fixture()
+        SessionState.markIdle()
+        fixture.client.sendStatSubscribe()
+        fixture.client.sendLogSubscribe()
+        fixture.client.sendPlayerListGet()
+        SessionState.markExpectingReady()
+        fixture.client.sendStatSubscribe()
+        assertTrue(fixture.sent.isEmpty())
+
+        SessionState.markActive()
+        fixture.client.sendStatSubscribe()
+        assertEquals(1, fixture.sent.size)
+    }
+
+    @Test
     fun `file list cursor is only sent to servers that announce it`() {
         val fixture = fixture()
 
@@ -273,6 +289,8 @@ class ChannelClientTest {
         val sent = mutableListOf<CustomPacketPayload>()
         val client = ChannelClient(json, mockk<KeyManager>(relaxed = true), {})
         client.payloadSender = sent::add
+        // Commands only leave an authenticated session.
+        SessionState.markActive()
         return Fixture(client, sent)
     }
 

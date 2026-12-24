@@ -43,4 +43,19 @@ class UiModuleRuntimeTest {
 
         assertEquals(2, stats)
     }
+
+    @Test
+    fun `nothing is asked before the session is live, and everything once it is`() {
+        var stats = 0
+        val runtime = UiModuleRuntime(UiDataActions(subscribeStats = { stats++ }))
+        val graph = listOf(UiModuleInstance("graph", UiModuleType.STAT_GRAPH))
+
+        runtime.activate(graph, live = false)
+        assertEquals(0, stats)
+
+        runtime.activate(graph, live = true)
+        runtime.activate(graph, live = false)
+        runtime.activate(graph, live = true)
+        assertEquals(2, stats)
+    }
 }

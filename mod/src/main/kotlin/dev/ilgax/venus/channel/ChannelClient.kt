@@ -125,7 +125,9 @@ class ChannelClient(
 
     fun canSendHello(): Boolean = ClientPlayNetworking.canSend(HelloPayload.TYPE)
 
+    /** Commands only go over an authenticated session: the server ignores, and logs, any sent before. */
     fun sendCommand(data: String) {
+        if (!SessionState.sessionActive) return
         payloadSender(CmdPayload(data))
     }
 

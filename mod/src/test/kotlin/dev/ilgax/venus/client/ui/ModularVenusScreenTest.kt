@@ -460,6 +460,7 @@ class ModularVenusScreenTest : UiTestFixture() {
 
     @Test
     fun `coming back from a link subscribes to the page's data again`() {
+        SessionState.markActive()
         var subscribed = 0
         val screen = ModularVenusScreen(services().copy(subscribeStats = { subscribed++ }), FactoryUiProfile.profile)
         screen.init(1280, 720)
