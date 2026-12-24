@@ -6,6 +6,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import com.mojang.blaze3d.platform.InputConstants
 import dev.ilgax.venus.client.ui.compose.node.TextFieldNode
+import dev.ilgax.venus.client.ui.compose.node.VNode
 import dev.ilgax.venus.client.ui.compose.node.VenusNodeCanvas
 import dev.ilgax.venus.client.ui.compose.runtime.ComposeHost
 import dev.ilgax.venus.client.ui.compose.runtime.CutTextTip
@@ -68,6 +69,12 @@ class ComposePage(
             (if (shiftDown()) Keys.MOD_SHIFT else 0) or (if (controlDown()) Keys.MOD_CONTROL else 0)
         }
         host.input.minHitProvider = { minHitUnits(UiRuntime.guiScale()) }
+    }
+
+    /** Where the page's action and save bars are, which toasts must not cover (see `Mod.keepClear`). */
+    fun keepClear(): List<Bounds> {
+        fun find(node: VNode): List<Bounds> = (if (node.keepClear) listOf(node.bounds) else emptyList()) + node.children.flatMap(::find)
+        return if (paused) emptyList() else find(host.root)
     }
 
     /** The native text boxes, for the screen to add; empty when the page declares none. */

@@ -56,6 +56,7 @@ data class ModSpec(
     val revealScope: Boolean = false,
     val reveal: (() -> Boolean)? = null,
     val fullText: ((TextMeasurer, Bounds) -> String?)? = null,
+    val keepClear: Boolean = false,
 )
 
 /**
@@ -228,6 +229,9 @@ fun Mod.reveal(keep: () -> Boolean = { false }): Mod = with { it.copy(reveal = k
 /** For a canvas that draws its own text: returns the whole text while it is cut off, which a tooltip then shows. */
 fun Mod.fullText(fullText: (measurer: TextMeasurer, bounds: Bounds) -> String?): Mod = with { it.copy(fullText = fullText) }
 
+/** Marks a page's bottom action or save bar, which toasts stack above instead of covering. */
+fun Mod.keepClear(): Mod = with { it.copy(keepClear = true) }
+
 /** The layout half of a [ModSpec], combined with what the composable itself decides. */
 internal fun ModSpec.toStyle(base: NodeStyle): NodeStyle =
     base.copy(
@@ -263,6 +267,7 @@ internal fun ModSpec.applyTo(node: VNode) {
     node.onContext = onContext
     node.revealScope = revealScope
     node.reveal = reveal
+    node.keepClear = keepClear
     if (node is CanvasNode) node.fullText = fullText
     node.hoverColor = hoverBackground
     node.focusable = focusable

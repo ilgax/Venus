@@ -33,6 +33,7 @@ import dev.ilgax.venus.client.ui.compose.ui.fillMaxSize
 import dev.ilgax.venus.client.ui.compose.ui.fillWidth
 import dev.ilgax.venus.client.ui.compose.ui.height
 import dev.ilgax.venus.client.ui.compose.ui.hoverable
+import dev.ilgax.venus.client.ui.compose.ui.keepClear
 import dev.ilgax.venus.client.ui.compose.ui.minHeight
 import dev.ilgax.venus.client.ui.compose.ui.minWidth
 import dev.ilgax.venus.client.ui.compose.ui.onHover
@@ -532,7 +533,11 @@ private fun SettingsBar(
             BarTone.DANGER -> VenusTheme.DANGER
         }
     Card(
-        Mod.fillWidth().height(BAR_HEIGHT).saveShortcut(dirty && canSave && !saving, onSave),
+        Mod
+            .fillWidth()
+            .height(BAR_HEIGHT)
+            .saveShortcut(dirty && canSave && !saving, onSave)
+            .keepClear(),
         fill = if (dirty) VenusTheme.RAISED else VenusTheme.SURFACE,
         border = if (dirty) VenusTheme.BORDER_BRIGHT else VenusTheme.BORDER,
     ) {

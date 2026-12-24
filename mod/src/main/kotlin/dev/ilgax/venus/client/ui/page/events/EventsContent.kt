@@ -35,6 +35,7 @@ import dev.ilgax.venus.client.ui.compose.ui.fillMaxSize
 import dev.ilgax.venus.client.ui.compose.ui.fillWidth
 import dev.ilgax.venus.client.ui.compose.ui.height
 import dev.ilgax.venus.client.ui.compose.ui.hoverable
+import dev.ilgax.venus.client.ui.compose.ui.keepClear
 import dev.ilgax.venus.client.ui.compose.ui.minWidth
 import dev.ilgax.venus.client.ui.compose.ui.padding
 import dev.ilgax.venus.client.ui.compose.ui.reveal
@@ -1060,7 +1061,12 @@ private fun Footer(
     val deleteWidth = if (narrow) NARROW_BUTTON_W else DELETE_W
     val cancelWidth = if (narrow) NARROW_BUTTON_W else CANCEL_W
     val saveWidth = if (narrow) NARROW_SAVE_W else SAVE_W
-    val footer = Mod.fillWidth().height(EventsModel.BUTTON_H).saveShortcut(state.pendingRequestId == null, state::save)
+    val footer =
+        Mod
+            .fillWidth()
+            .height(EventsModel.BUTTON_H)
+            .saveShortcut(state.pendingRequestId == null, state::save)
+            .keepClear()
     Row(footer, gap = Space.XS, align = Align.Center) {
         if (state.editingId.isNotEmpty()) {
             val id = state.editingId

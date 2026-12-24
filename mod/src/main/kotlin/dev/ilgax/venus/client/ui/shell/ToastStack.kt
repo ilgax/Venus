@@ -1,5 +1,6 @@
 package dev.ilgax.venus.client.ui.shell
 
+import dev.ilgax.venus.client.ui.core.Bounds
 import dev.ilgax.venus.client.ui.core.ToastKind
 
 /**
@@ -71,9 +72,50 @@ class ToastStack(
 
     companion object {
         const val MAX = 3
+
+        /** The most lines of a message a toast shows before cutting it off. */
+        const val MAX_LINES = 3
         const val FADE_MS = 4000L
         const val ACTION_FADE_MS = 8000L
         const val RETRY = "Retry"
         const val UNDO = "Undo"
+
+        /**
+         * [message] broken into at most [MAX_LINES] lines no wider than [width]; what is left over stays on
+         * the last one, which the drawing then cuts off.
+         */
+        fun lines(
+            message: String,
+            width: Int,
+            widthOf: (String) -> Int,
+        ): List<String> {
+            val lines = mutableListOf<String>()
+            for (word in message.split(' ')) {
+                val joined = lines.lastOrNull()?.let { "$it $word" }
+                if (joined != null && (lines.size == MAX_LINES || widthOf(joined) <= width)) {
+                    lines[lines.lastIndex] = joined
+                } else {
+                    lines += word
+                }
+            }
+            return lines
+        }
+
+        /**
+         * Where the stack's bottom edge goes: [bottom], raised [gap] above any of [bars] that a stack [height]
+         * tall between [left] and [right] would cover.
+         */
+        fun floor(
+            bottom: Int,
+            left: Int,
+            right: Int,
+            height: Int,
+            gap: Int,
+            bars: List<Bounds>,
+        ): Int =
+            bars.sortedByDescending { it.bottom }.fold(bottom) { floor, bar ->
+                val covered = bar.x < right && bar.right > left && bar.y < floor && bar.bottom > floor - height
+                if (covered) bar.y - gap else floor
+            }
     }
 }

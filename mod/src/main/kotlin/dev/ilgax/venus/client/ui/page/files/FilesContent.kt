@@ -35,6 +35,7 @@ import dev.ilgax.venus.client.ui.compose.ui.fillWidth
 import dev.ilgax.venus.client.ui.compose.ui.fullText
 import dev.ilgax.venus.client.ui.compose.ui.height
 import dev.ilgax.venus.client.ui.compose.ui.hoverable
+import dev.ilgax.venus.client.ui.compose.ui.keepClear
 import dev.ilgax.venus.client.ui.compose.ui.minHeight
 import dev.ilgax.venus.client.ui.compose.ui.minWidth
 import dev.ilgax.venus.client.ui.compose.ui.padding
@@ -141,8 +142,8 @@ private fun BrowserView(state: FilesState) {
         Header(state)
         Spacer(Mod.height(HEADER_GAP))
         ControlsRow(state)
-        Spacer(Mod.height(VenusSpacing.SM))
         state.pathError?.let { Text(it, Mod.fillWidth().padding(0, Space.XXS, 0, 0), VenusTheme.DANGER) }
+        Spacer(Mod.height(VenusSpacing.SM))
         EntriesCard(state, Mod.fillWidth().weight(1f).minHeight(MIN_LIST_HEIGHT))
         Spacer(Mod.height(VenusSpacing.SM))
         Row(Mod.fillWidth().height(VenusDimensions.INPUT_HEIGHT), gap = VenusSpacing.SM) {
@@ -367,7 +368,7 @@ private fun drawEntry(
 /** Open, Upload, Download, New File, New Folder, Move and Delete, and the two page buttons sharing the last slot. */
 @Composable
 private fun ActionRow(state: FilesState) {
-    Row(Mod.fillWidth().height(ACTION_HEIGHT), gap = ACTION_GAP) {
+    Row(Mod.fillWidth().height(ACTION_HEIGHT).keepClear(), gap = ACTION_GAP) {
         ActionButton("Open", state::open, ButtonStyle.Primary)
         ActionButton("Upload", state::upload)
         ActionButton("Download", state::download)
@@ -437,7 +438,14 @@ private fun EditorView(state: FilesState) {
             CodeEditor(state.code, Mod.fillMaxSize())
         }
         EditorStatus(state)
-        Row(Mod.fillWidth().height(ACTION_HEIGHT).saveShortcut(true, state::saveEditor), gap = Space.XS) {
+        Row(
+            Mod
+                .fillWidth()
+                .height(ACTION_HEIGHT)
+                .saveShortcut(true, state::saveEditor)
+                .keepClear(),
+            gap = Space.XS,
+        ) {
             Button("Close", state::requestCloseEditor, Mod.width(CLOSE_WIDTH).height(ACTION_HEIGHT), ButtonStyle.Ghost)
             Spacer(Mod.weight(1f))
             Button("Save", state::saveEditor, Mod.width(SAVE_WIDTH).height(ACTION_HEIGHT), ButtonStyle.Primary, shortcut = "Ctrl+S")

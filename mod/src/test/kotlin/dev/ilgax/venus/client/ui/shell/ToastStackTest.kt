@@ -1,5 +1,6 @@
 package dev.ilgax.venus.client.ui.shell
 
+import dev.ilgax.venus.client.ui.core.Bounds
 import dev.ilgax.venus.client.ui.core.ToastKind
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -68,5 +69,26 @@ class ToastStackTest {
         stack.show(ToastKind.SUCCESS, null, "ok")
         now += ToastStack.FADE_MS / 2
         assertEquals(0.5f, stack.life(stack.toasts.single()))
+    }
+
+    @Test
+    fun `a long message wraps to a few lines`() {
+        val width = { text: String -> text.length * 6 }
+        assertEquals(
+            listOf("Couldn't remove it:", "the jar is in use"),
+            ToastStack.lines("Couldn't remove it: the jar is in use", 120, width),
+        )
+        val long = ToastStack.lines("one two three four five six seven", 30, width)
+        assertEquals(listOf("one", "two", "three four five six seven"), long)
+    }
+
+    @Test
+    fun `the stack goes above a bar it would cover`() {
+        // 1920x1080 at scale 3: a save bar at the bottom right of the panel.
+        val bar = Bounds(70, 318, 556, 24)
+        assertEquals(312, ToastStack.floor(346, 390, 626, 46, 6, listOf(bar)))
+        // A bar that ends left of the toasts, or above them, leaves them where they are.
+        assertEquals(346, ToastStack.floor(346, 390, 626, 46, 6, listOf(Bounds(0, 318, 200, 24))))
+        assertEquals(346, ToastStack.floor(346, 390, 626, 46, 6, listOf(Bounds(70, 100, 556, 24))))
     }
 }

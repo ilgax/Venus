@@ -2140,12 +2140,32 @@ class ModularVenusScreen(
         toasts.show(kind, title, message, action, actionLabel)
     }
 
-    /** Where each toast showing now sits: the newest at the bottom right, older ones stacked above it. */
+    /**
+     * Where each toast showing now sits: the newest at the bottom right, older ones stacked above it, all
+     * above the page's action or save bar.
+     */
     private fun toastLayout(): List<Pair<ToastStack.Toast, Bounds>> {
-        var bottom = height - TOAST_MARGIN
-        return toasts.toasts.asReversed().map { toast ->
-            val h = if (toast.title != null) 40 else 30
-            val bounds = Bounds(width - TOAST_WIDTH - TOAST_MARGIN, bottom - h, TOAST_WIDTH, h)
+        val sized =
+            toasts.toasts.asReversed().map { toast ->
+                val extra = (toastLines(toast).size - 1) * (uiFont.lineHeight + 1)
+                toast to (if (toast.title != null) 40 else 30) + extra
+            }
+        val x = width - TOAST_WIDTH - TOAST_MARGIN
+        var bottom =
+            ToastStack.floor(
+                height - TOAST_MARGIN,
+                x,
+                x + TOAST_WIDTH,
+                sized.sumOf { it.second + TOAST_GAP },
+                TOAST_GAP,
+                pageModules().flatMap {
+                    it.page.compose
+                        ?.keepClear()
+                        .orEmpty()
+                },
+            )
+        return sized.map { (toast, h) ->
+            val bounds = Bounds(x, bottom - h, TOAST_WIDTH, h)
             bottom -= h + TOAST_GAP
             toast to bounds
         }
@@ -2157,6 +2177,19 @@ class ModularVenusScreen(
     /** A click on a toast: its action button (Retry, Undo) runs the action, anywhere else dismisses it. */
     private fun clickToast(
         mouseX: Int,
+    /** How much width a toast's text has, beside its action button or close cross. */
+    private fun toastTextWidth(toast: ToastStack.Toast): Int {
+        val actionW =
+            when {
+                toast.action != null -> TOAST_RETRY_W + 8
+                toast.sticky -> TOAST_CLOSE_W
+                else -> 0
+            }
+        return TOAST_WIDTH - 26 - actionW
+    }
+
+    private fun toastLines(toast: ToastStack.Toast): List<String> = ToastStack.lines(toast.message, toastTextWidth(toast), uiFont::width)
+
         mouseY: Int,
     ): Boolean {
         val (toast, bounds) = toastLayout().firstOrNull { it.second.contains(mouseX, mouseY) } ?: return false
@@ -2191,34 +2224,19 @@ class ModularVenusScreen(
         VenusDraw.card(graphics, bounds, VenusTheme.OVERLAY, VenusDraw.withAlpha(color, 0.35f))
         VenusDraw.roundRect(graphics, Bounds(bounds.x + 6, bounds.y + 7, 2, bounds.height - 14), color, 1)
         val textX = bounds.x + 16
-        val actionW =
-            when {
-                current.action != null -> TOAST_RETRY_W + 8
-                current.sticky -> TOAST_CLOSE_W
-                else -> 0
+        val maxW = toastTextWidth(current)
+        val lines = toastLines(current)
+        var lineY =
+            if (current.title != null) {
+                VenusDraw.textTruncated(graphics, uiFont, current.title, textX, bounds.y + 9, maxW, VenusTheme.TEXT)
+                bounds.y + 11 + uiFont.lineHeight
+            } else {
+                bounds.centerY - (lines.size * (uiFont.lineHeight + 1) - 1) / 2 + 1
             }
-        val maxW = bounds.width - 26 - actionW
-        if (current.title != null) {
-            VenusDraw.textTruncated(graphics, uiFont, current.title, textX, bounds.y + 9, maxW, VenusTheme.TEXT)
-            VenusDraw.textTruncated(
-                graphics,
-                uiFont,
-                current.message,
-                textX,
-                bounds.y + 11 + uiFont.lineHeight,
-                maxW,
-                VenusTheme.TEXT_MUTED,
-            )
-        } else {
-            VenusDraw.textTruncated(
-                graphics,
-                uiFont,
-                current.message,
-                textX,
-                bounds.centerY - uiFont.lineHeight / 2 + 1,
-                maxW,
-                VenusTheme.TEXT,
-            )
+        val textColor = if (current.title != null) VenusTheme.TEXT_MUTED else VenusTheme.TEXT
+        for (line in lines) {
+            VenusDraw.textTruncated(graphics, uiFont, line, textX, lineY, maxW, textColor)
+            lineY += uiFont.lineHeight + 1
         }
         if (current.action != null) {
             val retry = retryBounds(bounds)

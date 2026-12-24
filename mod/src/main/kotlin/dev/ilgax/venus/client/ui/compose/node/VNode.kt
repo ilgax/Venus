@@ -141,6 +141,9 @@ abstract class VNode {
     /** A right-click on this node or anything in it, with the pointer's absolute position: opens its menu. */
     var onContext: ((x: Int, y: Int) -> Unit)? = null
 
+    /** A page's bottom action or save bar: toasts stack above it. */
+    var keepClear: Boolean = false
+
     /** A list row whose [reveal] nodes show only while the pointer or keyboard focus is somewhere in it. */
     var revealScope: Boolean = false
 
