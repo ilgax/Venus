@@ -178,6 +178,12 @@ interface BackendPlatform {
     fun broadcast(message: String)
 
     /**
+     * Shows [message] to every online player and in the server log exactly as written, with no colour codes,
+     * and without the platform reporting it back as chat. Returns false when it can't.
+     */
+    fun broadcastPlain(message: String): Boolean = false
+
+    /**
      * Re-reads the file roots from the config file, applies [update] to them, writes the result back and
      * makes it live, so hand edits made since the last load are kept. Returns the saved roots.
      */

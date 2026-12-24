@@ -16,6 +16,7 @@ import dev.ilgax.venus.protocol.AlertSubscribePacket
 import dev.ilgax.venus.protocol.BackupActionPacket
 import dev.ilgax.venus.protocol.BackupRestorePreviewPacket
 import dev.ilgax.venus.protocol.BackupSettingsSavePacket
+import dev.ilgax.venus.protocol.ChatSendPacket
 import dev.ilgax.venus.protocol.ConfigSavePacket
 import dev.ilgax.venus.protocol.ConsoleCmdPacket
 import dev.ilgax.venus.protocol.EventBlockDeletePacket
@@ -95,6 +96,8 @@ class BackendActivitySummaries(
             is AccessDecisionPacket -> null
             // Revoking is logged where `venus revoke` logs it; subscribing to alerts changes nothing.
             is AccessRevokePacket, is AlertSubscribePacket -> null
+            // The chat handler writes its own line, only for messages that were sent.
+            is ChatSendPacket -> null
             else -> if (isReadOnly(type)) null else ActivitySummary(ACTIVITY_SETTINGS, "sent $type")
         }
 
@@ -251,7 +254,8 @@ class BackendActivitySummaries(
     private companion object {
         const val SHORT_UUID = 8
         val READ_ONLY_SUFFIXES = listOf("_get", "_subscribe", "_list")
-        val READ_ONLY_TYPES = setOf("addon_search", "file_download_start", "command_complete")
+        val READ_ONLY_TYPES =
+            setOf("addon_search", "file_download_start", "command_complete", "server_log_read", "server_log_cancel")
         val SECRET_COMMANDS =
             setOf("login", "l", "register", "reg", "changepassword", "cp", "unregister", "passwd", "password", "setpassword", "2fa")
     }

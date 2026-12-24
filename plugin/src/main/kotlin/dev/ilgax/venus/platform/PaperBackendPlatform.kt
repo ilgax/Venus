@@ -210,6 +210,14 @@ class PaperBackendPlatform(
         plugin.server.broadcast(LegacyComponentSerializer.legacyAmpersand().deserialize(message))
     }
 
+    override fun broadcastPlain(message: String): Boolean {
+        val component = Component.text(message)
+        // Sent one by one: Server.broadcast would come back through BroadcastMessageEvent as a second line.
+        plugin.server.consoleSender.sendMessage(component)
+        plugin.server.onlinePlayers.forEach { it.sendMessage(component) }
+        return true
+    }
+
     override fun tell(
         name: String,
         message: String,

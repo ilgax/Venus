@@ -15,6 +15,9 @@ class BackendRuntime private constructor(
     val files: BackendFilesHandler,
     /** Start it once the server is up; the platform reports joins, leaves and chat to it. */
     val events: BackendEventsHandler,
+    /** The platform reports chat, joins, leaves, deaths and broadcasts to it. */
+    val chat: BackendChatHandler,
+    private val serverLogs: BackendServerLogsHandler,
     private val profiler: BackendProfilerHandler,
     private val backups: BackendBackupsHandler,
     private val addons: BackendAddonsHandler,
@@ -53,6 +56,8 @@ class BackendRuntime private constructor(
         files.shutdown()
         addons.shutdown()
         events.shutdown()
+        chat.shutdown()
+        serverLogs.shutdown()
         profiler.shutdown()
         backups.shutdown()
         alerts.shutdown()
@@ -100,6 +105,8 @@ class BackendRuntime private constructor(
             val eventsHandler = BackendEventsHandler(platform, json, profiler = profilerHandler, backups = backupsHandler)
             var alertsHandler: BackendAlertsHandler? = null
             val statHistory = BackendStatHistoryHandler(platform, json)
+            val chatHandler = BackendChatHandler(platform, json, sessionManager, activityLog)
+            val serverLogsHandler = BackendServerLogsHandler(platform, json)
             // Frees what a Venus session holds. Quitting and key revocation both end here, so a new per-player
             // resource only needs adding once.
             val endSession = { uuid: UUID ->
@@ -109,8 +116,9 @@ class BackendRuntime private constructor(
                 playersHandler.cleanupPlayer(uuid)
                 listsHandler.cleanupPlayer(uuid)
                 alertsHandler?.unsubscribe(uuid)
-                Unit
                 statHistory.cleanupPlayer(uuid)
+                chatHandler.unsubscribe(uuid)
+                serverLogsHandler.cleanupPlayer(uuid)
             }
             val approvals = BackendApprovalService(platform, authHandler, sessionManager, endSession, activityLog, keyInfo)
             val accessHandler = BackendAccessHandler(platform, json, sessionManager, approvals)
@@ -143,6 +151,8 @@ class BackendRuntime private constructor(
                     accessKeysHandler = BackendAccessKeysHandler(platform, json, sessionManager, approvals, keyInfo),
                     alertsHandler = alerts,
                     statHistoryHandler = statHistory,
+                    chatHandler = chatHandler,
+                    serverLogsHandler = serverLogsHandler,
                 )
             return BackendRuntime(
                 authHandler = authHandler,
@@ -152,6 +162,8 @@ class BackendRuntime private constructor(
                 approvals = approvals,
                 files = filesHandler,
                 events = eventsHandler,
+                chat = chatHandler,
+                serverLogs = serverLogsHandler,
                 profiler = profilerHandler,
                 backups = backupsHandler,
                 addons = addonsHandler,

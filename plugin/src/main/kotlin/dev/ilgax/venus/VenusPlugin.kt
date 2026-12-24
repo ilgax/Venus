@@ -11,6 +11,7 @@ import dev.ilgax.venus.commands.VenusCommand
 import dev.ilgax.venus.config.VenusConfig
 import dev.ilgax.venus.handlers.LogHandler
 import dev.ilgax.venus.platform.PaperBackendPlatform
+import dev.ilgax.venus.platform.PaperChatListener
 import dev.ilgax.venus.platform.PaperEventListener
 import dev.ilgax.venus.platform.toBackendPlayer
 import dev.ilgax.venus.protocol.VenusChannels
@@ -70,6 +71,7 @@ class VenusPlugin :
         registerCommand("venus", VenusCommand(this, rt.approvals, rt.files) { keyFingerprint })
         server.pluginManager.registerEvents(this, this)
         server.pluginManager.registerEvents(PaperEventListener(rt.events), this)
+        server.pluginManager.registerEvents(PaperChatListener(rt.chat), this)
 
         BackendIncomingChannel.entries.forEach { channel ->
             server.messenger.registerIncomingPluginChannel(this, channel.channel, channelListener!!)

@@ -78,6 +78,12 @@ object VenusProtocol {
     /** The server records stats: `stat_history_get` asks for a range, `stat_history` answers. */
     const val STATS_HISTORY = "stats_history"
 
+    /** The Console page's Chat tab. */
+    const val CHAT = "chat"
+
+    /** The Console page's Logs tab: the server's log files and crash reports. */
+    const val SERVER_LOGS = "server_logs"
+
     val CAPABILITIES: List<String> =
         listOf(
             FILE_LIST_CURSOR,
@@ -100,6 +106,8 @@ object VenusProtocol {
             ALERTS,
             BACKUP_RESTORE,
             STATS_HISTORY,
+            CHAT,
+            SERVER_LOGS,
         )
 }
 

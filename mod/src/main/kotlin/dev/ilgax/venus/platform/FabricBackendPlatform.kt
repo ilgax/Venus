@@ -186,6 +186,15 @@ class FabricBackendPlatform(
         server.playerList.broadcastSystemMessage(Component.literal(colored), false)
     }
 
+    override fun broadcastPlain(message: String): Boolean {
+        val server = serverProvider() ?: return false
+        val component = Component.literal(message)
+        // Sent one by one: a system broadcast would come back through the chat events as a second line.
+        server.sendSystemMessage(component)
+        server.playerList.players.forEach { it.sendSystemMessage(component) }
+        return true
+    }
+
     override fun tell(
         name: String,
         message: String,

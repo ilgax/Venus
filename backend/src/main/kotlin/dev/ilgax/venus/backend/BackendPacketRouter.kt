@@ -16,6 +16,8 @@ import dev.ilgax.venus.protocol.BackupActionPacket
 import dev.ilgax.venus.protocol.BackupRestorePreviewPacket
 import dev.ilgax.venus.protocol.BackupSettingsSavePacket
 import dev.ilgax.venus.protocol.BackupStatusGetPacket
+import dev.ilgax.venus.protocol.ChatSendPacket
+import dev.ilgax.venus.protocol.ChatSubscribePacket
 import dev.ilgax.venus.protocol.CommandCompletePacket
 import dev.ilgax.venus.protocol.ConfigFilesGetPacket
 import dev.ilgax.venus.protocol.ConfigReadPacket
@@ -36,6 +38,9 @@ import dev.ilgax.venus.protocol.FileRootSavePacket
 import dev.ilgax.venus.protocol.FileRootsGetPacket
 import dev.ilgax.venus.protocol.FileUploadStartPacket
 import dev.ilgax.venus.protocol.IpBanPacket
+import dev.ilgax.venus.protocol.LogCancelPacket
+import dev.ilgax.venus.protocol.LogFilesGetPacket
+import dev.ilgax.venus.protocol.LogReadPacket
 import dev.ilgax.venus.protocol.PlayerActionPacket
 import dev.ilgax.venus.protocol.PlayerAddPacket
 import dev.ilgax.venus.protocol.PlayerDetailGetPacket
@@ -106,6 +111,11 @@ enum class BackendCommandRoute(
     ACCESS_REVOKE("access_revoke"),
     ALERT_SUBSCRIBE("alert_subscribe"),
     STAT_HISTORY_GET("stat_history_get"),
+    CHAT_SUBSCRIBE("chat_subscribe"),
+    CHAT_SEND("chat_send"),
+    SERVER_LOGS_GET("server_logs_get"),
+    SERVER_LOG_READ("server_log_read"),
+    SERVER_LOG_CANCEL("server_log_cancel"),
     ;
 
     companion object {
@@ -136,6 +146,8 @@ class BackendPacketRouter(
     private val accessKeysHandler: BackendAccessKeysHandler? = null,
     private val alertsHandler: BackendAlertsHandler? = null,
     private val statHistoryHandler: BackendStatHistoryHandler? = null,
+    private val chatHandler: BackendChatHandler? = null,
+    private val serverLogsHandler: BackendServerLogsHandler? = null,
 ) {
     private val summaries =
         BackendActivitySummaries(platform, { id -> eventsHandler?.blockName(id) }) { id -> eventsHandler?.ruleName(id) }
@@ -283,6 +295,13 @@ class BackendPacketRouter(
                 BackendCommandRoute.ALERT_SUBSCRIBE ->
                     alerts(player, type, fields, AlertSubscribePacket.serializer()) { it::handleSubscribe }
                 BackendCommandRoute.STAT_HISTORY_GET -> statHistory(player, type, fields)
+                BackendCommandRoute.CHAT_SUBSCRIBE -> chat(player, type, fields, ChatSubscribePacket.serializer()) { it::handleSubscribe }
+                BackendCommandRoute.CHAT_SEND -> chat(player, type, fields, ChatSendPacket.serializer()) { it::handleSend }
+                BackendCommandRoute.SERVER_LOGS_GET ->
+                    serverLogs(player, type, fields, LogFilesGetPacket.serializer()) { it::handleList }
+                BackendCommandRoute.SERVER_LOG_READ -> serverLogs(player, type, fields, LogReadPacket.serializer()) { it::handleRead }
+                BackendCommandRoute.SERVER_LOG_CANCEL ->
+                    serverLogs(player, type, fields, LogCancelPacket.serializer()) { it::handleCancel }
                 null -> {
                     platform.logger.warning("${player.name} sent unknown cmd packet type: $type")
                     errors.send(player, fields, "unsupported", "This server's Venus version doesn't support that request.")
@@ -482,6 +501,38 @@ class BackendPacketRouter(
             return
         }
         dispatch(player, type, fields, StatHistoryGetPacket.serializer(), history::handleGet)
+    }
+
+    /** Like [dispatch] for the Console page's Chat tab. */
+    private fun <T> chat(
+        player: BackendPlayer,
+        type: String,
+        fields: JsonObject,
+        serializer: KSerializer<T>,
+        handler: (BackendChatHandler) -> (BackendPlayer, T) -> Unit,
+    ) {
+        val chat = chatHandler
+        if (chat == null) {
+            errors.send(player, fields, "unsupported", "This server's Venus doesn't have Chat.")
+            return
+        }
+        dispatch(player, type, fields, serializer, handler(chat))
+    }
+
+    /** Like [dispatch] for the Console page's Logs tab. */
+    private fun <T> serverLogs(
+        player: BackendPlayer,
+        type: String,
+        fields: JsonObject,
+        serializer: KSerializer<T>,
+        handler: (BackendServerLogsHandler) -> (BackendPlayer, T) -> Unit,
+    ) {
+        val logs = serverLogsHandler
+        if (logs == null) {
+            errors.send(player, fields, "unsupported", "This server's Venus can't show log files.")
+            return
+        }
+        dispatch(player, type, fields, serializer, handler(logs))
     }
 
     /** Writes the activity line for a decoded packet; reading routes have none. Logging must never stop a request. */

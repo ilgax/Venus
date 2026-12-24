@@ -18,6 +18,7 @@ import dev.ilgax.venus.network.HelloPayload
 import dev.ilgax.venus.network.TransferPayload
 import dev.ilgax.venus.network.VenusPayloads
 import dev.ilgax.venus.platform.FabricBackendPlatform
+import dev.ilgax.venus.platform.FabricChatHooks
 import dev.ilgax.venus.platform.FabricEventHooks
 import dev.ilgax.venus.platform.toBackendPlayer
 import dev.ilgax.venus.protocol.VenusChannels
@@ -68,6 +69,7 @@ class VenusServerMod : DedicatedServerModInitializer {
         logRelay = FabricLogRelay(runtime.logHandler)
         platform.onEventCommand = runtime.events::onCommand
         FabricEventHooks.register(runtime.events)
+        FabricChatHooks.register(runtime.chat)
 
         VenusPayloads.registerPayloadTypes()
         registerReceivers()
