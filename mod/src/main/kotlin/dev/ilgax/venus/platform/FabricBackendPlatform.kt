@@ -571,7 +571,9 @@ private class FabricBackendPlayers(
                 return packet.toResult(false, "Invalid player uuid.")
             }
         val viewerPlayer = playerList.getPlayer(viewer.uuid) ?: return packet.toResult(false, "Player not found.")
-        val targetIdentity = identityOf(playerList, uuid) ?: return packet.toResult(false, "Player not found.")
+        // Remembered, so someone who never joined can still be put back after being taken off a list.
+        val targetIdentity =
+            identityOf(playerList, uuid)?.also(::remember) ?: return packet.toResult(false, "Player not found.")
         val result = executeAction(playerList, viewerPlayer, targetIdentity, packet)
         return packet.toResult(result.success, result.message)
     }

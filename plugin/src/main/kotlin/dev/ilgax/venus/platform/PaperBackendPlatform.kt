@@ -32,11 +32,13 @@ import kotlinx.serialization.json.jsonPrimitive
 import net.kyori.adventure.text.Component
 import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer
+import net.minecraft.server.players.NameAndId
 import org.bukkit.BanEntry
 import org.bukkit.GameMode
 import org.bukkit.OfflinePlayer
 import org.bukkit.attribute.Attribute
 import org.bukkit.ban.ProfileBanList
+import org.bukkit.craftbukkit.CraftServer
 import org.bukkit.entity.Player
 import org.bukkit.plugin.java.JavaPlugin
 import java.nio.file.Path
@@ -507,7 +509,7 @@ private class PaperBackendPlayers(
                 }
             "set_whitelisted" -> {
                 val value = packet.booleanValue() ?: return ActionResult.failure("Invalid whitelist value.")
-                target.isWhitelisted = value
+                named(target).isWhitelisted = value
                 ActionResult.success(if (value) "Player whitelisted." else "Player removed from whitelist.")
             }
             "set_blocked" -> {
@@ -522,7 +524,7 @@ private class PaperBackendPlayers(
             }
             "set_operator" -> {
                 val value = packet.booleanValue() ?: return ActionResult.failure("Invalid operator value.")
-                target.isOp = value
+                named(target).isOp = value
                 ActionResult.success(if (value) "Player made operator." else "Player removed from operators.")
             }
             "set_game_mode" -> {
@@ -581,6 +583,21 @@ private class PaperBackendPlayers(
             ?: plugin.server.whitelistedPlayers.firstOrNull { it.uniqueId == uuid }
             ?: plugin.server.bannedPlayers.firstOrNull { it.uniqueId == uuid }
             ?: tryGetOfflinePlayer(uuid)
+
+    /**
+     * [target] ready to be put on or taken off a list. By uuid alone the server only has a name for players
+     * who have joined, and would list anyone else with an empty one. So a name is remembered while the
+     * list still has it, and given back when an Undo adds them again.
+     */
+    private fun named(target: OfflinePlayer): OfflinePlayer {
+        if (target is Player) return target
+        target.name?.let {
+            lookedUp[target.uniqueId] = it
+            return target
+        }
+        val name = lookedUp[target.uniqueId] ?: knownNames(target.uniqueId) ?: return target
+        return (plugin.server as? CraftServer)?.getOfflinePlayer(NameAndId(target.uniqueId, name)) ?: target
+    }
 
     private fun tryGetOfflinePlayer(uuid: UUID): OfflinePlayer? =
         try {

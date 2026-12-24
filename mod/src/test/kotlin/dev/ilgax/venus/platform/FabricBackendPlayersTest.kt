@@ -100,6 +100,36 @@ class FabricBackendPlayersTest {
     }
 
     @Test
+    fun `a removed player who never joined can be put back`() {
+        val playerList = mockk<PlayerList>(relaxed = true)
+        val server = mockk<MinecraftServer>()
+        val viewerPlayer = mockk<ServerPlayer>()
+        val whiteList = mockk<UserWhiteList>(relaxed = true)
+        val bans = mockk<UserBanList>(relaxed = true)
+        val viewer = BackendPlayer(UUID.randomUUID(), "Viewer")
+        val identity = NameAndId(UUID.randomUUID(), "Player478")
+        every { server.playerList } returns playerList
+        every { playerList.getPlayer(viewer.uuid) } returns viewerPlayer
+        every { playerList.getPlayer(identity.id()) } returns null
+        every { playerList.whiteList } returns whiteList
+        every { playerList.bans } returns bans
+        every { whiteList.entries } returns listOf(UserWhiteListEntry(identity))
+        every { bans.entries } returns emptyList()
+        val players = playersWith { server }
+
+        fun set(value: Boolean) =
+            players.applyAction(
+                viewer,
+                PlayerActionPacket("player_action", "r", identity.id().toString(), "set_whitelisted", JsonPrimitive(value)),
+            )
+
+        assertTrue(set(false).success)
+        every { whiteList.entries } returns emptyList()
+
+        assertTrue(set(true).success)
+    }
+
+    @Test
     fun `list and offline detail expose player identity and flags`() {
         val targetUuid = UUID.randomUUID()
         val online = mockk<ServerPlayer>()

@@ -8,10 +8,13 @@ import io.mockk.just
 import io.mockk.mockk
 import io.mockk.verify
 import kotlinx.serialization.json.JsonPrimitive
+import net.minecraft.server.players.NameAndId
 import org.bukkit.GameMode
 import org.bukkit.OfflinePlayer
 import org.bukkit.Server
 import org.bukkit.command.ConsoleCommandSender
+import org.bukkit.craftbukkit.CraftOfflinePlayer
+import org.bukkit.craftbukkit.CraftServer
 import org.bukkit.entity.Player
 import org.bukkit.plugin.java.JavaPlugin
 import java.util.UUID
@@ -22,6 +25,43 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class PaperBackendPlatformTest {
+    @Test
+    fun `undoing a removal whitelists a never joined player under their name`() {
+        val plugin = mockk<JavaPlugin>()
+        val server = mockk<CraftServer>()
+        val viewer = mockk<Player>()
+        val listed = mockk<OfflinePlayer>(relaxed = true)
+        val nameless = mockk<OfflinePlayer>(relaxed = true)
+        val named = mockk<CraftOfflinePlayer>(relaxed = true)
+        val viewerUuid = UUID.randomUUID()
+        val uuid = UUID.randomUUID()
+        every { plugin.server } returns server
+        every { server.getPlayer(viewerUuid) } returns viewer
+        every { server.getPlayer(uuid) } returns null
+        every { server.bannedPlayers } returns emptySet()
+        every { server.whitelistedPlayers } returns setOf(listed)
+        every { listed.uniqueId } returns uuid
+        every { listed.name } returns "Player478"
+        every { nameless.uniqueId } returns uuid
+        every { nameless.name } returns null
+        every { server.getOfflinePlayer(uuid) } returns nameless
+        every { server.getOfflinePlayer(NameAndId(uuid, "Player478")) } returns named
+        val players = PaperBackendPlatform(plugin).players()
+
+        fun set(value: Boolean) =
+            players.applyAction(
+                BackendPlayer(viewerUuid, "Viewer"),
+                PlayerActionPacket("player_action", "r", uuid.toString(), "set_whitelisted", JsonPrimitive(value)),
+            )
+
+        assertTrue(set(false).success)
+        every { server.whitelistedPlayers } returns emptySet()
+        assertTrue(set(true).success)
+
+        verify { listed.isWhitelisted = false }
+        verify { named.isWhitelisted = true }
+    }
+
     @Test
     fun `list returns complete empty snapshot`() {
         val plugin = mockk<JavaPlugin>()
