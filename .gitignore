@@ -127,3 +127,4 @@ runs/
 gradle-local.properties
 # Test-run logs
 mod/logs/
+plugin/logs/
