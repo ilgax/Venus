@@ -41,6 +41,7 @@ object VenusConfig {
     @Synchronized
     fun load(plugin: JavaPlugin) {
         plugin.saveDefaultConfig()
+        refreshMaxUsersComment(plugin)
         plugin.reloadConfig()
         val config = plugin.config
 
@@ -206,6 +207,21 @@ object VenusConfig {
                     ?.trim()
                     .orEmpty(),
         )
+    }
+
+    /**
+     * Rewrites the comment above `max_users` in a config.yml written by an older Venus, which said it capped
+     * sessions at once while it caps stored keys. Only that comment line changes, as text, so values, other
+     * comments and layout stay as they are; a file that can't be read or written is left alone.
+     */
+    private fun refreshMaxUsersComment(plugin: JavaPlugin) {
+        runCatching {
+            val file = File(plugin.dataFolder, "config.yml")
+            if (!file.isFile) return
+            val updated = BackendConfig.withCurrentMaxUsersComment(file.readText()) ?: return
+            file.writeText(updated)
+            plugin.logger.info("Updated the max_users comment in config.yml: it counts stored keys, not sessions at once.")
+        }.onFailure { plugin.logger.warning("Couldn't update the max_users comment in config.yml: ${it.message}") }
     }
 
     /**

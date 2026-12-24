@@ -3,6 +3,7 @@ package dev.ilgax.venus.backend
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertNull
 
 class BackendConfigTest {
     @Test
@@ -23,5 +24,19 @@ class BackendConfigTest {
         assertFailsWith<IllegalArgumentException> {
             BackendConfig(authTimeoutSeconds = 0)
         }
+    }
+
+    @Test
+    fun `an old max_users comment is replaced and nothing else changes`() {
+        val old = "# Venus configuration\r\n# max_users: maximum number of concurrent active Venus sessions\r\nmax_users: 3\r\n# mine\r\n"
+
+        val updated = BackendConfig.withCurrentMaxUsersComment(old)
+
+        assertEquals(
+            "# Venus configuration\r\n" + BackendConfig.MAX_USERS_COMMENT.replace("\n", "\r\n") + "\r\nmax_users: 3\r\n# mine\r\n",
+            updated,
+        )
+        assertNull(BackendConfig.withCurrentMaxUsersComment(updated!!), "an up to date file is left alone")
+        assertNull(BackendConfig.withCurrentMaxUsersComment("max_users: 1\n"))
     }
 }

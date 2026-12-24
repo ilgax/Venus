@@ -110,7 +110,9 @@ class BackendApprovalService(
             authHandler.notifyMaxUsers(player)
             return BackendApprovalResult(
                 success = false,
-                message = "Can't let ${player.name} in: the server allows ${platform.config.maxUsers} Venus users (max_users).",
+                message =
+                    "Can't let ${player.name} in: the server keeps at most ${platform.config.maxUsers} Venus keys (max_users). " +
+                        "Revoke one to make room.",
             )
         }
         authHandler.startApprovedChallenge(player, approval.clientPublicKey)

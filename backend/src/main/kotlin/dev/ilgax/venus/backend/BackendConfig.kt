@@ -31,6 +31,31 @@ data class BackendConfig(
         const val MAX_USERS_LIMIT = 100
         const val MAX_AUTH_TIMEOUT_LIMIT = 600
         const val BACKUPS_ROOT_ID = "backups"
+
+        /** What `max_users` above it in config.yml means: a cap on stored keys, not on people online. */
+        const val MAX_USERS_COMMENT =
+            "# max_users: how many Venus client keys the server keeps approved. It caps stored keys, not\n" +
+                "# people online at once: a key keeps its place until you revoke it (venus revoke)."
+
+        /** Comments older versions wrote above `max_users`, which described something Venus doesn't do. */
+        private val OLD_MAX_USERS_COMMENTS =
+            listOf(
+                "# max_users: maximum number of concurrent active Venus sessions",
+                "# max_users: maximum number of authorized Venus client keys",
+            )
+
+        /**
+         * [text] of a config.yml with an outdated `max_users` comment line replaced by [MAX_USERS_COMMENT],
+         * or null when it has none. Only that comment line changes; values and other comments stay.
+         */
+        fun withCurrentMaxUsersComment(text: String): String? {
+            val lines = text.split("\n")
+            val index = lines.indexOfFirst { line -> OLD_MAX_USERS_COMMENTS.any { line.trimEnd('\r') == it } }
+            if (index < 0) return null
+            val ending = if (lines[index].endsWith("\r")) "\r" else ""
+            val comment = MAX_USERS_COMMENT.split("\n").map { it + ending }
+            return (lines.take(index) + comment + lines.drop(index + 1)).joinToString("\n")
+        }
     }
 }
 

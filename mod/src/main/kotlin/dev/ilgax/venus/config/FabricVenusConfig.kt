@@ -295,6 +295,7 @@ class FabricVenusConfig(
 
     private fun defaultConfigContents(): String =
         """
+        ${BackendConfig.MAX_USERS_COMMENT.replace("\n", "\n        ")}
         max_users: ${BackendConfig.DEFAULT_MAX_USERS}
         auth_timeout_seconds: ${BackendConfig.DEFAULT_AUTH_TIMEOUT_SECONDS}
         files:

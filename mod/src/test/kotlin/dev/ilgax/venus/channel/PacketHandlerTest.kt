@@ -339,7 +339,7 @@ class PacketHandlerTest {
         assertEquals(
             listOf(
                 "Server approval timed out.",
-                "Server reached max users.",
+                "This server has no room for another Venus key (max_users). Ask an admin to revoke one or raise the limit.",
                 "Server rejected auth response.",
                 "Your access was revoked on the server.",
                 "Custom error",

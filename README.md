@@ -116,7 +116,7 @@ venus reload                        reload config.yml
 venus key                           show this server's key fingerprint
 ```
 
-On Paper, run these as `/venus ...`. Approved keys are stored in `keys/authorized_keys.txt`. `max_users` in `config.yml` limits how many client keys can be authorized.
+On Paper, run these as `/venus ...`. Approved keys are stored in `keys/authorized_keys.txt`. `max_users` in `config.yml` limits how many client keys the server keeps approved. It counts stored keys, not people online at once: a key keeps its place until you revoke it.
 
 ## Configuration
 

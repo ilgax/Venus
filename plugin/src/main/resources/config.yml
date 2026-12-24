@@ -1,5 +1,6 @@
 # Venus configuration
-# max_users: maximum number of authorized Venus client keys
+# max_users: how many Venus client keys the server keeps approved. It caps stored keys, not
+# people online at once: a key keeps its place until you revoke it (venus revoke).
 max_users: 1
 
 # auth_timeout_seconds: timeout for pending approval requests and auth challenges
