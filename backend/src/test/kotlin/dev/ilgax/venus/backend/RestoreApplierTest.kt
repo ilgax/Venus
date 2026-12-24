@@ -153,6 +153,43 @@ class RestoreApplierTest {
     }
 
     @Test
+    fun aWorldInUseIsSaidInPlainWords() {
+        schedule()
+        val applier = applier()
+        applier.move = { from, to ->
+            if (from == server.resolve("world")) throw java.nio.file.AccessDeniedException(from.toString(), to.toString(), null)
+            Files.move(from, to, StandardCopyOption.ATOMIC_MOVE)
+        }
+        applier.run()
+
+        assertEquals(
+            "The restore failed: world is in use by another program or is read-only. Close it and try again. " +
+                "The original files were put back.",
+            read().outcome!!.message,
+        )
+        assertEquals(before, files())
+    }
+
+    @Test
+    fun aFileThatCannotBePlacedIsNamedWithoutTheWorkFolder() {
+        schedule()
+        val applier = applier()
+        applier.move = { from, to ->
+            if (to == server.resolve("server.properties") && from.toString().contains("new")) {
+                throw java.nio.file.FileSystemException(from.toString(), null, "No space left on device")
+            }
+            if (to == server.resolve("ops.json")) throw java.nio.file.NoSuchFileException(from.toString())
+            Files.move(from, to, StandardCopyOption.ATOMIC_MOVE)
+        }
+        applier.run()
+
+        val message = read().outcome!!.message
+        assertFalse(".venus-restore" in message, message)
+        assertFalse(server.toString() in message, message)
+        assertTrue("the disk is full" in message || "ops.json is missing" in message, message)
+    }
+
+    @Test
     fun aDamagedZipChangesNothing() {
         // Stored, so the bytes are in the zip as they are, and one of them can be flipped.
         ZipOutputStream(Files.newOutputStream(zip)).use { out ->

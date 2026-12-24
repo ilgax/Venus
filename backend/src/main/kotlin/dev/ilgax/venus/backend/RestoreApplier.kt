@@ -5,9 +5,11 @@ import kotlinx.serialization.json.Json
 import java.io.IOException
 import java.io.OutputStream
 import java.nio.channels.FileChannel
+import java.nio.file.FileSystemException
 import java.nio.file.FileVisitResult
 import java.nio.file.Files
 import java.nio.file.LinkOption
+import java.nio.file.NoSuchFileException
 import java.nio.file.Path
 import java.nio.file.SimpleFileVisitor
 import java.nio.file.StandardCopyOption
@@ -95,8 +97,9 @@ class RestoreApplier(
             RestoreStore.writeDurably(work.resolve(PLAN_FILE), JSON.encodeToString(Plan.serializer(), plan))
             store.write(store.read().copy(pending = pending.copy(phase = PHASE_SWAPPING)))
         } catch (e: Throwable) {
+            if (e !is RestoreFailure) log.warning("Venus could not prepare the restore", e)
             delete(work)
-            finish(pending, false, "${reason(e)} Nothing was changed.")
+            finish(pending, false, "${reason(e, server)} Nothing was changed.")
             return
         }
         try {
@@ -105,7 +108,7 @@ class RestoreApplier(
             store.write(store.read().copy(pending = pending.copy(phase = PHASE_SWAPPED)))
         } catch (e: Throwable) {
             log.warning("Venus restore failed while moving files; putting the originals back", e)
-            undo(pending, server, work, reason(e))
+            undo(pending, server, work, reason(e, server))
             return
         }
         reached(PHASE_SWAPPED)
@@ -318,12 +321,41 @@ class RestoreApplier(
         }
     }
 
-    private fun reason(e: Throwable): String =
-        if (e is RestoreFailure) {
-            e.message.orEmpty()
-        } else {
-            "The restore failed: ${e.message ?: e.javaClass.simpleName}."
+    /** Why the restore failed, in words for the panel; the log gets the whole error. */
+    private fun reason(
+        e: Throwable,
+        server: Path,
+    ): String =
+        when (e) {
+            is RestoreFailure -> e.message.orEmpty()
+            is FileSystemException -> "The restore failed: ${fileProblem(e, server)}"
+            else -> "The restore failed: ${e.message ?: e.javaClass.simpleName}."
         }
+
+    private fun fileProblem(
+        e: FileSystemException,
+        server: Path,
+    ): String {
+        val restores = server.resolve(RestoreStore.WORK_FOLDER)
+        // A move names both ends; the one among the server's own files says which file it is about.
+        val paths = listOfNotNull(e.file, e.otherFile).map { Path.of(it).toAbsolutePath().normalize() }
+        val path = paths.firstOrNull { !it.startsWith(restores) } ?: paths.firstOrNull()
+        val name =
+            when {
+                path == null -> "a file"
+                // <work folder>/<restore id>/<new or old>/<the file's place in the server folder>
+                path.startsWith(restores) && restores.relativize(path).nameCount > 2 ->
+                    restores.relativize(path).let { it.subpath(2, it.nameCount) }.joinToString("/")
+                path.startsWith(server) -> server.relativize(path).joinToString("/")
+                else -> path.fileName?.toString() ?: "a file"
+            }
+        val detail = e.reason.orEmpty()
+        return when {
+            "space" in detail.lowercase() -> "the disk is full. Free some space and try again."
+            e is NoSuchFileException -> "$name is missing. Try again."
+            else -> "$name is in use by another program or is read-only. Close it and try again."
+        }
+    }
 
     private companion object {
         const val LOCK_FILE = "restore.lock"
@@ -462,6 +494,6 @@ internal object RestorePlanner {
 private fun attributes(path: Path): BasicFileAttributes? =
     try {
         Files.readAttributes(path, BasicFileAttributes::class.java, LinkOption.NOFOLLOW_LINKS)
-    } catch (_: java.nio.file.NoSuchFileException) {
+    } catch (_: NoSuchFileException) {
         null
     }
