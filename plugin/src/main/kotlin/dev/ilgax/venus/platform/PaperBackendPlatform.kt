@@ -13,6 +13,7 @@ import dev.ilgax.venus.backend.BackendPlayerListSnapshot
 import dev.ilgax.venus.backend.BackendPlayerProfile
 import dev.ilgax.venus.backend.BackendPlayers
 import dev.ilgax.venus.backend.BackendScheduler
+import dev.ilgax.venus.backend.BackendServerLists
 import dev.ilgax.venus.backend.BackendTask
 import dev.ilgax.venus.backend.EventCommand
 import dev.ilgax.venus.backend.EventPlayerPosition
@@ -273,6 +274,10 @@ class PaperBackendPlatform(
 
     override fun players(): BackendPlayers = players
 
+    private val serverLists = PaperServerLists(plugin, players::remember)
+
+    override fun serverLists(): BackendServerLists = serverLists
+
     override fun addons(): BackendAddonEnvironment {
         val server = plugin.server
         // Purpur runs Paper plugins too, and some projects only tag Purpur.
@@ -354,6 +359,14 @@ private class PaperBackendPlayers(
         knownNames = lookup
     }
 
+    /** Keeps the name of someone seen on a list, so taking them off can still be undone. */
+    fun remember(
+        uuid: UUID,
+        name: String,
+    ) {
+        lookedUp[uuid] = name
+    }
+
     override fun lookupProfile(name: String): BackendPlayerProfile? {
         val server = plugin.server
         val cached = server.getOfflinePlayerIfCached(name)
@@ -374,13 +387,14 @@ private class PaperBackendPlayers(
         profile: BackendPlayerProfile,
         list: String,
         reason: String?,
+        durationMinutes: Long?,
     ): BackendActionOutcome {
         lookedUp[profile.uuid] = profile.name
         val server = plugin.server
         val cached = server.getOfflinePlayerIfCached(profile.name)
         return when (list) {
             "ban" -> {
-                val request = BackendBanRequest(true, reason?.trim()?.takeIf { it.isNotEmpty() })
+                val request = BackendBanRequest(true, reason?.trim()?.takeIf { it.isNotEmpty() }, durationMinutes)
                 ban(server.getOfflinePlayer(profile.uuid), profile.name, request)
                 BackendActionOutcome(true, "${profile.name} banned.")
             }

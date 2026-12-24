@@ -14,6 +14,7 @@ import dev.ilgax.venus.backend.BackendPlayerListSnapshot
 import dev.ilgax.venus.backend.BackendPlayerProfile
 import dev.ilgax.venus.backend.BackendPlayers
 import dev.ilgax.venus.backend.BackendScheduler
+import dev.ilgax.venus.backend.BackendServerLists
 import dev.ilgax.venus.backend.BackendTask
 import dev.ilgax.venus.backend.EventCommand
 import dev.ilgax.venus.backend.EventPlayerPosition
@@ -260,6 +261,10 @@ class FabricBackendPlatform(
 
     override fun players(): BackendPlayers = players
 
+    private val serverLists = FabricServerLists(serverProvider, players::remember)
+
+    override fun serverLists(): BackendServerLists = serverLists
+
     override fun addons(): BackendAddonEnvironment {
         val loader = FabricLoader.getInstance()
         val minecraft =
@@ -366,6 +371,11 @@ private class FabricBackendPlayers(
         knownNames = lookup
     }
 
+    /** Keeps the name of someone seen on a list, so taking them off can still be undone. */
+    fun remember(identity: NameAndId) {
+        lookedUp[identity.id()] = identity
+    }
+
     override fun lookupProfile(name: String): BackendPlayerProfile? {
         val server = serverProvider() ?: return null
         val identity =
@@ -394,6 +404,7 @@ private class FabricBackendPlayers(
         profile: BackendPlayerProfile,
         list: String,
         reason: String?,
+        durationMinutes: Long?,
     ): BackendActionOutcome {
         val playerList = serverProvider()?.playerList ?: return BackendActionOutcome(false, "Server unavailable.")
         val identity = NameAndId(profile.uuid, profile.name)
@@ -402,7 +413,7 @@ private class FabricBackendPlayers(
             when (list) {
                 "whitelist" -> setWhitelisted(playerList, identity, true)
                 "ban" -> {
-                    val request = BackendBanRequest(true, reason?.trim()?.takeIf { it.isNotEmpty() })
+                    val request = BackendBanRequest(true, reason?.trim()?.takeIf { it.isNotEmpty() }, durationMinutes)
                     setBanned(playerList, identity, playerList.getPlayer(profile.uuid), request)
                 }
                 "operator" -> setOperator(playerList, identity, true)

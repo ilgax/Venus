@@ -63,6 +63,9 @@ object VenusProtocol {
     /** The Access page: waiting clients are listed and approved or denied from the panel. */
     const val ACCESS_REQUESTS = "access_requests"
 
+    /** The Players page's Whitelist, Operators and Bans tabs: `server_list_get`, `whitelist_set` and `ip_ban`. */
+    const val SERVER_LISTS = "server_lists"
+
     val CAPABILITIES: List<String> =
         listOf(
             FILE_LIST_CURSOR,
@@ -80,6 +83,7 @@ object VenusProtocol {
             ACCESS_REQUESTS,
             EVENT_LOGIC,
             EVENT_EXTRAS,
+            SERVER_LISTS,
         )
 }
 

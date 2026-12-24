@@ -189,12 +189,15 @@ data class PlayerAddPacket(
     val name: String,
     val list: String,
     val reason: String? = null,
+    /** How long a ban lasts; null for a permanent one. Only servers with the server lists capability read it. */
+    @SerialName("duration_minutes") val durationMinutes: Long? = null,
 ) {
     init {
         require(requestId.isNotBlank() && requestId.length <= MAX_REQUEST_ID_LENGTH) { "request_id is invalid" }
         require(name.isNotBlank() && name.length <= MAX_PLAYER_NAME_LENGTH) { "name is invalid" }
         require(list in PLAYER_ADD_LISTS) { "list is invalid" }
         require(reason == null || reason.length <= MAX_REASON_LENGTH) { "reason must be at most $MAX_REASON_LENGTH chars" }
+        require(durationMinutes == null || durationMinutes in 1..MAX_BAN_MINUTES) { "duration_minutes is invalid" }
     }
 }
 

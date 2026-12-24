@@ -30,6 +30,7 @@ class BackendPlayersHandler(
         Executors.newSingleThreadExecutor { runnable -> Thread(runnable, "Venus player lookups").apply { isDaemon = true } },
 ) {
     private val listSnapshots = ConcurrentHashMap<UUID, PlayerListCursorState>()
+    private val adds = BackendRateLimit(MAX_ADDS_PER_WINDOW, clock)
 
     fun handleListGet(
         player: BackendPlayer,
@@ -110,23 +111,34 @@ class BackendPlayersHandler(
         packet: PlayerAddPacket,
     ) {
         val name = packet.name.trim()
+        // Names go into console commands on some paths, so nothing but the characters a name can have gets through.
+        if (!PLAYER_NAME.matches(name)) {
+            sendAddResult(player, packet, ZERO_UUID, false, "That isn't a valid player name.")
+            return
+        }
+        if (!adds.allow(player.uuid)) {
+            sendAddResult(player, packet, ZERO_UUID, false, "Too many changes. Try again in a moment.")
+            return
+        }
         lookups.execute {
+            var missing = "No player named $name was found."
             val profile =
                 try {
                     platform.players().lookupProfile(name)
                 } catch (e: Exception) {
                     platform.logger.warning("Venus could not look up player $name", e)
+                    missing = "Could not look up $name. Try again in a moment."
                     null
                 }
             if (profile == null) {
-                platform.scheduler.runLater(1) { sendAddResult(player, packet, ZERO_UUID, false, "No player named $name was found.") }
+                platform.scheduler.runLater(1) { sendAddResult(player, packet, ZERO_UUID, false, missing) }
                 return@execute
             }
             history?.remember(profile.uuid, profile.name)
             platform.scheduler.runLater(1) {
                 val outcome =
                     try {
-                        platform.players().addToList(player, profile, packet.list, packet.reason)
+                        platform.players().addToList(player, profile, packet.list, cleanReason(packet.reason), packet.durationMinutes)
                     } catch (e: Exception) {
                         platform.logger.warning("Venus could not add ${profile.name} to ${packet.list}", e)
                         BackendActionOutcome(false, "Could not add ${profile.name}.")
@@ -330,3 +342,5 @@ private enum class PlayerCategory { ONLINE, WHITELISTED, BLOCKED, KNOWN }
 
 private const val ZERO_UUID = "00000000-0000-0000-0000-000000000000"
 private const val MAX_KNOWN_PLAYERS = 2000
+private const val MAX_ADDS_PER_WINDOW = 20
+private val PLAYER_NAME = Regex("[A-Za-z0-9_.\\-]{1,32}")

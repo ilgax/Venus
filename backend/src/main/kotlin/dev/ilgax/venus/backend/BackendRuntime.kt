@@ -75,6 +75,7 @@ class BackendRuntime private constructor(
             val history = PlayerHistoryStore(platform.dataDirectory.resolve(PlayerHistoryStore.FILE_NAME), platform.logger)
             platform.players().setKnownNames(history::nameOf)
             val playersHandler = BackendPlayersHandler(platform, json, history = history)
+            val listsHandler = BackendServerListsHandler(platform, json)
             val addonsHandler = BackendAddonsHandler(platform, json, sessionManager)
             val profilerHandler = BackendProfilerHandler(platform, json)
             // spark's late answers (the upload link) may only reach the console, so the profiler reads the log too.
@@ -88,6 +89,7 @@ class BackendRuntime private constructor(
                 logHandler.unsubscribe(uuid)
                 filesHandler.cleanupPlayer(uuid)
                 playersHandler.cleanupPlayer(uuid)
+                listsHandler.cleanupPlayer(uuid)
             }
             val approvals = BackendApprovalService(platform, authHandler, sessionManager, endSession, activityLog)
             val accessHandler = BackendAccessHandler(platform, json, sessionManager, approvals)
@@ -113,6 +115,7 @@ class BackendRuntime private constructor(
                     BackendActivityHandler(platform, json, activityLog),
                     activityLog,
                     accessHandler = accessHandler,
+                    listsHandler = listsHandler,
                 )
             return BackendRuntime(
                 authHandler = authHandler,

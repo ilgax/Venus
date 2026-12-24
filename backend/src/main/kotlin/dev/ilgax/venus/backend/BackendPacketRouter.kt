@@ -31,16 +31,19 @@ import dev.ilgax.venus.protocol.FileListGetPacket
 import dev.ilgax.venus.protocol.FileRootSavePacket
 import dev.ilgax.venus.protocol.FileRootsGetPacket
 import dev.ilgax.venus.protocol.FileUploadStartPacket
+import dev.ilgax.venus.protocol.IpBanPacket
 import dev.ilgax.venus.protocol.PlayerActionPacket
 import dev.ilgax.venus.protocol.PlayerAddPacket
 import dev.ilgax.venus.protocol.PlayerDetailGetPacket
 import dev.ilgax.venus.protocol.PlayerListGetPacket
 import dev.ilgax.venus.protocol.ProfilerActionPacket
 import dev.ilgax.venus.protocol.ProfilerStatusGetPacket
+import dev.ilgax.venus.protocol.ServerListGetPacket
 import dev.ilgax.venus.protocol.ServerSettingsGetPacket
 import dev.ilgax.venus.protocol.ServerSettingsSavePacket
 import dev.ilgax.venus.protocol.StatGetPacket
 import dev.ilgax.venus.protocol.StatSubscribePacket
+import dev.ilgax.venus.protocol.WhitelistSetPacket
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -90,6 +93,9 @@ enum class BackendCommandRoute(
     COMMAND_COMPLETE("command_complete"),
     ACCESS_REQUESTS_GET("access_requests_get"),
     ACCESS_DECIDE("access_decide"),
+    SERVER_LIST_GET("server_list_get"),
+    WHITELIST_SET("whitelist_set"),
+    IP_BAN("ip_ban"),
     ;
 
     companion object {
@@ -116,6 +122,7 @@ class BackendPacketRouter(
     private val activityLog: BackendActivityLog? = null,
     private val errors: BackendRequestErrors = BackendRequestErrors(platform, json),
     private val accessHandler: BackendAccessHandler? = null,
+    private val listsHandler: BackendServerListsHandler? = null,
 ) {
     private val summaries =
         BackendActivitySummaries(platform, { id -> eventsHandler?.blockName(id) }) { id -> eventsHandler?.ruleName(id) }
@@ -250,6 +257,10 @@ class BackendPacketRouter(
                 BackendCommandRoute.ACCESS_REQUESTS_GET ->
                     access(player, type, fields, AccessRequestsGetPacket.serializer()) { it::handleGet }
                 BackendCommandRoute.ACCESS_DECIDE -> access(player, type, fields, AccessDecisionPacket.serializer()) { it::handleDecide }
+                BackendCommandRoute.SERVER_LIST_GET -> lists(player, type, fields, ServerListGetPacket.serializer()) { it::handleGet }
+                BackendCommandRoute.WHITELIST_SET ->
+                    lists(player, type, fields, WhitelistSetPacket.serializer()) { it::handleWhitelistSet }
+                BackendCommandRoute.IP_BAN -> lists(player, type, fields, IpBanPacket.serializer()) { it::handleIpBan }
                 null -> {
                     platform.logger.warning("${player.name} sent unknown cmd packet type: $type")
                     errors.send(player, fields, "unsupported", "This server's Venus version doesn't support that request.")
@@ -387,6 +398,22 @@ class BackendPacketRouter(
             return
         }
         dispatch(player, type, fields, serializer, handler(access))
+    }
+
+    /** Like [dispatch] for the Whitelist, Operators and Bans tabs. */
+    private fun <T> lists(
+        player: BackendPlayer,
+        type: String,
+        fields: JsonObject,
+        serializer: KSerializer<T>,
+        handler: (BackendServerListsHandler) -> (BackendPlayer, T) -> Unit,
+    ) {
+        val lists = listsHandler
+        if (lists == null) {
+            errors.send(player, fields, "unsupported", "This server's Venus can't manage player lists.")
+            return
+        }
+        dispatch(player, type, fields, serializer, handler(lists))
     }
 
     /** Writes the activity line for a decoded packet; reading routes have none. Logging must never stop a request. */

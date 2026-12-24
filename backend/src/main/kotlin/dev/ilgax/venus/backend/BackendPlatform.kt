@@ -66,6 +66,8 @@ interface BackendPlayers {
         profile: BackendPlayerProfile,
         list: String,
         reason: String?,
+        /** How long a ban lasts; null for a permanent one. */
+        durationMinutes: Long? = null,
     ): BackendActionOutcome = BackendActionOutcome(false, "This server can't add players by name.")
 }
 
@@ -184,6 +186,9 @@ interface BackendPlatform {
     fun buildStatsJson(requestedStats: List<String>): String
 
     fun players(): BackendPlayers
+
+    /** The whitelist, operator and ban lists, or null when this platform can't manage them. */
+    fun serverLists(): BackendServerLists? = null
 
     /** Where this server keeps its plugins or mods, or null when the page isn't supported here. */
     fun addons(): BackendAddonEnvironment? = null

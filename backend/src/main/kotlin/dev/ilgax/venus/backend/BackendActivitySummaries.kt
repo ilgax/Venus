@@ -22,9 +22,12 @@ import dev.ilgax.venus.protocol.EventRuleSavePacket
 import dev.ilgax.venus.protocol.FileActionPacket
 import dev.ilgax.venus.protocol.FileRootSavePacket
 import dev.ilgax.venus.protocol.FileUploadStartPacket
+import dev.ilgax.venus.protocol.IpBanPacket
 import dev.ilgax.venus.protocol.PlayerActionPacket
+import dev.ilgax.venus.protocol.PlayerAddPacket
 import dev.ilgax.venus.protocol.ProfilerActionPacket
 import dev.ilgax.venus.protocol.ServerSettingsSavePacket
+import dev.ilgax.venus.protocol.WhitelistSetPacket
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
@@ -65,6 +68,10 @@ class BackendActivitySummaries(
                     }}",
                 )
             is PlayerActionPacket -> ActivitySummary(ACTIVITY_PLAYERS, playerAction(viewer, packet))
+            is PlayerAddPacket -> ActivitySummary(ACTIVITY_PLAYERS, playerAdd(packet))
+            is WhitelistSetPacket ->
+                ActivitySummary(ACTIVITY_PLAYERS, "turned the whitelist ${if (packet.enabled) "on" else "off"}")
+            is IpBanPacket -> ActivitySummary(ACTIVITY_PLAYERS, ipBan(packet))
             is AddonActionPacket -> ActivitySummary(ACTIVITY_ADDONS, addonAction(packet))
             is EventRuleSavePacket -> ActivitySummary(ACTIVITY_EVENTS, "saved rule ${packet.rule.name}")
             is EventRuleActionPacket -> ActivitySummary(ACTIVITY_EVENTS, ruleAction(packet))
@@ -133,6 +140,31 @@ class BackendActivitySummaries(
             else -> "${packet.action} $name"
         }
     }
+
+    private fun playerAdd(packet: PlayerAddPacket): String {
+        val name = packet.name.trim()
+        return when (packet.list) {
+            "whitelist" -> "whitelisted $name"
+            "operator" -> "made $name an operator"
+            else -> "banned $name${banDetail(packet.reason, packet.durationMinutes)}"
+        }
+    }
+
+    private fun ipBan(packet: IpBanPacket): String =
+        if (packet.banned) {
+            "banned IP ${packet.ip.trim()}${banDetail(packet.reason, packet.durationMinutes)}"
+        } else {
+            "unbanned IP ${packet.ip.trim()}"
+        }
+
+    private fun banDetail(
+        reason: String?,
+        minutes: Long?,
+    ): String =
+        listOfNotNull(reason?.takeIf { it.isNotBlank() }, minutes?.let { "$it minutes" })
+            .takeIf { it.isNotEmpty() }
+            ?.joinToString(", ", " (", ")")
+            .orEmpty()
 
     private fun JsonObject.text(key: String): String? = (get(key) as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
 
