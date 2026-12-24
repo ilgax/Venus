@@ -89,6 +89,9 @@ class BackendRuntime private constructor(
             // spark's late answers (the upload link) may only reach the console, so the profiler reads the log too.
             logHandler.observeLines(profilerHandler::onConsoleLine)
             val backupsHandler = BackendBackupsHandler(platform, json)
+            // A restore carried out at this start is noted under whoever asked for it.
+            runCatching { backupsHandler.restores.logOutcome(activityLog) }
+                .onFailure { platform.logger.warning("Venus could not log the last restore", it) }
             val eventsHandler = BackendEventsHandler(platform, json, profiler = profilerHandler, backups = backupsHandler)
             var alertsHandler: BackendAlertsHandler? = null
             // Frees what a Venus session holds. Quitting and key revocation both end here, so a new per-player

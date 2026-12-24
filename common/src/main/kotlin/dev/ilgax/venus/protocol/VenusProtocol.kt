@@ -71,6 +71,9 @@ object VenusProtocol {
     /** Alerts for a closed panel: `alert_subscribe` asks, `alert` tells. */
     const val ALERTS = "alerts"
 
+    /** Restoring a backup at the next server start. */
+    const val BACKUP_RESTORE = "backup_restore"
+
     val CAPABILITIES: List<String> =
         listOf(
             FILE_LIST_CURSOR,
@@ -91,6 +94,7 @@ object VenusProtocol {
             SERVER_LISTS,
             ACCESS_KEYS,
             ALERTS,
+            BACKUP_RESTORE,
         )
 }
 

@@ -9,6 +9,7 @@ import dev.ilgax.venus.protocol.BACKUP_STATE_ZIPPING
 import dev.ilgax.venus.protocol.BackupActionPacket
 import dev.ilgax.venus.protocol.BackupEntry
 import dev.ilgax.venus.protocol.BackupItem
+import dev.ilgax.venus.protocol.BackupRestorePreviewPacket
 import dev.ilgax.venus.protocol.BackupResultPacket
 import dev.ilgax.venus.protocol.BackupRunPacket
 import dev.ilgax.venus.protocol.BackupSettings
@@ -70,6 +71,7 @@ class BackendBackupsHandler(
 
     /** Told why, whenever a backup fails or a scheduled one can't start. Called from any thread. */
     var onFailure: (String) -> Unit = {}
+    val restores = BackendRestoreHandler(platform, json, this, worker, clock)
 
     private class Active(
         var run: BackupRunPacket,
@@ -112,6 +114,7 @@ class BackendBackupsHandler(
                     platform.config.backups.directory,
                     free,
                     all.sumOf { it.sizeBytes },
+                    restores.state(),
                 )
             val encoded = json.encodeToString(BackupStatusPacket.serializer(), status)
             if (encoded.toByteArray(Charsets.UTF_8).size <= MAX_PACKET_SIZE || shown.isEmpty()) {
@@ -149,10 +152,33 @@ class BackendBackupsHandler(
             when (packet.action) {
                 "start" -> start(player.name, null)?.let { false to it } ?: (true to "Backup started.")
                 "delete" -> delete(player.name, packet.name)
+                "restore" -> restores.restore(player, packet.name)
+                "restore_cancel" -> restores.cancel(player)
+                "restore_dismiss" -> restores.dismiss()
                 else -> keep(packet.name, packet.action == "keep")
             }
         result(player, packet.requestId, packet.action, success, message)
     }
+
+    fun handleRestorePreview(
+        player: BackendPlayer,
+        packet: BackupRestorePreviewPacket,
+    ) = restores.preview(player, packet)
+
+    /** Backs up [selection] with its jars before a restore. Call on the server thread; returns why it didn't start. */
+    internal fun startSafety(
+        startedBy: String,
+        selection: List<String>,
+        done: (BackupEntry?, String?) -> Unit,
+    ): String? = start(startedBy, done, BackupSettings(selection = selection, includeJars = true))
+
+    internal fun running(): Boolean = synchronized(lock) { active != null }
+
+    internal fun entry(name: String): BackupEntry? =
+        synchronized(lock) {
+            load()
+            notes[name]
+        }
 
     /**
      * Starts a backup for an event rule, on the server thread. [done] gets the finished backup, or why it
@@ -176,6 +202,7 @@ class BackendBackupsHandler(
     private fun start(
         startedBy: String,
         done: ((BackupEntry?, String?) -> Unit)?,
+        override: BackupSettings? = null,
     ): String? {
         val folder = directory()
         if (folder == platform.serverDirectory || platform.serverDirectory.startsWith(folder)) {
@@ -186,9 +213,11 @@ class BackendBackupsHandler(
             synchronized(lock) {
                 load()
                 active?.let { return "A backup is already running, started by ${it.run.startedBy}." }
-                val picked = effectiveSettings(items)
+                val picked = override ?: effectiveSettings(items)
                 val present = items.map { it.path }.toSet()
-                if (picked.selection.none { it in present }) return "None of the picked things are in the server folder any more."
+                if (override == null && picked.selection.none { it in present }) {
+                    return "None of the picked things are in the server folder any more."
+                }
                 val run = BackupRunPacket(newName(folder), startedBy.take(MAX_STARTED_BY), clock(), BACKUP_STATE_PREPARING)
                 active = Active(run, done)
                 run to picked
@@ -345,9 +374,10 @@ class BackendBackupsHandler(
     private fun prune(newest: String): List<String> {
         val picked = synchronized(lock) { effectiveSettings(null) }
         val all = backups()
-        val removable = all.filter { !it.kept && it.name != newest }
+        val pinned = restores.pinned()
+        val removable = all.filter { !it.kept && it.name != newest && it.name !in pinned }
         val doomed = mutableListOf<BackupEntry>()
-        val unkept = all.count { !it.kept }
+        val unkept = all.count { !it.kept && it.name !in pinned }
         if (unkept > picked.keep) doomed += removable.takeLast(unkept - picked.keep)
         if (picked.maxTotalMb > 0) {
             val cap = picked.maxTotalMb * 1024 * 1024
@@ -377,6 +407,7 @@ class BackendBackupsHandler(
         synchronized(lock) {
             if (active?.run?.name == name) return false to "That backup is still being made."
         }
+        if (name in restores.pinned()) return false to "A waiting restore needs that backup. Cancel the restore first."
         return try {
             Files.delete(file)
             synchronized(lock) {
@@ -406,7 +437,7 @@ class BackendBackupsHandler(
     }
 
     /** The zip called [name] in the backups folder, or null when the name isn't one. */
-    private fun backupFile(name: String): Path? {
+    internal fun backupFile(name: String): Path? {
         if (name.isBlank() || name.length > MAX_BACKUP_NAME_LENGTH || '/' in name || '\\' in name || !name.endsWith(".zip")) return null
         val file = directory().resolve(name)
         return file.takeIf { Files.isRegularFile(it, LinkOption.NOFOLLOW_LINKS) }
@@ -475,7 +506,7 @@ class BackendBackupsHandler(
             selection = (items ?: items()).filter { it.kind == BACKUP_ITEM_WORLD || it.kind == BACKUP_ITEM_CONFIG }.map { it.path },
         )
 
-    private fun directory(): Path =
+    internal fun directory(): Path =
         platform.serverDirectory
             .resolve(
                 platform.config.backups.directory

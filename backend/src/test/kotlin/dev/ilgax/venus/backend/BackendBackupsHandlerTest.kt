@@ -4,6 +4,8 @@ import dev.ilgax.venus.protocol.BACKUP_ITEM_CONFIG
 import dev.ilgax.venus.protocol.BACKUP_ITEM_FILE
 import dev.ilgax.venus.protocol.BACKUP_ITEM_WORLD
 import dev.ilgax.venus.protocol.BackupActionPacket
+import dev.ilgax.venus.protocol.BackupRestoreInfoPacket
+import dev.ilgax.venus.protocol.BackupRestorePreviewPacket
 import dev.ilgax.venus.protocol.BackupResultPacket
 import dev.ilgax.venus.protocol.BackupSettings
 import dev.ilgax.venus.protocol.BackupSettingsSavePacket
@@ -19,6 +21,10 @@ import dev.ilgax.venus.protocol.EventRule
 import dev.ilgax.venus.protocol.EventRuleActionPacket
 import dev.ilgax.venus.protocol.EventRuleSavePacket
 import dev.ilgax.venus.protocol.EventTrigger
+import dev.ilgax.venus.protocol.RESTORE_DONE
+import dev.ilgax.venus.protocol.RESTORE_FAILED
+import dev.ilgax.venus.protocol.RESTORE_PENDING
+import dev.ilgax.venus.protocol.RESTORE_PREPARING
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.serialization.json.Json
@@ -29,11 +35,14 @@ import java.util.zip.ZipFile
 import kotlin.io.path.createDirectories
 import kotlin.io.path.createTempDirectory
 import kotlin.io.path.exists
+import kotlin.io.path.readText
 import kotlin.io.path.writeText
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class BackendBackupsHandlerTest {
@@ -257,5 +266,127 @@ class BackendBackupsHandlerTest {
                 .success,
         )
         assertTrue(Files.exists(server.resolve("backups/$name")))
+    }
+
+    // ---- Restoring ----
+
+    private fun aBackup(): String {
+        act("start")
+        runLater()
+        now += 60_000
+        return status().backups.first().name
+    }
+
+    private fun preview(name: String): BackupRestoreInfoPacket {
+        handler.handleRestorePreview(player, BackupRestorePreviewPacket("backup_restore_preview", "p${sent.size}", name))
+        runLater()
+        return json.decodeFromString(sent.last())
+    }
+
+    private fun applyRestore() = RestoreApplier(platform.dataDirectory, silentLogger).run()
+
+    @Test
+    fun `the preview says what a backup would replace`() {
+        val info = preview(aBackup())
+
+        assertTrue(info.success)
+        assertEquals(listOf("world", "world_nether"), info.worlds)
+        assertEquals(listOf("plugins"), info.folders)
+        assertEquals(listOf("server.properties"), info.files)
+    }
+
+    @Test
+    fun `a restore makes a safety backup, keeps both and happens at the next start`() {
+        val name = aBackup()
+        save(BackupSettings(selection = listOf("world"), keep = 1))
+        file("server.properties", "motd=changed")
+
+        assertTrue(act("restore", name).success)
+        assertEquals(RESTORE_PREPARING, status().restore?.state)
+        runLater()
+
+        val pending = assertNotNull(status().restore)
+        assertEquals(RESTORE_PENDING, pending.state)
+        assertEquals("Admin", pending.requestedBy)
+        assertTrue("plugins/Foo.jar" in entries(pending.safetyBackup))
+        assertFalse(act("restore", name).success)
+        assertFalse(act("delete", name).success)
+        assertFalse(act("delete", pending.safetyBackup).success)
+        // Keep 1: neither of the two the restore needs is pruned by newer backups.
+        aBackup()
+        aBackup()
+        val left = status().backups.map { it.name }
+        assertTrue(name in left && pending.safetyBackup in left, left.toString())
+        // Nothing has been touched yet.
+        assertEquals("motd=changed", server.resolve("server.properties").readText())
+
+        applyRestore()
+        handler = BackendBackupsHandler(platform, json, { now }) { it.run() }
+        assertEquals("motd=hi", server.resolve("server.properties").readText())
+        assertEquals("jar", server.resolve("plugins/Foo.jar").readText())
+        assertEquals(RESTORE_DONE, status().restore?.state)
+        val activity = BackendActivityLog(platform, json, worker = { it.run() })
+        handler.restores.logOutcome(activity)
+        handler.restores.logOutcome(activity)
+        var lines = emptyList<String>()
+        activity.query(null, null, emptySet(), 10) { page -> lines = page.entries.map { "${it.actor}: ${it.summary}" } }
+        assertEquals(listOf("Admin: restored from $name at server start"), lines)
+        assertTrue(act("restore_dismiss").success)
+        assertNull(status().restore)
+    }
+
+    @Test
+    fun `cancel calls the restore off and unpins its backups`() {
+        val name = aBackup()
+        act("restore", name)
+        runLater()
+
+        assertTrue(act("restore_cancel").success)
+        assertNull(status().restore)
+        assertTrue(act("delete", name).success)
+        assertFalse(act("restore_cancel").success)
+        applyRestore()
+        assertEquals("motd=hi", server.resolve("server.properties").readText())
+    }
+
+    @Test
+    fun `cancel while preparing schedules nothing`() {
+        act("restore", aBackup())
+        act("restore_cancel")
+        runLater()
+
+        assertNull(status().restore)
+    }
+
+    @Test
+    fun `a damaged backup is refused before any safety backup`() {
+        val name = aBackup()
+        server.resolve("backups/$name").toFile().writeBytes(ByteArray(40))
+        act("restore", name)
+        runLater()
+
+        val restore = assertNotNull(status().restore)
+        assertEquals(RESTORE_FAILED, restore.state)
+        assertEquals(1, status().backups.size)
+        assertFalse(preview(name).success)
+    }
+
+    @Test
+    fun `nothing is scheduled when the safety backup fails`() {
+        val name = aBackup()
+        config = BackendConfig(files = BackendFileConfig(reservedFreeBytes = Long.MAX_VALUE / 2))
+        act("restore", name)
+        runLater()
+
+        val restore = assertNotNull(status().restore)
+        assertEquals(RESTORE_FAILED, restore.state)
+        assertTrue("safety backup failed" in restore.message, restore.message)
+        assertFalse(
+            platform.dataDirectory
+                .resolve("restore.json")
+                .toFile()
+                .readText()
+                .contains("\"phase\""),
+        )
     }
 }

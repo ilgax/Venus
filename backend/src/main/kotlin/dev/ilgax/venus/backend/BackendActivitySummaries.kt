@@ -14,6 +14,7 @@ import dev.ilgax.venus.protocol.AccessRevokePacket
 import dev.ilgax.venus.protocol.AddonActionPacket
 import dev.ilgax.venus.protocol.AlertSubscribePacket
 import dev.ilgax.venus.protocol.BackupActionPacket
+import dev.ilgax.venus.protocol.BackupRestorePreviewPacket
 import dev.ilgax.venus.protocol.BackupSettingsSavePacket
 import dev.ilgax.venus.protocol.ConfigSavePacket
 import dev.ilgax.venus.protocol.ConsoleCmdPacket
@@ -81,6 +82,7 @@ class BackendActivitySummaries(
             is EventBlockDeletePacket ->
                 ActivitySummary(ACTIVITY_EVENTS, "deleted block ${blockName(packet.blockId) ?: packet.blockId}")
             is BackupActionPacket -> ActivitySummary(ACTIVITY_BACKUPS, backupAction(packet))
+            is BackupRestorePreviewPacket -> null
             is BackupSettingsSavePacket -> ActivitySummary(ACTIVITY_BACKUPS, "saved backup settings")
             is ServerSettingsSavePacket ->
                 ActivitySummary(
@@ -226,6 +228,9 @@ class BackendActivitySummaries(
             "delete" -> "deleted backup ${packet.name}"
             "keep" -> "kept backup ${packet.name}"
             "unkeep" -> "unkept backup ${packet.name}"
+            "restore" -> "asked to restore backup ${packet.name}"
+            "restore_cancel" -> "cancelled the restore"
+            "restore_dismiss" -> "dismissed the restore result"
             else -> "${packet.action} backup ${packet.name}".trim()
         }
 

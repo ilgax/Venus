@@ -13,6 +13,7 @@ import dev.ilgax.venus.protocol.AddonSearchPacket
 import dev.ilgax.venus.protocol.AddonVersionsGetPacket
 import dev.ilgax.venus.protocol.AlertSubscribePacket
 import dev.ilgax.venus.protocol.BackupActionPacket
+import dev.ilgax.venus.protocol.BackupRestorePreviewPacket
 import dev.ilgax.venus.protocol.BackupSettingsSavePacket
 import dev.ilgax.venus.protocol.BackupStatusGetPacket
 import dev.ilgax.venus.protocol.CommandCompletePacket
@@ -87,6 +88,7 @@ enum class BackendCommandRoute(
     BACKUP_STATUS_GET("backup_status_get"),
     BACKUP_SETTINGS_SAVE("backup_settings_save"),
     BACKUP_ACTION("backup_action"),
+    BACKUP_RESTORE_PREVIEW("backup_restore_preview"),
     SERVER_SETTINGS_GET("server_settings_get"),
     SERVER_SETTINGS_SAVE("server_settings_save"),
     CONFIG_FILES_GET("config_files_get"),
@@ -248,6 +250,8 @@ class BackendPacketRouter(
                 BackendCommandRoute.BACKUP_SETTINGS_SAVE ->
                     backup(player, type, fields, BackupSettingsSavePacket.serializer()) { it::handleSettingsSave }
                 BackendCommandRoute.BACKUP_ACTION -> backup(player, type, fields, BackupActionPacket.serializer()) { it::handleAction }
+                BackendCommandRoute.BACKUP_RESTORE_PREVIEW ->
+                    backup(player, type, fields, BackupRestorePreviewPacket.serializer()) { it::handleRestorePreview }
                 BackendCommandRoute.SERVER_SETTINGS_GET ->
                     serverSettings(player, type, fields, ServerSettingsGetPacket.serializer()) { it::handleGet }
                 BackendCommandRoute.SERVER_SETTINGS_SAVE ->

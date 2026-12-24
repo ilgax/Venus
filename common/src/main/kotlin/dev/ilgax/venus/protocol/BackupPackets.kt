@@ -89,6 +89,8 @@ data class BackupStatusPacket(
     val directory: String = "",
     @SerialName("free_bytes") val freeBytes: Long? = null,
     @SerialName("total_bytes") val totalBytes: Long = 0,
+    /** A restore that is waiting or has just run; absent from a server that can't restore. */
+    val restore: BackupRestoreState? = null,
 )
 
 @Serializable
@@ -102,7 +104,7 @@ data class BackupSettingsSavePacket(
     }
 }
 
-/** start (a backup now), delete, keep or unkeep (a backup by [name]). */
+/** start (a backup now), delete, keep, unkeep or restore (a backup by [name]), restore_cancel or restore_dismiss. */
 @Serializable
 data class BackupActionPacket(
     val type: String,
@@ -139,7 +141,7 @@ const val BACKUP_STATE_PREPARING = "preparing"
 const val BACKUP_STATE_ZIPPING = "zipping"
 val BACKUP_STATES: List<String> = listOf(BACKUP_STATE_PREPARING, BACKUP_STATE_ZIPPING)
 
-val BACKUP_ACTIONS: Set<String> = setOf("start", "delete", "keep", "unkeep")
+val BACKUP_ACTIONS: Set<String> = setOf("start", "delete", "keep", "unkeep", "restore", "restore_cancel", "restore_dismiss")
 
 const val DEFAULT_BACKUPS_KEPT: Int = 10
 const val MAX_BACKUPS_KEPT: Int = 1_000
