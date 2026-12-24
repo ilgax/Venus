@@ -38,6 +38,8 @@ import dev.ilgax.venus.client.ui.compose.ui.hoverable
 import dev.ilgax.venus.client.ui.compose.ui.keepClear
 import dev.ilgax.venus.client.ui.compose.ui.minHeight
 import dev.ilgax.venus.client.ui.compose.ui.minWidth
+import dev.ilgax.venus.client.ui.compose.ui.onKey
+import dev.ilgax.venus.client.ui.compose.ui.onMouseDown
 import dev.ilgax.venus.client.ui.compose.ui.padding
 import dev.ilgax.venus.client.ui.compose.ui.saveShortcut
 import dev.ilgax.venus.client.ui.compose.ui.shrink
@@ -51,6 +53,10 @@ import dev.ilgax.venus.client.ui.core.Space
 import dev.ilgax.venus.client.ui.core.VenusDimensions
 import dev.ilgax.venus.client.ui.core.VenusSpacing
 import dev.ilgax.venus.client.ui.core.VenusTheme
+import dev.ilgax.venus.protocol.FILE_TASK_COPY
+import dev.ilgax.venus.protocol.FILE_TASK_MOVE
+import dev.ilgax.venus.protocol.FILE_TASK_UNZIP
+import dev.ilgax.venus.protocol.FILE_TASK_ZIP
 import dev.ilgax.venus.protocol.FileEntryPacket
 import dev.ilgax.venus.protocol.FileRootPacket
 import dev.ilgax.venus.state.FileTransferView
@@ -62,6 +68,8 @@ object FilesFields {
     const val LOCAL = "local"
     const val ROOT_NAME = "root_name"
     const val ROOT_PATH = "root_path"
+    const val TOOL_TARGET = "file_target"
+    const val SEARCH = "file_search"
 }
 
 private const val LEFT_BUTTON = 0
@@ -138,13 +146,27 @@ private const val TITLE = "Files"
 
 @Composable
 private fun BrowserView(state: FilesState) {
-    Column(Mod.fillMaxSize()) {
+    val tools = state.fileTools
+    Column(Mod.fillMaxSize().onKey(global = true, tools::key)) {
         Header(state)
         Spacer(Mod.height(HEADER_GAP))
+        if (tools.searchOpen) {
+            SearchView(state, Mod.fillWidth().weight(1f))
+            return@Column
+        }
         ControlsRow(state)
         state.pathError?.let { Text(it, Mod.fillWidth().padding(0, Space.XXS, 0, 0), VenusTheme.DANGER) }
-        Spacer(Mod.height(VenusSpacing.SM))
-        EntriesCard(state, Mod.fillWidth().weight(1f).minHeight(MIN_LIST_HEIGHT))
+        Spacer(Mod.height(Space.XS))
+        ToolsRow(state)
+        Spacer(Mod.height(Space.XS))
+        val prompt = tools.conflict
+        val panel = tools.panel
+        val card = Mod.fillWidth().weight(1f)
+        when {
+            prompt != null -> ConflictCard(state, prompt, card.minHeight(TOOL_CARD_MIN_HEIGHT))
+            panel != null -> ToolPanelCard(state, panel, card.minHeight(TOOL_CARD_MIN_HEIGHT))
+            else -> EntriesCard(state, card.minHeight(MIN_LIST_HEIGHT))
+        }
         Spacer(Mod.height(VenusSpacing.SM))
         Row(Mod.fillWidth().height(VenusDimensions.INPUT_HEIGHT), gap = VenusSpacing.SM) {
             TextField(
@@ -179,7 +201,13 @@ private fun Header(state: FilesState) {
                 CrumbLabel(crumb, index == crumbs.lastIndex) { state.navigate(crumb.path) }
             }
         }
-        state.transfer?.let { TransferStatus(it, state::cancelRunningTransfer) }
+        val picked = state.fileTools.picked.selected.size
+        if (picked > 1) Text("$picked selected", color = VenusTheme.TEXT_MUTED)
+        if (state.fileTools.running != null) {
+            TaskStatus(state)
+        } else {
+            state.transfer?.let { TransferStatus(it, state::cancelRunningTransfer) }
+        }
     }
 }
 
@@ -284,7 +312,8 @@ private fun EntriesCard(
                 scrollStep = rowHeight * VenusDimensions.SCROLL_LINES,
             ) { index ->
                 entries.getOrNull(index)?.let { entry ->
-                    EntryRow(entry, entry.path == state.selectedPath, { entryMenu(state, entry, copy) }) { state.select(entry) }
+                    val selected = entry.path == state.selectedPath || entry.path in state.fileTools.picked.selected
+                    EntryRow(entry, selected, { entryMenu(state, entry, copy) }) { state.click(entry, it) }
                 }
             }
         }
@@ -296,13 +325,13 @@ private fun EntryRow(
     entry: FileEntryPacket,
     selected: Boolean,
     menu: () -> List<MenuItem>,
-    onClick: () -> Unit,
+    onClick: (modifiers: Int) -> Unit,
 ) {
     Canvas(
         mod =
             Mod
                 .fillMaxSize()
-                .clickable { if (it == LEFT_BUTTON) onClick() }
+                .onMouseDown { _, _, button, modifiers -> if (button == LEFT_BUTTON) onClick(modifiers) }
                 .hoverable()
                 .contextMenu(menu)
                 .fullText { measurer, b -> entry.name.takeIf { measurer.width(it) > entryNameWidth(b, measurer, entry) } },
@@ -323,6 +352,10 @@ private fun entryMenu(
     entry: FileEntryPacket,
     copy: (String) -> Unit,
 ): List<MenuItem> {
+    val tools = state.fileTools
+    val picked = tools.picked.selected
+    if (entry.path in picked && picked.size > 1) return bulkMenu(state)
+    if (entry.path != state.selectedPath) tools.picked.clear()
     // Choosing it again would clear the destination typed for Move.
     val chosen = entry.path == state.selectedPath
     if (!chosen) state.select(entry)
@@ -331,9 +364,38 @@ private fun entryMenu(
         if (folder || entry.editable) add(MenuItem("Open", onClick = state::open))
         if (!folder) add(MenuItem("Download", onClick = state::download))
         if (chosen) add(MenuItem("Move to destination", onClick = state::move))
+        if (tools.supported) {
+            val writable = state.selectedRoot?.writable == true
+            add(MenuItem("Copy", onClick = tools::copy))
+            if (writable) add(MenuItem("Cut", onClick = tools::cut))
+            if (writable && tools.clipboard != null) add(MenuItem("Paste", onClick = tools::paste))
+            add(MenuItem("Copy to…") { tools.openPanel(FILE_TASK_COPY) })
+            if (writable) add(MenuItem("Move to…") { tools.openPanel(FILE_TASK_MOVE) })
+            if (writable) add(MenuItem("Zip") { tools.openPanel(FILE_TASK_ZIP) })
+            if (writable && !folder && entry.name.endsWith(".zip", ignoreCase = true)) {
+                add(MenuItem("Unzip") { tools.openPanel(FILE_TASK_UNZIP) })
+            }
+        }
         add(MenuItem("Delete", danger = true, onClick = state::delete))
         add(MenuItem("Copy name") { copy(entry.name) })
         add(MenuItem("Copy path") { copy(entry.path) })
+    }
+}
+
+/** The right-click menu of several picked entries. */
+private fun bulkMenu(state: FilesState): List<MenuItem> {
+    val tools = state.fileTools
+    if (!tools.supported) return listOf(MenuItem(FileToolsState.NEEDS_NEWER, enabled = false) {})
+    val writable = state.selectedRoot?.writable == true
+    return buildList {
+        add(MenuItem("Copy", onClick = tools::copy))
+        if (writable) add(MenuItem("Cut", onClick = tools::cut))
+        add(MenuItem("Copy to…") { tools.openPanel(FILE_TASK_COPY) })
+        if (writable) {
+            add(MenuItem("Move to…") { tools.openPanel(FILE_TASK_MOVE) })
+            add(MenuItem("Zip") { tools.openPanel(FILE_TASK_ZIP) })
+            add(MenuItem("Delete", danger = true, onClick = tools::delete))
+        }
     }
 }
 

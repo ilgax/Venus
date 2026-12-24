@@ -115,6 +115,7 @@ class ChannelClient(
 ) {
     internal var payloadSender: (CustomPacketPayload) -> Unit = { payload -> ClientPlayNetworking.send(payload) }
     val fileTransfers = ClientFileTransferManager(json, ::sendTransfer, log)
+    val fileTools = FileToolRequests(json, ::sendCommand)
 
     fun register(packetHandler: PacketHandler) {
         VenusPayloads.registerPayloadTypes()

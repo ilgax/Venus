@@ -11,6 +11,7 @@ import dev.ilgax.venus.client.ui.module.BackupServices
 import dev.ilgax.venus.client.ui.module.ChatServices
 import dev.ilgax.venus.client.ui.module.ConfigFileServices
 import dev.ilgax.venus.client.ui.module.EventServices
+import dev.ilgax.venus.client.ui.module.FileToolServices
 import dev.ilgax.venus.client.ui.module.ProfilerServices
 import dev.ilgax.venus.client.ui.module.ServerListServices
 import dev.ilgax.venus.client.ui.module.ServerLogServices
@@ -139,6 +140,12 @@ object PanelKeybind {
                 openFileEditor = channelClient::openFileEditor,
                 saveEditedFile = channelClient::saveEditedFile,
                 cancelFileTransfer = channelClient.fileTransfers::cancel,
+                fileTools =
+                    FileToolServices(
+                        start = channelClient.fileTools::start,
+                        cancel = channelClient.fileTools::cancel,
+                        search = channelClient.fileTools::search,
+                    ),
                 profiles = profiles,
                 places = places,
                 addons =

@@ -8,16 +8,22 @@ import androidx.compose.runtime.referentialEqualityPolicy
 import androidx.compose.runtime.setValue
 import dev.ilgax.venus.client.ui.compose.editor.CodeEditorState
 import dev.ilgax.venus.client.ui.compose.editor.EditorClipboard
+import dev.ilgax.venus.client.ui.compose.editor.Pos
 import dev.ilgax.venus.client.ui.compose.editor.SyntaxLanguage
+import dev.ilgax.venus.client.ui.compose.runtime.Keys
 import dev.ilgax.venus.client.ui.compose.ui.LazyListState
 import dev.ilgax.venus.client.ui.core.ModalKind
 import dev.ilgax.venus.client.ui.core.ToastKind
+import dev.ilgax.venus.client.ui.core.VenusDimensions
+import dev.ilgax.venus.client.ui.module.FileToolServices
+import dev.ilgax.venus.protocol.FILE_TASK_MOVE
 import dev.ilgax.venus.protocol.FileActionResultPacket
 import dev.ilgax.venus.protocol.FileEntryPacket
 import dev.ilgax.venus.protocol.FileListPacket
 import dev.ilgax.venus.protocol.FileRootPacket
 import dev.ilgax.venus.protocol.FileRootsPacket
 import dev.ilgax.venus.state.FileEditorState
+import dev.ilgax.venus.state.FileToolsMemory
 import dev.ilgax.venus.state.FileTransferView
 import java.nio.file.Path
 
@@ -43,6 +49,12 @@ interface FilesSession {
     /** The file open in the editor, or null while browsing. */
     val editor: FileEditorState?
     val transfers: List<FileTransferView>
+
+    /** Whether the server has copy, move, zip, unzip and search. */
+    val toolsSupported: Boolean
+
+    /** The file tools' clipboard, running operation and search. */
+    val tools: FileToolsMemory
 
     /** Closes the editor without saving. */
     fun closeEditor()
@@ -80,6 +92,8 @@ data class FilesUiSnapshot(
     val lastActionRequest: String?,
     val loadedEditorHash: String?,
 )
+
+private const val PICK_MODIFIERS = Keys.MOD_CONTROL or Keys.MOD_SUPER or Keys.MOD_SHIFT
 
 /** A request that is resent with replace on if the server says [path] already exists. */
 private class PendingReplace(
@@ -122,6 +136,7 @@ class FilesState(
     private val gameDirectory: () -> Path = { Path.of("") },
     clipboard: EditorClipboard = EditorClipboard.None,
     editorClock: () -> Long = System::currentTimeMillis,
+    tools: FileToolServices = FileToolServices(),
 ) {
     /** The code editor's text and caret; loaded whenever a file (or a newer version of it) is opened. */
     val code: CodeEditorState =
@@ -211,6 +226,15 @@ class FilesState(
     /** The root setup's state. */
     val setup: FileRootsState = FileRootsState(session, saveRoot, requestRoots, confirm, toast) { setupOpen = false }
 
+    /** Multi-select, copy and paste, zip and search. */
+    val fileTools: FileToolsState = FileToolsState(this, session, tools, confirm, toast)
+
+    /** The line the editor goes to when the file at this path opens, from a search result. */
+    private var pendingLine: Pair<String, Int>? = null
+
+    /** A search result to select once its folder is listed. */
+    private var revealPath: String? = null
+
     /** What the page shows now. */
     val view: FilesView
         get() =
@@ -269,6 +293,7 @@ class FilesState(
         if (packet !== rootsPacket) rootsPacket = packet
         setup.poll(allRoots)
         resolveActionResult()
+        fileTools.poll()
         val transfers = session.transfers
         transfer = transfers.lastOrNull()
         refreshAfterUploads(transfers)
@@ -296,6 +321,10 @@ class FilesState(
         } else if (loadedEditorHash != state.sha256) {
             code.load(state.content, SyntaxLanguage.forFileName(state.path))
             loadedEditorHash = state.sha256
+            pendingLine?.takeIf { it.first == state.path }?.let {
+                code.setCaret(Pos(it.second - 1, 0))
+                pendingLine = null
+            }
         }
     }
 
@@ -305,6 +334,14 @@ class FilesState(
         if (next !== entries) entries = next
         nextOffset = packet?.nextOffset
         nextAfter = packet?.nextAfter
+        val wanted = revealPath
+        if (wanted != null && next.isNotEmpty()) {
+            revealPath = null
+            next.indexOfFirst { it.path == wanted }.takeIf { it >= 0 }?.let {
+                select(next[it])
+                list.scrollTo(it * VenusDimensions.ROW_HEIGHT)
+            }
+        }
     }
 
     private fun ensureRoot() {
@@ -410,9 +447,8 @@ class FilesState(
 
     private fun requestPage(root: String) {
         val start = pageStarts.last()
-        selectedPath = null
-        selectedKind = null
-        selectedEditable = false
+        clearSelection()
+        fileTools.picked.clear()
         nextOffset = null
         nextAfter = null
         entries = emptyList()
@@ -447,6 +483,43 @@ class FilesState(
         selectedSize = entry.sizeBytes
         // Type a name after it to rename on Move.
         destinationInput = FilesModel.destinationFolderOf(entry.path)
+    }
+
+    private fun clearSelection() {
+        selectedPath = null
+        selectedKind = null
+        selectedEditable = false
+    }
+
+    /** A click on [entry]'s row: Ctrl toggles it in the pick, Shift picks the run to it, else it alone is chosen. */
+    fun click(
+        entry: FileEntryPacket,
+        modifiers: Int,
+    ) {
+        val picked = fileTools.picked
+        val order = entries.map { it.path }
+        // The entry already chosen starts the pick.
+        if (modifiers and PICK_MODIFIERS != 0 && picked.isEmpty) selectedPath?.let { picked.click(it, Keys.MOD_CONTROL, order) }
+        if (!picked.click(entry.path, modifiers, order)) return select(entry)
+        val only = picked.selected.singleOrNull()
+        val alone = entries.firstOrNull { it.path == only }
+        if (alone != null) select(alone) else clearSelection()
+    }
+
+    /** Opens a search match inside a file in the editor at its [line]. */
+    fun openAtLine(
+        root: String,
+        path: String,
+        line: Int,
+    ) {
+        pendingLine = path to line
+        runRequest { openFile(root, path) }
+    }
+
+    /** Lists the folder that holds [path] and selects it there. */
+    fun reveal(path: String) {
+        navigate(path.substringBeforeLast('/', ""))
+        revealPath = path
     }
 
     /** Opens the chosen folder, or the chosen file in the editor. */
@@ -523,6 +596,7 @@ class FilesState(
     fun newFolder() = runAction("create_directory", destinationInput)
 
     fun move() {
+        if (fileTools.picked.selected.size > 1) return fileTools.openPanel(FILE_TASK_MOVE)
         val root = selectedRootId ?: return
         val source = selectedPath ?: return
         val destination = destinationFor(source.substringAfterLast('/'))
@@ -534,6 +608,7 @@ class FilesState(
     }
 
     fun delete() {
+        if (fileTools.picked.selected.size > 1) return fileTools.delete()
         val root = selectedRootId ?: return
         val path = selectedPath ?: return
         val name = path.trimEnd('/').substringAfterLast('/').ifEmpty { path }
@@ -618,6 +693,7 @@ class FilesState(
     fun back(): Boolean {
         when {
             session.editor != null -> requestCloseEditor()
+            fileTools.dismiss() -> Unit
             selectedRootId != null && currentPath.isNotEmpty() -> up()
             else -> return false
         }

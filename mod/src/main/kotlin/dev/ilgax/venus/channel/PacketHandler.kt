@@ -35,6 +35,8 @@ import dev.ilgax.venus.protocol.EventRulesPacket
 import dev.ilgax.venus.protocol.FileActionResultPacket
 import dev.ilgax.venus.protocol.FileListPacket
 import dev.ilgax.venus.protocol.FileRootsPacket
+import dev.ilgax.venus.protocol.FileSearchResultPacket
+import dev.ilgax.venus.protocol.FileTaskPacket
 import dev.ilgax.venus.protocol.FileTransferReadyPacket
 import dev.ilgax.venus.protocol.LogFilesPacket
 import dev.ilgax.venus.protocol.LogPagePacket
@@ -71,6 +73,7 @@ import dev.ilgax.venus.state.ServerSettingsState
 import dev.ilgax.venus.state.SessionState
 import dev.ilgax.venus.state.SessionState.HandshakeState
 import dev.ilgax.venus.state.StatHistoryState
+import dev.ilgax.venus.state.fileToolsFeed
 import dev.ilgax.venus.transfer.ClientFileTransferManager
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
@@ -142,6 +145,8 @@ class PacketHandler(
             "file_list" -> handleFileList(data)
             "file_action_result" -> handleFileActionResult(data)
             "file_transfer_ready" -> handleFileTransferReady(data)
+            "file_task" -> decodeInto(data, FileTaskPacket.serializer(), fileToolsFeed::updateTask)
+            "file_search_result" -> decodeInto(data, FileSearchResultPacket.serializer(), fileToolsFeed::addSearch)
             "addon_info" -> decodeInto(data, AddonInfoPacket.serializer(), AddonState::updateInfo)
             "addon_search_result" -> decodeInto(data, AddonSearchResultPacket.serializer(), AddonState::updateSearch)
             "addon_versions" -> decodeInto(data, AddonVersionsPacket.serializer(), AddonState::updateVersions)

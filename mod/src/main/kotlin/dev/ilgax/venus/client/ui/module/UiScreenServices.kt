@@ -8,6 +8,7 @@ import dev.ilgax.venus.protocol.BackupSettings
 import dev.ilgax.venus.protocol.ConfigChange
 import dev.ilgax.venus.protocol.EventBlockDef
 import dev.ilgax.venus.protocol.EventRule
+import dev.ilgax.venus.state.FileTaskRequest
 
 data class UiScreenServices(
     val sendConsoleCommand: (String) -> Unit,
@@ -48,6 +49,7 @@ data class UiScreenServices(
     val requestStatHistory: (String, Int, Int) -> Unit = { _, _, _ -> },
     val chat: ChatServices = ChatServices(),
     val serverLogs: ServerLogServices = ServerLogServices(),
+    val fileTools: FileToolServices = FileToolServices(),
 )
 
 /** Requests for the Players page's list tabs. Each returns the request id it sent. */
@@ -85,6 +87,15 @@ data class LogReadRequest(
     val query: String = "",
     /** The whole report, to put on the clipboard. */
     val copy: Boolean = false,
+)
+
+/** Requests for the Files page's copy, move, zip, unzip, delete and search. */
+data class FileToolServices(
+    /** Returns the request id it sent. */
+    val start: (FileTaskRequest) -> String = { "" },
+    val cancel: (String) -> Unit = {},
+    /** root, folder, text, mode; returns the request id it sent. */
+    val search: (String, String, String, String) -> String = { _, _, _, _ -> "" },
 )
 
 /** Requests for the Plugins / Mods page. Each returns the request id it sent. */

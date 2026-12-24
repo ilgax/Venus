@@ -15,12 +15,15 @@ import dev.ilgax.venus.client.ui.compose.ui.MenuState
 import dev.ilgax.venus.client.ui.core.Bounds
 import dev.ilgax.venus.client.ui.core.ModalKind
 import dev.ilgax.venus.client.ui.core.ToastKind
+import dev.ilgax.venus.client.ui.module.FileToolServices
 import dev.ilgax.venus.protocol.FileActionResultPacket
 import dev.ilgax.venus.protocol.FileEntryPacket
 import dev.ilgax.venus.protocol.FileListPacket
 import dev.ilgax.venus.protocol.FileRootPacket
 import dev.ilgax.venus.protocol.FileRootsPacket
 import dev.ilgax.venus.state.FileEditorState
+import dev.ilgax.venus.state.FileTaskRequest
+import dev.ilgax.venus.state.FileToolsMemory
 import dev.ilgax.venus.state.FileTransferView
 import java.nio.file.Files
 import java.nio.file.Path
@@ -33,6 +36,8 @@ class FakeFilesSession : FilesSession {
     override var actionResult: FileActionResultPacket? = null
     override var editor: FileEditorState? = null
     override var transfers: List<FileTransferView> = emptyList()
+    override var toolsSupported = true
+    override val tools = FileToolsMemory()
     var editorCloses = 0
 
     override fun closeEditor() {
@@ -242,6 +247,9 @@ class FilesHarness(
     val confirmations = mutableListOf<Confirmation>()
     val toasts = mutableListOf<Toast>()
     val rootSaves = mutableListOf<RootSaveCall>()
+    val tasks = mutableListOf<FileTaskRequest>()
+    val cancelledTasks = mutableListOf<String>()
+    val searches = mutableListOf<List<String>>()
 
     val state =
         FilesState(
@@ -289,6 +297,18 @@ class FilesHarness(
             gameDirectory = { gameDirectory },
             clipboard = clipboard,
             editorClock = { now },
+            tools =
+                FileToolServices(
+                    start = {
+                        tasks += it
+                        "task-${++sequence}"
+                    },
+                    cancel = { cancelledTasks += it },
+                    search = { root, path, query, mode ->
+                        searches += listOf(root, path, query, mode)
+                        "search-${++sequence}"
+                    },
+                ),
         )
     val menu = MenuState()
     val host = ComposeHost(FakeMeasurer)

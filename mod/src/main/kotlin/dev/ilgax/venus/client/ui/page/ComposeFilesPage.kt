@@ -8,6 +8,7 @@ import dev.ilgax.venus.client.ui.core.Bounds
 import dev.ilgax.venus.client.ui.core.ModalKind
 import dev.ilgax.venus.client.ui.core.ToastKind
 import dev.ilgax.venus.client.ui.core.UiRuntime
+import dev.ilgax.venus.client.ui.module.FileToolServices
 import dev.ilgax.venus.client.ui.page.files.FilesContent
 import dev.ilgax.venus.client.ui.page.files.FilesFields
 import dev.ilgax.venus.client.ui.page.files.FilesSession
@@ -17,9 +18,13 @@ import dev.ilgax.venus.protocol.FileActionResultPacket
 import dev.ilgax.venus.protocol.FileListPacket
 import dev.ilgax.venus.protocol.FileRootsPacket
 import dev.ilgax.venus.protocol.MAX_FILE_ROOT_LABEL_LENGTH
+import dev.ilgax.venus.protocol.MAX_FILE_SEARCH_QUERY
+import dev.ilgax.venus.protocol.VenusProtocol
 import dev.ilgax.venus.state.FileEditorState
+import dev.ilgax.venus.state.FileToolsMemory
 import dev.ilgax.venus.state.FileTransferView
 import dev.ilgax.venus.state.SessionState
+import dev.ilgax.venus.state.fileToolsFeed
 import net.minecraft.client.gui.Font
 import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.gui.components.AbstractWidget
@@ -46,6 +51,7 @@ class ComposeFilesPage(
     confirm: (String, String, () -> Unit, ModalKind) -> Unit,
     toast: (ToastKind, String, String) -> Unit,
     saveRoot: (String, String?, String, String, Boolean) -> String = { _, _, _, _, _ -> error("Root setup is unavailable") },
+    tools: FileToolServices = FileToolServices(),
 ) : VenusPageContract {
     override val compose: ComposePage get() = page
 
@@ -65,6 +71,7 @@ class ComposeFilesPage(
             saveRoot = saveRoot,
             gameDirectory = UiRuntime::gameDirectory,
             clipboard = UiRuntimeClipboard,
+            tools = tools,
         )
     private val page: ComposePage =
         ComposePage(
@@ -75,8 +82,15 @@ class ComposeFilesPage(
                 TextFieldSpec(FilesFields.LOCAL, "Local source / destination", maxLength = LOCAL_LENGTH),
                 TextFieldSpec(FilesFields.ROOT_NAME, "Name, e.g. Configs", maxLength = MAX_FILE_ROOT_LABEL_LENGTH),
                 TextFieldSpec(FilesFields.ROOT_PATH, "Folder, e.g. config (empty = server)", maxLength = PATH_LENGTH),
+                TextFieldSpec(FilesFields.TOOL_TARGET, "Folder or name", maxLength = PATH_LENGTH),
+                TextFieldSpec(FilesFields.SEARCH, "Search this folder and below", maxLength = MAX_FILE_SEARCH_QUERY),
             ),
         )
+
+    init {
+        // Ctrl+C in a text box copies its text, and Enter in the tools' boxes runs them.
+        state.fileTools.typingField = page::focusedFieldKey
+    }
 
     /** The page's native text boxes, for the screen to add as widgets. */
     fun widgets(): List<AbstractWidget> = page.widgets()
@@ -185,6 +199,8 @@ private object FilesSessionView : FilesSession {
     override val actionResult: FileActionResultPacket? get() = SessionState.latestFileActionResult
     override val editor: FileEditorState? get() = SessionState.fileEditor
     override val transfers: List<FileTransferView> get() = SessionState.activeFileTransfers
+    override val toolsSupported: Boolean get() = SessionState.serverProtocol.supports(VenusProtocol.FILE_TOOLS)
+    override val tools: FileToolsMemory get() = fileToolsFeed
 
     override fun closeEditor() = SessionState.closeFileEditor()
 }

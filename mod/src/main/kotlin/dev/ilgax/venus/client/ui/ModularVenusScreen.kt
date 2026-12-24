@@ -601,6 +601,7 @@ class ModularVenusScreen(
                 fileConfirm,
                 fileToast,
                 services.saveFileRoot,
+                services.fileTools,
             )
         composeFilesPages += page
         return PageWorkflowModule(instance, page, page::widgets, page::keyPressed, page::charTyped, page::mouseDragged)

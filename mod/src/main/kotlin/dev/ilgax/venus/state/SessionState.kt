@@ -318,6 +318,7 @@ object SessionState {
         AddonState.reset()
         EventState.reset()
         ProfilerState.reset()
+        fileToolsFeed.reset()
         BackupState.reset()
         ActivityState.reset()
         ServerListState.reset()
