@@ -36,7 +36,7 @@ object FactoryUiProfile {
             listOf(
                 module("status", UiModuleType.SERVER_STATUS, "Server"),
                 metric("tps", "TPS", "tps"),
-                metric("mspt", "Tick time", "mspt"),
+                metric("mspt", "MSPT", "mspt"),
                 metric("memory", "Memory", "ram_used", "ram_max"),
                 metric("players_metric", "Players", "online_players", "max_players"),
                 metric("uptime", "Uptime", "uptime"),
