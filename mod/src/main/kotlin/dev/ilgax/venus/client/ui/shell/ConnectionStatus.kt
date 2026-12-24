@@ -14,6 +14,8 @@ data class ConnectionProblem(
     val word: String,
     val title: String,
     val detail: String,
+    /** True when the trust dialog can be opened again from here. */
+    val reviewKey: Boolean = false,
 )
 
 /** What the panel says about the connection. Pure, so the words can be tested without Minecraft. */
@@ -35,9 +37,21 @@ object ConnectionStatus {
             ConnectionPhase.OFFLINE -> problem?.word ?: "Offline"
         }
 
-    /** What stands in the way of the session, from why the last sign-in failed; null when nothing is known to. */
-    fun problem(signInError: String?): ConnectionProblem? =
-        signInError?.let { ConnectionProblem("Not signed in", "Couldn't sign in to this server", it) }
+    /** What stands in the way of the session: an untrusted key, or why the last sign-in failed; null when neither. */
+    fun problem(
+        signInError: String?,
+        untrustedKey: SessionState.PendingTrust? = null,
+    ): ConnectionProblem? =
+        when {
+            untrustedKey?.changed == true ->
+                ConnectionProblem(
+                    "Key changed",
+                    "This server's key has changed",
+                    "Blocked until you trust the new key.",
+                    reviewKey = true,
+                )
+            else -> signInError?.let { ConnectionProblem("Not signed in", "Couldn't sign in to this server", it) }
+        }
 
     /** The server's tick rate for the pill, such as "19.8 TPS"; null when there's no live number to show. */
     fun tps(

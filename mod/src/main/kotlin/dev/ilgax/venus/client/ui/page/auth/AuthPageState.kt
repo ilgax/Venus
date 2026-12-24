@@ -16,6 +16,9 @@ interface AuthSession {
     /** Why the session isn't coming up, when the server has answered. */
     val problem: ConnectionProblem? get() = null
 
+    /** Opens the trust dialog again for a declined server key. */
+    fun reviewKey() {}
+
     /** Access requests waiting for a decision, as the server last sent them. */
     val pending: List<AuthRequest> get() = emptyList()
 }
@@ -63,6 +66,8 @@ class AuthPageState(
     fun select(id: String) {
         selectedRequestId = id
     }
+
+    fun reviewKey() = session.reviewKey()
 
     fun approve() {
         selected?.let { onApprove(it.id) }

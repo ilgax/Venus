@@ -226,6 +226,23 @@ class SessionStateTest {
         assertEquals(HandshakeState.IDLE, SessionState.handshakeState)
         assertFalse(SessionState.sessionActive)
     }
+
+    @Test
+    fun `a declined key can be looked at again without being trusted`() {
+        var accepted = false
+        val trust = SessionState.PendingTrust("server", "new", "old", { accepted = true }, {})
+        SessionState.declinedTrust = trust
+
+        assertEquals(trust, SessionState.untrustedKey)
+        SessionState.reviewTrust()
+        assertEquals(trust, SessionState.pendingTrust)
+        assertNull(SessionState.declinedTrust)
+        assertFalse(accepted)
+
+        SessionState.declinedTrust = trust
+        SessionState.reset()
+        assertNull(SessionState.untrustedKey)
+    }
 }
 
 private fun playerSummary(uuid: String) = PlayerSummaryPacket(uuid, "Player $uuid", "Player $uuid", true, false, false, false)

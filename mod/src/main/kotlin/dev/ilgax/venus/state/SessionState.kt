@@ -38,6 +38,13 @@ object SessionState {
     @Volatile
     var pendingTrust: PendingTrust? = null
 
+    /** The server key the player didn't trust, kept so they can look again; nothing trusts it meanwhile. */
+    @Volatile
+    var declinedTrust: PendingTrust? = null
+
+    /** The server key that isn't trusted, whether its dialog is up or was closed. */
+    val untrustedKey: PendingTrust? get() = pendingTrust ?: declinedTrust
+
     /** Why the last sign-in to this server failed, until another one starts or succeeds. */
     @Volatile
     var signInError: String? = null
@@ -121,6 +128,13 @@ object SessionState {
     val statsHistory: List<StatsPacket>
         get() = synchronized(statHistory) { statHistory.toList() }
 
+    /** Puts a declined server key back before the player, who has to trust it in the dialog as before. */
+    fun reviewTrust() {
+        val declined = declinedTrust ?: return
+        declinedTrust = null
+        pendingTrust = declined
+    }
+
     fun markExpectingReady() {
         handshakeState = HandshakeState.EXPECTING_READY
     }
@@ -129,6 +143,7 @@ object SessionState {
         handshakeState = HandshakeState.ACTIVE
         sessionActive = true
         signInError = null
+        declinedTrust = null
     }
 
     fun markIdle() {
@@ -283,6 +298,7 @@ object SessionState {
     fun reset() {
         markIdle()
         pendingTrust = null
+        declinedTrust = null
         signInError = null
         commandCompletions = null
         latestStats = null

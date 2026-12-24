@@ -947,7 +947,7 @@ class ModularVenusScreen(
         VenusDraw.tooltip(graphics, uiFont, lines, (b.right - w).coerceAtLeast(2), b.bottom + 4 + h)
     }
 
-    private fun connectionProblem() = ConnectionStatus.problem(SessionState.signInError)
+    private fun connectionProblem() = ConnectionStatus.problem(SessionState.signInError, SessionState.untrustedKey)
 
     /** This player's ping to the server, from Minecraft's player list; null when unknown. */
     private fun pingMs(): Int? =
@@ -1028,7 +1028,8 @@ class ModularVenusScreen(
         bannerActionBounds = null
         val phase = ConnectionStatus.phase(SessionState.handshakeState)
         val onServer = SessionState.serverAddress != null
-        val (title, detail) = ConnectionStatus.banner(phase, onServer, connectionProblem()) ?: return
+        val problem = connectionProblem()
+        val (title, detail) = ConnectionStatus.banner(phase, onServer, problem) ?: return
         val content = geometry.content
         val margin = 8
         val h = uiFont.lineHeight * 2 + 14
@@ -1037,9 +1038,11 @@ class ModularVenusScreen(
         VenusDraw.card(graphics, b, VenusTheme.RAISED, VenusTheme.BORDER_BRIGHT, VenusTheme.RADIUS)
         val tint = if (phase == ConnectionPhase.AUTHENTICATING) VenusTheme.WARNING else VenusTheme.TEXT_MUTED
         VenusDraw.pulseDot(graphics, b.x + 12, b.y + 7 + uiFont.lineHeight / 2, tint, Motion.phase(1800f), 2)
-        val access = pageHosting(UiModuleType.AUTH_WORKFLOW)?.takeIf { onServer && phase == ConnectionPhase.OFFLINE }
-        val actionLabel = "Open Access"
-        val actionW = if (access != null) uiFont.width(actionLabel) + 20 else 0
+        val offline = onServer && phase == ConnectionPhase.OFFLINE
+        val review = offline && problem?.reviewKey == true
+        val action = review || offline && pageHosting(UiModuleType.AUTH_WORKFLOW) != null
+        val actionLabel = if (review) "Review key" else "Open Access"
+        val actionW = if (action) uiFont.width(actionLabel) + 20 else 0
         val textW = b.width - 30 - actionW
         VenusDraw.text(graphics, uiFont, uiFont.plainSubstrByWidth(title, textW), b.x + 22, b.y + 7, VenusTheme.TEXT)
         VenusDraw.text(
@@ -1050,7 +1053,7 @@ class ModularVenusScreen(
             b.y + 7 + uiFont.lineHeight + 1,
             VenusTheme.TEXT_MUTED,
         )
-        if (access != null) {
+        if (action) {
             val ab = Bounds(b.right - actionW - 8, b.centerY - VenusDimensions.BUTTON_HEIGHT / 2, actionW, VenusDimensions.BUTTON_HEIGHT)
             bannerActionBounds = ab
             val hover = chromeHover.getOrPut("banner") { Animation(VenusDimensions.ANIM_HOVER_MS) }
@@ -1345,7 +1348,11 @@ class ModularVenusScreen(
                 return true
             }
             if (bannerActionBounds?.contains(mouseX, mouseY) == true) {
-                pageHosting(UiModuleType.AUTH_WORKFLOW)?.let(::navigate)
+                if (connectionProblem()?.reviewKey == true) {
+                    SessionState.reviewTrust()
+                } else {
+                    pageHosting(UiModuleType.AUTH_WORKFLOW)?.let(::navigate)
+                }
                 return true
             }
             visiblePages().forEachIndexed { index, page ->

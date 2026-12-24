@@ -231,6 +231,15 @@ private fun SessionStatus(
             Eyebrow(AuthModel.fitLabel(measurer, "Recent History", "History", cardWidth - DETAIL_PAD * 2), VenusTheme.TEXT_DISABLED)
             AuthModel.history(state.handshake, state.problem).forEach { line -> TimelineRow(line, status.color) }
         }
+        if (state.handshake == AuthHandshake.IDLE && state.problem?.reviewKey == true) {
+            Button(
+                "Review key",
+                state::reviewKey,
+                Mod.fillWidth().height(VenusDimensions.BUTTON_HEIGHT),
+                ButtonStyle.Primary,
+                horizontalPadding = 0,
+            )
+        }
     }
 }
 

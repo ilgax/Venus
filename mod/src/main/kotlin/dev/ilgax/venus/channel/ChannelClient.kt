@@ -654,6 +654,8 @@ class ChannelClient(
 
     private fun handleServerKey(data: String) {
         SessionState.signInError = null
+        // A new handshake: whatever key it offers is judged again.
+        SessionState.declinedTrust = null
         val packet =
             try {
                 json.decodeFromString(ServerKeyPacket.serializer(), data)
@@ -841,7 +843,12 @@ class ChannelClient(
                 fingerprint = fingerprint,
                 previousFingerprint = previous,
                 accept = { trust(identity, key, pending) },
-                decline = { if (SessionState.pendingTrust === pending) SessionState.pendingTrust = null },
+                decline = {
+                    if (SessionState.pendingTrust === pending) {
+                        SessionState.pendingTrust = null
+                        SessionState.declinedTrust = pending
+                    }
+                },
             )
         SessionState.pendingTrust = pending
         showTrustNeeded(previous != null)

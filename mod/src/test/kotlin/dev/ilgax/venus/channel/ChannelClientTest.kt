@@ -1,6 +1,7 @@
 package dev.ilgax.venus.channel
 
 import dev.ilgax.venus.auth.KeyManager
+import dev.ilgax.venus.auth.ServerKeyStore
 import dev.ilgax.venus.network.AuthResponsePayload
 import dev.ilgax.venus.network.ClientKeyPayload
 import dev.ilgax.venus.network.CmdPayload
@@ -33,6 +34,7 @@ import java.util.Base64
 import kotlin.io.path.createTempDirectory
 import kotlin.test.AfterTest
 import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -135,6 +137,29 @@ class ChannelClientTest {
         SessionState.markActive()
         fixture.client.sendStatSubscribe()
         assertEquals(1, fixture.sent.size)
+    }
+
+    @Test
+    fun `declining a changed key keeps it to look at again and leaves the session blocked`() {
+        val fixture = fixture()
+        val askTrust =
+            ChannelClient::class.java.getDeclaredMethod(
+                "askTrust",
+                ServerKeyStore.ServerIdentity::class.java,
+                String::class.java,
+                String::class.java,
+                String::class.java,
+            )
+        askTrust.isAccessible = true
+        askTrust.invoke(fixture.client, ServerKeyStore.ServerIdentity("play.example.net", 25565), "key", "new", "old")
+        val pending = assertNotNull(SessionState.pendingTrust)
+
+        pending.decline()
+        fixture.client.sendStatSubscribe()
+
+        assertNull(SessionState.pendingTrust)
+        assertEquals(pending, SessionState.declinedTrust)
+        assertTrue(fixture.sent.isEmpty())
     }
 
     @Test

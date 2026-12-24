@@ -105,7 +105,9 @@ private object AuthSessionView : AuthSession {
             }
 
     override val problem: ConnectionProblem?
-        get() = ConnectionStatus.problem(SessionState.signInError)
+        get() = ConnectionStatus.problem(SessionState.signInError, SessionState.untrustedKey)
+
+    override fun reviewKey() = SessionState.reviewTrust()
 
     private var source: List<AccessRequestEntry>? = null
     private var mapped: List<AuthRequest> = emptyList()

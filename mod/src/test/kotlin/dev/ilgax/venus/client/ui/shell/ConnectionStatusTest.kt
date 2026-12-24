@@ -45,6 +45,18 @@ class ConnectionStatusTest {
     }
 
     @Test
+    fun `a changed key stays blocked and offers the dialog again`() {
+        val trust = SessionState.PendingTrust("play.example.net:25565", "SHA256:new", "SHA256:old", {}, {})
+        val problem = assertNotNull(ConnectionStatus.problem("Server denied access.", trust))
+        assertTrue(problem.reviewKey)
+        assertEquals("Key changed", problem.word)
+        assertEquals(
+            "This server's key has changed",
+            ConnectionStatus.banner(ConnectionPhase.OFFLINE, onServer = true, problem)?.first,
+        )
+    }
+
+    @Test
     fun `details name the server, the ping and the key`() {
         val lines = ConnectionStatus.details(ConnectionPhase.CONNECTED, "Survival", "play.example.net", 7, 42, "SHA256:abc")
         assertEquals("Survival", lines.first())
