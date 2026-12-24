@@ -879,7 +879,10 @@ class PageWorkflowModule(
     private val keyHandler: ((Int, Int, Int) -> Boolean)? = null,
     private val charHandler: ((Int) -> Boolean)? = null,
     private val dragHandler: ((Double, Double) -> Boolean)? = null,
+    private val hiddenWhen: () -> Boolean = { false },
 ) : BaseUiModule(instance) {
+    override val hidden: Boolean get() = hiddenWhen()
+
     override fun onLayout(bounds: Bounds) {
         page.layout(bounds)
     }

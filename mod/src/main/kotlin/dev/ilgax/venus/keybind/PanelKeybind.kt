@@ -8,10 +8,12 @@ import dev.ilgax.venus.client.ui.module.AccessServices
 import dev.ilgax.venus.client.ui.module.ActivityServices
 import dev.ilgax.venus.client.ui.module.AddonServices
 import dev.ilgax.venus.client.ui.module.BackupServices
+import dev.ilgax.venus.client.ui.module.ChatServices
 import dev.ilgax.venus.client.ui.module.ConfigFileServices
 import dev.ilgax.venus.client.ui.module.EventServices
 import dev.ilgax.venus.client.ui.module.ProfilerServices
 import dev.ilgax.venus.client.ui.module.ServerListServices
+import dev.ilgax.venus.client.ui.module.ServerLogServices
 import dev.ilgax.venus.client.ui.module.ServerSettingsServices
 import dev.ilgax.venus.client.ui.module.UiScreenServices
 import dev.ilgax.venus.client.ui.profile.FactoryUiProfile
@@ -177,6 +179,13 @@ object PanelKeybind {
                         revoke = channelClient::revokeAccessKey,
                     ),
                 requestStatHistory = channelClient::requestStatHistory,
+                chat = ChatServices(subscribe = channelClient::subscribeChat, send = channelClient::sendChat),
+                serverLogs =
+                    ServerLogServices(
+                        requestFiles = channelClient::requestLogFiles,
+                        read = channelClient::readLog,
+                        cancel = channelClient::cancelLogRead,
+                    ),
                 backups =
                     BackupServices(
                         requestStatus = channelClient::requestBackupStatus,

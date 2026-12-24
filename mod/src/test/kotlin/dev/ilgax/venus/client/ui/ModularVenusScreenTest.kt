@@ -290,6 +290,30 @@ class ModularVenusScreenTest : UiTestFixture() {
     }
 
     @Test
+    fun `the command box makes way for the chat tab and comes back with the live one`() {
+        val screen = ModularVenusScreen(services(), FactoryUiProfile.profile)
+        screen.initializeForJvmTest(1280, 720)
+
+        fun jump(to: String) {
+            screen.keyPressed(UiTestSupport.key(InputConstants.KEY_K, InputConstants.MOD_CONTROL))
+            to.forEach { char -> screen.charTyped(mockk<CharacterEvent> { every { codepoint() } returns char.code }) }
+            screen.keyPressed(UiTestSupport.key(InputConstants.KEY_RETURN))
+            screen.extractRenderState(graphics, -1, -1, 0f)
+        }
+        jump("server chat")
+
+        assertEquals("console", screen.activePageForTest())
+        assertTrue("console_input" in screen.hiddenModulesForTest())
+
+        val feed = ModularVenusScreen(services(), FactoryUiProfile.profile)
+        feed.initializeForJvmTest(1280, 720)
+        val card = assertNotNull(feed.moduleBoundsForTest("console_feed"))
+        click(feed, card.centerX, card.centerY)
+        feed.extractRenderState(graphics, -1, -1, 0f)
+        assertFalse("console_input" in feed.hiddenModulesForTest())
+    }
+
+    @Test
     fun `live console card opens the console page`() {
         val screen = ModularVenusScreen(services(), FactoryUiProfile.profile)
         screen.initializeForJvmTest(1280, 720)

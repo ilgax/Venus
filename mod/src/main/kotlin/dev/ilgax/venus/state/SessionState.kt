@@ -327,6 +327,8 @@ object SessionState {
         AlertState.reset()
         ServerSettingsState.reset()
         ConfigState.reset()
+        ChatState.reset()
+        ServerLogState.reset()
         synchronized(fileTransfers) { fileTransfers.clear() }
         synchronized(console) {
             console.clear()

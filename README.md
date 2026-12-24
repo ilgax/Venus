@@ -16,7 +16,7 @@ Press `F6` in game to open the panel. `Shift+F6` opens the factory recovery prof
 | Players | All, online, offline, whitelisted, operator and banned players, player details, and actions such as whitelist, op and ban. Tabs manage the whitelist (with its on/off switch), operators, and player and IP bans. |
 | Files | Browse configured server file roots, edit text files, upload and download. Approved clients can add and remove roots from the panel. |
 | Plugins / Mods | Search Modrinth and install, update or remove plugins or mods. On Paper, Hangar is a second source. Changes take effect after a restart. |
-| Console | Live server log with stack traces, console commands and command history. |
+| Console | Live: the server log with stack traces, console commands and command history. Chat: player chat, joins, leaves, deaths and broadcasts, with a box to say something to everyone. Logs: the server's log files and crash reports, read-only, with search. |
 | Events | Rules that run commands, broadcasts, webhooks, backups, profiles or Minekt scripts on a schedule or when something happens. Includes a block editor for rules. |
 | Backups | Zip the worlds and configs picked in the panel, keep the last few, and pin backups to keep. A backup can be restored at the next server restart. |
 | Activity | A log of what happened in the console, the files and the player list. |

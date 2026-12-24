@@ -46,6 +46,8 @@ data class UiScreenServices(
     val serverLists: ServerListServices = ServerListServices(),
     /** request id, range in seconds, points wanted */
     val requestStatHistory: (String, Int, Int) -> Unit = { _, _, _ -> },
+    val chat: ChatServices = ChatServices(),
+    val serverLogs: ServerLogServices = ServerLogServices(),
 )
 
 /** Requests for the Players page's list tabs. Each returns the request id it sent. */
@@ -57,6 +59,32 @@ data class ServerListServices(
     val ipBan: (String, Boolean, String?, Long?) -> String = { _, _, _, _ -> "" },
     /** name, list (whitelist, ban or operator), reason, ban minutes */
     val add: (String, String, String?, Long?) -> String = { _, _, _, _ -> "" },
+)
+
+/** Requests for the Console page's Chat tab. */
+data class ChatServices(
+    val subscribe: () -> Unit = {},
+    /** the message; returns the request id */
+    val send: (String) -> String = { "" },
+)
+
+/** Requests for the Console page's Logs tab. Each but [cancel] returns the request id it sent. */
+data class ServerLogServices(
+    val requestFiles: () -> String = { "" },
+    val read: (LogReadRequest) -> String = { "" },
+    /** request id */
+    val cancel: (String) -> Unit = {},
+)
+
+/** Which lines of a log file are wanted; with neither [from] nor [before], the last ones. */
+data class LogReadRequest(
+    val file: String,
+    val from: Int? = null,
+    val before: Int? = null,
+    val level: Int = 0,
+    val query: String = "",
+    /** The whole report, to put on the clipboard. */
+    val copy: Boolean = false,
 )
 
 /** Requests for the Plugins / Mods page. Each returns the request id it sent. */

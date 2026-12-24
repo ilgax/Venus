@@ -4,6 +4,7 @@ import dev.ilgax.venus.auth.Handshake
 import dev.ilgax.venus.auth.KeyManager
 import dev.ilgax.venus.auth.ServerKeyStore
 import dev.ilgax.venus.client.ui.core.AlertSettings
+import dev.ilgax.venus.client.ui.module.LogReadRequest
 import dev.ilgax.venus.network.AuthResponsePayload
 import dev.ilgax.venus.network.ClientKeyPayload
 import dev.ilgax.venus.network.CmdPayload
@@ -33,6 +34,8 @@ import dev.ilgax.venus.protocol.BackupRestorePreviewPacket
 import dev.ilgax.venus.protocol.BackupSettings
 import dev.ilgax.venus.protocol.BackupSettingsSavePacket
 import dev.ilgax.venus.protocol.BackupStatusGetPacket
+import dev.ilgax.venus.protocol.ChatSendPacket
+import dev.ilgax.venus.protocol.ChatSubscribePacket
 import dev.ilgax.venus.protocol.ClientKeyPacket
 import dev.ilgax.venus.protocol.CommandCompletePacket
 import dev.ilgax.venus.protocol.ConfigChange
@@ -58,8 +61,15 @@ import dev.ilgax.venus.protocol.FileRootSavePacket
 import dev.ilgax.venus.protocol.FileRootsGetPacket
 import dev.ilgax.venus.protocol.FileUploadStartPacket
 import dev.ilgax.venus.protocol.IpBanPacket
+import dev.ilgax.venus.protocol.LogCancelPacket
+import dev.ilgax.venus.protocol.LogFilesGetPacket
+import dev.ilgax.venus.protocol.LogReadPacket
 import dev.ilgax.venus.protocol.MAX_ACTIVITY_QUERY_LENGTH
+import dev.ilgax.venus.protocol.MAX_CHAT_MESSAGE_LENGTH
 import dev.ilgax.venus.protocol.MAX_COMMAND_LENGTH
+import dev.ilgax.venus.protocol.MAX_LOG_COPY_LINES
+import dev.ilgax.venus.protocol.MAX_LOG_PAGE_LINES
+import dev.ilgax.venus.protocol.MAX_LOG_QUERY_LENGTH
 import dev.ilgax.venus.protocol.PlayerActionPacket
 import dev.ilgax.venus.protocol.PlayerAddPacket
 import dev.ilgax.venus.protocol.PlayerDetailGetPacket
@@ -77,9 +87,11 @@ import dev.ilgax.venus.state.AccessState
 import dev.ilgax.venus.state.ActivityState
 import dev.ilgax.venus.state.AddonState
 import dev.ilgax.venus.state.BackupState
+import dev.ilgax.venus.state.ChatState
 import dev.ilgax.venus.state.ConfigState
 import dev.ilgax.venus.state.EventState
 import dev.ilgax.venus.state.ProfilerState
+import dev.ilgax.venus.state.ServerLogState
 import dev.ilgax.venus.state.ServerSettingsState
 import dev.ilgax.venus.state.SessionState
 import dev.ilgax.venus.transfer.ClientFileTransferManager
@@ -339,6 +351,50 @@ class ChannelClient(
     ) {
         val packet = StatHistoryGetPacket("stat_history_get", requestId, rangeSeconds, points)
         sendCommand(json.encodeToString(StatHistoryGetPacket.serializer(), packet))
+    }
+
+    /** Asks for the chat so far and everything said from now on. */
+    fun subscribeChat() {
+        ChatState.subscribed()
+        sendCommand(json.encodeToString(ChatSubscribePacket.serializer(), ChatSubscribePacket("chat_subscribe")))
+    }
+
+    fun sendChat(message: String): String {
+        val requestId = UUID.randomUUID().toString()
+        val packet = ChatSendPacket("chat_send", requestId, message.take(MAX_CHAT_MESSAGE_LENGTH))
+        sendCommand(json.encodeToString(ChatSendPacket.serializer(), packet))
+        return requestId
+    }
+
+    fun requestLogFiles(): String {
+        val requestId = UUID.randomUUID().toString()
+        ServerLogState.beginFiles(requestId)
+        sendCommand(json.encodeToString(LogFilesGetPacket.serializer(), LogFilesGetPacket("server_logs_get", requestId)))
+        return requestId
+    }
+
+    /** Asks for a page of a log file; a [LogReadRequest.copy] one is kept apart from the page on screen. */
+    fun readLog(request: LogReadRequest): String {
+        val requestId = UUID.randomUUID().toString()
+        if (request.copy) ServerLogState.beginCopy(requestId) else ServerLogState.beginPage(requestId)
+        val packet =
+            LogReadPacket(
+                "server_log_read",
+                requestId,
+                request.file,
+                request.from,
+                request.before,
+                request.level,
+                request.query.take(MAX_LOG_QUERY_LENGTH),
+                if (request.copy) MAX_LOG_COPY_LINES else MAX_LOG_PAGE_LINES,
+            )
+        sendCommand(json.encodeToString(LogReadPacket.serializer(), packet))
+        return requestId
+    }
+
+    fun cancelLogRead(requestId: String) {
+        ServerLogState.cancelPage()
+        sendCommand(json.encodeToString(LogCancelPacket.serializer(), LogCancelPacket("server_log_cancel", requestId)))
     }
 
     /** Asks for the clients waiting to be let in. */

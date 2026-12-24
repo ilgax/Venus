@@ -63,6 +63,8 @@ private const val LEFT_BUTTON = 0
 fun ConsoleContent(
     state: ConsoleState,
     lineHeight: Int,
+    /** The Live, Chat and Logs tabs, which then stand in for the header's title. */
+    tabs: (@Composable () -> Unit)? = null,
 ) {
     val pad = VenusDimensions.CONTENT_PADDING
     val inputOnly = !state.hasLog
@@ -75,7 +77,7 @@ fun ConsoleContent(
         justify = if (inputOnly) Justify.Center else Justify.Start,
     ) {
         if (state.hasLog) {
-            Header(state)
+            Header(state, tabs)
             Spacer(Mod.height(HEADER_GAP))
             FilterRow(state)
             Spacer(Mod.height(HEADER_GAP))
@@ -92,8 +94,12 @@ fun ConsoleContent(
 // ---- Header ----
 
 @Composable
-private fun Header(state: ConsoleState) {
+private fun Header(
+    state: ConsoleState,
+    tabs: (@Composable () -> Unit)?,
+) {
     Row(Mod.fillWidth().height(VenusDimensions.BUTTON_HEIGHT), gap = VenusSpacing.SM) {
+        tabs?.invoke()
         val live = state.sessionActive && !state.paused
         val color =
             when {
@@ -108,8 +114,8 @@ private fun Header(state: ConsoleState) {
                 val b = scope.bounds
                 val canvas = scope.canvas
                 val y = b.y + (b.height - canvas.lineHeight) / 2 + 1
-                canvas.eyebrow(TITLE, b.x, y, VenusTheme.TEXT)
-                val dotX = b.x + canvas.eyebrowWidth(TITLE) + 12
+                if (tabs == null) canvas.eyebrow(TITLE, b.x, y, VenusTheme.TEXT)
+                val dotX = if (tabs == null) b.x + canvas.eyebrowWidth(TITLE) + 12 else b.x + Space.SM
                 canvas.pulseDot(dotX, y + canvas.lineHeight / 2 - 1, color, live)
                 // The hint gives way to the buttons when the panel is narrow.
                 val room = b.right + VenusSpacing.SM - dotX - 16

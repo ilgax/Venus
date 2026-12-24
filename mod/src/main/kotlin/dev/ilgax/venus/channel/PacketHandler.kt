@@ -17,6 +17,8 @@ import dev.ilgax.venus.protocol.AlertSubscribePacket
 import dev.ilgax.venus.protocol.BackupRestoreInfoPacket
 import dev.ilgax.venus.protocol.BackupResultPacket
 import dev.ilgax.venus.protocol.BackupStatusPacket
+import dev.ilgax.venus.protocol.ChatMessagesPacket
+import dev.ilgax.venus.protocol.ChatResultPacket
 import dev.ilgax.venus.protocol.CmdResponsePacket
 import dev.ilgax.venus.protocol.CommandCompletionsPacket
 import dev.ilgax.venus.protocol.ConfigContentPacket
@@ -34,6 +36,8 @@ import dev.ilgax.venus.protocol.FileActionResultPacket
 import dev.ilgax.venus.protocol.FileListPacket
 import dev.ilgax.venus.protocol.FileRootsPacket
 import dev.ilgax.venus.protocol.FileTransferReadyPacket
+import dev.ilgax.venus.protocol.LogFilesPacket
+import dev.ilgax.venus.protocol.LogPagePacket
 import dev.ilgax.venus.protocol.LogSanitizer
 import dev.ilgax.venus.protocol.MAX_ACTION_MESSAGE_LENGTH
 import dev.ilgax.venus.protocol.PlayerActionResultPacket
@@ -57,10 +61,12 @@ import dev.ilgax.venus.state.ActivityState
 import dev.ilgax.venus.state.AddonState
 import dev.ilgax.venus.state.AlertState
 import dev.ilgax.venus.state.BackupState
+import dev.ilgax.venus.state.ChatState
 import dev.ilgax.venus.state.ConfigState
 import dev.ilgax.venus.state.EventState
 import dev.ilgax.venus.state.ProfilerState
 import dev.ilgax.venus.state.ServerListState
+import dev.ilgax.venus.state.ServerLogState
 import dev.ilgax.venus.state.ServerSettingsState
 import dev.ilgax.venus.state.SessionState
 import dev.ilgax.venus.state.SessionState.HandshakeState
@@ -163,6 +169,10 @@ class PacketHandler(
             "config_content" -> decodeInto(data, ConfigContentPacket.serializer(), ConfigState::updateContent)
             "config_result" -> decodeInto(data, ConfigResultPacket.serializer(), ConfigState::updateResult)
             "server_list" -> decodeInto(data, ServerListPacket.serializer(), ServerListState::update)
+            "chat_messages" -> decodeInto(data, ChatMessagesPacket.serializer(), ChatState::update)
+            "chat_result" -> decodeInto(data, ChatResultPacket.serializer(), ChatState::updateResult)
+            "server_logs" -> decodeInto(data, LogFilesPacket.serializer(), ServerLogState::updateFiles)
+            "server_log_page" -> decodeInto(data, LogPagePacket.serializer(), ServerLogState::updatePage)
             "request_error" -> handleRequestError(data)
             else -> log("Venus: unexpected data packet type: $type")
         }
@@ -326,6 +336,9 @@ class PacketHandler(
             "player_detail_get" -> SessionState.failPlayerDetail(message)
             "console_cmd" -> SessionState.addConsoleLines(listOf("Venus: $message"))
             "stat_history_get" -> packet.requestId?.let(StatHistoryState::updateError)
+            "chat_subscribe", "chat_send" -> ChatState.updateError(packet.requestId, message.take(MAX_ACTION_MESSAGE_LENGTH))
+            "server_logs_get", "server_log_read" ->
+                packet.requestId?.let { ServerLogState.updateError(it, message.take(MAX_ACTION_MESSAGE_LENGTH)) }
             else -> {
                 val requestId = packet.requestId ?: return
                 if (packet.requestType in PLAYER_CHANGE_REQUESTS) {

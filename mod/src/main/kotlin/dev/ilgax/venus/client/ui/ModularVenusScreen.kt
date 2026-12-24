@@ -53,6 +53,8 @@ import dev.ilgax.venus.client.ui.page.ConsoleParts
 import dev.ilgax.venus.client.ui.page.FontSettingsPopup
 import dev.ilgax.venus.client.ui.page.SettingsParts
 import dev.ilgax.venus.client.ui.page.auth.AccessKeysModel
+import dev.ilgax.venus.client.ui.page.console.ConsoleTab
+import dev.ilgax.venus.client.ui.page.console.ConsoleTabs
 import dev.ilgax.venus.client.ui.page.files.FilesModel
 import dev.ilgax.venus.client.ui.page.players.PlayersPageHandle
 import dev.ilgax.venus.client.ui.profile.FactoryUiProfile
@@ -155,6 +157,9 @@ class ModularVenusScreen(
     private val composePlayersPages = mutableListOf<ComposePlayersPage>()
     private val composeConsolePages = mutableListOf<ComposeConsolePage>()
     private val composeFilesPages = mutableListOf<ComposeFilesPage>()
+
+    /** Which tab of the Console page is open. */
+    private val consoleTabs = ConsoleTabs()
     private val composeAddonsPages = mutableListOf<ComposeAddonsPage>()
     private val composeServerSettingsPages = mutableListOf<ComposeServerSettingsPage>()
     private val composeBackupsPages = mutableListOf<ComposeBackupsPage>()
@@ -612,10 +617,26 @@ class ModularVenusScreen(
                 { instance.settings.consoleHistoryLimit },
                 parts,
                 services.requestCompletions,
+                consoleTabs,
+                services.chat,
+                services.serverLogs,
+                ::openPlayers,
             )
         composeConsolePages += page
-        return PageWorkflowModule(instance, page, page::widgets, page::keyPressed, dragHandler = page::mouseDragged)
+        return PageWorkflowModule(
+            instance,
+            page,
+            page::widgets,
+            page::keyPressed,
+            dragHandler = page::mouseDragged,
+            // The command box of a split layout makes way for the Chat and Logs tabs.
+            hiddenWhen = { parts == ConsoleParts.INPUT && consoleTabs.tab != ConsoleTab.LIVE && showsConsoleTabs() },
+        )
     }
+
+    /** Whether the open page has a console log, which carries the Live, Chat and Logs tabs. */
+    private fun showsConsoleTabs(): Boolean =
+        activeModules().any { it.instance.type == UiModuleType.CONSOLE_LOG || it.instance.type == UiModuleType.CONSOLE_WORKFLOW }
 
     private fun layoutActiveModules() {
         val content = geometry.content.inset(profile.theme.contentPadding)
@@ -707,13 +728,20 @@ class ModularVenusScreen(
     /** Re-flow the page when a module starts or stops hiding itself. */
     private fun refreshHiddenModules() {
         val hidden = modules.values.filter { it.hidden }.mapTo(mutableSetOf()) { it.instance.id }
-        if (hidden != hiddenModuleIds) layoutActiveModules()
+        if (hidden == hiddenModuleIds) return
+        layoutActiveModules()
+        updateChildVisibility()
+        // A box that just went away must not keep the keyboard.
+        pageModules().filter { it.hidden }.forEach { module ->
+            module.page.compose?.blurFocus()
+            if (focused in module.children()) setFocused(null)
+        }
     }
 
     private fun updateChildVisibility() {
         val activeIds = activeModules().mapTo(mutableSetOf()) { it.instance.id }
         modules.values.forEach { module ->
-            module.children().forEach { it.visible = module.instance.id in activeIds }
+            module.children().forEach { it.visible = module.instance.id in activeIds && !module.hidden }
         }
     }
 
@@ -1594,9 +1622,11 @@ class ModularVenusScreen(
 
     /** Takes focus off the active page's field or control. True when one had it. */
     private fun blurPageFocus(): Boolean {
-        val hadScreenField = focused is net.minecraft.client.gui.components.EditBox
+        val field = focused as? net.minecraft.client.gui.components.EditBox
+        // A box hidden by a tab switch has already lost its focus and must not take an Esc.
+        val hadScreenField = field?.isFocused == true
         val hadPage = pageModules().mapNotNull { it.page.compose }.map { it.blurFocus() }.any { it }
-        if (hadScreenField) setFocused(null)
+        if (field != null) setFocused(null)
         return hadScreenField || hadPage
     }
 
@@ -2061,6 +2091,7 @@ class ModularVenusScreen(
     }
 
     private fun openConsole() {
+        consoleTabs.tab = ConsoleTab.LIVE
         (
             pageHosting(
                 UiModuleType.CONSOLE_WORKFLOW,
