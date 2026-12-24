@@ -384,8 +384,8 @@ private fun BackupRows(
                 { state.sort = it },
                 header,
                 trailing = listOf(BackupsModel.SORT_SIZE),
-                // The sizes end before each row's Keep and Delete buttons.
-                trailingInset = BackupsModel.KEEP_BUTTON_W + BackupsModel.DELETE_W + ROW_PAD * 2,
+                // The sizes end before each row's Restore, Keep and Delete buttons.
+                trailingInset = BackupsModel.RESTORE_W + BackupsModel.KEEP_BUTTON_W + BackupsModel.DELETE_W + ROW_PAD * 3,
             )
         } else {
             Row(header.fillWidth().height(TABLE_HEADER_HEIGHT), gap = Space.XS, align = Align.Center) {
