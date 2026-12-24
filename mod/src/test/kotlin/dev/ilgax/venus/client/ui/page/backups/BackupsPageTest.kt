@@ -1,10 +1,14 @@
 package dev.ilgax.venus.client.ui.page.backups
 
+import dev.ilgax.venus.client.ui.compose.node.TextNode
 import dev.ilgax.venus.client.ui.compose.runtime.Keys
 import dev.ilgax.venus.client.ui.compose.switch
 import dev.ilgax.venus.client.ui.core.ModalKind
+import dev.ilgax.venus.client.ui.core.Space
 import dev.ilgax.venus.client.ui.core.ToastKind
+import dev.ilgax.venus.client.ui.core.VenusDimensions
 import dev.ilgax.venus.client.ui.page.RunTimes
+import dev.ilgax.venus.protocol.BackupItem
 import dev.ilgax.venus.protocol.BackupResultPacket
 import dev.ilgax.venus.protocol.BackupSettings
 import dev.ilgax.venus.protocol.EVENT_ACTION_BACKUP
@@ -557,5 +561,26 @@ class BackupsPageTest {
         assertEquals("start", snap.pendingKey)
         assertEquals("request-1", snap.pendingRequestId)
         assertNull(snap.ruleRequestId)
+    }
+
+    @Test
+    fun `chips stay inside the page at GUI scale 3`() {
+        val items = (1..12).map { BackupItem("folder-$it", "other", directory = true) }
+        for (width in listOf(411, 572)) {
+            val h = BackupsHarness(backupStatus(items = items), width = width, height = 303)
+            val chips = items.filter { h.hasChip(it.path) }.map { h.chip(it.path).bounds }
+            assertTrue(chips.isNotEmpty())
+            assertTrue(chips.all { it.right <= width - VenusDimensions.CONTENT_PADDING }, "$width: $chips")
+            h.dispose()
+        }
+    }
+
+    @Test
+    fun `the size header ends where the sizes do`() {
+        val h = BackupsHarness(backupStatus(listOf(backupEntry("a.zip"))))
+        val size = h.all().filterIsInstance<TextNode>().first { it.text == BackupsModel.formatBytes(3L shl 20) }
+        // The header's text sits its padding in from the button's end.
+        assertEquals(size.bounds.right, h.button("Size").bounds.right - Space.SM)
+        h.dispose()
     }
 }

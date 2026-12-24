@@ -277,8 +277,8 @@ private fun Picks(
     Spacer(Mod.height(VenusSpacing.SM))
 }
 
-/** Space a chip adds to its label's width. */
-private const val CHIP_PAD = Space.MD
+/** Space a chip adds to its label's width: what [Chip] measures itself with. */
+private const val CHIP_PAD = Space.SM * 2
 
 /** Jars, how many to keep, the size cap and Save; the nightly rule on the right. */
 @Composable
