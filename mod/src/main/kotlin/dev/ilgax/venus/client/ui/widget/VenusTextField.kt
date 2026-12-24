@@ -23,7 +23,7 @@ import net.minecraft.network.chat.Component
  * input to the native implementation.
  */
 class VenusTextField(
-    private val font: Font,
+    font: Font,
     x: Int = 0,
     y: Int = 0,
     width: Int,
@@ -42,6 +42,23 @@ class VenusTextField(
 
     var bounds: Bounds = Bounds(x, y, width, height)
         private set
+
+    /** The font the box draws and measures its text with; see [setFont]. */
+    var font: Font = font
+        private set
+
+    /**
+     * Moves the box onto [newFont], after the text size, GUI scale or face changed. The box stays the same
+     * widget, so its text, caret, selection and focus stay; only the glyphs and their widths change.
+     */
+    fun setFont(newFont: Font) {
+        if (newFont === font) return
+        font = newFont
+        EditBoxFont.set(editBox, newFont)
+        layout(bounds)
+        // Scrolls the text again for the new glyph widths; the selection's other end is left where it was.
+        editBox.setCursorPosition(editBox.cursorPosition)
+    }
 
     /** Extra left padding reserved for a leading glyph (e.g. search icon). */
     var leadingInset: Int = 0
@@ -205,7 +222,13 @@ class VenusSearchField(
     private val onQueryChange: (String) -> Unit = {},
 ) {
     private val textField = VenusTextField(font, x, y, width, height, placeholder)
-    private val font = font
+    private val font: Font get() = textField.font
+
+    /** Moves the box onto [newFont]; see [VenusTextField.setFont]. */
+    fun setFont(newFont: Font) {
+        textField.setFont(newFont)
+        layout(textField.bounds)
+    }
 
     /** How many results the query found ("12 found"); shown at the right end while there is a query. */
     var status: String? = null

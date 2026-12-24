@@ -9,6 +9,7 @@
   ],
   "client": [
     "CustomPayloadMixin",
+    "EditBoxAccessor",
     "FontAccessor",
     "TrueTypeGlyphProviderMixin"
   ],

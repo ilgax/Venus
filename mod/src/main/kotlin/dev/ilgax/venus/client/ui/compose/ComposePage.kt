@@ -98,6 +98,7 @@ class ComposePage(
             // unchanged; layout also keeps the sizes of unchanged nodes. So a Dusk/Dawn or colour change, or
             // another font (Venus builds one per GUI scale), rebuilds the content.
             themeSignature = signature
+            if (used != fonts) nativeFields?.refont(used.first, used.second)
             fonts = used
             contentGeneration.intValue++
         }

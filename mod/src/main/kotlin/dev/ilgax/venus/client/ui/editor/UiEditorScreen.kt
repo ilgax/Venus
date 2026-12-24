@@ -150,6 +150,8 @@ class UiEditorScreen(
     ) {
         Motion.frame()
         panelActions.clear()
+        // A text size or face picked since the boxes were made moves them onto the new font; no-op otherwise.
+        listOf(profileName, nameField, hexField).forEach { it.setFont(uiFont) }
         graphics.fill(0, 0, width, height, VenusTheme.BACKGROUND)
         menuCanvas.begin(graphics, uiFont)
         // Nothing behind a question or a menu reacts to the pointer.

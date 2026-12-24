@@ -47,10 +47,13 @@ class NativeFieldHost(
     specs: List<TextFieldSpec>,
     font: Font,
 ) {
+    /** The interface font new boxes are made with; [refont] moves it and every box made so far. */
+    private var font: Font = font
+
     private val fixed: List<Entry> = specs.filterNot { it.pooled }.map { FieldEntry(it, font) }
     private val pools: List<Pair<TextFieldSpec, BoxPool<Entry>>> =
         specs.filter { it.pooled }.map { spec ->
-            spec to BoxPool<Entry> { FieldEntry(spec, font).also { fresh += it.widget } }
+            spec to BoxPool<Entry> { FieldEntry(spec, this.font).also { fresh += it.widget } }
         }
     private var fresh = mutableListOf<AbstractWidget>()
 
@@ -59,6 +62,19 @@ class NativeFieldHost(
 
     /** The text boxes, the declared ones in declaration order first, for the screen to add as widgets. */
     fun widgets(): List<AbstractWidget> = fixed.map { it.widget } + pools.flatMap { (_, pool) -> pool.all.map { it.widget } }
+
+    /**
+     * Moves every box, the pooled ones resting in their pools too, onto [ui] (or [console], for a console box)
+     * after the text size, GUI scale or face changed. The boxes stay the same widgets, so they keep their text,
+     * caret, selection and focus, and the screen has nothing new to add.
+     */
+    fun refont(
+        ui: Font,
+        console: Font,
+    ) {
+        font = ui
+        (fixed + pools.flatMap { (_, pool) -> pool.all }).forEach { it.refont(ui, console) }
+    }
 
     /** The boxes made since the last call, for the screen to add; usually none. */
     fun takeNew(): List<AbstractWidget> {
@@ -253,6 +269,12 @@ class NativeFieldHost(
 
         /** The node left the tree (not just scrolled out of view). */
         open fun detached() {}
+
+        /** Moves the box onto [ui], or [console] when it's a console box. */
+        open fun refont(
+            ui: Font,
+            console: Font,
+        ) {}
     }
 
     /** A single-line `EditBox`, with Compose and the box kept equal both ways. */
@@ -262,7 +284,7 @@ class NativeFieldHost(
     ) : Entry(spec) {
         private val search: VenusSearchField?
         private val plain: VenusTextField?
-        private val labelFont = font
+        private var labelFont = font
         val editBox: EditBox
         override val widget: AbstractWidget get() = editBox
 
@@ -286,6 +308,14 @@ class NativeFieldHost(
         }
 
         override val value: String get() = editBox.value
+
+        override fun refont(
+            ui: Font,
+            console: Font,
+        ) {
+            labelFont = ui
+            if (search != null) search.setFont(ui) else plain?.setFont(if (spec.consoleFont) console else ui)
+        }
 
         /** What a parked box held at the last [park]: text, caret and selection; null while it isn't parked. */
         private var parked: Triple<String, Int, String>? = null

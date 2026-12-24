@@ -47,6 +47,15 @@ internal object VenusFonts {
     /** The text size the cached fonts were built at; they are built again when it changes. */
     private var builtSize: TextSize? = null
 
+    /**
+     * Counts the times the caches were emptied. It is part of each glyph atlas' texture name, so a font
+     * built again (another text size, or Minecraft's fonts reloaded) gets new textures and never replaces
+     * ones that a font made earlier still draws from; that freed the old atlas under any text box still
+     * holding the old font, which garbled its text and then crashed the game. The old atlases are small
+     * and stay until the game closes.
+     */
+    private var generation = 0
+
     /** Built fonts by face and density; null records one that failed to load. */
     private val built = HashMap<Pair<FontFile, Int>, Font?>()
     private val faces = HashMap<Font, Pair<FontFile, Int>>()
@@ -115,6 +124,7 @@ internal object VenusFonts {
         if (mc !== base || size != builtSize) {
             base = mc
             builtSize = size
+            generation++
             built.clear()
             faces.clear()
         }
@@ -157,10 +167,8 @@ internal object VenusFonts {
             }
         val glyphs = TrueTypeGlyphProvider(memory, ftFace, face.size + VenusEffects.textSize.delta, density.toFloat(), 0f, SHIFT, "")
         val name = face.fileName.substringBeforeLast('.')
-        val set =
-            FontSet(
-                GlyphStitcher(Minecraft.getInstance().textureManager, Identifier.fromNamespaceAndPath("venus", "font/${name}_$density")),
-            )
+        val atlas = Identifier.fromNamespaceAndPath("venus", "font/${name}_${density}_$generation")
+        val set = FontSet(GlyphStitcher(Minecraft.getInstance().textureManager, atlas))
         set.reload(listOf(GlyphProvider.Conditional(glyphs, FontOption.Filter.ALWAYS_PASS)), emptySet())
         return Font(FaceProvider(provider, glyphs, set.source(false)))
     }
