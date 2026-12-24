@@ -61,7 +61,8 @@ class BackendStatHistoryHandler(
         recent.addLast(now)
         submit {
             val answer = store.query(packet.requestId, now, packet.rangeSeconds, packet.points)
-            platform.sendData(player, json.encodeToString(StatHistoryPacket.serializer(), answer))
+            val encoded = json.encodeToString(StatHistoryPacket.serializer(), answer)
+            platform.scheduler.runLater(0) { platform.sendData(player, encoded) }
         }
     }
 

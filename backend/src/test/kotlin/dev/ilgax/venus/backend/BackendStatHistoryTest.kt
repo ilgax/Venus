@@ -153,6 +153,10 @@ class BackendStatHistoryTest {
             sent += secondArg<String>()
             Unit
         }
+        every { platform.scheduler.runLater(any(), any()) } answers {
+            secondArg<() -> Unit>()()
+            mockk(relaxed = true)
+        }
         val handler = BackendStatHistoryHandler(platform, json, clock = { start }, worker = { it.run() })
         handler.sample()
         repeat(
