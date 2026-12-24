@@ -75,7 +75,13 @@ class VenusPlugin :
             server.messenger.registerIncomingPluginChannel(this, channel.channel, channelListener!!)
         }
         // Tasks only start ticking once the server has finished starting.
-        server.scheduler.runTask(this, Runnable { rt.events.start() })
+        server.scheduler.runTask(
+            this,
+            Runnable {
+                rt.events.start()
+                rt.startStatHistory()
+            },
+        )
     }
 
     override fun onDisable() {

@@ -46,6 +46,7 @@ import dev.ilgax.venus.protocol.ServerListGetPacket
 import dev.ilgax.venus.protocol.ServerSettingsGetPacket
 import dev.ilgax.venus.protocol.ServerSettingsSavePacket
 import dev.ilgax.venus.protocol.StatGetPacket
+import dev.ilgax.venus.protocol.StatHistoryGetPacket
 import dev.ilgax.venus.protocol.StatSubscribePacket
 import dev.ilgax.venus.protocol.WhitelistSetPacket
 import kotlinx.serialization.KSerializer
@@ -104,6 +105,7 @@ enum class BackendCommandRoute(
     ACCESS_KEYS_GET("access_keys_get"),
     ACCESS_REVOKE("access_revoke"),
     ALERT_SUBSCRIBE("alert_subscribe"),
+    STAT_HISTORY_GET("stat_history_get"),
     ;
 
     companion object {
@@ -133,6 +135,7 @@ class BackendPacketRouter(
     private val listsHandler: BackendServerListsHandler? = null,
     private val accessKeysHandler: BackendAccessKeysHandler? = null,
     private val alertsHandler: BackendAlertsHandler? = null,
+    private val statHistoryHandler: BackendStatHistoryHandler? = null,
 ) {
     private val summaries =
         BackendActivitySummaries(platform, { id -> eventsHandler?.blockName(id) }) { id -> eventsHandler?.ruleName(id) }
@@ -279,6 +282,7 @@ class BackendPacketRouter(
                     accessKeys(player, type, fields, AccessRevokePacket.serializer()) { it::handleRevoke }
                 BackendCommandRoute.ALERT_SUBSCRIBE ->
                     alerts(player, type, fields, AlertSubscribePacket.serializer()) { it::handleSubscribe }
+                BackendCommandRoute.STAT_HISTORY_GET -> statHistory(player, type, fields)
                 null -> {
                     platform.logger.warning("${player.name} sent unknown cmd packet type: $type")
                     errors.send(player, fields, "unsupported", "This server's Venus version doesn't support that request.")
@@ -464,6 +468,20 @@ class BackendPacketRouter(
             return
         }
         dispatch(player, type, fields, serializer, handler(alerts))
+    }
+
+    /** Like [dispatch] for the Dashboard's longer trend ranges. */
+    private fun statHistory(
+        player: BackendPlayer,
+        type: String,
+        fields: JsonObject,
+    ) {
+        val history = statHistoryHandler
+        if (history == null) {
+            errors.send(player, fields, "unsupported", "This server's Venus doesn't record stats history.")
+            return
+        }
+        dispatch(player, type, fields, StatHistoryGetPacket.serializer(), history::handleGet)
     }
 
     /** Writes the activity line for a decoded packet; reading routes have none. Logging must never stop a request. */

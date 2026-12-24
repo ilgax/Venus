@@ -76,6 +76,7 @@ class VenusServerMod : DedicatedServerModInitializer {
             server = startedServer
             logRelay.start()
             runtime.events.start()
+            runtime.startStatHistory()
             LOGGER.info("Venus Fabric server backend ready")
         }
         ServerLifecycleEvents.SERVER_STOPPING.register {

@@ -23,9 +23,13 @@ class BackendRuntime private constructor(
     private val activity: BackendActivityLog,
     private val keyInfo: KeyInfoStore,
     private val alerts: BackendAlertsHandler,
+    private val statHistory: BackendStatHistoryHandler,
     private val sessionManager: SessionManager,
     private val endSession: (UUID) -> Unit,
 ) {
+    /** Call once the server is up. */
+    fun startStatHistory() = statHistory.start()
+
     /** A player joined: Venus's player history and the Events rules both hear of it. */
     fun onPlayerJoin(player: BackendPlayer) {
         history.onJoin(player.uuid, player.name)
@@ -54,6 +58,7 @@ class BackendRuntime private constructor(
         alerts.shutdown()
         activity.shutdown()
         keyInfo.shutdown()
+        statHistory.shutdown()
         sessionManager.clearAll()
     }
 
@@ -94,6 +99,7 @@ class BackendRuntime private constructor(
                 .onFailure { platform.logger.warning("Venus could not log the last restore", it) }
             val eventsHandler = BackendEventsHandler(platform, json, profiler = profilerHandler, backups = backupsHandler)
             var alertsHandler: BackendAlertsHandler? = null
+            val statHistory = BackendStatHistoryHandler(platform, json)
             // Frees what a Venus session holds. Quitting and key revocation both end here, so a new per-player
             // resource only needs adding once.
             val endSession = { uuid: UUID ->
@@ -104,6 +110,7 @@ class BackendRuntime private constructor(
                 listsHandler.cleanupPlayer(uuid)
                 alertsHandler?.unsubscribe(uuid)
                 Unit
+                statHistory.cleanupPlayer(uuid)
             }
             val approvals = BackendApprovalService(platform, authHandler, sessionManager, endSession, activityLog, keyInfo)
             val accessHandler = BackendAccessHandler(platform, json, sessionManager, approvals)
@@ -135,6 +142,7 @@ class BackendRuntime private constructor(
                     listsHandler = listsHandler,
                     accessKeysHandler = BackendAccessKeysHandler(platform, json, sessionManager, approvals, keyInfo),
                     alertsHandler = alerts,
+                    statHistoryHandler = statHistory,
                 )
             return BackendRuntime(
                 authHandler = authHandler,
@@ -152,6 +160,7 @@ class BackendRuntime private constructor(
                 activity = activityLog,
                 keyInfo = keyInfo,
                 alerts = alerts,
+                statHistory = statHistory,
                 sessionManager = sessionManager,
                 endSession = endSession,
             )

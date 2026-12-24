@@ -75,6 +75,9 @@ object VenusProtocol {
     /** Restoring a backup at the next server start. */
     const val BACKUP_RESTORE = "backup_restore"
 
+    /** The server records stats: `stat_history_get` asks for a range, `stat_history` answers. */
+    const val STATS_HISTORY = "stats_history"
+
     val CAPABILITIES: List<String> =
         listOf(
             FILE_LIST_CURSOR,
@@ -96,6 +99,7 @@ object VenusProtocol {
             ACCESS_KEYS,
             ALERTS,
             BACKUP_RESTORE,
+            STATS_HISTORY,
         )
 }
 
